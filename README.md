@@ -35,7 +35,7 @@ its API.
 
 ## Contributing
 
-Requires Node.js 26 and pnpm 12.
+Requires Node.js 26.15.1 or later and pnpm 12.
 
 ```sh
 pnpm install
