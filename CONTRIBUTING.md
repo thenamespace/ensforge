@@ -5,7 +5,7 @@ documentation are welcome.
 
 ## Prerequisites
 
-- Node.js 26
+- Node.js 26.15.1 or later
 - pnpm 12
 
 The repository pins its Node.js version in `.node-version` and its package manager in

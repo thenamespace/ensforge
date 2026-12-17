@@ -9,7 +9,7 @@
 # The optional `dotenv` secret holds the build's VITE_* (and PostHog upload) variables; it never
 # reaches an image layer.
 
-ARG NODE_IMAGE=docker.io/library/node:26.13.1-bookworm-slim
+ARG NODE_IMAGE=docker.io/library/node:26.15.1-bookworm-slim
 
 FROM ${NODE_IMAGE} AS base
 ENV PNPM_HOME="/pnpm" \

@@ -68,7 +68,7 @@
     "wagmi": "catalog:"
   },
   "engines": {
-    "node": ">=26"
+    "node": ">=26.15.1"
   },
   "packageManager": "pnpm@12.21.0"
 }
