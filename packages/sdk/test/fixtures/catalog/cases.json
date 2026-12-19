@@ -1336,6 +1336,14 @@
     "domains": ["record", "resolver"]
   },
   {
+    "id": "R34",
+    "axis": "R",
+    "title": "ERC-7884 resolver: a record write reverts with `OperationHandledOffchain`; the owner signs it (EIP-712) and POSTs it to the gateway, then reads it back through CCIP-Read",
+    "component": "OperationRouter (ERC-7884)",
+    "expected": "Written for the owner; refused (HTTP 401) for anyone else, an expired or altered message, or another resolver; read back signed",
+    "domains": ["record", "resolver"]
+  },
+  {
     "id": "X01",
     "axis": "X",
     "title": "Gateway HTTP 400 / 500",

@@ -4,11 +4,13 @@ import type { DevnetClient } from "devnet/viem"
 import * as Effect from "effect/Effect"
 import { encodeFunctionData, labelhash, namehash } from "viem"
 
-import { gatewaySigner } from "../accounts.ts"
+import { accounts, gatewaySigner } from "../accounts.ts"
 import * as Artifact from "../Artifact.ts"
 import { sourceInputs } from "../inputs.ts"
 import { ensV1 } from "./ensV1/index.ts"
 import { ensV2 } from "./ensV2/index.ts"
+import { l2Chains } from "./l2Namespaces.ts"
+import { mocks } from "./mocks.ts"
 
 /**
  * The gateway URL the families' Ethereum resolvers name until `ensGateways` points them at its own: nothing listens
@@ -43,13 +45,16 @@ export const routes = { offchain: 1n, base: 2n, optimism: 3n } as const
  * Durin's L1Resolver and Namespace's resolvers read the ENS registry at its mainnet address, so a forwarder to the
  * devnet's registry runs there, and Durin's resolves `namewrapper.eth` to the NameWrapper, as on mainnet.
  *
+ * The L2 primary names of the chains with ENS's `L2ReverseRegistrar` (`<coinType>.reverse`) resolve through the mocks'
+ * gateway resolver, which returns what the gateway reads from each chain's registrar, where mainnet verifies proofs.
+ *
  * @internal
  */
 export const l2Families = SetupModule.define()({
   name: "l2Families",
   identifier: "ensforge/l2Families",
   version: "1",
-  dependsOn: [ensV1.ref, ensV2.ref],
+  dependsOn: [ensV1.ref, ensV2.ref, mocks.ref],
   inputs: sourceInputs(
     new URL("./l2Families.ts", import.meta.url),
     new URL("../Artifact.ts", import.meta.url),
@@ -162,6 +167,25 @@ export const l2Families = SetupModule.define()({
     })
     for (const route of Object.values(routes)) {
       yield* ctx.write(v2, "setRoute", [route, unservedGateway, gatewaySigner.address])
+    }
+
+    const primaryNames = ctx.modules.mocks.resolvers.gateway.address
+    for (const chainId of [l2Chains.base, l2Chains.optimism, l2Chains.linea]) {
+      yield* ctx.send({
+        account: accounts.owner,
+        to: registry.address,
+        data: encodeFunctionData({
+          abi: Abis.v1.ensRegistry,
+          functionName: "setSubnodeRecord",
+          args: [
+            namehash("reverse"),
+            labelhash((0x8000_0000 + chainId).toString(16)),
+            accounts.owner.address,
+            primaryNames,
+            0n
+          ]
+        })
+      })
     }
 
     return { basenames, linea, celonames, durin, namespace: { current, previous, v2 } }

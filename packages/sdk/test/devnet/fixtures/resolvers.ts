@@ -87,6 +87,13 @@ export const resolvers: ReadonlyArray<Fixture> = [
     (c) => Effect.succeed(c.v1.nameWrapper.address)
   ),
   bound(
+    "resolver.offchain-database",
+    "rsv-offchain-db",
+    ["R34"],
+    "erc7884",
+    (c) => Effect.succeed(c.mocks.resolvers.offchainDatabase.address)
+  ),
+  bound(
     "resolver.reverting",
     "rsv-reverting",
     ["M:B15", "R08"],

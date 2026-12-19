@@ -44,6 +44,8 @@ export const mocks: { readonly [name: string]: Source } = {
   "mocks/HostileContract": local("HostileContract.sol", "HostileContract"),
   "mocks/AvatarToken": local("AvatarToken.sol", "AvatarToken"),
   "mocks/OffchainWriteResolver": local("OffchainWriteResolver.sol", "OffchainWriteResolver"),
+  // ERC-7884 writes and signed reads against the gateways' database.
+  "mocks/OffchainDatabaseResolver": local("OffchainDatabaseResolver.sol", "OffchainDatabaseResolver"),
   "mocks/GatewayResolver": local("GatewayResolver.sol", "GatewayResolver"),
   // Durin's L1Resolver reads the ENS registry at its mainnet address; this forwards there.
   "mocks/RegistryForwarder": local("RegistryForwarder.sol", "RegistryForwarder"),

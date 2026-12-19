@@ -5,6 +5,7 @@ import { tokens } from "devnet/modules/tokens"
 
 import { cutover } from "./modules/cutover.ts"
 import { ensCanonical } from "./modules/ensCanonical.ts"
+import { ensGateways } from "./modules/ensGateways/index.ts"
 import { ensV1 } from "./modules/ensV1/index.ts"
 import { ensV2 } from "./modules/ensV2/index.ts"
 import { l2Families } from "./modules/l2Families.ts"
@@ -21,8 +22,8 @@ const l1 = Chain.ethereum({ chainId: 31337, anvil: { mining: { mode: "auto" } } 
 /**
  * ENS as on Ethereum mainnet: ENSv1 with its older contract generations, ENSv2 at contracts-v2 v2.0.2 after the
  * premigration and the launch, the HCA contracts and the L2 families' Ethereum resolvers, with every fixture seeded
- * (`l1.fixtures`). Rent is paid in mock USDC and DAI, and HCAs run on EntryPoint v0.7 with devnet's bundler. The L2
- * chains are on `L2`.
+ * (`l1.fixtures`) and the gateways ENS resolution reaches served locally (`l1.gateways`). Rent is paid in mock USDC
+ * and DAI, and HCAs run on EntryPoint v0.7 with devnet's bundler. The L2 chains are on `L2`.
  *
  * @internal
  */
@@ -40,7 +41,8 @@ export class Mainnet extends Devnet.make("ens-mainnet").add({ l1 }).enable(
   premigration({ chains: ["l1"], profile: "mainnet" }),
   cutover({ chains: ["l1"] }),
   l2Families({ chains: ["l1"] }),
-  fixtures({ chains: ["l1"], profile: "mainnet" })
+  fixtures({ chains: ["l1"], profile: "mainnet" }),
+  ensGateways({ chains: ["l1"] })
 ) {}
 
 /**
@@ -63,7 +65,8 @@ export class Sepolia extends Devnet.make("ens-sepolia").add({ l1 }).enable(
   ensV2({ chains: ["l1"], network: "sepolia" }),
   premigration({ chains: ["l1"], profile: "sepolia" }),
   cutover({ chains: ["l1"] }),
-  fixtures({ chains: ["l1"], profile: "sepolia" })
+  fixtures({ chains: ["l1"], profile: "sepolia" }),
+  ensGateways({ chains: ["l1"] })
 ) {}
 
 /**
@@ -78,7 +81,8 @@ export class V1Live extends Devnet.make("ens-v1-live").add({ l1 }).enable(
   ensV1({ chains: ["l1"], network: "mainnet" }),
   mocks({ chains: ["l1"] }),
   premigration({ chains: ["l1"], profile: "v1Live" }),
-  fixtures({ chains: ["l1"], profile: "v1Live" })
+  fixtures({ chains: ["l1"], profile: "v1Live" }),
+  ensGateways({ chains: ["l1"] })
 ) {}
 
 const auto = { anvil: { mining: { mode: "auto" } } } as const
@@ -111,5 +115,6 @@ export class L2 extends Devnet.make("ens-l2").add({
   l2Families({ chains: ["l1"] }),
   fixtures({ chains: ["l1"], profile: "mainnet" }),
   l2Namespaces({ chains: ["base", "optimism", "linea", "celo"] }),
-  l2Fixtures({ chains: ["base", "optimism", "linea", "celo"] })
+  l2Fixtures({ chains: ["base", "optimism", "linea", "celo"] }),
+  ensGateways({ chains: ["l1", "base", "optimism", "linea", "celo"] })
 ) {}

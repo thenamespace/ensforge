@@ -71,8 +71,8 @@ export default defineConfig({
       project("scripts", "scripts"),
       project("@ensforge/contracts", "packages/contracts", { test: { include: ["test/unit/**/*.test.ts"] } }),
       project("@ensforge/sdk", "packages/sdk", { test: { include: ["test/unit/**/*.test.ts"] } }),
-      // Chain tests run on the owner's devnet. The plugin starts one devnet per worker (a slot) and reverts it after
-      // every test, so a slot runs one test at a time.
+      // Chain tests run on the owner's devnet. The plugin starts one devnet per worker (a slot), so a slot runs one
+      // test at a time; tests that write revert it with `DevnetTest.isolated`.
       mergeConfig(chain("devnet", "Mainnet", ["test/chain/**/*.chain.test.ts"], 1), { test: { exclude: declared } }),
       chain("devnet-v1", "V1Live", ["test/chain/**/*.v1.chain.test.ts"], 2),
       chain("devnet-sepolia", "Sepolia", ["test/chain/**/*.sepolia.chain.test.ts"], 3),

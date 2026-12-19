@@ -2,7 +2,7 @@ import { SetupModule } from "devnet/effect"
 import * as Effect from "effect/Effect"
 import { toFunctionSelector } from "viem"
 
-import { accounts } from "../accounts.ts"
+import { accounts, gatewaySigner } from "../accounts.ts"
 import * as Artifact from "../Artifact.ts"
 import { sourceInputs } from "../inputs.ts"
 import { ensV1 } from "./ensV1/index.ts"
@@ -44,7 +44,14 @@ export const mocks = SetupModule.define()({
       nonCcipAware: yield* deploy("nonCcipAwareResolver", "DummyNonCCIPAwareResolver", [offchainDnsResolver.address]),
       // Refuses writes the ways an ERC-7884 or ERC-5559 resolver does; tests pick the mode.
       offchainWriter: yield* deploy("offchainWriteResolver", "OffchainWriteResolver"),
-      gateway: yield* deploy("gatewayResolver", "GatewayResolver")
+      gateway: yield* deploy("gatewayResolver", "GatewayResolver"),
+      // ERC-7884 against the gateways' database. CREATE, so the deployer owns it and sets its URL.
+      offchainDatabase: yield* Artifact.deploy(ctx, {
+        label: "mocks.offchainDatabaseResolver",
+        name: "mocks/OffchainDatabaseResolver",
+        args: [gatewaySigner.address],
+        salt: "none"
+      })
     }
     const revertingRegistry = yield* deploy("revertingRegistry", "MockRevertingRegistry")
 

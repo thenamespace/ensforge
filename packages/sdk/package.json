@@ -67,6 +67,7 @@
     "effect": "^4.2.1"
   },
   "devDependencies": {
+    "@effect/platform-node": "catalog:",
     "@effect/vitest": "catalog:",
     "@ensforge/contracts": "workspace:^",
     "@types/node": "catalog:",

@@ -1,5 +1,5 @@
 import * as Effect from "effect/Effect"
-import { hexToBigInt, labelhash, namehash } from "viem"
+import { hexToBigInt, labelhash, namehash, zeroAddress } from "viem"
 import type { PrivateKeyAccount } from "viem/accounts"
 
 import { accounts } from "../accounts.ts"
@@ -34,7 +34,8 @@ const imported = Effect.fnUntraced(function*(c: Context.Context, label: string, 
 })
 
 /**
- * DNS names: imported on ENSv1 (also wrapped), and a TLD synced into ENSv2.
+ * DNS names: imported on ENSv1 (also wrapped), one resolved off-chain from its `ENS1` TXT record (the gateways serve
+ * its proof from the `dnsTxt` fact), and a TLD synced into ENSv2.
  *
  * @internal
  */
@@ -48,6 +49,24 @@ export const dns: ReadonlyArray<Fixture> = [
       const owner = yield* c.read(c.v1.registry, "owner", [namehash(String(facts["name"]))])
 
       yield* c.expect("owner", owner, accounts.alice.address)
+    })
+  },
+  {
+    id: "dns.offchain",
+    cases: ["M:C5", "D04"],
+    tags: { kind: "dns", state: "offchain" },
+    prelaunch: (c) =>
+      Effect.succeed({
+        name: "ensforge-offchain.com",
+        resolver: c.v1.extendedDnsResolver.address,
+        dnsTxt:
+          `ENS1 ${c.v1.extendedDnsResolver.address} a[60]=${accounts.alice.address} t[url]=https://ensforge.com/dns`
+      }),
+    // Not imported: nothing on chain names it.
+    check: Effect.fnUntraced(function*(c, facts) {
+      const owner = yield* c.read(c.v1.registry, "owner", [namehash(String(facts["name"]))])
+
+      yield* c.expect("owner", owner, zeroAddress)
     })
   },
   {
