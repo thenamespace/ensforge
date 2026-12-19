@@ -1,5 +1,7 @@
 import { Chain, Devnet } from "devnet/effect"
 
+import { ensCanonical } from "./modules/ensCanonical.ts"
+
 // Every chain mines a block per transaction: devnet's default `coalesce` window would add up over the hundreds of
 // writes the ENS setup sends.
 const l1 = Chain.ethereum({ chainId: 31337, anvil: { mining: { mode: "auto" } } })
@@ -10,4 +12,4 @@ const l1 = Chain.ethereum({ chainId: 31337, anvil: { mining: { mode: "auto" } } 
  *
  * @internal
  */
-export class Mainnet extends Devnet.make("ens-mainnet").add({ l1 }) {}
+export class Mainnet extends Devnet.make("ens-mainnet").add({ l1 }).enable(ensCanonical({ chains: ["l1"] })) {}
