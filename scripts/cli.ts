@@ -5,6 +5,7 @@ import { circular } from "./commands/circular.ts"
 import { clean } from "./commands/clean.ts"
 import { codegenCommand } from "./commands/codegen.ts"
 import { contractsCommand } from "./commands/contracts.ts"
+import { coverageLedger } from "./commands/coverageLedger.ts"
 import { devnetArtifacts } from "./commands/devnetArtifacts.ts"
 import { devnetCapture } from "./commands/devnetCapture.ts"
 import { distTypes } from "./commands/distTypes.ts"
@@ -22,6 +23,7 @@ export const cli = Command.make("scripts").pipe(
     clean,
     codegenCommand,
     contractsCommand,
+    coverageLedger,
     devnetArtifacts,
     devnetCapture,
     distTypes,

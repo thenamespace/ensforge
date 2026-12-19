@@ -55,6 +55,7 @@ jobs:
       - run: pnpm format:check
       - run: pnpm lint
       - run: pnpm circular
+      - run: pnpm coverage:ledger
       - run: pnpm docs:check
       # The upstream files the ABIs and devnet artifacts are derived from. They are pinned, so the cache never goes
       # stale.

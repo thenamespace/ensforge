@@ -44,6 +44,7 @@ React or an application runtime.
 | `pnpm test:docs`          | Run the `ts import.meta.vitest` examples in TSDoc                                  |
 | `pnpm docs:check`         | Check TSDoc against the documentation rules                                        |
 | `pnpm circular`           | Fail on import cycles between modules                                              |
+| `pnpm coverage:ledger`    | Check the case ids tests and fixtures declare against the edge-case catalog        |
 | `pnpm codegen`            | Regenerate barrels, exports maps and version modules (`codegen:check` only checks) |
 | `pnpm contracts:generate` | Regenerate the ABIs of `@ensforge/contracts` (`codegen:check` checks them too)     |
 | `pnpm devnet:artifacts`   | Re-derive the ENS devnet's contract artifacts (`codegen:check` checks them too)    |
@@ -171,6 +172,8 @@ races, and test file names (`*.test.ts`, fixtures `*.fixture.ts`, helpers `*.tes
   `V1Live` and `Sepolia` for names ending in `.v1.chain.test.ts` and `.sepolia.chain.test.ts`, and `Captured` (committed
   mainnet and Sepolia state, with recorded gateway answers served by MSW) for `.captured.chain.test.ts`. They need anvil
   1.10.1. Run them from the repository root, so the plugin and `devnet state build` share `.devnet/cache`.
+- A test that covers a catalog case declares it in its options, `{ meta: { cases: ["O08"] } }`, as a literal.
+  `pnpm coverage:ledger` fails on unknown ids and on n/a cases that are tagged or seeded.
 - Chain tests read seeded name states from the fixtures (`packages/sdk/test/devnet/fixtures/`), selected with
   `l1.fixtures.byId`, `forCase`, `where` or `one`, never by registering their own names when a fixture exists. Each
   fixture checks its own state while the devnet builds, so a bad seed fails the build. Use the devnet's Effect API in
