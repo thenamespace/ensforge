@@ -12,4 +12,76 @@
  * @stability stable
  * @since 1.3.0
  */
+export * as AuthorizationError from "./AuthorizationError.ts"
+
+/**
+ * @stability stable
+ * @since 1.3.0
+ */
+export * as ChainError from "./ChainError.ts"
+
+/**
+ * @stability stable
+ * @since 1.3.0
+ */
+export * as ConfigError from "./ConfigError.ts"
+
+/**
+ * @stability stable
+ * @since 1.3.0
+ */
+export * as DnsError from "./DnsError.ts"
+
+/**
+ * @stability stable
+ * @since 1.3.0
+ */
 export * as Ensforge from "./Ensforge.ts"
+
+/**
+ * @stability stable
+ * @since 1.3.0
+ */
+export * as EnsforgeError from "./EnsforgeError.ts"
+
+/**
+ * @stability stable
+ * @since 1.3.0
+ */
+export * as GatewayError from "./GatewayError.ts"
+
+/**
+ * @stability stable
+ * @since 1.3.0
+ */
+export * as InputError from "./InputError.ts"
+
+/**
+ * @stability stable
+ * @since 1.3.0
+ */
+export * as NameError from "./NameError.ts"
+
+/**
+ * @stability stable
+ * @since 1.3.0
+ */
+export * as PlanError from "./PlanError.ts"
+
+/**
+ * @stability stable
+ * @since 1.3.0
+ */
+export * as RegistrationError from "./RegistrationError.ts"
+
+/**
+ * @stability stable
+ * @since 1.3.0
+ */
+export * as ResolverError from "./ResolverError.ts"
+
+/**
+ * @stability stable
+ * @since 1.3.0
+ */
+export * as WalletError from "./WalletError.ts"

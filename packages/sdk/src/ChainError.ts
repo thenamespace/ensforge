@@ -1,0 +1,296 @@
+/**
+ * Failures talking to a chain: the transport, the node's answer, a reverted call or transaction, and receipts.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+import * as Data from "effect/Data"
+import * as Predicate from "effect/Predicate"
+import type { Hex } from "viem"
+
+import type * as EnsforgeError from "./EnsforgeError.ts"
+import * as internal from "./internal/errors/ensforgeError.ts"
+
+const TypeId = "~@ensforge/sdk/ChainError" as const
+
+/**
+ * The transport failed, or the node answered with an error ensforge has no reason for.
+ *
+ * **Details**
+ *
+ * Code `RPC_REQUEST_FAILED`. Retrying can succeed.
+ *
+ * @stability stable
+ * @category errors
+ * @since 1.3.0
+ */
+export class RpcRequestFailed extends Data.TaggedError("RpcRequestFailed")<
+  EnsforgeError.ReasonFields & {
+    readonly method?: string | undefined
+    readonly url?: string | undefined
+    readonly status?: number | undefined
+  }
+> {
+  readonly code = "RPC_REQUEST_FAILED"
+  readonly isRetryable: boolean = true
+  readonly hint: string = "Check the RPC URL and that the node is reachable."
+  override get message(): string {
+    return internal.withDetail("The RPC request failed", this.detail)
+  }
+}
+
+/**
+ * The node did not answer within the transport's timeout.
+ *
+ * **Details**
+ *
+ * Code `RPC_TIMEOUT`. Retrying can succeed.
+ *
+ * @stability stable
+ * @category errors
+ * @since 1.3.0
+ */
+export class RpcTimeout extends Data.TaggedError("RpcTimeout")<
+  EnsforgeError.ReasonFields & { readonly method?: string | undefined; readonly url?: string | undefined }
+> {
+  readonly code = "RPC_TIMEOUT"
+  readonly isRetryable: boolean = true
+  readonly hint: string = "Retry, or raise the transport's `timeout`."
+  override get message(): string {
+    return internal.withDetail("The RPC request timed out", this.detail)
+  }
+}
+
+/**
+ * The provider answered HTTP 429 or a limit-exceeded error.
+ *
+ * **Details**
+ *
+ * Code `RATE_LIMITED`. Retrying can succeed.
+ *
+ * @stability stable
+ * @category errors
+ * @since 1.3.0
+ */
+export class RateLimited
+  extends Data.TaggedError("RateLimited")<EnsforgeError.ReasonFields & { readonly url?: string | undefined }>
+{
+  readonly code = "RATE_LIMITED"
+  readonly isRetryable: boolean = true
+  readonly hint: string = "Retry later, or use an RPC URL with a higher limit."
+  override get message(): string {
+    return internal.withDetail("The RPC provider is rate limiting requests", this.detail)
+  }
+}
+
+/**
+ * The same range fails again, so it is not retryable.
+ *
+ * **Details**
+ *
+ * Code `LOG_RANGE_TOO_LARGE`. Retrying fails the same way.
+ *
+ * @stability stable
+ * @category errors
+ * @since 1.3.0
+ */
+export class LogRangeTooLarge extends Data.TaggedError("LogRangeTooLarge")<EnsforgeError.ReasonFields> {
+  readonly code = "LOG_RANGE_TOO_LARGE"
+  readonly isRetryable: boolean = false
+  readonly hint: string =
+    "Narrow the block range, use an RPC URL with wider log ranges, or use the indexer for history."
+  override get message(): string {
+    return internal.withDetail("The RPC provider's eth_getLogs limits make this block range too large", this.detail)
+  }
+}
+
+/**
+ * A call reverted with an error ensforge has no reason for.
+ *
+ * **Details**
+ *
+ * Code `CONTRACT_REVERTED`. Retrying fails the same way.
+ *
+ * @stability stable
+ * @category errors
+ * @since 1.3.0
+ */
+export class ContractReverted extends Data.TaggedError("ContractReverted")<
+  EnsforgeError.ReasonFields & {
+    readonly errorName?: string | undefined
+    readonly args?: ReadonlyArray<unknown> | undefined
+    readonly data?: Hex | undefined
+  }
+> {
+  readonly code = "CONTRACT_REVERTED"
+  readonly isRetryable: boolean = false
+  readonly hint: string = "Decode `data` with the contract's ABI to see why it reverted."
+  override get message(): string {
+    return internal.withDetail(
+      this.errorName === undefined ? "The contract call reverted" : `The contract call reverted with ${this.errorName}`,
+      this.detail
+    )
+  }
+}
+
+/**
+ * A mined transaction has a failed status.
+ *
+ * **Details**
+ *
+ * Code `TRANSACTION_REVERTED`. Retrying fails the same way.
+ *
+ * @stability stable
+ * @category errors
+ * @since 1.3.0
+ */
+export class TransactionReverted
+  extends Data.TaggedError("TransactionReverted")<EnsforgeError.ReasonFields & { readonly hash: Hex }>
+{
+  readonly code = "TRANSACTION_REVERTED"
+  readonly isRetryable: boolean = false
+  readonly hint: string = "Simulate the transaction to see why it reverted."
+  override get message(): string {
+    return internal.withDetail("The transaction reverted on-chain", this.detail)
+  }
+}
+
+/**
+ * No receipt arrived within the timeout.
+ *
+ * **Details**
+ *
+ * Code `RECEIPT_TIMEOUT`. Retrying fails the same way.
+ *
+ * @stability stable
+ * @category errors
+ * @since 1.3.0
+ */
+export class ReceiptTimeout extends Data.TaggedError("ReceiptTimeout")<
+  EnsforgeError.ReasonFields & { readonly hash?: Hex | undefined; readonly bundleId?: string | undefined }
+> {
+  readonly code = "RECEIPT_TIMEOUT"
+  readonly isRetryable: boolean = false
+  readonly hint: string = "The transaction may still confirm; check it by hash before retrying."
+  override get message(): string {
+    return internal.withDetail("Timed out waiting for the transaction receipt", this.detail)
+  }
+}
+
+/**
+ * The node refused the nonce: too low or too high.
+ *
+ * **Details**
+ *
+ * Code `NONCE_CONFLICT`. Retrying can succeed.
+ *
+ * @stability stable
+ * @category errors
+ * @since 1.3.0
+ */
+export class NonceConflict extends Data.TaggedError("NonceConflict")<EnsforgeError.ReasonFields> {
+  readonly code = "NONCE_CONFLICT"
+  readonly isRetryable: boolean = true
+  readonly hint: string = "Wait for pending transactions to confirm, then retry."
+  override get message(): string {
+    return internal.withDetail("The transaction nonce conflicts with another transaction", this.detail)
+  }
+}
+
+/**
+ * The reason behind a `ChainError`.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type Reason =
+  | RpcRequestFailed
+  | RpcTimeout
+  | RateLimited
+  | LogRangeTooLarge
+  | ContractReverted
+  | TransactionReverted
+  | ReceiptTimeout
+  | NonceConflict
+
+/**
+ * A request to the chain failed. `isRetryable` says whether the same call can succeed again.
+ *
+ * **Details**
+ *
+ * `reason` says which failure it is. Narrow on `reason._tag` (or `code`), or use `Effect.catchReason` in the
+ * Effect API. The context fields say where it happened, when known.
+ *
+ * **Example** (Retrying a timeout)
+ *
+ * ```ts import.meta.vitest
+ * import { ChainError } from "@ensforge/sdk"
+ *
+ * const error = new ChainError.ChainError({ reason: new ChainError.RpcTimeout({ method: "eth_call" }) })
+ *
+ * error.isRetryable // => true
+ * error.code // => "RPC_TIMEOUT"
+ * ```
+ *
+ * @stability stable
+ * @category errors
+ * @since 1.3.0
+ */
+export class ChainError extends Data.TaggedError("ChainError")<
+  { readonly reason: Reason } & EnsforgeError.Context
+> implements EnsforgeError.Fields {
+  readonly [TypeId]: typeof TypeId = TypeId
+  readonly [internal.TypeId]: typeof internal.TypeId = internal.TypeId
+
+  override readonly cause: Reason = this.reason
+
+  get code(): Reason["code"] {
+    return this.reason.code
+  }
+
+  get hint(): string {
+    return this.reason.hint
+  }
+
+  get isRetryable(): boolean {
+    return this.reason.isRetryable
+  }
+
+  get shortMessage(): string {
+    return this.reason.message
+  }
+
+  get details(): string | undefined {
+    return internal.details(this.reason)
+  }
+
+  get docsPath(): string {
+    return internal.docsPath(this.reason.code)
+  }
+
+  get docsUrl(): string {
+    return internal.docsUrl(this.reason.code)
+  }
+
+  get metaMessages(): ReadonlyArray<string> {
+    return internal.metaMessages(this)
+  }
+
+  get version(): string {
+    return internal.version
+  }
+
+  override get message(): string {
+    return internal.render(this)
+  }
+}
+
+/**
+ * Checks whether a value is a `ChainError`, from any copy of the package.
+ *
+ * @stability stable
+ * @category guards
+ * @since 1.3.0
+ */
+export const isChainError = (u: unknown): u is ChainError => Predicate.hasProperty(u, TypeId)
