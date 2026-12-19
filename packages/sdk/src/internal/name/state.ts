@@ -128,6 +128,10 @@ const fromV1 = (data: NameData, v1: V1Data, wrapped: boolean, v1Registers: boole
     : null
   const status: Name.Status = expiry === null || expiry === BigInt(0)
     ? nonZero(v1.registryOwner) === null ? "available" : "registered"
+    // The NameWrapper drops the holder of an expired subname only once its parent gave up control: otherwise only
+    // the fuses lapse, and the holder keeps the token and the name.
+    : wrapped && registrar === undefined && nonZero(v1.wrapper.owner) !== null
+    ? "registered"
     : v1Status(data.now, expiry, registrar?.gracePeriod)
 
   // Once ENSv2 exists its registrar can register a `.eth` label it holds no reservation for, and after the launch
