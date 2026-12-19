@@ -10,11 +10,11 @@ import type * as Name from "../../Name.ts"
 import { readContract } from "../rpc/readContract.ts"
 import * as Reader from "../rpc/reader.ts"
 import { findResolver } from "../rpc/universalResolver.ts"
+import { load } from "./load.ts"
 import { l2Reader, servedLocation } from "./location.ts"
 import { parts as toParts } from "./parts.ts"
-import { readName } from "./read.ts"
 import { inheritedResolver } from "./served.ts"
-import { classify, toRegistryState, toServedState } from "./state.ts"
+import { toServedState } from "./state.ts"
 
 /** @internal */
 export const get = Effect.fn("Name.get")(function*(
@@ -27,12 +27,10 @@ export const get = Effect.fn("Name.get")(function*(
 
   // `findResolver` shares the first batched round with the registry reads. Only names without a resolver of their
   // own need it, so only they fail when it does.
-  const { data, found } = yield* Effect.all({
-    data: readName(reader, parts),
+  const { loaded: { kind, state }, found } = yield* Effect.all({
+    loaded: load(reader, parts),
     found: Effect.result(findResolver(reader, parts))
   }, { concurrency: "unbounded" })
-  const kind = classify(data, ens.deployment)
-  const state = toRegistryState(data, kind, ens.deployment)
   const inEns = { chainId: reader.chainId, location: null }
   if (state.resolver !== null) return { ...state, ...inEns, inheritedResolver: null }
 

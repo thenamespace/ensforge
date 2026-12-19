@@ -5,11 +5,11 @@ import { type Address, decodeFunctionResult, encodeFunctionData, type Hex, multi
 
 import type * as EnsforgeError from "../../EnsforgeError.ts"
 import * as ResolverError from "../../ResolverError.ts"
-import { nonZero } from "../address.ts"
 import { fromViem, isRevert } from "../errors/fromViem.ts"
 import { fromRevert } from "../errors/revert.ts"
 import { l2LocationOf, l2Reader } from "../name/location.ts"
 import type { Parts } from "../name/parts.ts"
+import { l2ResolverOf } from "../namespace/l2Resolver.ts"
 import type { L2Location } from "../namespace/l2State.ts"
 import { call, readContract } from "../rpc/readContract.ts"
 import type { Reader } from "../rpc/reader.ts"
@@ -79,37 +79,6 @@ const resolveOnEthereum = Effect.fnUntraced(function*(
 
   return { resolver: resolved.resolver, results: answered }
 })
-
-// The resolver of a name on its L2: the one its registry records (Basenames, Linea Names), the registry itself
-// (Celonames, Durin), or the chain's shared NamePublicResolver (Namespace).
-const l2ResolverOf = (
-  reader: Reader,
-  location: L2Location,
-  parts: Parts
-): Effect.Effect<Address | null, EnsforgeError.EnsforgeError> => {
-  const namespaces = reader.ens.deployment.namespaces ?? {}
-
-  switch (location.id) {
-    case "basenames":
-    case "linea": {
-      const registry = namespaces[location.id]?.contracts.registry
-      if (registry === undefined) return Effect.succeed(null)
-
-      return readContract(reader, {
-        address: registry,
-        abi: Abis.v1.ensRegistry,
-        functionName: "resolver",
-        args: [parts.node],
-        contractKind: "registry"
-      }).pipe(Effect.map(nonZero))
-    }
-    case "celonames":
-    case "durin":
-      return Effect.succeed(location.registry)
-    case "namespace":
-      return Effect.succeed(namespaces.namespace?.chains[location.chainId]?.publicResolver ?? null)
-  }
-}
 
 // Each call to `resolver`, answered, or `undefined` when it reverts: a profile the resolver lacks.
 const callEach = (
