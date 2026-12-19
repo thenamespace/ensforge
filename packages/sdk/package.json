@@ -63,13 +63,16 @@
     "build": "tsc -b tsconfig.json && babel dist --plugins annotate-pure-calls --out-dir dist --source-maps",
     "codegen": "cd ../.. && node scripts/bin.ts codegen --dir packages/sdk"
   },
+  "dependencies": {
+    "@ensforge/contracts": "workspace:^"
+  },
   "peerDependencies": {
-    "effect": "^4.2.1"
+    "effect": "^4.2.1",
+    "viem": "^2.57.0"
   },
   "devDependencies": {
     "@effect/platform-node": "catalog:",
     "@effect/vitest": "catalog:",
-    "@ensforge/contracts": "workspace:^",
     "@types/node": "catalog:",
     "devnet": "catalog:",
     "effect": "catalog:",

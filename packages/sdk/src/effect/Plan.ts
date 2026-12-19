@@ -1,0 +1,180 @@
+/**
+ * Write plans: the transactions a write sends, step by step, as plain data. The same types as the Promise API, with
+ * failures in the error channel.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+import * as Effect from "effect/Effect"
+
+import * as internal from "../internal/plan/plan.ts"
+import * as schema from "../internal/plan/schema.ts"
+import * as Plan_ from "../Plan.ts"
+import type * as PlanError from "../PlanError.ts"
+
+/**
+ * The transactions a write sends, grouped into steps; see `Plan.Plan` in the Promise API.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type Plan = Plan_.Plan
+
+/**
+ * One contract call.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type Call = Plan_.Call
+
+/**
+ * Calls sent together.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type Step = Plan_.Step
+
+/**
+ * What the sender needs before the plan can succeed.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type Requirement = Plan_.Requirement
+
+/**
+ * Something the sender should know before sending.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type Warning = Plan_.Warning
+
+/**
+ * A cost of sending the plan, beyond the calls' own values.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type Fee = Plan_.Fee
+
+/**
+ * A contract the plan deploys.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type Deployment = Plan_.Deployment
+
+/**
+ * How far a sent plan got.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type Progress = Plan_.Progress
+
+/**
+ * The outcome of simulating a plan.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type Simulation = Plan_.Simulation
+
+/**
+ * The gas and value sending a plan takes.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type Estimate = Plan_.Estimate
+
+/**
+ * Where sent plans keep their progress.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type Storage = Plan_.Storage
+
+/**
+ * Checks whether a value has the shape of a plan.
+ *
+ * @stability stable
+ * @category guards
+ * @since 1.3.0
+ */
+export const isPlan: (u: unknown) => u is Plan_.Plan = Plan_.isPlan
+
+/**
+ * Writes a plan or its progress as JSON, bigints as decimal strings.
+ *
+ * @stability stable
+ * @category encoding
+ * @since 1.3.0
+ */
+export const toJson: (value: Plan_.Plan | Plan_.Progress) => string = Plan_.toJson
+
+/**
+ * Keeps progress in memory, for one process: the default storage.
+ *
+ * @stability stable
+ * @category constructors
+ * @since 1.3.0
+ */
+export const memoryStorage: () => Plan_.Storage = Plan_.memoryStorage
+
+/**
+ * Keeps progress in the browser's `localStorage`, under one key.
+ *
+ * @stability stable
+ * @category constructors
+ * @since 1.3.0
+ */
+export const localStorage: (key?: string) => Plan_.Storage = Plan_.localStorage
+
+/**
+ * Merges plans into one that sends them in order; see `Plan.merge` in the Promise API.
+ *
+ * @stability stable
+ * @category combinators
+ * @since 1.3.0
+ */
+export const merge = (
+  plans: readonly [Plan_.Plan, ...ReadonlyArray<Plan_.Plan>]
+): Effect.Effect<Plan_.Plan, PlanError.PlanError> => Effect.fromResult(internal.merge(plans))
+
+/**
+ * Reads a plan `Plan.toJson` wrote, failing with `PlanError` (`PlanInvalid`) when the text is not a plan.
+ *
+ * @stability stable
+ * @category encoding
+ * @since 1.3.0
+ */
+export const fromJson = (text: string): Effect.Effect<Plan_.Plan, PlanError.PlanError> =>
+  Effect.fromResult(schema.fromJson(text))
+
+/**
+ * Reads progress `Plan.toJson` wrote, failing with `PlanError` (`PlanInvalid`) when the text is not a plan's
+ * progress.
+ *
+ * @stability stable
+ * @category encoding
+ * @since 1.3.0
+ */
+export const progressFromJson = (text: string): Effect.Effect<Plan_.Progress, PlanError.PlanError> =>
+  Effect.fromResult(schema.progressFromJson(text))

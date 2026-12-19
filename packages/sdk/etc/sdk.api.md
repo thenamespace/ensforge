@@ -859,6 +859,404 @@ export {};
 
 ```ts
 /**
+ * The ensforge client: the ENS chain and deployment, how each chain is reached, and the wallet that signs. Every
+ * action takes one.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+import type { Deployments } from "@ensforge/contracts";
+import type * as Inspectable from "effect/Inspectable";
+import type * as Pipeable from "effect/Pipeable";
+import type { Account, Address, BlockTag, Chain, Client as ViemBaseClient, EIP1193RequestFn, Transport } from "viem";
+import type * as ConfigError from "./ConfigError.ts";
+import type * as Plan from "./Plan.ts";
+declare const TypeId: "~@ensforge/sdk/Ensforge";
+/**
+ * The ensforge client.
+ *
+ * **Details**
+ *
+ * An immutable value. Its per-chain viem clients are built on first use and shared by every action called with it,
+ * so concurrent reads on one chain share a multicall.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export interface Ensforge extends Pipeable.Pipeable, Inspectable.Inspectable {
+    readonly [TypeId]: typeof TypeId;
+    /** The chain ENS lives on, which selects the deployment. */
+    readonly chain: {
+        readonly id: number;
+        readonly name: string;
+    };
+    /** The ENS contracts on that chain. */
+    readonly deployment: Deployments.Profile;
+    /** The default signer's address, or `undefined` without a wallet or account. */
+    readonly account: Address | undefined;
+    /** The settings the client was made with, defaults filled in. */
+    readonly config: Ensforge.Config;
+}
+/**
+ * Types of `Ensforge.Ensforge`.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+export declare namespace Ensforge {
+    /**
+     * Options for `Ensforge.make`.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    interface Options {
+        /** The chain ENS lives on (`mainnet` or `sepolia` from `viem/chains`); it selects the deployment. */
+        readonly chain: Chain;
+        /**
+         * The ENS contracts. Required for chains ensforge does not ship, such as devnets and forks.
+         *
+         * @default `Deployments.get({ chainId: chain.id })`
+         */
+        readonly deployment?: Deployments.Profile | undefined;
+        /**
+         * RPC transports by chain id, the ENS chain included: `{ [mainnet.id]: http(url) }`. Reuse a viem client with
+         * `custom(client)`.
+         *
+         * @default each chain's public RPC (see `publicRpc`)
+         */
+        readonly transports?: Readonly<Record<number, Transport>> | undefined;
+        /**
+         * Use a chain's public RPC when `transports` has none for it: `chain`'s own for the ENS chain, and a built-in one
+         * for the chains L2 names live on. Public RPCs are rate limited: pass `transports` in production.
+         *
+         * @default true
+         */
+        readonly publicRpc?: boolean | undefined;
+        /**
+         * The wallet that signs on every chain, or a getter for a wallet that connects later. A getter receives the chain
+         * the write is sent on.
+         *
+         * @default none: writes need a local `account`
+         */
+        readonly wallet?: ViemClientLike | ((chainId: number) => ViemClientLike | undefined | Promise<ViemClientLike | undefined>) | undefined;
+        /**
+         * The signer. A local account (`privateKeyToAccount(key)`) signs on any chain itself, through that chain's
+         * transport. An address selects one of the wallet's accounts.
+         *
+         * @default the wallet's account
+         */
+        readonly account?: Account | Address | undefined;
+        /**
+         * Ask `wallet` to switch chains before a write on another chain. With `false`, a wallet on another chain fails
+         * the write with `WalletError` (`ChainMismatch`).
+         *
+         * @default true
+         */
+        readonly switchChain?: boolean | undefined;
+        /**
+         * Polling interval of the viem clients ensforge builds, in milliseconds.
+         *
+         * @default viem's (4 seconds)
+         */
+        readonly pollingInterval?: number | undefined;
+        /**
+         * How long the viem clients ensforge builds cache block numbers, in milliseconds.
+         *
+         * @default `pollingInterval`
+         */
+        readonly cacheTime?: number | undefined;
+        /**
+         * Off-chain resolution (CCIP-Read). `false` disables it. `gatewayUrls` replace the Universal Resolver's batch
+         * gateways, not the gateways of individual resolvers.
+         *
+         * @default the Universal Resolver's own batch gateway
+         */
+        readonly ccipRead?: {
+            readonly gatewayUrls?: ReadonlyArray<string> | undefined;
+        } | false | undefined;
+        /**
+         * Coalesce concurrent contract reads into multicall. `batchSize` is in calldata bytes, `wait` in milliseconds.
+         *
+         * @default { multicall: true }
+         */
+        readonly batch?: {
+            readonly multicall?: boolean | {
+                readonly batchSize?: number | undefined;
+                readonly wait?: number | undefined;
+            } | undefined;
+        } | undefined;
+        /**
+         * The block tag reads use by default.
+         *
+         * @default "latest"
+         */
+        readonly blockTag?: BlockTag | undefined;
+        /**
+         * Simulate writes before the wallet prompt.
+         *
+         * @default true
+         */
+        readonly simulate?: boolean | undefined;
+        /**
+         * Where sent plans keep their progress.
+         *
+         * @default Plan.memoryStorage()
+         */
+        readonly storage?: Plan.Storage | undefined;
+        /**
+         * Storage gateways for avatars and content-hash URLs.
+         *
+         * @default https://ipfs.io, https://arweave.net and https://api.gateway.ethswarm.org
+         */
+        readonly gateways?: Gateways | undefined;
+    }
+    /**
+     * The settings a client was made with, defaults filled in.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    interface Config {
+        readonly ccipRead: {
+            readonly gatewayUrls: ReadonlyArray<string>;
+        } | false;
+        readonly batch: {
+            readonly multicall: false | {
+                readonly batchSize: number;
+                readonly wait: number;
+            };
+        };
+        readonly blockTag: BlockTag;
+        readonly simulate: boolean;
+        readonly storage: Plan.Storage;
+        /** Gateway origins, without a trailing slash. */
+        readonly gateways: {
+            readonly [Protocol in keyof Gateways]-?: string;
+        };
+    }
+    /**
+     * HTTP gateways that turn decentralized-storage URIs (avatars, content hashes) into URLs a browser loads. Each is an
+     * origin, such as `https://ipfs.io`.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    interface Gateways {
+        /** For `ipfs://`, `ipns://` and bare CIDs. */
+        readonly ipfs?: string | undefined;
+        /** For `ar://`. */
+        readonly arweave?: string | undefined;
+        /** For `bzz://` content hashes. */
+        readonly swarm?: string | undefined;
+    }
+}
+/**
+ * A viem client ensforge reads with. viem's base client type keeps type checking fast; any `PublicClient` or
+ * `WalletClient` fits.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type ViemClient = ViemBaseClient<Transport, Chain | undefined>;
+/**
+ * A viem client as ensforge's options take it: any `PublicClient`, `WalletClient` or `createClient` client.
+ *
+ * **Details**
+ *
+ * It leaves out viem's generic `extend` and typed `request`, so app code that creates a client inline does not make
+ * the type checker infer viem's generics against them (about 120k type instantiations).
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type ViemClientLike = Pick<ViemBaseClient<Transport, Chain | undefined, Account | undefined>, "account" | "batch" | "cacheTime" | "ccipRead" | "chain" | "key" | "name" | "pollingInterval" | "transport" | "type" | "uid"> & {
+    readonly request: EIP1193RequestFn;
+};
+/**
+ * Checks whether a value is an ensforge client.
+ *
+ * @stability stable
+ * @category guards
+ * @since 1.3.0
+ */
+export declare const isEnsforge: (u: unknown) => u is Ensforge;
+/**
+ * Makes an ensforge client.
+ *
+ * **Details**
+ *
+ * - `chain` selects the ENS deployment (mainnet, Sepolia); other chains need `deployment`.
+ * - Each chain is read through `transports`, or its public RPC when `transports` has none for it (`publicRpc`), so
+ *   names that live on an L2 work without setup.
+ * - `wallet` signs on every chain, switching chains before a write. A local `account` signs on any chain itself.
+ *
+ * **Gotchas**
+ *
+ * - Throws `ConfigError` (`UnknownChain`) when the chain has no built-in deployment and none is given.
+ * - Throws `ConfigError` (`InvalidDeployment`) when `deployment` is invalid or for another chain.
+ * - Throws `ConfigError` (`ChainNotConfigured`) when the ENS chain has no transport and `publicRpc` is `false`.
+ *
+ * **Example** (Reading with public RPCs)
+ *
+ * ```ts import.meta.vitest
+ * import { Ensforge } from "@ensforge/sdk"
+ * import { mainnet } from "viem/chains"
+ *
+ * const ens = Ensforge.make({ chain: mainnet })
+ *
+ * ens.deployment.name // => "mainnet"
+ * ens.config.blockTag // => "latest"
+ * ```
+ *
+ * **Example** (A devnet)
+ *
+ * ```ts
+ * import { Deployments } from "@ensforge/contracts"
+ * import { Ensforge } from "@ensforge/sdk"
+ * import { http } from "viem"
+ * import { foundry } from "viem/chains"
+ *
+ * const ens = Ensforge.make({
+ *   chain: foundry,
+ *   transports: { [foundry.id]: http("http://127.0.0.1:8545") },
+ *   deployment: devnetProfile
+ * })
+ * ```
+ *
+ * @stability stable
+ * @category constructors
+ * @since 1.3.0
+ */
+export declare function make(options: Ensforge.Options): Ensforge;
+/**
+ * Types of `Ensforge.make`.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+export declare namespace make {
+    /**
+     * What `Ensforge.make` throws.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    type ErrorType = ConfigError.ConfigError;
+}
+/**
+ * Makes an ensforge client that reads, and signs when it has an account, through an existing viem client.
+ *
+ * **Details**
+ *
+ * The client's chain selects the deployment. Other chains are reached as `Ensforge.make` reaches them.
+ *
+ * **Gotchas**
+ *
+ * - Throws `ConfigError` (`InvalidOption`) when the client has no `chain`.
+ * - Throws `ConfigError` (`UnknownChain`, `InvalidDeployment`) as `Ensforge.make` does.
+ *
+ * **Example** (From a viem client)
+ *
+ * ```ts import.meta.vitest
+ * import { Ensforge } from "@ensforge/sdk"
+ * import { createPublicClient, http } from "viem"
+ * import { mainnet } from "viem/chains"
+ *
+ * const ens = Ensforge.fromViem(createPublicClient({ chain: mainnet, transport: http() }))
+ *
+ * ens.chain.id // => 1
+ * ```
+ *
+ * @stability stable
+ * @category constructors
+ * @since 1.3.0
+ */
+export declare function fromViem(client: ViemClientLike, options?: fromViem.Options): Ensforge;
+/**
+ * Types of `Ensforge.fromViem`.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+export declare namespace fromViem {
+    /**
+     * Options for `Ensforge.fromViem`: those of `Ensforge.make`, but the chain and wallet come from the client.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    interface Options extends Omit<Ensforge.Options, "chain" | "wallet"> {
+    }
+    /**
+     * What `Ensforge.fromViem` throws.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    type ErrorType = ConfigError.ConfigError;
+}
+/**
+ * The viem client ensforge reads a chain with, the ENS chain's by default: an escape hatch for calls ensforge does
+ * not make.
+ *
+ * **Gotchas**
+ *
+ * - Throws `ConfigError` (`ChainNotConfigured`) when ensforge cannot reach the chain: no transport, and no public RPC.
+ *
+ * **Example** (Reading the block number)
+ *
+ * ```ts import.meta.vitest
+ * import { Ensforge } from "@ensforge/sdk"
+ * import { mainnet } from "viem/chains"
+ *
+ * const client = Ensforge.viemClient(Ensforge.make({ chain: mainnet }))
+ *
+ * client.chain?.id // => 1
+ * ```
+ *
+ * @stability stable
+ * @category getters
+ * @since 1.3.0
+ */
+export declare function viemClient(ens: Ensforge, options?: viemClient.Options): ViemClient;
+/**
+ * Types of `Ensforge.viemClient`.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+export declare namespace viemClient {
+    /**
+     * Options for `Ensforge.viemClient`.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    interface Options {
+        /** The chain to read; the ENS chain when unset. */
+        readonly chainId?: number | undefined;
+    }
+    /**
+     * What `Ensforge.viemClient` throws.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    type ErrorType = ConfigError.ConfigError;
+}
+/**
  * The version of `@ensforge/sdk` that is running.
  *
  * **Example** (Reading the version)
@@ -874,6 +1272,7 @@ export {};
  * @since 1.3.0
  */
 export declare const version: string;
+export {};
 ```
 
 ## EnsforgeError.d.ts
@@ -1993,6 +2392,376 @@ export declare const isNameError: (u: unknown) => u is NameError;
 export {};
 ```
 
+## Plan.d.ts
+
+```ts
+import type { Address, Hex } from "viem";
+import type * as EnsforgeError from "./EnsforgeError.ts";
+import type * as PlanError from "./PlanError.ts";
+/**
+ * The transactions a write sends, grouped into steps, with what they need and what they cost.
+ *
+ * **Details**
+ *
+ * A plan is plain data. `Plan.toJson` and `Plan.fromJson` move it between processes, such as a server that prepares
+ * and a browser that signs.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export interface Plan {
+    /** A random id, under which `Plan.Storage` keeps the plan's progress. */
+    readonly id: string;
+    /** The public function that prepared it, such as `"Record.set"`; merged plans join theirs with `+`. */
+    readonly operation: string;
+    /** The chain its calls are sent on. */
+    readonly chainId: number;
+    /** The account it was prepared for, or `undefined` when any account may send it. */
+    readonly account?: Address | undefined;
+    readonly steps: ReadonlyArray<Step>;
+    /** Every step's calls, in order. */
+    readonly calls: ReadonlyArray<Call>;
+    readonly requirements: ReadonlyArray<Requirement>;
+    readonly warnings: ReadonlyArray<Warning>;
+    /** Contracts the plan deploys, at the addresses they get. */
+    readonly deploys: ReadonlyArray<Deployment>;
+    readonly fees?: ReadonlyArray<Fee> | undefined;
+}
+/**
+ * One contract call.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export interface Call {
+    readonly to: Address;
+    readonly data: Hex;
+    /** Wei sent with the call. */
+    readonly value: bigint;
+}
+/**
+ * Calls sent together: in one transaction each, or in one batch when the wallet supports it.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export interface Step {
+    /** Unique within the plan. */
+    readonly id: string;
+    /** What the step does, for a progress display. */
+    readonly description: string;
+    readonly calls: ReadonlyArray<Call>;
+    /** Chain time the step waits for before it is sent, such as a registration's commitment age. */
+    readonly waitFor?: {
+        readonly seconds: bigint;
+        /** The block timestamp the wait counts from; the previous step's confirmation when unset. */
+        readonly since?: bigint | undefined;
+    } | undefined;
+    /** `"signer"` when the step must be sent by the signer itself, not by a route acting for it. */
+    readonly from?: "signer" | undefined;
+    /** A gas limit for the step's transaction, when the planner knows better than an estimate. */
+    readonly gas?: bigint | undefined;
+}
+/**
+ * What the sender needs before the plan can succeed: a balance, or a token approval.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type Requirement = {
+    readonly kind: "balance";
+    readonly amount: bigint;
+    /** The ERC-20 token, or ETH when unset. */
+    readonly token?: Address | undefined;
+    /** Whose balance; the sender's when unset. */
+    readonly account?: Address | undefined;
+} | {
+    readonly kind: "approval";
+    readonly token: Address;
+    readonly spender: Address;
+    readonly amount: bigint;
+};
+/**
+ * Something the sender should know before sending, such as a name that expires soon.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export interface Warning {
+    readonly code: string;
+    readonly message: string;
+}
+/**
+ * A cost of sending the plan, beyond the calls' own values.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export interface Fee {
+    readonly kind: "gas" | "execution" | "bridge";
+    readonly token: Address | "native";
+    readonly amount: bigint;
+    readonly maximum: bigint;
+    /** Whether a paymaster or relayer pays it. */
+    readonly sponsored: boolean;
+}
+/**
+ * A contract the plan deploys.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export interface Deployment {
+    readonly contract: "resolver" | "registry";
+    readonly address: Address;
+}
+/**
+ * How far a sent plan got: the steps submitted, with their transaction hashes, and how it ended.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export interface Progress {
+    readonly plan: Plan;
+    readonly status: "pending" | "completed" | "failed";
+    /** Transaction hashes by step id. */
+    readonly submitted: Readonly<Record<string, ReadonlyArray<Hex>>>;
+    /** Wallet batch ids (EIP-5792) by step id. */
+    readonly bundles: Readonly<Record<string, string>>;
+    /** Off-chain write references (ERC-7884) by step id. */
+    readonly references: Readonly<Record<string, string>>;
+    /** The failure's message, when `status` is `"failed"`. */
+    readonly error?: string | undefined;
+    /** When the progress last changed, in milliseconds since the epoch. */
+    readonly updatedAt: number;
+}
+/**
+ * The outcome of simulating every step of a plan, without sending it.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export interface Simulation {
+    /** Whether every step would succeed. */
+    readonly ok: boolean;
+    readonly plan: Plan;
+    readonly steps: ReadonlyArray<{
+        readonly id: string;
+        readonly ok: boolean;
+        /** Why the step would fail. */
+        readonly error?: EnsforgeError.EnsforgeError | undefined;
+    }>;
+}
+/**
+ * The gas and value sending a plan takes.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export interface Estimate {
+    readonly plan: Plan;
+    /** Gas for every step, with ensforge's headroom added. */
+    readonly gas: bigint;
+    /** Wei the calls send. */
+    readonly value: bigint;
+}
+/**
+ * Where sent plans keep their progress, so a write interrupted by a reload resumes instead of sending twice.
+ *
+ * **Details**
+ *
+ * A Promise interface, so any store fits: `localStorage`, a `fetch` API, a database client. Sending saves progress
+ * best effort: a store that fails never fails the write.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export interface Storage {
+    readonly get: (id: string) => Promise<Progress | undefined>;
+    readonly set: (progress: Progress) => Promise<void>;
+    readonly delete: (id: string) => Promise<void>;
+    readonly list: () => Promise<ReadonlyArray<Progress>>;
+}
+/**
+ * Checks whether a value has the shape of a plan.
+ *
+ * @stability stable
+ * @category guards
+ * @since 1.3.0
+ */
+export declare const isPlan: (u: unknown) => u is Plan;
+/**
+ * Merges plans into one that sends them in order, so a wallet can batch them.
+ *
+ * **Details**
+ *
+ * Step ids are prefixed with the plan's position (`"0.commit"`), and `operation` joins the plans' operations with
+ * `+`. The merged plan has a new id.
+ *
+ * **Gotchas**
+ *
+ * - Throws `PlanError` (`PlanChainMismatch`) when the plans are for different chains.
+ * - Throws `PlanError` (`PlanAccountMismatch`) when they are for different accounts.
+ *
+ * **Example** (Merging two plans)
+ *
+ * ```ts import.meta.vitest
+ * import { Plan } from "@ensforge/sdk"
+ *
+ * const plan = (operation: string): Plan.Plan => ({
+ *   id: operation,
+ *   operation,
+ *   chainId: 1,
+ *   steps: [{ id: "set", description: operation, calls: [] }],
+ *   calls: [],
+ *   requirements: [],
+ *   warnings: [],
+ *   deploys: []
+ * })
+ *
+ * const merged = Plan.merge([plan("Record.set"), plan("Name.transfer")])
+ *
+ * merged.operation // => "Record.set+Name.transfer"
+ * merged.steps.map((step) => step.id) // => ["0.set", "1.set"]
+ * ```
+ *
+ * @stability stable
+ * @category combinators
+ * @since 1.3.0
+ */
+export declare function merge(plans: readonly [Plan, ...ReadonlyArray<Plan>]): Plan;
+/**
+ * Types of `Plan.merge`.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+export declare namespace merge {
+    /**
+     * What `Plan.merge` throws.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    type ErrorType = PlanError.PlanError;
+}
+/**
+ * Writes a plan or its progress as JSON, bigints as decimal strings.
+ *
+ * **Example** (A plan as JSON)
+ *
+ * ```ts import.meta.vitest
+ * import { Plan } from "@ensforge/sdk"
+ *
+ * const plan: Plan.Plan = {
+ *   id: "p1",
+ *   operation: "Record.set",
+ *   chainId: 1,
+ *   steps: [],
+ *   calls: [],
+ *   requirements: [{ kind: "balance", amount: 10n }],
+ *   warnings: [],
+ *   deploys: []
+ * }
+ *
+ * Plan.fromJson(Plan.toJson(plan)).requirements // => [{ kind: "balance", amount: 10n }]
+ * ```
+ *
+ * @stability stable
+ * @category encoding
+ * @since 1.3.0
+ */
+export declare const toJson: (value: Plan | Progress) => string;
+/**
+ * Reads a plan `Plan.toJson` wrote, checking its shape.
+ *
+ * **Gotchas**
+ *
+ * - Throws `PlanError` (`PlanInvalid`) when the text is not a plan.
+ *
+ * @stability stable
+ * @category encoding
+ * @since 1.3.0
+ */
+export declare function fromJson(text: string): Plan;
+/**
+ * Types of `Plan.fromJson`.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+export declare namespace fromJson {
+    /**
+     * What `Plan.fromJson` throws.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    type ErrorType = PlanError.PlanError;
+}
+/**
+ * Reads progress `Plan.toJson` wrote, checking its shape.
+ *
+ * **Gotchas**
+ *
+ * - Throws `PlanError` (`PlanInvalid`) when the text is not a plan's progress.
+ *
+ * @stability stable
+ * @category encoding
+ * @since 1.3.0
+ */
+export declare function progressFromJson(text: string): Progress;
+/**
+ * Types of `Plan.progressFromJson`.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+export declare namespace progressFromJson {
+    /**
+     * What `Plan.progressFromJson` throws.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    type ErrorType = PlanError.PlanError;
+}
+/**
+ * Keeps progress in memory, for one process: the default storage.
+ *
+ * @stability stable
+ * @category constructors
+ * @since 1.3.0
+ */
+export declare const memoryStorage: () => Storage;
+/**
+ * Keeps progress in the browser's `localStorage`, under one key, so a write resumes after a reload.
+ *
+ * **Details**
+ *
+ * Every method rejects where `localStorage` is unavailable, such as Node without a storage file.
+ *
+ * @stability stable
+ * @category constructors
+ * @since 1.3.0
+ */
+export declare const localStorage: (key?: string) => Storage;
+```
+
 ## PlanError.d.ts
 
 ```ts
@@ -2877,6 +3646,313 @@ export declare const isWalletError: (u: unknown) => u is WalletError;
 export {};
 ```
 
+## Write.d.ts
+
+```ts
+import type * as Inspectable from "effect/Inspectable";
+import type * as Pipeable from "effect/Pipeable";
+import type * as Types from "effect/Types";
+import type { Account, Address, Hex, TransactionReceipt } from "viem";
+import type * as ChainError from "./ChainError.ts";
+import type * as ConfigError from "./ConfigError.ts";
+import type * as Ensforge from "./Ensforge.ts";
+import type * as EnsforgeError from "./EnsforgeError.ts";
+import type * as GatewayError from "./GatewayError.ts";
+import type * as Plan from "./Plan.ts";
+import type * as PlanError from "./PlanError.ts";
+import type * as WalletError from "./WalletError.ts";
+declare const TypeId: "~@ensforge/sdk/Write";
+/**
+ * A write ensforge can send: a value that becomes a plan when sent, returning `A` and failing with `E` beyond the
+ * failures every send can have.
+ *
+ * **Details**
+ *
+ * Making a write sends nothing. `Write.send` plans it against current state, simulates it and sends it.
+ * `Write.prepare` returns the plan without sending it.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export interface Write<out A = void, out E = never> extends Pipeable.Pipeable, Inspectable.Inspectable {
+    readonly [TypeId]: {
+        readonly _A: Types.Covariant<A>;
+        readonly _E: Types.Covariant<E>;
+    };
+    /** The public function that made it, such as `"Record.set"`. */
+    readonly operation: string;
+}
+/**
+ * Types of `Write.Write`.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+export declare namespace Write {
+    /**
+     * Any write.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    type Any = Write<any, any>;
+    /**
+     * What sending `W` returns: a write's value, a tuple of values for a tuple of writes, nothing for a plan.
+     *
+     * @stability stable
+     * @category type-level
+     * @since 1.3.0
+     */
+    type Success<W> = W extends Write<infer A, infer _E> ? A : W extends Plan.Plan ? void : W extends ReadonlyArray<unknown> ? {
+        -readonly [K in keyof W]: Success<W[K]>;
+    } : never;
+    /**
+     * The failures `W`'s planner and known reverts have: the union for a tuple, any ensforge error for a plan.
+     *
+     * @stability stable
+     * @category type-level
+     * @since 1.3.0
+     */
+    type Error<W> = W extends Write<infer _A, infer E> ? E : W extends Plan.Plan ? EnsforgeError.EnsforgeError : W extends ReadonlyArray<infer Member> ? Error<Member> : never;
+    /**
+     * The failures any send can have, whatever it sends.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    type SendError = ChainError.ChainError | WalletError.WalletError | PlanError.PlanError | ConfigError.ConfigError | GatewayError.GatewayError;
+    /**
+     * A step's progress, reported to `onStep` as it happens.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    interface Event {
+        readonly planId: string;
+        readonly step: Plan.Step;
+        readonly status: "waiting" | "submitted" | "confirmed" | "failed";
+        /** The step's transactions, once submitted. */
+        readonly hashes?: ReadonlyArray<Hex> | undefined;
+        readonly error?: EnsforgeError.EnsforgeError | undefined;
+    }
+    /**
+     * What a sent write returns.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    interface Result<A> {
+        /** The write's own value, such as a deployed resolver's address. */
+        readonly value: A;
+        readonly plan: Plan.Plan;
+        /** The last transaction's hash. */
+        readonly hash: Hex;
+        /** Every transaction's hash, in order. */
+        readonly hashes: ReadonlyArray<Hex>;
+        /** The receipts the send waited for; the last one's unless `confirmations` is `0`. */
+        readonly receipts: ReadonlyArray<TransactionReceipt>;
+    }
+}
+/**
+ * Checks whether a value is a write.
+ *
+ * @stability stable
+ * @category guards
+ * @since 1.3.0
+ */
+export declare const isWrite: (u: unknown) => u is Write.Any;
+/**
+ * Makes a write from contract calls, sent in order as one step: for calls ensforge has no function for.
+ *
+ * **Details**
+ *
+ * The write is sent on the client's ENS chain unless `chainId` says otherwise. It goes through the same pipeline as
+ * every ensforge write: simulation, progress, receipts, and reverts decoded against every ENS contract error.
+ *
+ * **Example** (A custom call)
+ *
+ * ```ts import.meta.vitest
+ * import { Write } from "@ensforge/sdk"
+ *
+ * const write = Write.fromCalls({
+ *   operation: "Custom.ping",
+ *   calls: [{ to: "0x0000000000000000000000000000000000000001", data: "0x" }]
+ * })
+ *
+ * write.operation // => "Custom.ping"
+ * Write.isWrite(write) // => true
+ * ```
+ *
+ * @stability stable
+ * @category constructors
+ * @since 1.3.0
+ */
+export declare const fromCalls: (options: fromCalls.Options) => Write<void, EnsforgeError.EnsforgeError>;
+/**
+ * Types of `Write.fromCalls`.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+export declare namespace fromCalls {
+    /**
+     * Options for `Write.fromCalls`.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    interface Options {
+        readonly calls: ReadonlyArray<{
+            readonly to: Address;
+            readonly data: Hex;
+            readonly value?: bigint | undefined;
+        }>;
+        /** The chain the calls are sent on; the client's ENS chain when unset. */
+        readonly chainId?: number | undefined;
+        /** Names the write in its plan and errors. */
+        readonly operation?: string | undefined;
+        /** The step's description, for a progress display. */
+        readonly description?: string | undefined;
+    }
+}
+/**
+ * Plans, simulates and sends a write, writes merged into one plan, or a plan prepared before, then waits for the
+ * receipts.
+ *
+ * **Details**
+ *
+ * - Steps are sent in order, one transaction per call, each after the previous one's receipt.
+ * - Progress is saved to `ens.config.storage` after every submission, so `Write.resume` continues a send that was
+ *   interrupted.
+ * - A failing simulation stops the send before the wallet prompt, with the decoded revert.
+ *
+ * **Example** (Sending calls)
+ *
+ * ```ts
+ * import { Ensforge, Write } from "@ensforge/sdk"
+ * import { mainnet } from "viem/chains"
+ *
+ * const ens = Ensforge.make({ chain: mainnet, wallet: walletClient })
+ * const { hash } = await Write.send(ens, Write.fromCalls({ calls: [{ to, data }] }))
+ * ```
+ *
+ * @stability stable
+ * @category sending
+ * @since 1.3.0
+ */
+export declare function send<const W extends Write.Any | Plan.Plan | readonly [Write.Any, ...ReadonlyArray<Write.Any>]>(ens: Ensforge.Ensforge, write: W, options?: send.Options): Promise<Write.Result<Write.Success<W>>>;
+/**
+ * Types of `Write.send`.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+export declare namespace send {
+    /**
+     * Options for `Write.send`.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    interface Options {
+        /** The signer, when not the client's. */
+        readonly account?: Account | Address | undefined;
+        /**
+         * Simulate before the wallet prompt.
+         *
+         * @default the client's `simulate`
+         */
+        readonly simulate?: boolean | undefined;
+        /**
+         * Confirmations to wait for on the last transaction. `0` resolves once every transaction is submitted.
+         *
+         * @default 1
+         */
+        readonly confirmations?: number | undefined;
+        /** How long to wait for each receipt, in milliseconds. */
+        readonly timeout?: number | undefined;
+        readonly onStep?: ((event: Write.Event) => void) | undefined;
+        readonly signal?: AbortSignal | undefined;
+    }
+    /**
+     * What `Write.send` rejects with for `W`.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    type ErrorType<W> = Write.Error<W> | Write.SendError;
+}
+/**
+ * Plans a write, or writes merged in order, against current state, without sending it.
+ *
+ * @stability stable
+ * @category sending
+ * @since 1.3.0
+ */
+export declare function prepare<const W extends Write.Any | readonly [Write.Any, ...ReadonlyArray<Write.Any>]>(ens: Ensforge.Ensforge, write: W, options?: prepare.Options): Promise<Plan.Plan>;
+/**
+ * Types of `Write.prepare`.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+export declare namespace prepare {
+    /**
+     * Options for `Write.prepare`, `Write.simulate` and `Write.estimateGas`.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    interface Options {
+        /** The account to plan for, when not the client's. */
+        readonly account?: Account | Address | undefined;
+        readonly signal?: AbortSignal | undefined;
+    }
+}
+/**
+ * Simulates every step of a write or a plan in order, without sending it.
+ *
+ * **Details**
+ *
+ * Steps after a wait are simulated in later blocks, timed after the wait, when the node supports it; otherwise only
+ * the steps before the first wait.
+ *
+ * @stability stable
+ * @category sending
+ * @since 1.3.0
+ */
+export declare function simulate(ens: Ensforge.Ensforge, write: Write.Any | Plan.Plan | readonly [Write.Any, ...ReadonlyArray<Write.Any>], options?: prepare.Options): Promise<Plan.Simulation>;
+/**
+ * The gas and value sending a write or a plan takes, with the headroom ensforge sends each call with.
+ *
+ * @stability stable
+ * @category sending
+ * @since 1.3.0
+ */
+export declare function estimateGas(ens: Ensforge.Ensforge, write: Write.Any | Plan.Plan | readonly [Write.Any, ...ReadonlyArray<Write.Any>], options?: prepare.Options): Promise<Plan.Estimate>;
+/**
+ * Continues a send that was interrupted, from its saved progress or its plan id: confirms the steps it submitted and
+ * sends the rest.
+ *
+ * @stability stable
+ * @category sending
+ * @since 1.3.0
+ */
+export declare function resume(ens: Ensforge.Ensforge, target: {
+    readonly id: string;
+} | Plan.Progress, options?: send.Options): Promise<Write.Result<void>>;
+export {};
+```
+
 ## effect/AuthorizationError.d.ts
 
 ```ts
@@ -2929,12 +4005,122 @@ export * from "../DnsError.ts";
 
 ```ts
 /**
- * Facts about the running ensforge package, shared with the Promise API: the same values.
+ * The ensforge client as an Effect service: the same client as the Promise API, provided once to every action.
  *
  * @stability stable
  * @since 1.3.0
  */
-export * from "../Ensforge.ts";
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import type * as ConfigError from "../ConfigError.ts";
+import * as Root from "../Ensforge.ts";
+/**
+ * A viem client ensforge reads with; see `ViemClient` in the Promise API.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type ViemClient = Root.ViemClient;
+/**
+ * A viem client as ensforge's options take it; see `ViemClientLike` in the Promise API.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type ViemClientLike = Root.ViemClientLike;
+/**
+ * Checks whether a value is an ensforge client.
+ *
+ * @stability stable
+ * @category guards
+ * @since 1.3.0
+ */
+export declare const isEnsforge: (u: unknown) => u is Root.Ensforge;
+/**
+ * The version of `@ensforge/sdk` that is running.
+ *
+ * @stability stable
+ * @category constants
+ * @since 1.3.0
+ */
+export declare const version: string;
+declare const Ensforge_base: Context.ServiceClass<Ensforge, "@ensforge/sdk/Ensforge", Root.Ensforge>;
+/**
+ * The client every Effect action reads: the service identifier, whose value is an `Ensforge` from the Promise API.
+ *
+ * **Details**
+ *
+ * Provide it with `Ensforge.layer`, `Ensforge.layerViem`, or `Layer.succeed(Ensforge.Ensforge, ens)` for a client you
+ * already made.
+ *
+ * **Example** (Providing the client)
+ *
+ * ```ts import.meta.vitest
+ * import { Effect } from "effect"
+ * import { Ensforge } from "@ensforge/sdk/effect"
+ * import { mainnet } from "viem/chains"
+ *
+ * const program = Effect.gen(function*() {
+ *   const ens = yield* Ensforge.Ensforge
+ *
+ *   return ens.chain.id
+ * })
+ *
+ * Effect.runSync(program.pipe(Effect.provide(Ensforge.layer({ chain: mainnet })))) // => 1
+ * ```
+ *
+ * @stability stable
+ * @category services
+ * @since 1.3.0
+ */
+export declare class Ensforge extends Ensforge_base {
+}
+/**
+ * Makes an ensforge client; see `Ensforge.make` in the Promise API.
+ *
+ * @stability stable
+ * @category constructors
+ * @since 1.3.0
+ */
+export declare const make: (options: Root.Ensforge.Options) => Effect.Effect<Root.Ensforge, ConfigError.ConfigError>;
+/**
+ * Makes an ensforge client that reads, and signs when it has an account, through an existing viem client; see
+ * `Ensforge.fromViem` in the Promise API.
+ *
+ * @stability stable
+ * @category constructors
+ * @since 1.3.0
+ */
+export declare const fromViem: (client: Root.ViemClientLike, options?: Root.fromViem.Options) => Effect.Effect<Root.Ensforge, ConfigError.ConfigError>;
+/**
+ * A layer that makes the client with `make`.
+ *
+ * @stability stable
+ * @category layers
+ * @since 1.3.0
+ */
+export declare const layer: (options: Root.Ensforge.Options) => Layer.Layer<Ensforge, ConfigError.ConfigError>;
+/**
+ * A layer that makes the client with `fromViem`.
+ *
+ * @stability stable
+ * @category layers
+ * @since 1.3.0
+ */
+export declare const layerViem: (client: Root.ViemClientLike, options?: Root.fromViem.Options) => Layer.Layer<Ensforge, ConfigError.ConfigError>;
+/**
+ * The viem client the provided ensforge client reads a chain with, the ENS chain's by default; see
+ * `Ensforge.viemClient` in the Promise API.
+ *
+ * @stability stable
+ * @category getters
+ * @since 1.3.0
+ */
+export declare const viemClient: (options?: Root.viemClient.Options) => Effect.Effect<Root.ViemClient, ConfigError.ConfigError, Ensforge>;
+export {};
 ```
 
 ## effect/EnsforgeError.d.ts
@@ -2985,6 +4171,166 @@ export * from "../InputError.ts";
 export * from "../NameError.ts";
 ```
 
+## effect/Plan.d.ts
+
+```ts
+/**
+ * Write plans: the transactions a write sends, step by step, as plain data. The same types as the Promise API, with
+ * failures in the error channel.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+import * as Effect from "effect/Effect";
+import * as Plan_ from "../Plan.ts";
+import type * as PlanError from "../PlanError.ts";
+/**
+ * The transactions a write sends, grouped into steps; see `Plan.Plan` in the Promise API.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type Plan = Plan_.Plan;
+/**
+ * One contract call.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type Call = Plan_.Call;
+/**
+ * Calls sent together.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type Step = Plan_.Step;
+/**
+ * What the sender needs before the plan can succeed.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type Requirement = Plan_.Requirement;
+/**
+ * Something the sender should know before sending.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type Warning = Plan_.Warning;
+/**
+ * A cost of sending the plan, beyond the calls' own values.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type Fee = Plan_.Fee;
+/**
+ * A contract the plan deploys.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type Deployment = Plan_.Deployment;
+/**
+ * How far a sent plan got.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type Progress = Plan_.Progress;
+/**
+ * The outcome of simulating a plan.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type Simulation = Plan_.Simulation;
+/**
+ * The gas and value sending a plan takes.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type Estimate = Plan_.Estimate;
+/**
+ * Where sent plans keep their progress.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type Storage = Plan_.Storage;
+/**
+ * Checks whether a value has the shape of a plan.
+ *
+ * @stability stable
+ * @category guards
+ * @since 1.3.0
+ */
+export declare const isPlan: (u: unknown) => u is Plan_.Plan;
+/**
+ * Writes a plan or its progress as JSON, bigints as decimal strings.
+ *
+ * @stability stable
+ * @category encoding
+ * @since 1.3.0
+ */
+export declare const toJson: (value: Plan_.Plan | Plan_.Progress) => string;
+/**
+ * Keeps progress in memory, for one process: the default storage.
+ *
+ * @stability stable
+ * @category constructors
+ * @since 1.3.0
+ */
+export declare const memoryStorage: () => Plan_.Storage;
+/**
+ * Keeps progress in the browser's `localStorage`, under one key.
+ *
+ * @stability stable
+ * @category constructors
+ * @since 1.3.0
+ */
+export declare const localStorage: (key?: string) => Plan_.Storage;
+/**
+ * Merges plans into one that sends them in order; see `Plan.merge` in the Promise API.
+ *
+ * @stability stable
+ * @category combinators
+ * @since 1.3.0
+ */
+export declare const merge: (plans: readonly [Plan_.Plan, ...ReadonlyArray<Plan_.Plan>]) => Effect.Effect<Plan_.Plan, PlanError.PlanError>;
+/**
+ * Reads a plan `Plan.toJson` wrote, failing with `PlanError` (`PlanInvalid`) when the text is not a plan.
+ *
+ * @stability stable
+ * @category encoding
+ * @since 1.3.0
+ */
+export declare const fromJson: (text: string) => Effect.Effect<Plan_.Plan, PlanError.PlanError>;
+/**
+ * Reads progress `Plan.toJson` wrote, failing with `PlanError` (`PlanInvalid`) when the text is not a plan's
+ * progress.
+ *
+ * @stability stable
+ * @category encoding
+ * @since 1.3.0
+ */
+export declare const progressFromJson: (text: string) => Effect.Effect<Plan_.Progress, PlanError.PlanError>;
+```
+
 ## effect/PlanError.d.ts
 
 ```ts
@@ -3031,6 +4377,89 @@ export * from "../ResolverError.ts";
  * @since 1.3.0
  */
 export * from "../WalletError.ts";
+```
+
+## effect/Write.d.ts
+
+```ts
+/**
+ * Writes: what ensforge sends, as values you prepare, simulate, estimate and send, with the client read from the
+ * `Ensforge` service and failures in the error channel.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+import * as Effect from "effect/Effect";
+import type * as EnsforgeError from "../EnsforgeError.ts";
+import type * as Plan from "../Plan.ts";
+import * as Root from "../Write.ts";
+import { Ensforge } from "./Ensforge.ts";
+/**
+ * A write ensforge can send; see `Write.Write` in the Promise API.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type Write<A = void, E = never> = Root.Write<A, E>;
+/**
+ * Checks whether a value is a write.
+ *
+ * @stability stable
+ * @category guards
+ * @since 1.3.0
+ */
+export declare const isWrite: (u: unknown) => u is Root.Write.Any;
+/**
+ * Makes a write from contract calls, sent in order as one step; see `Write.fromCalls` in the Promise API.
+ *
+ * @stability stable
+ * @category constructors
+ * @since 1.3.0
+ */
+export declare const fromCalls: (options: Root.fromCalls.Options) => Root.Write<void, EnsforgeError.EnsforgeError>;
+/**
+ * Plans, simulates and sends a write, writes merged into one plan, or a plan; see `Write.send` in the Promise API.
+ *
+ * @stability stable
+ * @category sending
+ * @since 1.3.0
+ */
+export declare const send: <const W extends Root.Write.Any | Plan.Plan | readonly [Root.Write.Any, ...ReadonlyArray<Root.Write.Any>]>(write: W, options?: Omit<Root.send.Options, "signal">) => Effect.Effect<Root.Write.Result<Root.Write.Success<W>>, Root.send.ErrorType<W>, Ensforge>;
+/**
+ * Plans a write, or writes merged in order, without sending it; see `Write.prepare` in the Promise API.
+ *
+ * @stability stable
+ * @category sending
+ * @since 1.3.0
+ */
+export declare const prepare: <const W extends Root.Write.Any | readonly [Root.Write.Any, ...ReadonlyArray<Root.Write.Any>]>(write: W, options?: Omit<Root.prepare.Options, "signal">) => Effect.Effect<Plan.Plan, Root.Write.Error<W> | Root.Write.SendError, Ensforge>;
+/**
+ * Simulates every step of a write or a plan in order; see `Write.simulate` in the Promise API.
+ *
+ * @stability stable
+ * @category sending
+ * @since 1.3.0
+ */
+export declare const simulate: <const W extends Root.Write.Any | Plan.Plan | readonly [Root.Write.Any, ...ReadonlyArray<Root.Write.Any>]>(write: W, options?: Omit<Root.prepare.Options, "signal">) => Effect.Effect<Plan.Simulation, Root.Write.Error<W> | Root.Write.SendError, Ensforge>;
+/**
+ * The gas and value sending a write or a plan takes; see `Write.estimateGas` in the Promise API.
+ *
+ * @stability stable
+ * @category sending
+ * @since 1.3.0
+ */
+export declare const estimateGas: <const W extends Root.Write.Any | Plan.Plan | readonly [Root.Write.Any, ...ReadonlyArray<Root.Write.Any>]>(write: W, options?: Omit<Root.prepare.Options, "signal">) => Effect.Effect<Plan.Estimate, Root.Write.Error<W> | Root.Write.SendError, Ensforge>;
+/**
+ * Continues a send that was interrupted; see `Write.resume` in the Promise API.
+ *
+ * @stability stable
+ * @category sending
+ * @since 1.3.0
+ */
+export declare const resume: (target: {
+    readonly id: string;
+} | Plan.Progress, options?: Omit<Root.send.Options, "signal">) => Effect.Effect<Root.Write.Result<void>, EnsforgeError.EnsforgeError, Ensforge>;
 ```
 
 ## effect/index.d.ts
@@ -3092,6 +4521,11 @@ export * as NameError from "./NameError.ts";
  * @stability stable
  * @since 1.3.0
  */
+export * as Plan from "./Plan.ts";
+/**
+ * @stability stable
+ * @since 1.3.0
+ */
 export * as PlanError from "./PlanError.ts";
 /**
  * @stability stable
@@ -3108,6 +4542,11 @@ export * as ResolverError from "./ResolverError.ts";
  * @since 1.3.0
  */
 export * as WalletError from "./WalletError.ts";
+/**
+ * @stability stable
+ * @since 1.3.0
+ */
+export * as Write from "./Write.ts";
 ```
 
 ## index.d.ts
@@ -3169,6 +4608,11 @@ export * as NameError from "./NameError.ts";
  * @stability stable
  * @since 1.3.0
  */
+export * as Plan from "./Plan.ts";
+/**
+ * @stability stable
+ * @since 1.3.0
+ */
 export * as PlanError from "./PlanError.ts";
 /**
  * @stability stable
@@ -3185,4 +4629,9 @@ export * as ResolverError from "./ResolverError.ts";
  * @since 1.3.0
  */
 export * as WalletError from "./WalletError.ts";
+/**
+ * @stability stable
+ * @since 1.3.0
+ */
+export * as Write from "./Write.ts";
 ```

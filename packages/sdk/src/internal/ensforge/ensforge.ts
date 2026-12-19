@@ -1,0 +1,160 @@
+import * as Deployments from "@ensforge/contracts/Deployments"
+import type * as Effect from "effect/Effect"
+import * as Inspectable from "effect/Inspectable"
+import * as Pipeable from "effect/Pipeable"
+import * as Predicate from "effect/Predicate"
+import * as Result from "effect/Result"
+import { type Account, type Address, createClient, custom } from "viem"
+
+import * as ConfigError from "../../ConfigError.ts"
+import type * as Ensforge from "../../Ensforge.ts"
+import type * as EnsforgeError from "../../EnsforgeError.ts"
+import { routes } from "./chains.ts"
+import * as config from "./config.ts"
+import { addressOf, asClient, type WalletClient, walletOn } from "./wallet.ts"
+
+// The public interface declares the same key (`Ensforge.ts`).
+const TypeId = "~@ensforge/sdk/Ensforge" as const
+
+/**
+ * What a client keeps besides its public fields.
+ *
+ * @internal
+ */
+export interface State {
+  /** The read client of a chain, built on first use; `undefined` when ensforge cannot reach the chain. */
+  readonly clientOf: (chainId: number) => Ensforge.ViemClient | undefined
+  /** The wallet that signs on a chain, switched to it; `undefined` without one. */
+  readonly walletOn: (chainId: number) => Effect.Effect<WalletClient | undefined, EnsforgeError.EnsforgeError>
+  /** The configured signer: a local account, an address, or `undefined` for the wallet's own. */
+  readonly signer: Account | Address | undefined
+}
+
+// Kept beside the value, not on it, so inspection and spreading never show clients or accounts.
+const states = new WeakMap<Ensforge.Ensforge, State>()
+
+const Proto = {
+  ...Pipeable.Prototype,
+  ...Inspectable.BaseProto,
+  [TypeId]: TypeId,
+  toJSON(this: Ensforge.Ensforge) {
+    return {
+      _id: "Ensforge",
+      chain: this.chain,
+      deployment: this.deployment.name,
+      account: this.account
+    }
+  }
+}
+
+/** @internal */
+export const isEnsforge = (u: unknown): u is Ensforge.Ensforge => Predicate.hasProperty(u, TypeId)
+
+/**
+ * The state of a client. Every `Ensforge` value comes from `make`, which registers it.
+ *
+ * @internal
+ */
+export const stateOf = (ens: Ensforge.Ensforge): State => {
+  const state = states.get(ens)
+  if (state === undefined) throw new Error("ensforge: the client was not made by Ensforge.make")
+
+  return state
+}
+
+const configError = (reason: ConfigError.Reason, chainId: number) =>
+  Result.fail(new ConfigError.ConfigError({ reason, operation: "Ensforge.make", chainId }))
+
+/** @internal */
+export const make = (options: Ensforge.Ensforge.Options): Result.Result<Ensforge.Ensforge, ConfigError.ConfigError> => {
+  const chainId = options.chain.id
+  const deployment = options.deployment ?? Deployments.get({ chainId })
+  if (deployment === undefined) return configError(new ConfigError.UnknownChain({ chainId }), chainId)
+
+  const issues = Deployments.issues(deployment)
+  if (issues.length > 0) return configError(new ConfigError.InvalidDeployment({ issues }), chainId)
+  if (deployment.chainId !== chainId) {
+    return configError(
+      new ConfigError.InvalidDeployment({
+        issues: [`the deployment is for chain ${deployment.chainId}, not ${chainId}`]
+      }),
+      chainId
+    )
+  }
+
+  const reach = routes(options)
+  const clients = new Map<number, Ensforge.ViemClient>()
+  const clientOf = (id: number) => {
+    const existing = clients.get(id)
+    if (existing !== undefined) return existing
+
+    const transport = reach.transportOf(id)
+    if (transport === undefined) return undefined
+
+    const client = createClient({
+      chain: reach.chainOf(id),
+      transport,
+      ...(options.pollingInterval === undefined ? {} : { pollingInterval: options.pollingInterval }),
+      ...(options.cacheTime === undefined ? {} : { cacheTime: options.cacheTime })
+    })
+    clients.set(id, client)
+
+    return client
+  }
+  if (reach.transportOf(chainId) === undefined) {
+    return configError(new ConfigError.ChainNotConfigured({ chainId }), chainId)
+  }
+
+  const walletAccount = typeof options.wallet === "object" ? asClient(options.wallet).account : undefined
+  const signer = options.account ?? walletAccount
+  const self = Object.create(Proto)
+  self.chain = Object.freeze({ id: chainId, name: options.chain.name })
+  self.deployment = deployment
+  self.account = addressOf(signer)
+  self.config = config.resolve(options)
+  states.set(self, { clientOf, walletOn: walletOn(options, reach), signer })
+
+  return Result.succeed(self)
+}
+
+/** @internal */
+export const fromViem = (
+  client: Ensforge.ViemClientLike,
+  options?: Ensforge.fromViem.Options
+): Result.Result<Ensforge.Ensforge, ConfigError.ConfigError> => {
+  const { chain } = client
+  if (chain === undefined) {
+    return Result.fail(
+      new ConfigError.ConfigError({
+        reason: new ConfigError.InvalidOption({
+          option: "client.chain",
+          detail: "make the viem client with a `chain`"
+        }),
+        operation: "Ensforge.fromViem"
+      })
+    )
+  }
+
+  // The client reads its own chain, and signs when it has an account.
+  return make({
+    ...options,
+    chain,
+    transports: { ...options?.transports, [chain.id]: custom({ request: client.request }) },
+    pollingInterval: options?.pollingInterval ?? client.pollingInterval,
+    ...(client.account === undefined ? {} : { wallet: client })
+  })
+}
+
+/** @internal */
+export const clientOf = (
+  ens: Ensforge.Ensforge,
+  chainId: number
+): Result.Result<Ensforge.ViemClient, ConfigError.ConfigError> => {
+  const client = stateOf(ens).clientOf(chainId)
+
+  return client === undefined
+    ? Result.fail(
+      new ConfigError.ConfigError({ reason: new ConfigError.ChainNotConfigured({ chainId }), chainId })
+    )
+    : Result.succeed(client)
+}

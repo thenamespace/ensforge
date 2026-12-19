@@ -1,0 +1,401 @@
+/**
+ * Write plans: the transactions a write sends, step by step, as plain data you can inspect, merge, store and send
+ * later.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+import * as Result from "effect/Result"
+import type { Address, Hex } from "viem"
+
+import type * as EnsforgeError from "./EnsforgeError.ts"
+import * as internal from "./internal/plan/plan.ts"
+import * as schema from "./internal/plan/schema.ts"
+import * as storage from "./internal/plan/storage.ts"
+import type * as PlanError from "./PlanError.ts"
+
+/**
+ * The transactions a write sends, grouped into steps, with what they need and what they cost.
+ *
+ * **Details**
+ *
+ * A plan is plain data. `Plan.toJson` and `Plan.fromJson` move it between processes, such as a server that prepares
+ * and a browser that signs.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export interface Plan {
+  /** A random id, under which `Plan.Storage` keeps the plan's progress. */
+  readonly id: string
+  /** The public function that prepared it, such as `"Record.set"`; merged plans join theirs with `+`. */
+  readonly operation: string
+  /** The chain its calls are sent on. */
+  readonly chainId: number
+  /** The account it was prepared for, or `undefined` when any account may send it. */
+  readonly account?: Address | undefined
+  readonly steps: ReadonlyArray<Step>
+  /** Every step's calls, in order. */
+  readonly calls: ReadonlyArray<Call>
+  readonly requirements: ReadonlyArray<Requirement>
+  readonly warnings: ReadonlyArray<Warning>
+  /** Contracts the plan deploys, at the addresses they get. */
+  readonly deploys: ReadonlyArray<Deployment>
+  readonly fees?: ReadonlyArray<Fee> | undefined
+}
+
+/**
+ * One contract call.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export interface Call {
+  readonly to: Address
+  readonly data: Hex
+  /** Wei sent with the call. */
+  readonly value: bigint
+}
+
+/**
+ * Calls sent together: in one transaction each, or in one batch when the wallet supports it.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export interface Step {
+  /** Unique within the plan. */
+  readonly id: string
+  /** What the step does, for a progress display. */
+  readonly description: string
+  readonly calls: ReadonlyArray<Call>
+  /** Chain time the step waits for before it is sent, such as a registration's commitment age. */
+  readonly waitFor?: {
+    readonly seconds: bigint
+    /** The block timestamp the wait counts from; the previous step's confirmation when unset. */
+    readonly since?: bigint | undefined
+  } | undefined
+  /** `"signer"` when the step must be sent by the signer itself, not by a route acting for it. */
+  readonly from?: "signer" | undefined
+  /** A gas limit for the step's transaction, when the planner knows better than an estimate. */
+  readonly gas?: bigint | undefined
+}
+
+/**
+ * What the sender needs before the plan can succeed: a balance, or a token approval.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type Requirement =
+  | {
+    readonly kind: "balance"
+    readonly amount: bigint
+    /** The ERC-20 token, or ETH when unset. */
+    readonly token?: Address | undefined
+    /** Whose balance; the sender's when unset. */
+    readonly account?: Address | undefined
+  }
+  | { readonly kind: "approval"; readonly token: Address; readonly spender: Address; readonly amount: bigint }
+
+/**
+ * Something the sender should know before sending, such as a name that expires soon.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export interface Warning {
+  readonly code: string
+  readonly message: string
+}
+
+/**
+ * A cost of sending the plan, beyond the calls' own values.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export interface Fee {
+  readonly kind: "gas" | "execution" | "bridge"
+  readonly token: Address | "native"
+  readonly amount: bigint
+  readonly maximum: bigint
+  /** Whether a paymaster or relayer pays it. */
+  readonly sponsored: boolean
+}
+
+/**
+ * A contract the plan deploys.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export interface Deployment {
+  readonly contract: "resolver" | "registry"
+  readonly address: Address
+}
+
+/**
+ * How far a sent plan got: the steps submitted, with their transaction hashes, and how it ended.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export interface Progress {
+  readonly plan: Plan
+  readonly status: "pending" | "completed" | "failed"
+  /** Transaction hashes by step id. */
+  readonly submitted: Readonly<Record<string, ReadonlyArray<Hex>>>
+  /** Wallet batch ids (EIP-5792) by step id. */
+  readonly bundles: Readonly<Record<string, string>>
+  /** Off-chain write references (ERC-7884) by step id. */
+  readonly references: Readonly<Record<string, string>>
+  /** The failure's message, when `status` is `"failed"`. */
+  readonly error?: string | undefined
+  /** When the progress last changed, in milliseconds since the epoch. */
+  readonly updatedAt: number
+}
+
+/**
+ * The outcome of simulating every step of a plan, without sending it.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export interface Simulation {
+  /** Whether every step would succeed. */
+  readonly ok: boolean
+  readonly plan: Plan
+  readonly steps: ReadonlyArray<{
+    readonly id: string
+    readonly ok: boolean
+    /** Why the step would fail. */
+    readonly error?: EnsforgeError.EnsforgeError | undefined
+  }>
+}
+
+/**
+ * The gas and value sending a plan takes.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export interface Estimate {
+  readonly plan: Plan
+  /** Gas for every step, with ensforge's headroom added. */
+  readonly gas: bigint
+  /** Wei the calls send. */
+  readonly value: bigint
+}
+
+/**
+ * Where sent plans keep their progress, so a write interrupted by a reload resumes instead of sending twice.
+ *
+ * **Details**
+ *
+ * A Promise interface, so any store fits: `localStorage`, a `fetch` API, a database client. Sending saves progress
+ * best effort: a store that fails never fails the write.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export interface Storage {
+  readonly get: (id: string) => Promise<Progress | undefined>
+  readonly set: (progress: Progress) => Promise<void>
+  readonly delete: (id: string) => Promise<void>
+  readonly list: () => Promise<ReadonlyArray<Progress>>
+}
+
+/**
+ * Checks whether a value has the shape of a plan.
+ *
+ * @stability stable
+ * @category guards
+ * @since 1.3.0
+ */
+export const isPlan: (u: unknown) => u is Plan = schema.isPlan
+
+/**
+ * Merges plans into one that sends them in order, so a wallet can batch them.
+ *
+ * **Details**
+ *
+ * Step ids are prefixed with the plan's position (`"0.commit"`), and `operation` joins the plans' operations with
+ * `+`. The merged plan has a new id.
+ *
+ * **Gotchas**
+ *
+ * - Throws `PlanError` (`PlanChainMismatch`) when the plans are for different chains.
+ * - Throws `PlanError` (`PlanAccountMismatch`) when they are for different accounts.
+ *
+ * **Example** (Merging two plans)
+ *
+ * ```ts import.meta.vitest
+ * import { Plan } from "@ensforge/sdk"
+ *
+ * const plan = (operation: string): Plan.Plan => ({
+ *   id: operation,
+ *   operation,
+ *   chainId: 1,
+ *   steps: [{ id: "set", description: operation, calls: [] }],
+ *   calls: [],
+ *   requirements: [],
+ *   warnings: [],
+ *   deploys: []
+ * })
+ *
+ * const merged = Plan.merge([plan("Record.set"), plan("Name.transfer")])
+ *
+ * merged.operation // => "Record.set+Name.transfer"
+ * merged.steps.map((step) => step.id) // => ["0.set", "1.set"]
+ * ```
+ *
+ * @stability stable
+ * @category combinators
+ * @since 1.3.0
+ */
+export function merge(plans: readonly [Plan, ...ReadonlyArray<Plan>]): Plan {
+  return Result.getOrThrow(internal.merge(plans))
+}
+
+/**
+ * Types of `Plan.merge`.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+export declare namespace merge {
+  /**
+   * What `Plan.merge` throws.
+   *
+   * @stability stable
+   * @category models
+   * @since 1.3.0
+   */
+  export type ErrorType = PlanError.PlanError
+}
+
+/**
+ * Writes a plan or its progress as JSON, bigints as decimal strings.
+ *
+ * **Example** (A plan as JSON)
+ *
+ * ```ts import.meta.vitest
+ * import { Plan } from "@ensforge/sdk"
+ *
+ * const plan: Plan.Plan = {
+ *   id: "p1",
+ *   operation: "Record.set",
+ *   chainId: 1,
+ *   steps: [],
+ *   calls: [],
+ *   requirements: [{ kind: "balance", amount: 10n }],
+ *   warnings: [],
+ *   deploys: []
+ * }
+ *
+ * Plan.fromJson(Plan.toJson(plan)).requirements // => [{ kind: "balance", amount: 10n }]
+ * ```
+ *
+ * @stability stable
+ * @category encoding
+ * @since 1.3.0
+ */
+export const toJson: (value: Plan | Progress) => string = schema.toJson
+
+/**
+ * Reads a plan `Plan.toJson` wrote, checking its shape.
+ *
+ * **Gotchas**
+ *
+ * - Throws `PlanError` (`PlanInvalid`) when the text is not a plan.
+ *
+ * @stability stable
+ * @category encoding
+ * @since 1.3.0
+ */
+export function fromJson(text: string): Plan {
+  return Result.getOrThrow(schema.fromJson(text))
+}
+
+/**
+ * Types of `Plan.fromJson`.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+export declare namespace fromJson {
+  /**
+   * What `Plan.fromJson` throws.
+   *
+   * @stability stable
+   * @category models
+   * @since 1.3.0
+   */
+  export type ErrorType = PlanError.PlanError
+}
+
+/**
+ * Reads progress `Plan.toJson` wrote, checking its shape.
+ *
+ * **Gotchas**
+ *
+ * - Throws `PlanError` (`PlanInvalid`) when the text is not a plan's progress.
+ *
+ * @stability stable
+ * @category encoding
+ * @since 1.3.0
+ */
+export function progressFromJson(text: string): Progress {
+  return Result.getOrThrow(schema.progressFromJson(text))
+}
+
+/**
+ * Types of `Plan.progressFromJson`.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+export declare namespace progressFromJson {
+  /**
+   * What `Plan.progressFromJson` throws.
+   *
+   * @stability stable
+   * @category models
+   * @since 1.3.0
+   */
+  export type ErrorType = PlanError.PlanError
+}
+
+/**
+ * Keeps progress in memory, for one process: the default storage.
+ *
+ * @stability stable
+ * @category constructors
+ * @since 1.3.0
+ */
+export const memoryStorage: () => Storage = storage.memoryStorage
+
+/**
+ * Keeps progress in the browser's `localStorage`, under one key, so a write resumes after a reload.
+ *
+ * **Details**
+ *
+ * Every method rejects where `localStorage` is unavailable, such as Node without a storage file.
+ *
+ * @stability stable
+ * @category constructors
+ * @since 1.3.0
+ */
+export const localStorage = (key: string = "ensforge:plans"): Storage => storage.localStorage(key)
