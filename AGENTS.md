@@ -62,9 +62,11 @@ React or an application runtime.
 `pnpm release:build` edits `tsconfig.base.json` to turn `stripInternal` on. Run `git checkout tsconfig.base.json`
 after it locally.
 
-CI (`.github/workflows/ci.yml`) runs `Static`, `Commits`, `Types`, `Build` and `Unit` in parallel behind a `Gate`
-job. `Unit` runs on the Node in `.node-version` and on 22.19.0, the oldest Node the packages support. `Required` is
-the one check the ruleset needs. `.github/workflows/weekly-watch.yml` runs `network-watch` every Monday with the
+CI (`.github/workflows/ci.yml`) runs `Static`, `Commits`, `Types`, `Build`, `Unit` and `Devnet state` in parallel
+behind a `Gate` job. `Unit` runs every project but the chain tests, on the Node in `.node-version` and on 22.19.0, the
+oldest Node the packages support. `Devnet state` builds `.devnet/cache` (`node scripts/bin.ts devnet-state`) into
+the Actions cache. Three `Chain` shards per Node run the chain tests on it with `DEVNET_CACHE=frozen`, split by the
+durations `main` recorded (`node scripts/bin.ts test-shards`). `Required` is the one check the ruleset needs. `.github/workflows/weekly-watch.yml` runs `network-watch` every Monday with the
 `ENSFORGE_MAINNET_RPC_URL` and `ENSFORGE_SEPOLIA_RPC_URL` secrets, and keeps one `network-watch` issue open while it
 finds drift.
 

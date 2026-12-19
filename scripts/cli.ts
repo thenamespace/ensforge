@@ -8,11 +8,13 @@ import { contractsCommand } from "./commands/contracts.ts"
 import { coverageLedger } from "./commands/coverageLedger.ts"
 import { devnetArtifacts } from "./commands/devnetArtifacts.ts"
 import { devnetCapture } from "./commands/devnetCapture.ts"
+import { devnetState } from "./commands/devnetState.ts"
 import { distTypes } from "./commands/distTypes.ts"
 import { lint } from "./commands/lint.ts"
 import { networkWatch } from "./commands/networkWatch.ts"
 import { packCheck } from "./commands/packCheck.ts"
 import { releaseCommand } from "./commands/release.ts"
+import { testShards } from "./commands/testShards.ts"
 
 /** `node scripts/bin.ts <command>`: the repository's tooling, run from the repository root. */
 export const cli = Command.make("scripts").pipe(
@@ -26,10 +28,12 @@ export const cli = Command.make("scripts").pipe(
     coverageLedger,
     devnetArtifacts,
     devnetCapture,
+    devnetState,
     distTypes,
     lint,
     networkWatch,
     packCheck,
-    releaseCommand
+    releaseCommand,
+    testShards
   ])
 )

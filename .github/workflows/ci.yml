@@ -1,6 +1,6 @@
 # Pull requests, pushes to main, the merge queue and manual runs. Each job runs one stage of
 # `pnpm check`, all in parallel once the gate passes, so a failure names the stage; the tests also run
-# on the oldest Node the packages support.
+# on the oldest Node the packages support. Only the chain shards wait, for the devnet state they share.
 name: CI
 
 on:
@@ -136,6 +136,66 @@ jobs:
       - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          cache: pnpm
+          node-version: ${{ matrix.node }}
+      - run: pnpm exec vitest run --project '!@ensforge/sdk/devnet*'
+      - run: pnpm test:docs
+
+  # Builds the ENS devnet's state once per run for the chain shards. The cache key covers what the setup reads
+  # (the declarations, artifacts and contracts, the dependencies, anvil), so a miss rebuilds from scratch with
+  # `--force` and the cache holds only current layers. devnet's own layer keys decide validity: `--check` fails on a
+  # missing or stale layer.
+  devnet-state:
+    name: Devnet state
+    needs: gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: ${{ env.FOUNDRY_VERSION }}
+      - uses: ./.github/actions/setup
+        with:
+          cache: pnpm
+      - id: cache
+        uses: actions/cache/restore@v6.1.0
+        with:
+          path: .devnet/cache
+          key: >-
+            devnet-state-${{ env.FOUNDRY_VERSION }}-${{ hashFiles('packages/sdk/test/devnet/**',
+            'packages/contracts/src/**', 'pnpm-lock.yaml', 'patches/**') }}
+      - if: steps.cache.outputs.cache-hit != 'true'
+        run: node scripts/bin.ts devnet-state --force
+      - run: node scripts/bin.ts devnet-state --check
+      - if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6.1.0
+        with:
+          path: .devnet/cache
+          key: ${{ steps.cache.outputs.cache-primary-key }}
+
+  # The chain tests on the frozen devnet state, split into shards of about equal time by each file's duration on
+  # main (`test-shards`); a file without a recorded time counts as the median.
+  chain:
+    name: Chain (Node ${{ matrix.node || 'from .node-version' }}, ${{ matrix.shard }}/3)
+    needs: devnet-state
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      DEVNET_CACHE: frozen
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ["", "22.19.0"]
+        shard: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
       - uses: foundry-rs/foundry-toolchain@v1
         with:
           version: ${{ env.FOUNDRY_VERSION }}
@@ -143,8 +203,53 @@ jobs:
         with:
           cache: pnpm
           node-version: ${{ matrix.node }}
-      - run: pnpm exec vitest run
-      - run: pnpm test:docs
+      - uses: actions/cache/restore@v6.1.0
+        with:
+          path: .devnet/cache
+          key: >-
+            devnet-state-${{ env.FOUNDRY_VERSION }}-${{ hashFiles('packages/sdk/test/devnet/**',
+            'packages/contracts/src/**', 'pnpm-lock.yaml', 'patches/**') }}
+          fail-on-cache-miss: true
+      - uses: actions/cache/restore@v6.1.0
+        with:
+          path: tmp/test-durations
+          key: test-durations-${{ github.sha }}
+          restore-keys: test-durations-
+      - name: Run the shard's chain tests
+        env:
+          SHARD: ${{ matrix.shard }}
+          REPORT: tmp/reports/chain-${{ matrix.node || 'default' }}-${{ matrix.shard }}.json
+        run: |
+          mapfile -t files < <(node scripts/bin.ts test-shards --shard "$SHARD/3" --durations tmp/test-durations \
+            'packages/sdk/test/chain/**/*.chain.test.ts')
+          if [ "${#files[@]}" -eq 0 ] || [ -z "${files[0]}" ]; then echo "no files in this shard"; exit 0; fi
+          pnpm exec vitest run --project '@ensforge/sdk/devnet*' \
+            --reporter=default --reporter=json --outputFile.json="$REPORT" "${files[@]}"
+      - if: github.event_name == 'push' && github.ref == 'refs/heads/main' && matrix.node == ''
+        uses: actions/upload-artifact@v7
+        with:
+          name: chain-durations-${{ matrix.shard }}
+          path: tmp/reports/
+          retention-days: 1
+
+  # Records the chain tests' durations from a run on main, for the next runs' shards. Pull requests only restore
+  # them.
+  chain-durations:
+    name: Chain durations
+    needs: chain
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: chain-durations-*
+          path: tmp/test-durations
+          merge-multiple: true
+      - uses: actions/cache/save@v6.1.0
+        with:
+          path: tmp/test-durations
+          key: test-durations-${{ github.sha }}
 
   zizmor:
     name: Workflow audit
@@ -169,7 +274,7 @@ jobs:
   required:
     name: Required
     if: always()
-    needs: [gate, static, commits, types, build, unit, zizmor]
+    needs: [gate, static, commits, types, build, unit, devnet-state, chain, chain-durations, zizmor]
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
