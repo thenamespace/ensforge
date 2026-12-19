@@ -146,6 +146,15 @@ const fromTransport = (error: unknown, context: EnsforgeError.Context): Ensforge
 }
 
 /**
+ * Whether a failed call reverted, as opposed to failing to reach the chain or finding no contract.
+ *
+ * @internal
+ */
+export const isRevert = (error: unknown): boolean =>
+  named(error, "ContractFunctionRevertedError", "RawContractError", "ExecutionRevertedError") !== undefined
+  || hasCode(error, 3)
+
+/**
  * Translates a viem or ox error into an ensforge error, matching viem's error names along the cause chain so any
  * copy of viem works. Contract reverts are decoded against every ENS contract error. A failure ensforge does not
  * recognise is an RPC failure, with the original as its cause. ensforge errors pass through unchanged.

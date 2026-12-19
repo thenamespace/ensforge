@@ -102,6 +102,12 @@ export * as RegistrationError from "./RegistrationError.ts"
  * @stability stable
  * @since 1.3.0
  */
+export * as Resolver from "./Resolver.ts"
+
+/**
+ * @stability stable
+ * @since 1.3.0
+ */
 export * as ResolverError from "./ResolverError.ts"
 
 /**

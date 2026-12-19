@@ -8,11 +8,15 @@
  * @stability stable
  * @since 1.3.0
  */
+import * as Effect from "effect/Effect"
 import type * as Result from "effect/Result"
 import type { Hex } from "viem"
 
+import type * as EnsforgeError from "../EnsforgeError.ts"
 import type * as InputError from "../InputError.ts"
+import * as reads from "../internal/name/get.ts"
 import * as Root from "../Name.ts"
+import { Ensforge } from "./Ensforge.ts"
 
 /**
  * A name in ENSIP-15 normal form, checked by decoding; see `Name.Normalized` in the Promise API.
@@ -184,3 +188,73 @@ export const toTokenId: (name: string) => Result.Result<bigint, InputError.Input
  * @since 1.3.0
  */
 export const toTokenIdUnsafe: (name: string) => bigint = Root.toTokenIdUnsafe
+
+/**
+ * Where a name lives and how it is held.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type Kind = Root.Kind
+
+/**
+ * A name's registration status.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type Status = Root.Status
+
+/**
+ * Where a name outside ENS's registries lives.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type Location = Root.Location
+
+/**
+ * The state of one name across ENSv1, ENSv2 and the L2 namespaces.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type State = Root.State
+
+/**
+ * Reads a name's state wherever it lives; see `Name.get` in the Promise API.
+ *
+ * @stability stable
+ * @category reading
+ * @since 1.3.0
+ */
+export const get = (options: Root.get.Parameters): Effect.Effect<State, EnsforgeError.EnsforgeError, Ensforge> =>
+  Effect.flatMap(Ensforge, (ens) => reads.get(ens, options))
+
+/**
+ * Finds where a name outside ENS's registries lives; see `Name.getLocation` in the Promise API.
+ *
+ * @stability stable
+ * @category reading
+ * @since 1.3.0
+ */
+export const getLocation = (
+  options: Root.getLocation.Parameters
+): Effect.Effect<Location | null, EnsforgeError.EnsforgeError, Ensforge> =>
+  Effect.flatMap(Ensforge, (ens) => reads.getLocation(ens, options))
+
+/**
+ * Reads the label ENSv2's LabelStore keeps for a labelhash; see `Name.getLabel` in the Promise API.
+ *
+ * @stability stable
+ * @category reading
+ * @since 1.3.0
+ */
+export const getLabel = (
+  options: Root.getLabel.Parameters
+): Effect.Effect<string | null, EnsforgeError.EnsforgeError, Ensforge> =>
+  Effect.flatMap(Ensforge, (ens) => reads.getLabel(ens, options))

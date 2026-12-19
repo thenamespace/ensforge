@@ -192,6 +192,34 @@ export declare namespace Ensforge {
     /** For `bzz://` content hashes. */
     readonly swarm?: string | undefined
   }
+
+  /**
+   * The block a read runs at: a number, or a tag. Without either, the client's `blockTag`.
+   *
+   * **Gotchas**
+   *
+   * - A block applies to the client's ENS chain. A name that lives on an L2 is read there at its latest block, except
+   *   at a block number, which keeps the read on the ENS chain.
+   *
+   * @stability stable
+   * @category models
+   * @since 1.3.0
+   */
+  export type BlockOptions =
+    | { readonly blockNumber?: bigint | undefined; readonly blockTag?: undefined }
+    | { readonly blockNumber?: undefined; readonly blockTag?: BlockTag | undefined }
+
+  /**
+   * The options every read that may follow CCIP-Read takes: the block, and the gateways for this call.
+   *
+   * @stability stable
+   * @category models
+   * @since 1.3.0
+   */
+  export type ReadOptions = BlockOptions & {
+    /** The CCIP-Read batch gateways for this call, instead of the client's `ccipRead.gatewayUrls`. */
+    readonly gatewayUrls?: ReadonlyArray<string> | undefined
+  }
 }
 
 /**

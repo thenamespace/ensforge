@@ -9,15 +9,19 @@
  * @stability stable
  * @since 1.3.0
  */
+import type * as Deployments from "@ensforge/contracts/Deployments"
 import * as Result from "effect/Result"
 import * as Schema from "effect/Schema"
 import * as Str from "effect/String"
-import type { Hex } from "viem"
+import type { Address, Hex } from "viem"
 
+import type * as Ensforge from "./Ensforge.ts"
 import type * as InputError from "./InputError.ts"
 import * as dns from "./internal/name/dns.ts"
+import * as reads from "./internal/name/get.ts"
 import * as internal from "./internal/name/normalize.ts"
 import * as parsing from "./internal/name/parse.ts"
+import { run } from "./internal/run.ts"
 
 /**
  * A name in ENSIP-15 normal form, checked by decoding: `Schema.decodeUnknownSync(Name.Normalized)("nick.eth")`.
@@ -82,6 +86,149 @@ export interface Parsed {
   readonly is2ld: boolean
   /** Whether the name has more than two labels, such as `pay.nick.eth`. */
   readonly isSubname: boolean
+}
+
+/**
+ * Where a name lives and how it is held.
+ *
+ * **Details**
+ *
+ * - `available`: not registered on ENSv1 or ENSv2.
+ * - `v1-unwrapped`, `v1-wrapped`: on ENSv1, without or with the NameWrapper.
+ * - `v2-native`: registered on ENSv2.
+ * - `v2-migrated`: moved from ENSv1 to ENSv2. The Graveyard holds its ENSv1 record.
+ * - `v2-reserved`: reserved on ENSv2 without an ENSv1 owner.
+ * - `offchain`: in no registry, but a parent's resolver serves it through a CCIP-Read gateway. ENS cannot tell whether
+ *   the gateway holds the label.
+ * - `wildcard`: in no registry, but a parent's on-chain ENSIP-10 resolver serves it.
+ * - `l2`: in an L2 namespace's registry on another chain; `location` says which.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type Kind =
+  | "available"
+  | "v1-unwrapped"
+  | "v1-wrapped"
+  | "v2-native"
+  | "v2-migrated"
+  | "v2-reserved"
+  | "offchain"
+  | "wildcard"
+  | "l2"
+
+/**
+ * A name's registration status.
+ *
+ * **Details**
+ *
+ * - `grace`: a `.eth` second-level name after expiry, while its holder can still renew it.
+ * - `expired`: the name can be registered again.
+ * - `external`: an `offchain`, `wildcard` or `l2` name. Its parent's namespace manages it, so ENS cannot register it.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type Status = "available" | "registered" | "grace" | "expired" | "reserved" | "external"
+
+/**
+ * Where a name outside ENS's registries lives.
+ *
+ * **Details**
+ *
+ * - `l2`: in an L2 namespace (Basenames, Linea Names, Celonames, Durin, Namespace) on `chainId`.
+ * - `offchain`: in an off-chain provider's database, served through its CCIP-Read gateway.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type Location =
+  | {
+    readonly kind: "l2"
+    /** The namespace family, as `Deployments.Profile.namespaces` names it. */
+    readonly id: Deployments.NamespaceId
+    /** The parent name the namespace hangs off, such as `base.eth`. */
+    readonly parent: string
+    /** The chain ID of the L2 that holds the name. */
+    readonly chainId: number
+    /** The registry on the L2 that holds the name; `null` when the L2 could not be reached. */
+    readonly registry: Address | null
+  }
+  | {
+    readonly kind: "offchain"
+    /** The provider whose gateway serves the name; `null` when ensforge does not know it. */
+    readonly provider: Deployments.OffchainProvider | null
+    /** The ancestor whose resolver serves the name, such as `cb.id`. */
+    readonly parent: string
+  }
+
+/**
+ * The state of one name across ENSv1, ENSv2 and the L2 namespaces.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export interface State {
+  /** The normalized name. */
+  readonly name: string
+  readonly kind: Kind
+  /** The chain the name lives on: the L2's for an `l2` name, the ENS chain's otherwise. */
+  readonly chainId: number
+  /** The L2 namespace or off-chain provider that holds the name; `null` for names in ENS. */
+  readonly location: Location | null
+  /** The protocol that controls the name. */
+  readonly protocol: "v1" | "v2" | "l2"
+  readonly status: Status
+  /**
+   * Who controls the name: the ENSv2 token holder, or on ENSv1 the NameWrapper token holder, the `.eth` registrant or
+   * the registry owner.
+   */
+  readonly owner: Address | null
+  /** The ENSv1 registry owner of an unwrapped name, which the ENS app calls the manager. */
+  readonly manager: Address | null
+  /** The `.eth` registrar token holder of an unwrapped ENSv1 second-level name. */
+  readonly registrant: Address | null
+  /** The registry that holds the name: ENSv1's `ENSRegistry`, the ENSv2 parent registry, or the L2's registry. */
+  readonly registry: Address | null
+  /** The ENSv2 registry of the name's children. */
+  readonly subregistry: Address | null
+  /** The resolver set on the name itself, not inherited from an ancestor. */
+  readonly resolver: Address | null
+  /**
+   * For a name without a resolver of its own, the resolver that serves it from an ancestor: a parent's wildcard or
+   * off-chain resolver, or the ENSv1 resolver behind the ENSv1 bridge. `null` when the name has its own resolver or
+   * nothing serves it.
+   */
+  readonly inheritedResolver: Address | null
+  /** When the registration ends, in Unix seconds, grace excluded; `null` when it never expires. */
+  readonly expiry: bigint | null
+  /** When the grace period ends, in Unix seconds. */
+  readonly gracePeriodEnd: bigint | null
+  /** The ENSv2 registry token, which some role changes replace, or the NameWrapper or `.eth` registrar token. */
+  readonly tokenId: bigint | null
+  /** The ENSv2 resource ID, stable across token changes. */
+  readonly resource: bigint | null
+  /** The ENSv1 registry TTL, in seconds. */
+  readonly ttl: bigint | null
+  /** Whether the ENSv1 NameWrapper or an L2's NameWrapper holds the name. */
+  readonly wrapped: boolean
+  /** Whether the name moved from ENSv1 to ENSv2. */
+  readonly migrated: boolean
+  /**
+   * Whether ENSv2 resolution reaches the name. An ENSv1 name is reachable when the resolver ENSv2 finds for it reads
+   * ENSv1: the ENSv1 bridge or a DNS TLD resolver. It is `false` when ENSv2 answers from elsewhere, such as a parent
+   * that migrated without the name: its ENSv1 records no longer resolve. It is always `true` for ENSv2 names and on
+   * deployments without ENSv2.
+   */
+  readonly reachable: boolean
+  /** Whether the name can be registered now. */
+  readonly available: boolean
+  /** Whether the name can be renewed now. */
+  readonly renewable: boolean
 }
 
 /**
@@ -445,3 +592,177 @@ export const toTokenId = (name: string): Result.Result<bigint, InputError.InputE
  * @since 1.3.0
  */
 export const toTokenIdUnsafe = (name: string): bigint => Result.getOrThrow(toTokenId(name))
+
+/**
+ * Reads a name's state wherever it lives: ENSv1, ENSv2, an L2 namespace, or an off-chain gateway's parent.
+ *
+ * **Details**
+ *
+ * - The registry reads run in two batched rounds at one block. The status follows that block's timestamp.
+ * - A name with no resolver of its own costs a few more reads: the resolver that serves it from an ancestor, and
+ *   where that resolver says the name lives. No gateway is contacted.
+ * - An L2 name is read on its L2 when the client reaches that chain, and keeps only its location when it does not.
+ * - A client remembers where a name lives for a minute, except for reads at a block the caller chose.
+ * - Fails with `InputError` (`InvalidName`) for an invalid name or the root.
+ *
+ * **Example** (Reading a name)
+ *
+ * ```ts
+ * import { Ensforge, Name } from "@ensforge/sdk"
+ * import { mainnet } from "viem/chains"
+ *
+ * const ens = Ensforge.make({ chain: mainnet })
+ * const state = await Name.get(ens, { name: "nick.eth" })
+ * console.log(state.kind, state.owner, state.expiry)
+ * ```
+ *
+ * @see getLocation
+ * @stability stable
+ * @category reading
+ * @since 1.3.0
+ */
+export const get = (ens: Ensforge.Ensforge, options: get.Options): Promise<State> =>
+  run(reads.get(ens, options), options)
+
+/**
+ * Types of `Name.get`.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+export declare namespace get {
+  /**
+   * What `Name.get` reads: the name, and the block to read it at.
+   *
+   * @stability stable
+   * @category models
+   * @since 1.3.0
+   */
+  export type Parameters = Ensforge.Ensforge.BlockOptions & { readonly name: string }
+
+  /**
+   * Options for `Name.get`.
+   *
+   * @stability stable
+   * @category models
+   * @since 1.3.0
+   */
+  export type Options = Parameters & {
+    /** Aborts the read: it rejects with `signal.reason` and stops its RPC requests. */
+    readonly signal?: AbortSignal | undefined
+  }
+}
+
+/**
+ * Finds where a name outside ENS's registries lives: the L2 namespace that holds it, or the off-chain provider that
+ * serves it.
+ *
+ * **Details**
+ *
+ * - It returns `null` for names in ENS and for names nothing serves.
+ * - The L2 namespaces come from the client's deployment (`Deployments.Profile.namespaces`). Durin and Namespace names
+ *   cost a read on Ethereum and one on their L2.
+ * - The location says where the name would live, not that it is registered there.
+ *
+ * **Example** (Finding the chain of a Basename)
+ *
+ * ```ts
+ * import { Ensforge, Name } from "@ensforge/sdk"
+ * import { mainnet } from "viem/chains"
+ *
+ * const ens = Ensforge.make({ chain: mainnet })
+ * const location = await Name.getLocation(ens, { name: "jesse.base.eth" })
+ * if (location?.kind === "l2") console.log(location.id, location.chainId)
+ * ```
+ *
+ * @see get
+ * @stability stable
+ * @category reading
+ * @since 1.3.0
+ */
+export const getLocation = (ens: Ensforge.Ensforge, options: getLocation.Options): Promise<Location | null> =>
+  run(reads.getLocation(ens, options), options)
+
+/**
+ * Types of `Name.getLocation`.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+export declare namespace getLocation {
+  /**
+   * What `Name.getLocation` reads: the name, and the block to read it at.
+   *
+   * @stability stable
+   * @category models
+   * @since 1.3.0
+   */
+  export type Parameters = Ensforge.Ensforge.BlockOptions & { readonly name: string }
+
+  /**
+   * Options for `Name.getLocation`.
+   *
+   * @stability stable
+   * @category models
+   * @since 1.3.0
+   */
+  export type Options = Parameters & {
+    /** Aborts the read: it rejects with `signal.reason` and stops its RPC requests. */
+    readonly signal?: AbortSignal | undefined
+  }
+}
+
+/**
+ * Reads the label ENSv2's LabelStore keeps for a labelhash, or `null` when it has none.
+ *
+ * **Details**
+ *
+ * ENSv2 registries record each label they register in the LabelStore, so a label known only by its hash can be
+ * recovered. Fails with `InputError` (`InvalidArgument`) for a malformed labelhash, and with `ConfigError`
+ * (`UnsupportedOnDeployment`) on a deployment without ENSv2.
+ *
+ * **Example** (Recovering a label)
+ *
+ * ```ts
+ * import { Ensforge, Name } from "@ensforge/sdk"
+ * import { mainnet } from "viem/chains"
+ *
+ * const ens = Ensforge.make({ chain: mainnet })
+ * const label = await Name.getLabel(ens, { labelhash: Name.labelhashUnsafe("nick") }) // "nick"
+ * ```
+ *
+ * @stability stable
+ * @category reading
+ * @since 1.3.0
+ */
+export const getLabel = (ens: Ensforge.Ensforge, options: getLabel.Options): Promise<string | null> =>
+  run(reads.getLabel(ens, options), options)
+
+/**
+ * Types of `Name.getLabel`.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+export declare namespace getLabel {
+  /**
+   * What `Name.getLabel` reads: the labelhash, and the block to read it at.
+   *
+   * @stability stable
+   * @category models
+   * @since 1.3.0
+   */
+  export type Parameters = Ensforge.Ensforge.BlockOptions & { readonly labelhash: Hex }
+
+  /**
+   * Options for `Name.getLabel`.
+   *
+   * @stability stable
+   * @category models
+   * @since 1.3.0
+   */
+  export type Options = Parameters & {
+    /** Aborts the read: it rejects with `signal.reason` and stops its RPC requests. */
+    readonly signal?: AbortSignal | undefined
+  }
+}

@@ -3,12 +3,14 @@ import type * as Effect from "effect/Effect"
 import * as Inspectable from "effect/Inspectable"
 import * as Pipeable from "effect/Pipeable"
 import * as Predicate from "effect/Predicate"
+import type * as RequestResolver from "effect/RequestResolver"
 import * as Result from "effect/Result"
 import { type Account, type Address, createClient, custom } from "viem"
 
 import * as ConfigError from "../../ConfigError.ts"
 import type * as Ensforge from "../../Ensforge.ts"
 import type * as EnsforgeError from "../../EnsforgeError.ts"
+import { type ContractRead, makeResolver } from "../rpc/batch.ts"
 import { routes } from "./chains.ts"
 import * as config from "./config.ts"
 import { addressOf, asClient, type WalletClient, walletOn } from "./wallet.ts"
@@ -28,6 +30,10 @@ export interface State {
   readonly walletOn: (chainId: number) => Effect.Effect<WalletClient | undefined, EnsforgeError.EnsforgeError>
   /** The configured signer: a local account, an address, or `undefined` for the wallet's own. */
   readonly signer: Account | Address | undefined
+  /** The multicall batcher of a chain, built with its read client; `undefined` with batching off. */
+  readonly batcherOf: (chainId: number) => RequestResolver.RequestResolver<ContractRead> | undefined
+  /** Values reads remember for a while, such as where names live, keyed by what they answer. */
+  readonly memo: Map<string, { readonly expiresAt: number; readonly value: unknown }>
 }
 
 // Kept beside the value, not on it, so inspection and spreading never show clients or accounts.
@@ -94,12 +100,26 @@ export const make = (options: Ensforge.Ensforge.Options): Result.Result<Ensforge
     const client = createClient({
       chain: reach.chainOf(id),
       transport,
+      // viem follows CCIP-Read unless the client turns it off; reads that must not reach a gateway turn it off per call.
+      ...(options.ccipRead === false ? { ccipRead: false } : {}),
       ...(options.pollingInterval === undefined ? {} : { pollingInterval: options.pollingInterval }),
       ...(options.cacheTime === undefined ? {} : { cacheTime: options.cacheTime })
     })
     clients.set(id, client)
 
     return client
+  }
+  const batchers = new Map<number, RequestResolver.RequestResolver<ContractRead>>()
+  const resolved = config.resolve(options)
+  const batcherOf = (id: number) => {
+    const { multicall } = resolved.batch
+    const client = clientOf(id)
+    if (multicall === false || client === undefined) return undefined
+
+    const batcher = batchers.get(id) ?? makeResolver(client, multicall)
+    batchers.set(id, batcher)
+
+    return batcher
   }
   if (reach.transportOf(chainId) === undefined) {
     return configError(new ConfigError.ChainNotConfigured({ chainId }), chainId)
@@ -111,8 +131,8 @@ export const make = (options: Ensforge.Ensforge.Options): Result.Result<Ensforge
   self.chain = Object.freeze({ id: chainId, name: options.chain.name })
   self.deployment = deployment
   self.account = addressOf(signer)
-  self.config = config.resolve(options)
-  states.set(self, { clientOf, walletOn: walletOn(options, reach), signer })
+  self.config = resolved
+  states.set(self, { clientOf, walletOn: walletOn(options, reach), signer, batcherOf, memo: new Map() })
 
   return Result.succeed(self)
 }
