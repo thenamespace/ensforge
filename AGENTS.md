@@ -152,6 +152,8 @@ Load the `effect-conventions` skill before writing or reviewing code.
   plan and the phase's progress file.
 - Breaking changes are allowed during the rewrite when they give a better long-term design. Record each one under
   "Behaviour changes from 1.2" in the phase's progress file, for the upgrade guide.
+- You may change any code in the repository, earlier phases' included, when it makes the result better: add,
+  rewrite or delete without asking first. Legacy code is never a reason to keep a design.
 - The rewrite owes no compatibility with 1.2's API. Add, rename or remove a public function when the result is
   more modular or clearer, and do not keep an API only because 1.2 had it.
 - Record every devnet bug, gap or awkward API you meet in `research/devnet-improvements.md` (not committed), with
