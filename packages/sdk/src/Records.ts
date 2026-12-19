@@ -314,3 +314,66 @@ export function getContentHash(
 ): Promise<ContentHash.Decoded | null> {
   return run(reads.getContentHash(ens, options), options)
 }
+
+/**
+ * Types of `Records.getAvatar`.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+export declare namespace getAvatar {
+  /**
+   * What `Records.getAvatar` reads.
+   *
+   * @stability stable
+   * @category models
+   * @since 1.3.0
+   */
+  export type Parameters = ReadParameters & {
+    /** The IPFS, Arweave and Swarm gateways for the image URL, instead of the client's. */
+    readonly gateways?: Ensforge.Ensforge.Gateways | undefined
+    /**
+     * How long to wait for NFT metadata, in milliseconds.
+     *
+     * @default 10000
+     */
+    readonly timeout?: number | undefined
+  }
+}
+
+/**
+ * Reads the avatar of a name (ENSIP-12) as a URL a browser loads.
+ *
+ * **Details**
+ *
+ * - `http(s)` and `data:` URLs pass through. `ipfs://`, `ipns://`, `ar://` and bare CIDs go through the gateways.
+ * - An NFT avatar (`eip155:<chain>/erc721:<contract>/<id>`) counts only when the name's ETH address holds the token.
+ *   Its metadata is fetched and its image returned. The token is read on its own chain when the client reaches it.
+ * - It returns `null` when the record is not set or the avatar does not load. With `strict` it fails instead: with
+ *   `ResolverError` (`RecordNotFound`) or `GatewayError`.
+ *
+ * **Example** (Showing an avatar)
+ *
+ * ```ts
+ * import { Ensforge, Records } from "@ensforge/sdk"
+ * import { mainnet } from "viem/chains"
+ *
+ * const ens = Ensforge.make({ chain: mainnet })
+ * const avatar = await Records.getAvatar(ens, { name: "nick.eth" })
+ * ```
+ *
+ * @stability stable
+ * @category reading
+ * @since 1.3.0
+ */
+export function getAvatar(
+  ens: Ensforge.Ensforge,
+  options: getAvatar.Parameters & SignalOption & { readonly strict: true }
+): Promise<string>
+export function getAvatar(ens: Ensforge.Ensforge, options: getAvatar.Parameters & SignalOption): Promise<string | null>
+export function getAvatar(
+  ens: Ensforge.Ensforge,
+  options: getAvatar.Parameters & SignalOption
+): Promise<string | null> {
+  return run(reads.getAvatar(ens, options), options)
+}

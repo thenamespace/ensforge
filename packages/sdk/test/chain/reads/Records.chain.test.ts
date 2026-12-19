@@ -7,6 +7,7 @@ import { accounts } from "../../devnet/accounts.ts"
 import { factAddress } from "../../devnet/fixtures/Fixture.ts"
 import { addresses, hugeText, texts } from "../../devnet/fixtures/values.ts"
 import { Mainnet } from "../../devnet/index.ts"
+import { avatarImage } from "../../devnet/modules/mocks.ts"
 import { mainnetClient } from "./reads.test-utils.ts"
 
 DevnetTest.layer(Mainnet)("Records reads on the Mainnet devnet", (it) => {
@@ -186,5 +187,39 @@ DevnetTest.layer(Mainnet)("Records reads on the Mainnet devnet", (it) => {
       )
 
       assert.deepStrictEqual([error._tag, error.reason._tag], ["InputError", "InvalidCoinType"])
+    }))
+
+  it.effect(
+    "reads avatars as URLs, and NFT avatars as their image only while the name's address holds the token",
+    () =>
+      Effect.gen(function*() {
+        const { l1, layer } = yield* mainnetClient
+        const kinds = ["https", "erc721-owned", "erc1155", "data-svg", "unknown-scheme", "erc721-not-owned"] as const
+        const fixtures = yield* Effect.forEach(kinds, (kind) => l1.fixtures.byId(`records.avatar.${kind}`))
+
+        const avatars = yield* Effect.forEach(fixtures, (fixture) => Records.getAvatar({ name: fixture.name })).pipe(
+          Effect.provide(layer)
+        )
+
+        assert.deepStrictEqual(avatars.slice(0, 3), ["https://ensforge.com/avatar.png", avatarImage, avatarImage])
+        // A `data:` URL passes through as it is: consumers sanitize SVG.
+        assert.isTrue(avatars[3]?.startsWith("data:image/svg+xml;base64,"))
+        assert.deepStrictEqual(avatars.slice(4), [null, null])
+      }),
+    { meta: { cases: ["K33", "K34", "K35", "K36", "K38"] } }
+  )
+
+  it.effect("fails with RecordNotFound for a name without an avatar, with strict", () =>
+    Effect.gen(function*() {
+      const { l1, layer } = yield* mainnetClient
+      const fixture = yield* l1.fixtures.byId("records.btc-taproot")
+
+      const [avatar, error] = yield* Effect.all([
+        Records.getAvatar({ name: fixture.name }),
+        Effect.flip(Records.getAvatar({ name: fixture.name, strict: true }))
+      ]).pipe(Effect.provide(layer))
+
+      assert.isNull(avatar)
+      assert.deepStrictEqual([error._tag, error.reason._tag], ["ResolverError", "RecordNotFound"])
     }))
 })

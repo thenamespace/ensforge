@@ -7,9 +7,11 @@ import type * as EnsforgeError from "../../EnsforgeError.ts"
 import type * as Records from "../../Records.ts"
 import * as ResolverError from "../../ResolverError.ts"
 import * as CoinType from "../coinType/coinType.ts"
+import { resolveGateways } from "../ensforge/config.ts"
 import { parts as toParts } from "../name/parts.ts"
 import { behindEnsV1Bridge, isEnsV1Bridge } from "../resolver/serving.ts"
 import * as Reader from "../rpc/reader.ts"
+import { resolveAvatar } from "./avatar.ts"
 import { type Output, plan } from "./plan.ts"
 import { resolveCalls } from "./resolve.ts"
 
@@ -115,4 +117,41 @@ export const getContentHash = Effect.fn("Records.getContentHash")(function*(
     "content hash",
     (output) => output.contentHash
   )
+})
+
+/** @internal */
+export const getAvatar = Effect.fn("Records.getAvatar")(function*(
+  ens: Ensforge.Ensforge,
+  options: Records.getAvatar.Parameters
+): Effect.fn.Return<string | null, EnsforgeError.EnsforgeError> {
+  const operation = "Records.getAvatar"
+  // The ETH address comes with the record: an NFT avatar must belong to it.
+  const output = yield* read(ens, options, { texts: ["avatar"], addresses: ["eth"] }, operation)
+  const avatar = output.texts?.["avatar"] ?? null
+  const strict = options.strict === true
+  const context = { operation, ensName: options.name, chainId: ens.chain.id }
+  if (avatar === null) {
+    if (!strict) return null
+
+    return yield* new ResolverError.ResolverError({
+      reason: new ResolverError.RecordNotFound({ record: "avatar" }),
+      ...context
+    })
+  }
+
+  const configured = ens.config.gateways
+  const gateways = options.gateways === undefined ? configured : resolveGateways({
+    ipfs: options.gateways.ipfs ?? configured.ipfs,
+    arweave: options.gateways.arweave ?? configured.arweave,
+    swarm: options.gateways.swarm ?? configured.swarm
+  })
+  const reader = yield* Effect.fromResult(Reader.make(ens, options, context))
+  const resolved = resolveAvatar(reader, avatar, {
+    gateways,
+    timeout: options.timeout ?? 10_000,
+    owner: (output.addresses?.["eth"] ?? null) as Address | null
+  })
+
+  // Without `strict`, an avatar that does not load, such as one behind a dead gateway, is `null`.
+  return yield* strict ? resolved : Effect.orElseSucceed(resolved, () => null)
 })

@@ -4479,6 +4479,60 @@ export declare function getContentHash(ens: Ensforge.Ensforge, options: ReadPara
     readonly strict: true;
 }): Promise<ContentHash.Decoded>;
 export declare function getContentHash(ens: Ensforge.Ensforge, options: ReadParameters & SignalOption): Promise<ContentHash.Decoded | null>;
+/**
+ * Types of `Records.getAvatar`.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+export declare namespace getAvatar {
+    /**
+     * What `Records.getAvatar` reads.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    type Parameters = ReadParameters & {
+        /** The IPFS, Arweave and Swarm gateways for the image URL, instead of the client's. */
+        readonly gateways?: Ensforge.Ensforge.Gateways | undefined;
+        /**
+         * How long to wait for NFT metadata, in milliseconds.
+         *
+         * @default 10000
+         */
+        readonly timeout?: number | undefined;
+    };
+}
+/**
+ * Reads the avatar of a name (ENSIP-12) as a URL a browser loads.
+ *
+ * **Details**
+ *
+ * - `http(s)` and `data:` URLs pass through. `ipfs://`, `ipns://`, `ar://` and bare CIDs go through the gateways.
+ * - An NFT avatar (`eip155:<chain>/erc721:<contract>/<id>`) counts only when the name's ETH address holds the token.
+ *   Its metadata is fetched and its image returned. The token is read on its own chain when the client reaches it.
+ * - It returns `null` when the record is not set or the avatar does not load. With `strict` it fails instead: with
+ *   `ResolverError` (`RecordNotFound`) or `GatewayError`.
+ *
+ * **Example** (Showing an avatar)
+ *
+ * ```ts
+ * import { Ensforge, Records } from "@ensforge/sdk"
+ * import { mainnet } from "viem/chains"
+ *
+ * const ens = Ensforge.make({ chain: mainnet })
+ * const avatar = await Records.getAvatar(ens, { name: "nick.eth" })
+ * ```
+ *
+ * @stability stable
+ * @category reading
+ * @since 1.3.0
+ */
+export declare function getAvatar(ens: Ensforge.Ensforge, options: getAvatar.Parameters & SignalOption & {
+    readonly strict: true;
+}): Promise<string>;
+export declare function getAvatar(ens: Ensforge.Ensforge, options: getAvatar.Parameters & SignalOption): Promise<string | null>;
 export {};
 ```
 
@@ -6638,6 +6692,19 @@ export declare const getContentHash: {
         readonly strict: true;
     }): Effect.Effect<ContentHash.Decoded, EnsforgeError.EnsforgeError, Ensforge>;
     (options: ReadParameters): Effect.Effect<ContentHash.Decoded | null, EnsforgeError.EnsforgeError, Ensforge>;
+};
+/**
+ * Reads the avatar of a name as a URL a browser loads; see `Records.getAvatar` in the Promise API.
+ *
+ * @stability stable
+ * @category reading
+ * @since 1.3.0
+ */
+export declare const getAvatar: {
+    (options: Root.getAvatar.Parameters & {
+        readonly strict: true;
+    }): Effect.Effect<string, EnsforgeError.EnsforgeError, Ensforge>;
+    (options: Root.getAvatar.Parameters): Effect.Effect<string | null, EnsforgeError.EnsforgeError, Ensforge>;
 };
 ```
 

@@ -109,3 +109,17 @@ export const getContentHash: {
   ): Effect.Effect<ContentHash.Decoded, EnsforgeError.EnsforgeError, Ensforge>
   (options: ReadParameters): Effect.Effect<ContentHash.Decoded | null, EnsforgeError.EnsforgeError, Ensforge>
 } = (options: ReadParameters) => Effect.flatMap(Ensforge, (ens) => reads.getContentHash(ens, options)) as never
+
+/**
+ * Reads the avatar of a name as a URL a browser loads; see `Records.getAvatar` in the Promise API.
+ *
+ * @stability stable
+ * @category reading
+ * @since 1.3.0
+ */
+export const getAvatar: {
+  (
+    options: Root.getAvatar.Parameters & { readonly strict: true }
+  ): Effect.Effect<string, EnsforgeError.EnsforgeError, Ensforge>
+  (options: Root.getAvatar.Parameters): Effect.Effect<string | null, EnsforgeError.EnsforgeError, Ensforge>
+} = (options: Root.getAvatar.Parameters) => Effect.flatMap(Ensforge, (ens) => reads.getAvatar(ens, options)) as never
