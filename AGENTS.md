@@ -144,6 +144,14 @@ Every repository script is a command of the Effect CLI in `scripts/`: `scripts/c
 
 Load the `effect-conventions` skill before writing or reviewing code.
 
+- Improve code as you go. Split a module that grows past one responsibility, extract a shared concept when it
+  has a second use, and rename or restructure what reads badly. Leave each file you touch better than you
+  found it.
+- Legacy and the 1.3.0 plans are guides, not specs. Port an idea from `legacy/` only when it is the best design,
+  and deviate from a plan when the result is clearer, more modular or more correct. Record the deviation in the
+  plan and the phase's progress file.
+- Breaking changes are allowed during the rewrite when they give a better long-term design. Record each one under
+  "Behaviour changes from 1.2" in the phase's progress file, for the upgrade guide.
 - Name things for what they are in the domain, consistently: one name per concept.
 - Use what exists before writing a helper: viem (`isAddress`, `getAddress`, `namehash`, `toFunctionSelector`,
   `encodePacked`, …), Effect (`Array`, `String`, `Option`, `Schema`, `Predicate`, …), `@ensforge/contracts`, then
