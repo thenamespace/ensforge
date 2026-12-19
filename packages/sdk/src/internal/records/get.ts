@@ -1,0 +1,118 @@
+import * as Effect from "effect/Effect"
+import type { Address } from "viem"
+
+import type * as ContentHash from "../../ContentHash.ts"
+import type * as Ensforge from "../../Ensforge.ts"
+import type * as EnsforgeError from "../../EnsforgeError.ts"
+import type * as Records from "../../Records.ts"
+import * as ResolverError from "../../ResolverError.ts"
+import * as CoinType from "../coinType/coinType.ts"
+import { parts as toParts } from "../name/parts.ts"
+import { behindEnsV1Bridge, isEnsV1Bridge } from "../resolver/serving.ts"
+import * as Reader from "../rpc/reader.ts"
+import { type Output, plan } from "./plan.ts"
+import { resolveCalls } from "./resolve.ts"
+
+const read = Effect.fnUntraced(function*(
+  ens: Ensforge.Ensforge,
+  options: Records.ReadParameters,
+  selection: Records.Selection,
+  operation: string
+): Effect.fn.Return<Output & { readonly resolver: Address | null }, EnsforgeError.EnsforgeError> {
+  const context = { operation, ensName: options.name }
+  const parts = yield* Effect.fromResult(toParts(options.name, context))
+  const reader = yield* Effect.fromResult(Reader.make(ens, options, context))
+  const planned = yield* Effect.fromResult(plan(parts.node, selection, context))
+  if (planned.calls.length === 0) return { resolver: null, ...yield* planned.assemble([]) }
+
+  const { resolver, results } = yield* resolveCalls(reader, parts, planned.calls, options.strict === true)
+  const output = yield* planned.assemble(results)
+  if (resolver === null || !isEnsV1Bridge(reader, resolver)) return { resolver, ...output }
+
+  // The ENSv1 bridge answers for ENSv1 names after the launch: report the ENSv1 resolver it read, as `Resolver.get`
+  // does. Only bridged names pay this extra round.
+  const served = yield* behindEnsV1Bridge(reader, parts.name)
+
+  return { resolver: served?.address ?? resolver, ...output }
+})
+
+// One record, picked from a selection of one; `strict` turns a record that is not set into `RecordNotFound`.
+const readOne = <A>(
+  ens: Ensforge.Ensforge,
+  options: Records.ReadParameters,
+  selection: Records.Selection,
+  operation: string,
+  record: string,
+  pick: (output: Output) => A | null | undefined
+): Effect.Effect<A | null, EnsforgeError.EnsforgeError> =>
+  Effect.flatMap(read(ens, options, selection, operation), (output) => {
+    const value = pick(output) ?? null
+    if (value !== null || options.strict !== true) return Effect.succeed(value)
+
+    return Effect.fail(
+      new ResolverError.ResolverError({
+        reason: new ResolverError.RecordNotFound({ record }),
+        operation,
+        ensName: options.name,
+        chainId: ens.chain.id
+      })
+    )
+  })
+
+/** @internal */
+export const get = Effect.fn("Records.get")(function*(
+  ens: Ensforge.Ensforge,
+  options: Records.ReadParameters & Records.Selection
+): Effect.fn.Return<Output & { readonly resolver: Address | null }, EnsforgeError.EnsforgeError> {
+  return yield* read(ens, options, options, "Records.get")
+})
+
+/** @internal */
+export const getAddress = Effect.fn("Records.getAddress")(function*(
+  ens: Ensforge.Ensforge,
+  options: Records.getAddress.Parameters
+): Effect.fn.Return<string | null, EnsforgeError.EnsforgeError> {
+  const operation = "Records.getAddress"
+  const coinType = yield* Effect.fromResult(
+    CoinType.fromInput(options.coin ?? "eth", { operation, ensName: options.name })
+  )
+
+  return yield* readOne(
+    ens,
+    options,
+    { addresses: [coinType] },
+    operation,
+    `address ${coinType}`,
+    (output) => output.addresses?.[String(coinType)]
+  )
+})
+
+/** @internal */
+export const getText = Effect.fn("Records.getText")(function*(
+  ens: Ensforge.Ensforge,
+  options: Records.getText.Parameters
+): Effect.fn.Return<string | null, EnsforgeError.EnsforgeError> {
+  return yield* readOne(
+    ens,
+    options,
+    { texts: [options.key] },
+    "Records.getText",
+    `text ${options.key}`,
+    (output) => output.texts?.[options.key]
+  )
+})
+
+/** @internal */
+export const getContentHash = Effect.fn("Records.getContentHash")(function*(
+  ens: Ensforge.Ensforge,
+  options: Records.ReadParameters
+): Effect.fn.Return<ContentHash.Decoded | null, EnsforgeError.EnsforgeError> {
+  return yield* readOne(
+    ens,
+    options,
+    { contentHash: true },
+    "Records.getContentHash",
+    "content hash",
+    (output) => output.contentHash
+  )
+})

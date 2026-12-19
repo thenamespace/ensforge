@@ -10,7 +10,6 @@
  * @stability stable
  * @since 1.3.0
  */
-import { getCoderByCoinType } from "@ensdomains/address-encoder"
 import * as Result from "effect/Result"
 import type { Hex } from "viem"
 
@@ -34,17 +33,6 @@ export type CoinType = bigint
  * @since 1.3.0
  */
 export type Input = string | bigint | { readonly chainId: number }
-
-// Every coin's codec at once: record reads load only the codecs they decode with.
-const coderOf = (coinType: CoinType): internal.Coder | undefined => {
-  if (internal.isEvm(coinType)) return undefined
-
-  try {
-    return getCoderByCoinType(Number(coinType))
-  } catch {
-    return undefined
-  }
-}
 
 /**
  * The coin type of a symbol, number or EVM chain.
@@ -228,7 +216,7 @@ export const toSymbol: (coinType: CoinType) => string | null = internal.toSymbol
  * @since 1.3.0
  */
 export const encodeAddress = (coinType: CoinType, address: string): Result.Result<Hex, InputError.InputError> =>
-  internal.encodeAddress(coinType, address, coderOf(coinType))
+  internal.encodeAddress(coinType, address, internal.coderOf(coinType))
 
 /**
  * An address as the bytes an address record stores, throwing when the coin rejects it.
@@ -283,7 +271,7 @@ export const encodeAddressUnsafe = (coinType: CoinType, address: string): Hex =>
  * @since 1.3.0
  */
 export const decodeAddress = (coinType: CoinType, data: Hex): Result.Result<string | null, InputError.InputError> =>
-  internal.decodeAddress(coinType, data, coderOf(coinType))
+  internal.decodeAddress(coinType, data, internal.coderOf(coinType))
 
 /**
  * The address an address record's bytes encode, throwing when the coin cannot decode them.

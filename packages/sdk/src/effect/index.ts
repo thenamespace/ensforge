@@ -96,6 +96,12 @@ export * as PlanError from "./PlanError.ts"
  * @stability stable
  * @since 1.3.0
  */
+export * as Records from "./Records.ts"
+
+/**
+ * @stability stable
+ * @since 1.3.0
+ */
 export * as RegistrationError from "./RegistrationError.ts"
 
 /**

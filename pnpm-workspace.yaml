@@ -27,6 +27,7 @@ catalog:
   "@types/madge": "5.0.3"
   "@types/node": "26.6.12"
   babel-plugin-annotate-pure-calls: "0.5.0"
+  cborg: "6.2.1"
   devnet: "0.0.4"
   dprint: "0.67.1"
   effect: "4.2.1"

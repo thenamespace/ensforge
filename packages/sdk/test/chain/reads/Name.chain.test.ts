@@ -1,33 +1,21 @@
 import { assert } from "@effect/vitest"
 import { Name as Helpers } from "@ensforge/sdk"
-import { Ensforge, Name } from "@ensforge/sdk/effect"
-import { Devnet } from "devnet/effect"
+import { Name } from "@ensforge/sdk/effect"
 import { DevnetTest } from "devnet/vitest/effect"
 import * as Effect from "effect/Effect"
-import { http, labelhash } from "viem"
+import { labelhash } from "viem"
 
 import { accounts } from "../../devnet/accounts.ts"
-import { toDeployment } from "../../devnet/deployment.ts"
 import { factAddress } from "../../devnet/fixtures/Fixture.ts"
 import { Mainnet } from "../../devnet/index.ts"
-
-// An ensforge client on the devnet's L1 that never falls back to a public RPC.
-const ensforge = Effect.map(Devnet.chain(Mainnet, "l1"), (l1) => ({
-  l1,
-  layer: Ensforge.layer({
-    chain: l1.chain,
-    transports: { [l1.chainId]: http(l1.rpcUrl) },
-    deployment: toDeployment(l1),
-    publicRpc: false
-  })
-}))
+import { mainnetClient } from "./reads.test-utils.ts"
 
 DevnetTest.layer(Mainnet)("Name reads on the Mainnet devnet", (it) => {
   it.effect(
     "reads the registrant and the manager of an unwrapped ENSv1 name",
     () =>
       Effect.gen(function*() {
-        const { l1, layer } = yield* ensforge
+        const { l1, layer } = yield* mainnetClient
         const fixture = yield* l1.fixtures.byId("v1.unwrapped.manager")
 
         const state = yield* Name.get({ name: fixture.name }).pipe(Effect.provide(layer))
@@ -49,7 +37,7 @@ DevnetTest.layer(Mainnet)("Name reads on the Mainnet devnet", (it) => {
     "reads an ENSv1 name ENSv2 holds no reservation for as unreachable",
     () =>
       Effect.gen(function*() {
-        const { l1, layer } = yield* ensforge
+        const { l1, layer } = yield* mainnetClient
         const fixture = yield* l1.fixtures.byId("v1.unwrapped")
 
         const state = yield* Name.get({ name: fixture.name }).pipe(Effect.provide(layer))
@@ -65,7 +53,7 @@ DevnetTest.layer(Mainnet)("Name reads on the Mainnet devnet", (it) => {
     "reads a wrapped name whose registration lapsed into grace",
     () =>
       Effect.gen(function*() {
-        const { l1, layer } = yield* ensforge
+        const { l1, layer } = yield* mainnetClient
         const fixture = yield* l1.fixtures.byId("v1.wrapped.grace")
 
         const state = yield* Name.get({ name: fixture.name }).pipe(Effect.provide(layer))
@@ -80,7 +68,7 @@ DevnetTest.layer(Mainnet)("Name reads on the Mainnet devnet", (it) => {
 
   it.effect("follows an ENSv2 name through registration, grace and expiry", () =>
     Effect.gen(function*() {
-      const { l1, layer } = yield* ensforge
+      const { l1, layer } = yield* mainnetClient
       const fixtures = yield* Effect.forEach(["v2.registered", "v2.grace", "v2.expired"], l1.fixtures.byId)
 
       const states = yield* Effect.forEach(fixtures, (fixture) => Name.get({ name: fixture.name })).pipe(
@@ -101,7 +89,7 @@ DevnetTest.layer(Mainnet)("Name reads on the Mainnet devnet", (it) => {
 
   it.effect("reads a migrated name on ENSv2", () =>
     Effect.gen(function*() {
-      const { l1, layer } = yield* ensforge
+      const { l1, layer } = yield* mainnetClient
       const fixture = yield* l1.fixtures.byId("migration.unwrapped")
 
       const state = yield* Name.get({ name: fixture.name }).pipe(Effect.provide(layer))
@@ -116,7 +104,7 @@ DevnetTest.layer(Mainnet)("Name reads on the Mainnet devnet", (it) => {
     "reads an ENSv1 name ENSv2 reserved as ENSv1's, reached through the ENSv1 bridge",
     () =>
       Effect.gen(function*() {
-        const { l1, layer } = yield* ensforge
+        const { l1, layer } = yield* mainnetClient
         const fixture = yield* l1.fixtures.byId("v2.reserved")
 
         const state = yield* Name.get({ name: fixture.name }).pipe(Effect.provide(layer))
@@ -132,7 +120,7 @@ DevnetTest.layer(Mainnet)("Name reads on the Mainnet devnet", (it) => {
 
   it.effect("reads a name nobody registered as available", () =>
     Effect.gen(function*() {
-      const { layer } = yield* ensforge
+      const { layer } = yield* mainnetClient
 
       const state = yield* Name.get({ name: "never-registered-anywhere.eth" }).pipe(Effect.provide(layer))
 
@@ -147,7 +135,7 @@ DevnetTest.layer(Mainnet)("Name reads on the Mainnet devnet", (it) => {
     "reads a name given with an encoded label like the name itself",
     () =>
       Effect.gen(function*() {
-        const { l1, layer } = yield* ensforge
+        const { l1, layer } = yield* mainnetClient
         const fixture = yield* l1.fixtures.byId("v1.unwrapped.manager")
         const [label, ...parent] = fixture.name.split(".")
         const encoded = [Helpers.fromLabelhash(labelhash(label ?? "")), ...parent].join(".")
@@ -164,7 +152,7 @@ DevnetTest.layer(Mainnet)("Name reads on the Mainnet devnet", (it) => {
 
   it.effect("fails with InvalidName for the root and for names ENSIP-15 rejects", () =>
     Effect.gen(function*() {
-      const { layer } = yield* ensforge
+      const { layer } = yield* mainnetClient
 
       const errors = yield* Effect.forEach(["", "a..eth"], (name) => Effect.flip(Name.get({ name }))).pipe(
         Effect.provide(layer)
@@ -178,7 +166,7 @@ DevnetTest.layer(Mainnet)("Name reads on the Mainnet devnet", (it) => {
 
   it.effect("finds no location for names in ENS", () =>
     Effect.gen(function*() {
-      const { l1, layer } = yield* ensforge
+      const { l1, layer } = yield* mainnetClient
       const fixture = yield* l1.fixtures.byId("v2.registered")
 
       const location = yield* Name.getLocation({ name: fixture.name }).pipe(Effect.provide(layer))
@@ -190,7 +178,7 @@ DevnetTest.layer(Mainnet)("Name reads on the Mainnet devnet", (it) => {
     "recovers the labels ENSv2 registered from the LabelStore",
     () =>
       Effect.gen(function*() {
-        const { l1, layer } = yield* ensforge
+        const { l1, layer } = yield* mainnetClient
         const fixture = yield* l1.fixtures.byId("v2.registered")
         const label = fixture.name.split(".")[0] ?? ""
 
@@ -207,7 +195,7 @@ DevnetTest.layer(Mainnet)("Name reads on the Mainnet devnet", (it) => {
 
   it.effect("fails with InvalidArgument for a labelhash that is not 32 bytes", () =>
     Effect.gen(function*() {
-      const { layer } = yield* ensforge
+      const { layer } = yield* mainnetClient
 
       const error = yield* Effect.flip(Name.getLabel({ labelhash: "0x1234" })).pipe(Effect.provide(layer))
 

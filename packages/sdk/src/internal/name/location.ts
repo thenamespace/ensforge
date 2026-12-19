@@ -1,3 +1,4 @@
+import * as Deployments from "@ensforge/contracts/Deployments"
 import * as Clock from "effect/Clock"
 import * as Effect from "effect/Effect"
 import * as Result from "effect/Result"
@@ -7,8 +8,9 @@ import type * as EnsforgeError from "../../EnsforgeError.ts"
 import type * as Name from "../../Name.ts"
 import { stateOf } from "../ensforge/ensforge.ts"
 import type { L2Location } from "../namespace/l2State.ts"
+import { servingResolver } from "../resolver/serving.ts"
 import { on, type Reader } from "../rpc/reader.ts"
-import type { FoundResolver } from "../rpc/universalResolver.ts"
+import { findResolver, type FoundResolver } from "../rpc/universalResolver.ts"
 import type { Parts } from "./parts.ts"
 import { probeServed } from "./served.ts"
 
@@ -75,6 +77,37 @@ export const servedLocation = (
       return kind === "offchain"
         ? { kind, location: located ?? { kind: "offchain", provider: null, parent: served.level } }
         : { kind, location: null }
+    })
+  )
+
+/**
+ * The L2 namespace a name lives in, or `null` for names in ENS and off-chain ones: a parent's resolver, behind the
+ * ENSv1 bridge too, that belongs to one of the deployment's namespaces. It costs one `findResolver`, batched with the
+ * caller's reads; the locator loads only for names such a resolver serves.
+ *
+ * @internal
+ */
+export const l2LocationOf = (
+  reader: Reader,
+  parts: Parts
+): Effect.Effect<L2Location | null, EnsforgeError.EnsforgeError> =>
+  remember(
+    reader,
+    `l2:${parts.name}`,
+    Effect.gen(function*() {
+      const found = yield* findResolver(reader, parts)
+      if (found === null || !found.inherited) return null
+
+      const served = yield* servingResolver(reader, parts.name, found)
+      if (served === null || !served.inherited) return null
+      if (Deployments.namespaceOf({ profile: reader.ens.deployment, resolver: served.address }) === undefined) {
+        return null
+      }
+
+      const { locate } = yield* Effect.promise(() => import("../namespace/locate.ts"))
+      const located = yield* locate(reader, parts, served)
+
+      return located?.kind === "l2" ? located : null
     })
   )
 

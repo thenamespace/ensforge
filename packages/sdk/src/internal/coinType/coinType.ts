@@ -1,4 +1,4 @@
-import { coinNameToTypeMap, coinTypeToNameMap } from "@ensdomains/address-encoder"
+import { coinNameToTypeMap, coinTypeToNameMap, getCoderByCoinType } from "@ensdomains/address-encoder"
 import * as Predicate from "effect/Predicate"
 import * as Result from "effect/Result"
 import * as Str from "effect/String"
@@ -37,6 +37,21 @@ const invalidAddress = (input: unknown, coinType: bigint, cause: unknown, contex
       ...context
     })
   )
+
+/**
+ * The codec of a non-EVM coin, or `undefined` for EVM coins and coins address-encoder does not know.
+ *
+ * @internal
+ */
+export const coderOf = (coinType: bigint): Coder | undefined => {
+  if (isEvm(coinType)) return undefined
+
+  try {
+    return getCoderByCoinType(Number(coinType))
+  } catch {
+    return undefined
+  }
+}
 
 /**
  * Whether a coin type is an EVM chain: ETH, or ENSIP-11's `0x80000000 | chainId`.

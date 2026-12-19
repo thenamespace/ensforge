@@ -246,6 +246,9 @@ catalogs:
     babel-plugin-annotate-pure-calls:
       specifier: 0.5.0
       version: 0.5.0
+    cborg:
+      specifier: 6.2.1
+      version: 6.2.1
     devnet:
       specifier: 0.0.4
       version: 0.0.4
@@ -407,6 +410,9 @@ importers:
       '@ensforge/contracts':
         specifier: workspace:^
         version: link:../contracts
+      cborg:
+        specifier: 'catalog:'
+        version: 6.2.1
     devDependencies:
       '@effect/platform-node':
         specifier: 'catalog:'

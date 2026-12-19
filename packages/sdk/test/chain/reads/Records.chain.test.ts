@@ -1,0 +1,190 @@
+import { assert } from "@effect/vitest"
+import { Records } from "@ensforge/sdk/effect"
+import { DevnetTest } from "devnet/vitest/effect"
+import * as Effect from "effect/Effect"
+
+import { accounts } from "../../devnet/accounts.ts"
+import { factAddress } from "../../devnet/fixtures/Fixture.ts"
+import { addresses, hugeText, texts } from "../../devnet/fixtures/values.ts"
+import { Mainnet } from "../../devnet/index.ts"
+import { mainnetClient } from "./reads.test-utils.ts"
+
+DevnetTest.layer(Mainnet)("Records reads on the Mainnet devnet", (it) => {
+  it.effect(
+    "reads a selection of every profile from an ENSv1 public resolver in one request",
+    () =>
+      Effect.gen(function*() {
+        const { l1, layer } = yield* mainnetClient
+        const fixture = yield* l1.fixtures.byId("records.v1")
+
+        const records = yield* Records.get({
+          name: fixture.name,
+          texts: [...Object.keys(texts), "never-set"],
+          // Arbitrum (42161) has no address of its own: it falls back to the default EVM address.
+          addresses: ["eth", "btc", 0x8000_2105n, 0x8000_0089n, 0x8000_a4b1n],
+          contentHash: true,
+          abi: true,
+          pubkey: true,
+          interfaces: ["0x01ffc9a7", "0x12345678"]
+        }).pipe(Effect.provide(layer))
+
+        assert.strictEqual(records.resolver, factAddress(fixture.facts, "resolver"))
+        assert.deepStrictEqual(records.texts, { ...texts, "never-set": null })
+        assert.deepStrictEqual(records.addresses, {
+          eth: accounts.alice.address,
+          btc: addresses.btcSegwitV0.text,
+          "2147492101": accounts.carol.address,
+          // A zero address set on purpose blocks the default.
+          "2147483785": null,
+          "2147525809": accounts.bob.address
+        })
+        // The CIDv0 `QmRAQB6…` of ENSIP-7, decoded to its CIDv1 form.
+        assert.strictEqual(
+          records.contentHash?.uri,
+          "ipfs://bafybeibj6lixxzqtsb45ysdjnupvqkufgdvzqbnvmhw2kf7cfkesy7r7d4"
+        )
+        // The resolver answers the lowest content type the mask accepts.
+        assert.deepStrictEqual(records.abi, { contentType: 1n, data: "0x5b5d", abi: [], uri: null })
+        assert.isNull(records.pubkey)
+        assert.deepStrictEqual(records.interfaces, { "0x01ffc9a7": accounts.carol.address, "0x12345678": null })
+      }),
+    { meta: { cases: ["M:B1", "M:B8", "K02", "K03", "K05", "K15", "K16", "K25", "K29", "K41"] } }
+  )
+
+  it.effect(
+    "decodes zlib-compressed and URI ABI records",
+    () =>
+      Effect.gen(function*() {
+        const { l1, layer } = yield* mainnetClient
+        const fixture = yield* l1.fixtures.byId("records.v1")
+
+        const [zlib, uri] = yield* Effect.all([
+          Records.get({ name: fixture.name, abi: { contentTypes: 2n } }),
+          Records.get({ name: fixture.name, abi: { contentTypes: 8n } })
+        ]).pipe(Effect.provide(layer))
+
+        assert.deepStrictEqual(zlib.abi, { contentType: 2n, data: "0x789c8b8e0500011500b9", abi: [], uri: null })
+        assert.strictEqual(uri.abi?.uri, "https://example.com/abi.json")
+      }),
+    { meta: { cases: ["K25"] } }
+  )
+
+  it.effect(
+    "decodes the content hash of every protocol, and none for a codec it does not know",
+    () =>
+      Effect.gen(function*() {
+        const { l1, layer } = yield* mainnetClient
+        const fixtures = yield* l1.fixtures.where({ records: "contenthash" })
+
+        const hashes = yield* Effect.forEach(fixtures, (fixture) => Records.getContentHash({ name: fixture.name }))
+          .pipe(
+            Effect.provide(layer)
+          )
+
+        assert.deepStrictEqual(
+          Object.fromEntries(
+            fixtures.map((fixture, index) => [fixture.tags["codec"], hashes[index]?.protocol ?? null])
+          ),
+          { ipfs: "ipfs", ipns: "ipns", swarm: "bzz", onion3: "onion3", arweave: "ar", unknown: null }
+        )
+      }),
+    { meta: { cases: ["K22", "K23"] } }
+  )
+
+  it.effect(
+    "reads one address in the coin's own format",
+    () =>
+      Effect.gen(function*() {
+        const { l1, layer } = yield* mainnetClient
+        const fixture = yield* l1.fixtures.byId("records.btc-taproot")
+
+        const btc = yield* Records.getAddress({ name: fixture.name, coin: "btc" }).pipe(Effect.provide(layer))
+
+        assert.strictEqual(btc, addresses.btcTaproot.text)
+      }),
+    { meta: { cases: ["K09"] } }
+  )
+
+  it.effect(
+    "reads a text record over 20 KB",
+    () =>
+      Effect.gen(function*() {
+        const { l1, layer } = yield* mainnetClient
+        const fixture = yield* l1.fixtures.byId("records.huge-text")
+
+        const description = yield* Records.getText({ name: fixture.name, key: "description" }).pipe(
+          Effect.provide(layer)
+        )
+
+        assert.strictEqual(description, hugeText)
+      }),
+    { meta: { cases: ["K19"] } }
+  )
+
+  it.effect(
+    "reads records from an ENSv2 PermissionedResolver, where a zero address counts as set",
+    () =>
+      Effect.gen(function*() {
+        const { l1, layer } = yield* mainnetClient
+        const fixture = yield* l1.fixtures.byId("records.v2")
+
+        const records = yield* Records.get({
+          name: fixture.name,
+          texts: ["url"],
+          addresses: ["eth", 0x8000_2105n, 0x8000_0089n]
+        }).pipe(Effect.provide(layer))
+
+        assert.deepStrictEqual(records.texts, { url: texts.url })
+        assert.deepStrictEqual(records.addresses, {
+          eth: accounts.bob.address,
+          "2147492101": accounts.carol.address,
+          "2147483785": null
+        })
+      }),
+    { meta: { cases: ["M:B5", "K02", "K24"] } }
+  )
+
+  it.effect("reads a name without a resolver as no records, and fails with strict", () =>
+    Effect.gen(function*() {
+      const { layer } = yield* mainnetClient
+      const name = "never-registered-anywhere.eth"
+
+      const [records, missing] = yield* Effect.all([
+        Records.get({ name, texts: ["url"] }),
+        Effect.flip(Records.getText({ name, key: "url", strict: true }))
+      ]).pipe(Effect.provide(layer))
+
+      assert.deepStrictEqual(records, { resolver: null, texts: { url: null } })
+      assert.deepStrictEqual([missing._tag, missing.reason._tag], ["ResolverError", "ResolverNotFound"])
+    }))
+
+  it.effect("fails with RecordNotFound for a record that is not set, with strict", () =>
+    Effect.gen(function*() {
+      const { l1, layer } = yield* mainnetClient
+      const fixture = yield* l1.fixtures.byId("records.v1")
+
+      const [missing, error] = yield* Effect.all([
+        Records.getText({ name: fixture.name, key: "never-set" }),
+        Effect.flip(Records.getText({ name: fixture.name, key: "never-set", strict: true }))
+      ]).pipe(Effect.provide(layer))
+
+      assert.isNull(missing)
+      assert.deepStrictEqual([error._tag, error.reason._tag, error.operation], [
+        "ResolverError",
+        "RecordNotFound",
+        "Records.getText"
+      ])
+    }))
+
+  it.effect("fails with InvalidCoinType for a coin it does not know", () =>
+    Effect.gen(function*() {
+      const { l1, layer } = yield* mainnetClient
+      const fixture = yield* l1.fixtures.byId("records.v1")
+
+      const error = yield* Effect.flip(Records.getAddress({ name: fixture.name, coin: "not-a-coin" })).pipe(
+        Effect.provide(layer)
+      )
+
+      assert.deepStrictEqual([error._tag, error.reason._tag], ["InputError", "InvalidCoinType"])
+    }))
+})

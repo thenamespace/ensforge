@@ -1,58 +1,18 @@
 import { assert } from "@effect/vitest"
-import { Ensforge, Name } from "@ensforge/sdk/effect"
-import { Devnet } from "devnet/effect"
+import { Name } from "@ensforge/sdk/effect"
 import { DevnetTest } from "devnet/vitest/effect"
 import * as Effect from "effect/Effect"
-import { http } from "viem"
 
-import { toDeployment, toNamespaces } from "../../devnet/deployment.ts"
 import { factAddress } from "../../devnet/fixtures/Fixture.ts"
 import { L2 } from "../../devnet/index.ts"
-
-const l2Names = ["base", "optimism", "linea", "celo"] as const
-
-// An ensforge client on the L2 devnet's Ethereum whose deployment lists every L2 family. It reaches the L2 chains
-// unless `l1Only`, and never falls back to a public RPC.
-const ensforge = Effect.fnUntraced(function*(options?: { readonly l1Only?: true }) {
-  const l1 = yield* Devnet.chain(L2, "l1")
-  const l2 = yield* Effect.all({
-    base: Devnet.chain(L2, "base"),
-    optimism: Devnet.chain(L2, "optimism"),
-    linea: Devnet.chain(L2, "linea"),
-    celo: Devnet.chain(L2, "celo")
-  })
-  const namespaces = toNamespaces({
-    chainId: l1.chainId,
-    l2Families: l1.l2Families,
-    l2: {
-      base: l2.base.l2Namespaces,
-      optimism: l2.optimism.l2Namespaces,
-      linea: l2.linea.l2Namespaces,
-      celo: l2.celo.l2Namespaces
-    }
-  })
-  const transports = Object.fromEntries([
-    [l1.chainId, http(l1.rpcUrl)],
-    ...(options?.l1Only === true ? [] : l2Names.map((name) => [l2[name].chainId, http(l2[name].rpcUrl)]))
-  ])
-
-  return {
-    l2,
-    layer: Ensforge.layer({
-      chain: l1.chain,
-      transports,
-      deployment: toDeployment({ ...l1, namespaces }),
-      publicRpc: false
-    })
-  }
-})
+import { l2Client, l2Names } from "./reads.test-utils.ts"
 
 DevnetTest.layer(L2)("Name reads of L2 names", (it) => {
   it.effect(
     "reads every family's registered names on their L2",
     () =>
       Effect.gen(function*() {
-        const { l2, layer } = yield* ensforge()
+        const { l2, layer } = yield* l2Client()
         const active = (yield* Effect.forEach(l2Names, (name) =>
           Effect.map(
             l2[name].l2Fixtures.where({ kind: "l2-name", state: "active" }),
@@ -86,7 +46,7 @@ DevnetTest.layer(L2)("Name reads of L2 names", (it) => {
     "reads Basenames past expiry, in grace and then expired",
     () =>
       Effect.gen(function*() {
-        const { l2, layer } = yield* ensforge()
+        const { l2, layer } = yield* l2Client()
         const fixtures = yield* Effect.forEach(
           ["namespaces.basenames.grace", "namespaces.basenames.expired"],
           l2.base.l2Fixtures.byId
@@ -112,7 +72,7 @@ DevnetTest.layer(L2)("Name reads of L2 names", (it) => {
     "reads an L2 the client does not reach as its location only",
     () =>
       Effect.gen(function*() {
-        const { l2, layer } = yield* ensforge({ l1Only: true })
+        const { l2, layer } = yield* l2Client({ l1Only: true })
         const fixture = yield* l2.base.l2Fixtures.byId("namespaces.basenames.active")
 
         const state = yield* Name.get({ name: fixture.name }).pipe(Effect.provide(layer))
@@ -136,7 +96,7 @@ DevnetTest.layer(L2)("Name reads of L2 names", (it) => {
     "reads a name under a Namespace off-chain parent as off-chain, without contacting its gateway",
     () =>
       Effect.gen(function*() {
-        const { layer } = yield* ensforge()
+        const { layer } = yield* l2Client()
 
         const [state, location] = yield* Effect.all([
           Name.get({ name: "anyone.ns-offchain.eth" }),
@@ -155,7 +115,7 @@ DevnetTest.layer(L2)("Name reads of L2 names", (it) => {
     "finds a Durin name's L2 registry through its Ethereum resolver",
     () =>
       Effect.gen(function*() {
-        const { l2, layer } = yield* ensforge()
+        const { l2, layer } = yield* l2Client()
         const fixture = yield* l2.base.l2Fixtures.byId("namespaces.durin.active")
 
         const location = yield* Name.getLocation({ name: fixture.name }).pipe(Effect.provide(layer))
