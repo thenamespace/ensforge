@@ -13,3 +13,21 @@
  * @since 1.3.0
  */
 export * as Abis from "./Abis.ts"
+
+/**
+ * @stability stable
+ * @since 1.3.0
+ */
+export * as Fuses from "./Fuses.ts"
+
+/**
+ * @stability stable
+ * @since 1.3.0
+ */
+export * as InterfaceIds from "./InterfaceIds.ts"
+
+/**
+ * @stability stable
+ * @since 1.3.0
+ */
+export * as Roles from "./Roles.ts"
