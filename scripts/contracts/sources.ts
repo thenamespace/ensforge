@@ -80,11 +80,14 @@ const v1 = (...files: ReadonlyArray<string>): Source => ({
   ]
 })
 
+// The DNS contracts redeployed after v1.7.0, then the v1.7.0 Sepolia build: Sepolia's Root still has the old
+// registrar as its controller, so the old registrar, oracle and resolver are the live ones there.
 const dns = (file: string): Source => ({
   kind: "records",
   records: [
     `ens-contracts-staging:deployments/mainnet/${file}.json`,
-    `ens-contracts-staging:deployments/sepolia/${file}.json`
+    `ens-contracts-staging:deployments/sepolia/${file}.json`,
+    `ens-contracts:deployments/sepolia/${file}.json`
   ]
 })
 
@@ -127,7 +130,8 @@ export const entries: { readonly [key: string]: Entry } = {
     source: v1("DefaultReverseRegistrar")
   },
   "v1/dnsRegistrar": {
-    summary: "The DNSSEC registrar that claims DNS names into ENSv1, as redeployed after ens-contracts #583 and #585.",
+    summary:
+      "The DNSSEC registrar that claims DNS names into ENSv1: the build redeployed after ens-contracts #583 and #585, and the v1.7.0 build Sepolia still runs.",
     source: dns("DNSRegistrar")
   },
   "v1/dnssecOracle": {
@@ -148,7 +152,10 @@ export const entries: { readonly [key: string]: Entry } = {
   },
   "v1/extendedDnsResolver": {
     summary: "The resolver that answers ENS records from the `ENS1` TXT records of a gasless DNS name.",
-    source: dns("ExtendedDNSResolver")
+    source: records(
+      "ens-contracts-staging:deployments/mainnet/ExtendedDNSResolver.json",
+      "ens-contracts-staging:deployments/sepolia/ExtendedDNSResolver.json"
+    )
   },
   "v1/l2ReverseRegistrar": {
     summary: "The L2 reverse registrar: where an address sets its primary name for one L2 (`<coinType>.reverse`).",

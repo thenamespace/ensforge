@@ -6,7 +6,7 @@
  * **Details**
  *
  * The superset of the deployment records of ensdomains/ens-contracts staging (`mainnet/OffchainDNSResolver.json`,
- * `sepolia/OffchainDNSResolver.json`).
+ * `sepolia/OffchainDNSResolver.json`); ensdomains/ens-contracts v1.7.0 (`sepolia/OffchainDNSResolver.json`).
  *
  * @see https://github.com/ensdomains/ens-contracts/blob/767cd3748e6f3d66a8280e44c1d31782705ceb62/deployments/mainnet/OffchainDNSResolver.json
  * @stability stable

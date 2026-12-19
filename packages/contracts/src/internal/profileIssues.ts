@@ -27,6 +27,7 @@ type Keys<Group> = {
 const v1ContractKeys = {
   required: [
     "registry",
+    "root",
     "baseRegistrar",
     "ethRegistrarController",
     "bulkRenewal",

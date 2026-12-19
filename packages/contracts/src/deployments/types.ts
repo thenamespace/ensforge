@@ -48,6 +48,8 @@ export interface Provenance {
 export interface V1Contracts {
   /** ENS registry. */
   readonly registry: Address
+  /** Owner of the root node. Its controllers, such as the DNS registrar, can take top-level names. */
+  readonly root: Address
   /** `.eth` ERC-721 registrar. */
   readonly baseRegistrar: Address
   /** Current `.eth` registrar controller. */

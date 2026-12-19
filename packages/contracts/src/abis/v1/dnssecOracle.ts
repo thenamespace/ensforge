@@ -6,7 +6,7 @@
  * **Details**
  *
  * The superset of the deployment records of ensdomains/ens-contracts staging (`mainnet/DNSSECImpl.json`,
- * `sepolia/DNSSECImpl.json`).
+ * `sepolia/DNSSECImpl.json`); ensdomains/ens-contracts v1.7.0 (`sepolia/DNSSECImpl.json`).
  *
  * @see https://github.com/ensdomains/ens-contracts/blob/767cd3748e6f3d66a8280e44c1d31782705ceb62/deployments/mainnet/DNSSECImpl.json
  * @stability stable
@@ -383,6 +383,19 @@ export const dnssecOracle = [
       }
     ],
     name: "setDigest",
+    outputs: [],
+    stateMutability: "nonpayable",
+    type: "function"
+  },
+  {
+    inputs: [
+      {
+        internalType: "address",
+        name: "newOwner",
+        type: "address"
+      }
+    ],
+    name: "setOwner",
     outputs: [],
     stateMutability: "nonpayable",
     type: "function"

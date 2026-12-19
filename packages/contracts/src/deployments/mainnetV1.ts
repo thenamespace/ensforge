@@ -1,7 +1,8 @@
 import type { V1 } from "./types.ts"
 
 /**
- * ENSv1 on Ethereum mainnet at ens-contracts v1.7.0, kept for compatibility and migration.
+ * ENSv1 on Ethereum mainnet at ens-contracts v1.7.0, with the DNS contracts redeployed after it, kept for
+ * compatibility and migration.
  *
  * Since the ENSv2 cutover, ENSv1 controllers no longer register or renew `.eth` names (the
  * BaseRegistrar belongs to ENSv2's `ETHRenewerV1`) and the NameWrapper has no owner. The controller
@@ -18,6 +19,7 @@ export const mainnetV1 = {
   status: "legacy",
   contracts: {
     registry: "0x00000000000C2E074eC69A0dFb2997BA6C7d2e1e",
+    root: "0xaB528d626EC275E3faD363fF1393A41F581c5897",
     baseRegistrar: "0x57f1887a8BF19b14fC0dF6Fd9B2acc9Af147eA85",
     ethRegistrarController: "0x59E16fcCd424Cc24e280Be16E11Bcd56fb0CE547",
     wrappedEthRegistrarController: "0x253553366Da8546fC250F225fe3d25d0C782303b",
@@ -28,9 +30,11 @@ export const mainnetV1 = {
     universalResolver: "0xeEeEEEeE14D718C2B47D9923Deab1335E144EeEe",
     reverseRegistrar: "0xa58E81fe9b61B5c3fE2AFD33CF304c454AbFc7Cb",
     defaultReverseRegistrar: "0x283F227c4Bd38ecE252C4Ae7ECE650B0e913f1f9",
-    dnsRegistrar: "0xB32cB5677a7C971689228EC835800432B339bA2B",
-    dnssecOracle: "0x0fc3152971714E5ed7723FAFa650F86A4BaF30C5",
-    offchainDnsResolver: "0xF142B308cF687d4358410a4cB885513b30A42025"
+    // Redeployed after v1.7.0 (ens-contracts #583, #585, `staging` at 767cd374). On 2026-12-19 the Root had this
+    // registrar as its controller and not 0xB32cB5677a7C971689228EC835800432B339bA2B, which it replaced.
+    dnsRegistrar: "0x084462610A20eFbDB686b30fe587ecA0E234D2EF",
+    dnssecOracle: "0x668ad4467129d49ECbe6274d95197797C0E262AA",
+    offchainDnsResolver: "0xA4A2d86B30896fe5c4f2A7F2Ee0BDE3dbff26924"
   },
   legacyPublicResolvers: [
     "0x231b0Ee14048e9dCcD1d247744d114a4EB5E8E63",

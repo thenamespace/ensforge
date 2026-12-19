@@ -14,6 +14,7 @@ export const sepoliaV1 = {
   status: "legacy",
   contracts: {
     registry: "0x00000000000C2E074eC69A0dFb2997BA6C7d2e1e",
+    root: "0xDaaF96c344f63131acadD0Ea35170E7892d3dfBA",
     baseRegistrar: "0x57f1887a8BF19b14fC0dF6Fd9B2acc9Af147eA85",
     ethRegistrarController: "0xfb3cE5D01e0f33f41DbB39035dB9745962F1f968",
     bulkRenewal: "0x6394b694a8C0DC716e447802E568F0Fb2c4E0965",
@@ -23,6 +24,8 @@ export const sepoliaV1 = {
     universalResolver: "0xeEeEEEeE14D718C2B47D9923Deab1335E144EeEe",
     reverseRegistrar: "0xA0a1AbcDAe1a2a4A2EF8e9113Ff0e02DD81DC0C6",
     defaultReverseRegistrar: "0x4F382928805ba0e23B30cFB75fC9E848e82DFD47",
+    // ens-contracts redeployed the DNS contracts on Sepolia too (0xfa7c20af99de4b4ef91c9591d4d7c68e0986e6da), but on
+    // 2026-12-19 the Root still had this registrar as its controller, and it owned the DNS TLDs.
     dnsRegistrar: "0x5a07C75Ae469Bf3ee2657B588e8E6ABAC6741b4f",
     dnssecOracle: "0xe62E4b6cE018Ad6e916fcC24545e20a33b9d8653",
     offchainDnsResolver: "0x179Be112b24Ad4cFC392eF8924DfA08C20Ad8583"

@@ -2049,6 +2049,11 @@ export const errors = [
     type: "error"
   },
   {
+    inputs: [],
+    name: "StaleProof",
+    type: "error"
+  },
+  {
     inputs: [
       {
         internalType: "bytes",
