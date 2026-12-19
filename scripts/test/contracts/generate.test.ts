@@ -30,6 +30,7 @@ const fixture = Effect.gen(function*() {
   const fs = yield* FileSystem.FileSystem
   const path = yield* Path.Path
   const root = yield* fs.makeTempDirectoryScoped({ prefix: "contracts-generate-" })
+
   const files = {
     [`cache/ens-contracts/${repositories["ens-contracts"].commit}/deployments/mainnet/ENSRegistry.json`]: {
       abi: [owner]
@@ -40,6 +41,7 @@ const fixture = Effect.gen(function*() {
     yield* fs.makeDirectory(path.dirname(path.join(root, file)), { recursive: true })
     yield* fs.writeFileString(path.join(root, file), JSON.stringify(content))
   }
+
   return { root, out: path.join(root, "abis"), cache: path.join(root, "cache") }
 })
 

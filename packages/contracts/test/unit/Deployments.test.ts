@@ -1,19 +1,17 @@
 import { assert, describe, it } from "@effect/vitest"
 import { Deployments } from "@ensforge/contracts"
-import { getAddress } from "viem"
+import { getAddress, isAddress } from "viem"
 
 // Feeds malformed profiles on purpose: `issues` checks values the types already rule out.
 const issuesOf = (profile: unknown): ReadonlyArray<string> => Deployments.issues(profile as Deployments.Profile)
 
-// Every string leaf of a nested record.
-const leaves = (value: unknown): Array<string> => {
-  if (typeof value === "string") return [value]
+// Every address among the leaves of a nested record.
+const addressesOf = (value: unknown): Array<string> => {
+  if (typeof value === "string") return isAddress(value) ? [value] : []
   if (typeof value !== "object" || value === null) return []
-  return Object.values(value).flatMap(leaves)
-}
 
-const addressesOf = (value: unknown): Array<string> =>
-  leaves(value).filter((leaf) => leaf.startsWith("0x") && leaf.length === 42)
+  return Object.values(value).flatMap(addressesOf)
+}
 
 describe("Deployments built-in profiles", () => {
   const profiles = Deployments.list().map((profile) => [profile.name, profile] as const)

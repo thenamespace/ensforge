@@ -1,4 +1,5 @@
 import * as Arr from "effect/Array"
+import * as Order from "effect/Order"
 import * as Str from "effect/String"
 
 import type { Abi } from "./abi.ts"
@@ -36,16 +37,18 @@ const docLines = (text: string): Array<string> => {
   return lines
 }
 
-const shortPath = (path: string) => path.replace(/^contracts\/deployments\//, "").replace(/^deployments\//, "")
-
 const provenance = (source: Source): string => {
   switch (source.kind) {
     case "records": {
       const byRepository = Arr.groupBy(source.records, (record) => splitRecord(record)[0])
       const parts = Object.entries(byRepository).map(([repository, records]) => {
         const { ref, repo } = repositories[repository as keyof typeof repositories]
-        const files = Arr.join(Arr.map(records, (record) => `\`${shortPath(splitRecord(record)[1])}\``), ", ")
-        return `${repo} ${ref} (${files})`
+        // `mainnet/Root.json`, not the path of the deployments folder in its repository.
+        const files = Arr.map(
+          records,
+          (record) => `\`${splitRecord(record)[1].replace(/^(contracts\/)?deployments\//, "")}\``
+        )
+        return `${repo} ${ref} (${Arr.join(files, ", ")})`
       })
       return source.records.length === 1
         ? `From the deployment record of ${Arr.join(parts, "; ")}.`
@@ -64,28 +67,25 @@ const provenance = (source: Source): string => {
   }
 }
 
-const seeUrl = (entry: Entry): string | undefined => {
-  if (entry.see !== undefined) return entry.see
-  if (entry.source.kind !== "records") return undefined
-  const [repository, path] = splitRecord(entry.source.records[0]!)
-  const { commit, repo } = repositories[repository]
-  return `https://github.com/${repo}/blob/${commit}/${path}`
-}
-
-const sortKeys = (value: unknown): unknown => {
-  if (Array.isArray(value)) return value.map(sortKeys)
-  if (value === null || typeof value !== "object") return value
-  return Object.fromEntries(
-    Arr.sort(Object.keys(value), Str.Order).map((key) => [key, sortKeys((value as { [key: string]: unknown })[key])])
-  )
-}
-
-// Keys of ABI objects are identifiers, so they are written unquoted, as the rest of the source is.
-const literal = (abi: Abi): string => JSON.stringify(sortKeys(abi), null, 2).replace(/"(\w+)":/g, "$1:")
-
 /** The source of one ABI file. */
 export const renderEntry = (key: string, entry: Entry, abi: Abi): string => {
-  const see = seeUrl(entry)
+  const [repository, path] = entry.source.kind === "records" ? splitRecord(entry.source.records[0]!) : []
+  const see = entry.see ?? (repository === undefined
+    ? undefined
+    : `https://github.com/${repositories[repository].repo}/blob/${repositories[repository].commit}/${path}`)
+
+  // Keys are sorted so the files do not change with record order, and written unquoted like the rest of the source.
+  const literal = JSON.stringify(
+    abi,
+    (_, value: unknown) =>
+      typeof value === "object" && value !== null && !Array.isArray(value)
+        ? Object.fromEntries(
+          Arr.sort(Object.entries(value), Order.mapInput(Str.Order, ([name]: [string, unknown]) => name))
+        )
+        : value,
+    2
+  ).replace(/"(\w+)":/g, "$1:")
+
   return Arr.join(
     [
       generated,
@@ -101,7 +101,7 @@ export const renderEntry = (key: string, entry: Entry, abi: Abi): string => {
       " * @category constants",
       " * @since 1.3.0",
       " */",
-      `export const ${exportName(key)} = ${literal(abi)} as const`,
+      `export const ${exportName(key)} = ${literal} as const`,
       ""
     ],
     "\n"

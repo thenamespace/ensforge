@@ -1,3 +1,5 @@
+import { isAddress } from "viem"
+
 import type { NamespaceId } from "../deployments/namespaceTypes.ts"
 import type {
   Capabilities,
@@ -126,9 +128,8 @@ const namespaceIds: ReadonlyArray<string> = [
   "namespace"
 ] satisfies ReadonlyArray<NamespaceId>
 
-const addressPattern = /^0x[0-9a-fA-F]{40}$/
-
-const isAddress = (value: unknown): boolean => typeof value === "string" && addressPattern.test(value)
+// Checksums are not enforced: a custom profile may write addresses in any case.
+const isAddressValue = (value: unknown): boolean => typeof value === "string" && isAddress(value, { strict: false })
 
 const groupIssues = (
   path: string,
@@ -144,86 +145,37 @@ const groupIssues = (
   for (const [key, value] of Object.entries(group)) {
     if (!keys.required.includes(key) && !keys.optional.includes(key)) {
       issues.push(`${path}.${key} is not a known contract`)
-    } else if (value !== undefined && !isAddress(value)) {
+    } else if (value !== undefined && !isAddressValue(value)) {
       issues.push(`${path}.${key} must be a 0x-prefixed 20-byte address`)
     }
   }
+
   return issues
 }
 
-const identityIssues = (path: string, deployment: V1 | V2, chainId: number): Array<string> => {
+const identityIssues = (path: string, deployment: V1 | V2, chainId: number, protocol: string): Array<string> => {
   const issues: Array<string> = []
   if (typeof deployment.id !== "string" || deployment.id.length === 0) {
     issues.push(`${path}.id must be a non-empty string`)
   }
   if (deployment.chainId !== chainId) issues.push(`${path}.chainId must equal the profile chainId ${chainId}`)
+  if (deployment.protocol !== protocol) issues.push(`${path}.protocol must be "${protocol}"`)
   if (!["active", "beta", "legacy"].includes(deployment.status)) {
     issues.push(`${path}.status must be active, beta or legacy`)
   }
+
   return issues
 }
 
-const v1Issues = (deployment: V1, chainId: number): Array<string> => {
-  const issues = identityIssues("v1", deployment, chainId)
-  if (deployment.protocol !== "v1") issues.push("v1.protocol must be \"v1\"")
-  issues.push(...groupIssues("v1.contracts", deployment.contracts, v1ContractKeys))
-
-  for (const key of ["legacyPublicResolvers", "frozenPublicResolvers"] as const) {
-    const addresses: unknown = deployment[key]
-    if (addresses !== undefined && !(Array.isArray(addresses) && addresses.every(isAddress))) {
-      issues.push(`v1.${key} must be an array of 0x-prefixed 20-byte addresses`)
-    }
-  }
-  return issues
-}
-
-const v2Issues = (deployment: V2, chainId: number): Array<string> => {
-  const issues = identityIssues("v2", deployment, chainId)
-  if (deployment.protocol !== "v2") issues.push("v2.protocol must be \"v2\"")
-
-  for (const [group, keys] of Object.entries(v2GroupKeys)) {
-    const value: unknown = Reflect.get(deployment, group)
-    if (value === undefined && optionalV2Groups.includes(group)) continue
-    issues.push(...groupIssues(`v2.${group}`, value, keys))
-  }
-
-  const capabilities: unknown = deployment.capabilities
-  if (typeof capabilities !== "object" || capabilities === null) return [...issues, "v2.capabilities is required"]
-  for (const [flag, allowed] of Object.entries(capabilityValues)) {
-    if (!(allowed as ReadonlyArray<unknown>).includes(Reflect.get(capabilities, flag))) {
-      const values = allowed.map((value) => JSON.stringify(value)).join(", ")
-      issues.push(`v2.capabilities.${flag} must be one of ${values}`)
-    }
-  }
-  return issues
-}
-
-// Every string leaf that looks like an address must be one; the types check the shapes.
+// Every string leaf of a namespace that looks like an address must be one; the types check the shapes.
 const addressIssues = (path: string, value: object): Array<string> =>
   Object.entries(value).flatMap(([key, child]) => {
-    const childPath = `${path}.${key}`
-    if (typeof child === "string" && child.startsWith("0x") && !isAddress(child)) {
-      return [`${childPath} must be a 0x-prefixed 20-byte address`]
+    if (typeof child === "string" && child.startsWith("0x") && !isAddressValue(child)) {
+      return [`${path}.${key} must be a 0x-prefixed 20-byte address`]
     }
-    return typeof child === "object" && child !== null ? addressIssues(childPath, child) : []
-  })
 
-const namespacesIssues = (table: unknown, chainId: number): Array<string> => {
-  if (typeof table !== "object" || table === null) return ["namespaces must be an object"]
-
-  return Object.entries(table).flatMap(([id, deployment]: [string, unknown]) => {
-    const path = `namespaces.${id}`
-    if (!namespaceIds.includes(id)) return [`${path} is not a known namespace`]
-    if (deployment === undefined) return []
-    if (typeof deployment !== "object" || deployment === null) return [`${path} must be an object`]
-    return [
-      ...(Reflect.get(deployment, "ensChainId") === chainId
-        ? []
-        : [`${path}.ensChainId must equal the profile chainId ${chainId}`]),
-      ...addressIssues(path, deployment)
-    ]
+    return typeof child === "object" && child !== null ? addressIssues(`${path}.${key}`, child) : []
   })
-}
 
 /**
  * Every problem in `profile`, in the order the checks run.
@@ -231,12 +183,65 @@ const namespacesIssues = (table: unknown, chainId: number): Array<string> => {
  * @internal
  */
 export const profileIssues = (profile: Profile): ReadonlyArray<string> => {
+  const { chainId, namespaces, v1, v2 } = profile
   const issues: Array<string> = []
+
   if (typeof profile.name !== "string" || profile.name.length === 0) issues.push("name must be a non-empty string")
-  if (!Number.isSafeInteger(profile.chainId) || profile.chainId <= 0) issues.push("chainId must be a positive integer")
-  if (profile.v1 === undefined && profile.v2 === undefined) issues.push("at least one of v1 and v2 is required")
-  if (profile.v1 !== undefined) issues.push(...v1Issues(profile.v1, profile.chainId))
-  if (profile.v2 !== undefined) issues.push(...v2Issues(profile.v2, profile.chainId))
-  if (profile.namespaces !== undefined) issues.push(...namespacesIssues(profile.namespaces, profile.chainId))
+  if (!Number.isSafeInteger(chainId) || chainId <= 0) issues.push("chainId must be a positive integer")
+  if (v1 === undefined && v2 === undefined) issues.push("at least one of v1 and v2 is required")
+
+  if (v1 !== undefined) {
+    issues.push(
+      ...identityIssues("v1", v1, chainId, "v1"),
+      ...groupIssues("v1.contracts", v1.contracts, v1ContractKeys)
+    )
+    for (const key of ["legacyPublicResolvers", "frozenPublicResolvers"] as const) {
+      const addresses: unknown = v1[key]
+      if (addresses !== undefined && !(Array.isArray(addresses) && addresses.every(isAddressValue))) {
+        issues.push(`v1.${key} must be an array of 0x-prefixed 20-byte addresses`)
+      }
+    }
+  }
+
+  if (v2 !== undefined) {
+    issues.push(...identityIssues("v2", v2, chainId, "v2"))
+    for (const [group, keys] of Object.entries(v2GroupKeys)) {
+      const value: unknown = Reflect.get(v2, group)
+      if (value !== undefined || !optionalV2Groups.includes(group)) {
+        issues.push(...groupIssues(`v2.${group}`, value, keys))
+      }
+    }
+
+    const capabilities: unknown = v2.capabilities
+    if (typeof capabilities !== "object" || capabilities === null) {
+      issues.push("v2.capabilities is required")
+    } else {
+      for (const [flag, allowed] of Object.entries(capabilityValues)) {
+        if ((allowed as ReadonlyArray<unknown>).includes(Reflect.get(capabilities, flag))) continue
+        issues.push(
+          `v2.capabilities.${flag} must be one of ${allowed.map((value) => JSON.stringify(value)).join(", ")}`
+        )
+      }
+    }
+  }
+
+  if (typeof namespaces !== "object" || namespaces === null) {
+    if (namespaces !== undefined) issues.push("namespaces must be an object")
+    return issues
+  }
+  for (const [id, deployment] of Object.entries(namespaces) as Array<[string, unknown]>) {
+    const path = `namespaces.${id}`
+    if (!namespaceIds.includes(id)) {
+      issues.push(`${path} is not a known namespace`)
+    } else if (typeof deployment === "object" && deployment !== null) {
+      if (Reflect.get(deployment, "ensChainId") !== chainId) {
+        issues.push(`${path}.ensChainId must equal the profile chainId ${chainId}`)
+      }
+      issues.push(...addressIssues(path, deployment))
+    } else if (deployment !== undefined) {
+      issues.push(`${path} must be an object`)
+    }
+  }
+
   return issues
 }

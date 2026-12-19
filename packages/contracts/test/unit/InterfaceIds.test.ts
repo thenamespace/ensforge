@@ -2,16 +2,17 @@ import { assert, describe, it } from "@effect/vitest"
 import { Abis, InterfaceIds } from "@ensforge/contracts"
 import { type Abi, type AbiFunction, parseAbi, toFunctionSelector } from "viem"
 
-const selectors = (abi: Abi): Array<string> =>
-  abi.filter((item): item is AbiFunction => item.type === "function").map((item) => toFunctionSelector(item))
-
 // Solidity's `type(I).interfaceId` XORs only the functions `I` declares, so the selectors of the interfaces it
 // extends (`interface I is …`) are left out.
 const interfaceId = (abi: Abi, parents: ReadonlyArray<Abi> = []): string => {
+  const selectors = (of: Abi) =>
+    of.filter((item): item is AbiFunction => item.type === "function").map((item) => toFunctionSelector(item))
   const inherited = new Set(parents.flatMap(selectors))
+
   const id = selectors(abi)
     .filter((selector) => !inherited.has(selector))
     .reduce((xor, selector) => xor ^ Number.parseInt(selector.slice(2), 16), 0)
+
   return `0x${(id >>> 0).toString(16).padStart(8, "0")}`
 }
 
