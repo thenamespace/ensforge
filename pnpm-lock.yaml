@@ -286,6 +286,9 @@ catalogs:
       specifier: 5.1.2
       version: 5.1.2
 
+patchedDependencies:
+  devnet@0.0.4: 6c571e33cc0cee26eefd1464d89177f3abe5c09fadc1bb1ed65ecfe879623c44
+
 importers:
 
   .:
@@ -340,7 +343,7 @@ importers:
         version: 0.5.0(@babel/core@8.1.8)
       devnet:
         specifier: 'catalog:'
-        version: 0.0.4(@effect/vitest@4.2.1(effect@4.2.1)(vitest@5.1.2(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(jiti@2.7.0)(yaml@2.9.1))))(redis@6.4.0)(viem@2.58.14(typescript@7.1.2)(zod@4.6.6))(vitest@5.1.2(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(jiti@2.7.0)(yaml@2.9.1)))
+        version: 0.0.4(patch_hash=6c571e33cc0cee26eefd1464d89177f3abe5c09fadc1bb1ed65ecfe879623c44)(@effect/vitest@4.2.1(effect@4.2.1)(vitest@5.1.2(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(jiti@2.7.0)(yaml@2.9.1))))(redis@6.4.0)(viem@2.58.14(typescript@7.1.2)(zod@4.6.6))(vitest@5.1.2(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(jiti@2.7.0)(yaml@2.9.1)))
       dprint:
         specifier: 'catalog:'
         version: 0.67.1
@@ -394,7 +397,7 @@ importers:
         version: 26.6.12
       devnet:
         specifier: 'catalog:'
-        version: 0.0.4(@effect/vitest@4.2.1(effect@4.2.1)(vitest@5.1.2(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(jiti@2.7.0)(yaml@2.9.1))))(redis@6.4.0)(viem@2.58.14(typescript@7.1.2)(zod@4.6.6))(vitest@5.1.2(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(jiti@2.7.0)(yaml@2.9.1)))
+        version: 0.0.4(patch_hash=6c571e33cc0cee26eefd1464d89177f3abe5c09fadc1bb1ed65ecfe879623c44)(@effect/vitest@4.2.1(effect@4.2.1)(vitest@5.1.2(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(jiti@2.7.0)(yaml@2.9.1))))(redis@6.4.0)(viem@2.58.14(typescript@7.1.2)(zod@4.6.6))(vitest@5.1.2(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(jiti@2.7.0)(yaml@2.9.1)))
       effect:
         specifier: 'catalog:'
         version: 4.2.1
@@ -4300,7 +4303,7 @@ snapshots:
       - supports-color
       - tsrs
 
-  devnet@0.0.4(@effect/vitest@4.2.1(effect@4.2.1)(vitest@5.1.2(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(jiti@2.7.0)(yaml@2.9.1))))(redis@6.4.0)(viem@2.58.14(typescript@7.1.2)(zod@4.6.6))(vitest@5.1.2(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(jiti@2.7.0)(yaml@2.9.1))):
+  devnet@0.0.4(patch_hash=6c571e33cc0cee26eefd1464d89177f3abe5c09fadc1bb1ed65ecfe879623c44)(@effect/vitest@4.2.1(effect@4.2.1)(vitest@5.1.2(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(jiti@2.7.0)(yaml@2.9.1))))(redis@6.4.0)(viem@2.58.14(typescript@7.1.2)(zod@4.6.6))(vitest@5.1.2(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(jiti@2.7.0)(yaml@2.9.1))):
     dependencies:
       '@effect/platform-node': 4.2.1(effect@4.2.1)(redis@6.4.0)
       effect: 4.2.1

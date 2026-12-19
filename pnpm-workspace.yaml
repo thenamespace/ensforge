@@ -64,3 +64,5 @@ allowBuilds:
   dprint: false
   esbuild: false
   lefthook: true
+patchedDependencies:
+  devnet@0.0.4: patches/devnet@0.0.4.patch
