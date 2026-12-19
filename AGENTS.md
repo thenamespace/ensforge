@@ -46,6 +46,7 @@ React or an application runtime.
 | `pnpm circular`           | Fail on import cycles between modules                                              |
 | `pnpm codegen`            | Regenerate barrels, exports maps and version modules (`codegen:check` only checks) |
 | `pnpm contracts:generate` | Regenerate the ABIs of `@ensforge/contracts` (`codegen:check` checks them too)     |
+| `pnpm devnet:artifacts`   | Re-derive the ENS devnet's contract artifacts (`codegen:check` checks them too)    |
 | `pnpm build`              | `tsc -b`, then each package's build                                                |
 | `pnpm check:dist`         | Type-check the built declarations like a consumer                                  |
 | `pnpm pack:check`         | Pack each package and check it with publint and attw                               |

@@ -85,6 +85,9 @@ private packages need no changeset.
 - No test doubles: use real implementations and test layers. No fixed sleeps, polling races or retries.
 - Tests that need a chain run on the `devnet` package: `packages/sdk/test/chain/**/*.chain.test.ts`, in the
   `@ensforge/sdk/devnet` project. The devnets are declared in `packages/sdk/test/devnet/`.
+- The devnet deploys the committed artifacts in `packages/sdk/test/devnet/artifacts/`. `pnpm devnet:artifacts`
+  re-derives them from the pinned sources in `scripts/devnetArtifacts/`. Runtime artifacts (code copied from mainnet)
+  keep their committed code unless `ENSFORGE_MAINNET_RPC_URL` is set.
 - Every test has 10 seconds. A test that needs longer belongs in smaller tests or a hook.
 - Type tests live in `typetest/` (`*.tst.ts`, tstyche). TSDoc examples run with `pnpm test:docs`.
 

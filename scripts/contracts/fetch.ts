@@ -24,14 +24,18 @@ export const splitRecord = (record: Record): readonly [Repository, string] => {
 }
 
 /**
- * Reads the upstream files ABIs are generated from: deployment records at their pinned commits and Sourcify's
+ * Reads upstream files: files of the pinned repositories (deployment records, build-infos, sources) and Sourcify's
  * verified contracts. Pinned files never change, so each is fetched once and kept in a cache folder.
  */
 export class Upstream extends Context.Service<
   Upstream,
   {
+    /** A file of a repository at its pinned commit. */
+    readonly file: (repository: Repository, path: string) => Effect.Effect<string, SetupError>
     /** The `abi` of a deployment record. */
     readonly recordAbi: (record: Record) => Effect.Effect<Abi, SetupError>
+    /** The `fields` (comma-separated) of the contract Sourcify verified at `address` on `chainId`, as JSON. */
+    readonly sourcify: (chainId: number, address: string, fields: string) => Effect.Effect<unknown, SetupError>
     /** The ABI of the contract Sourcify verified at `address` on `chainId`. */
     readonly sourcifyAbi: (chainId: number, address: string) => Effect.Effect<Abi, SetupError>
   }
@@ -64,27 +68,37 @@ export class Upstream extends Context.Service<
             catch: () => SetupError.make({ message: `${url}: not JSON` })
           })
 
-        const recordAbi = Effect.fnUntraced(function*(record: Record) {
-          const [repository, file] = splitRecord(record)
-          const url = recordUrl(record)
-          const json = yield* parse(
-            url,
-            yield* cached(url, path.join(repository, repositories[repository].commit, file))
+        const file = (repository: Repository, filePath: string) =>
+          cached(
+            recordUrl(`${repository}:${filePath}`),
+            path.join(repository, repositories[repository].commit, filePath)
           )
+
+        const recordAbi = Effect.fnUntraced(function*(record: Record) {
+          const [repository, recordFile] = splitRecord(record)
+          const url = recordUrl(record)
+          const json = yield* parse(url, yield* file(repository, recordFile))
           const abi = (json as { readonly abi?: Abi }).abi
           if (!Array.isArray(abi)) return yield* SetupError.make({ message: `${url}: no abi` })
           return abi
+        })
+
+        const sourcify = Effect.fnUntraced(function*(chainId: number, address: string, fields: string) {
+          const url = `https://sourcify.dev/server/v2/contract/${chainId}/${address}?fields=${fields}`
+          // `abi` alone keeps the file name the ABI generator has always cached under.
+          const name = fields === "abi" ? `${address}.json` : `${address}.${fields.replaceAll(",", "-")}.json`
+          return yield* parse(url, yield* cached(url, path.join("sourcify", String(chainId), name)))
         })
 
         const sourcifyAbi = Effect.fnUntraced(function*(chainId: number, address: string) {
-          const url = `https://sourcify.dev/server/v2/contract/${chainId}/${address}?fields=abi`
-          const json = yield* parse(url, yield* cached(url, path.join("sourcify", String(chainId), `${address}.json`)))
-          const abi = (json as { readonly abi?: Abi }).abi
-          if (!Array.isArray(abi)) return yield* SetupError.make({ message: `${url}: no abi` })
+          const abi = ((yield* sourcify(chainId, address, "abi")) as { readonly abi?: Abi }).abi
+          if (!Array.isArray(abi)) {
+            return yield* SetupError.make({ message: `sourcify ${chainId}/${address}: no abi` })
+          }
           return abi
         })
 
-        return Upstream.of({ recordAbi, sourcifyAbi })
+        return Upstream.of({ file, recordAbi, sourcify, sourcifyAbi })
       })
     )
 }

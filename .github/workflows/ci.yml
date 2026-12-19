@@ -56,12 +56,13 @@ jobs:
       - run: pnpm lint
       - run: pnpm circular
       - run: pnpm docs:check
-      # The upstream files the ABIs are generated from. They are pinned, so the cache never goes stale.
+      # The upstream files the ABIs and devnet artifacts are derived from. They are pinned, so the cache never goes
+      # stale.
       - uses: actions/cache@v6.1.0
         with:
           path: .data/contracts
-          key: contracts-${{ hashFiles('scripts/contracts/sources.ts') }}
-      # The ABIs, barrels, exports maps and the version modules.
+          key: contracts-${{ hashFiles('scripts/contracts/sources.ts', 'scripts/devnetArtifacts/**/*.ts') }}
+      # The ABIs, devnet artifacts, barrels, exports maps and the version modules.
       - name: Require generated files to be committed
         run: pnpm codegen:check
 

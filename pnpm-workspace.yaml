@@ -33,6 +33,9 @@ catalog:
   madge: "8.0.0"
   oxlint: "1.98.0"
   publint: "0.3.25"
+  # The devnet artifacts compile with the exact compilers of the ENS builds, so their bytecode matches.
+  solc-0.8.25: "npm:solc@0.8.25"
+  solc-0.8.27: "npm:solc@0.8.27"
   tstyche: "8.0.0"
   typescript: "7.1.2"
   viem: "2.58.14"
