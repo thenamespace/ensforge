@@ -49,7 +49,7 @@ DevnetTest.layer(Mainnet)("Records reads on the Mainnet devnet", (it) => {
         assert.isNull(records.pubkey)
         assert.deepStrictEqual(records.interfaces, { "0x01ffc9a7": accounts.carol.address, "0x12345678": null })
       }),
-    { meta: { cases: ["M:B1", "M:B8", "K02", "K03", "K05", "K15", "K16", "K25", "K29", "K41"] } }
+    { meta: { cases: ["M:B1", "M:B8", "K02", "K03", "K05", "K15", "K16", "K25", "K29", "K30", "K41"] } }
   )
 
   it.effect(
