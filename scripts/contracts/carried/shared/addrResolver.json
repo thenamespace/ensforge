@@ -1,0 +1,36 @@
+[
+  {
+    "type": "event",
+    "name": "AddrChanged",
+    "inputs": [
+      {
+        "name": "node",
+        "type": "bytes32",
+        "indexed": true
+      },
+      {
+        "name": "a",
+        "type": "address",
+        "indexed": false
+      }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "function",
+    "name": "addr",
+    "stateMutability": "view",
+    "inputs": [
+      {
+        "name": "node",
+        "type": "bytes32"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "",
+        "type": "address"
+      }
+    ]
+  }
+]

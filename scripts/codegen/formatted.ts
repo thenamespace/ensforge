@@ -22,8 +22,9 @@ export const writeFormatted = Effect.fnUntraced(function*(options: {
 
   const staging = yield* fs.makeTempDirectoryScoped({ prefix: "ensforge-codegen-" })
   const staged = new Map<string, string>()
+  // One folder per output keeps every staged file inside `staging`, even for outputs outside the working directory.
   for (const [file, content] of options.outputs) {
-    const target = path.join(staging, path.relative(path.resolve("."), file))
+    const target = path.join(staging, String(staged.size), path.basename(file))
     yield* fs.makeDirectory(path.dirname(target), { recursive: true })
     yield* fs.writeFileString(target, content)
     staged.set(file, target)

@@ -1,0 +1,45 @@
+[
+  {
+    "type": "event",
+    "name": "AddressChanged",
+    "inputs": [
+      {
+        "name": "node",
+        "type": "bytes32",
+        "indexed": true
+      },
+      {
+        "name": "coinType",
+        "type": "uint256",
+        "indexed": false
+      },
+      {
+        "name": "newAddress",
+        "type": "bytes",
+        "indexed": false
+      }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "function",
+    "name": "addr",
+    "stateMutability": "view",
+    "inputs": [
+      {
+        "name": "node",
+        "type": "bytes32"
+      },
+      {
+        "name": "coinType",
+        "type": "uint256"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "",
+        "type": "bytes"
+      }
+    ]
+  }
+]

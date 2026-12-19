@@ -1,0 +1,23 @@
+[
+  {
+    "type": "function",
+    "name": "resolve",
+    "stateMutability": "view",
+    "inputs": [
+      {
+        "name": "name",
+        "type": "bytes"
+      },
+      {
+        "name": "data",
+        "type": "bytes"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "",
+        "type": "bytes"
+      }
+    ]
+  }
+]

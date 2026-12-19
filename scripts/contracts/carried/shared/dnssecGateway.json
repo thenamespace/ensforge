@@ -1,0 +1,33 @@
+[
+  {
+    "type": "function",
+    "name": "resolve",
+    "stateMutability": "view",
+    "inputs": [
+      {
+        "name": "name",
+        "type": "bytes"
+      },
+      {
+        "name": "qtype",
+        "type": "uint16"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "",
+        "type": "tuple[]",
+        "components": [
+          {
+            "name": "rrset",
+            "type": "bytes"
+          },
+          {
+            "name": "sig",
+            "type": "bytes"
+          }
+        ]
+      }
+    ]
+  }
+]
