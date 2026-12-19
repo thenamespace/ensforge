@@ -8,7 +8,10 @@ export const ensV2: { readonly [name: string]: Source } = {
   "v2/LabelStore": v2Deployment("mainnet/LabelStore.json"),
   "v2/ENSURIRenderer": v2Deployment("mainnet/ENSURIRenderer.json"),
   "v2/BoxedENSURIRenderer": v2Deployment("mainnet/BoxedENSURIRenderer.json"),
+  // Resolvers, HCAs and wrapper registries are proxies of the first factory; user registries of the second, whose
+  // proxy logic differs.
   "v2/VerifiableFactory": v2Deployment("mainnet/VerifiableFactory.json"),
+  "v2/UserRegistryVerifiableFactory": v2Deployment("mainnet-adhoc/VerifiableFactory.json"),
   "v2/RegistryUpgradeSet": v2Deployment("mainnet/RegistryUpgradeSet.json"),
   "v2/RootRegistry": v2Deployment("mainnet/RootRegistry.json"),
   "v2/RootBatchRegistrar": v2Deployment("mainnet/RootBatchRegistrar.json"),
@@ -18,7 +21,7 @@ export const ensV2: { readonly [name: string]: Source } = {
   "v2/ENSV1Resolver": v2Deployment("mainnet/ENSV1Resolver.json"),
   "v2/ENSV2Resolver": v2Deployment("mainnet/ENSV2Resolver.json"),
   "v2/DNSAliasResolver": v2Deployment("mainnet/DNSAliasResolver.json"),
-  // The DNSTLDResolver redeployed in `mainnet-adhoc`, and the original one mainnet's root registry still names.
+  // The DNSTLDResolver redeployed in `mainnet-adhoc`, which mainnet's DNS TLDs now name, and the original one.
   "v2/DNSTLDResolver": v2Deployment("mainnet-adhoc/DNSTLDResolver.json"),
   "v2/DNSTLDResolverOriginal": v2Deployment("mainnet/DNSTLDResolver.json"),
   "v2/TemporaryDNSRegistrar": v2Deployment("mainnet-adhoc/TemporaryDNSRegistrar.json"),
@@ -45,7 +48,6 @@ export const ensV2: { readonly [name: string]: Source } = {
   "v2/ManagedUniversalResolverProxy": v2Deployment("mainnet/ManagedUniversalResolverProxy.json"),
   "v2/DefaultReverseRegistrarAdapter": v2Deployment("mainnet/DefaultReverseRegistrarAdapter.json"),
   "v2/ReverseRegistrarAdapter": v2Deployment("mainnet/ReverseRegistrarAdapter.json"),
-  "v2/MockERC20": v2Build("project/test/mocks/MockERC20.sol:MockERC20"),
   "v2/MockDNSSEC": v2Build("project/test/mocks/MockDNSSEC.sol:MockDNSSEC"),
 
   // HCA. The intent executor mock stands in for Rhinestone's executor and gas-refund paymaster, as in upstream's

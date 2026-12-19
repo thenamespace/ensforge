@@ -57,7 +57,15 @@ export const load: {
     Effect.mapError((cause) => new ArtifactError({ name, message: cause.message }))
   )
 
-  return { abi: abi ?? file.abi as Abi, bytecode: file.bytecode, address: file.source.address }
+  if (abi === undefined) {
+    return { abi: file.abi as Abi, bytecode: file.bytecode, address: file.source.address }
+  }
+
+  // Deploys encode their arguments with the constructor, which a published ABI may leave out.
+  const constructor = (file.abi as Abi).filter((entry) => entry.type === "constructor")
+  const typed = abi.some((entry) => entry.type === "constructor") ? abi : [...abi, ...constructor] as Abi
+
+  return { abi: typed, bytecode: file.bytecode, address: file.source.address }
 })
 
 /**
