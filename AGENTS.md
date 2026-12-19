@@ -49,6 +49,7 @@ React or an application runtime.
 | `pnpm build`              | `tsc -b`, then each package's build                                                |
 | `pnpm check:dist`         | Type-check the built declarations like a consumer                                  |
 | `pnpm pack:check`         | Pack each package and check it with publint and attw                               |
+| `pnpm api-snapshot`       | Write each package's API report, `etc/<name>.api.md`, from its build (`--check`)   |
 | `pnpm release:build`      | The publish build: `stripInternal` on, clean build, then `check:dist`              |
 | `pnpm changeset`          | Record a change to a published package                                             |
 
@@ -65,15 +66,18 @@ the one check the ruleset needs.
 
 Use the narrowest validation that covers the change, then `pnpm check` before pushing:
 
-| Change                         | Validation                                                                   |
-| ------------------------------ | ---------------------------------------------------------------------------- |
-| Source or tests                | `pnpm lint:fix`, `pnpm format`, `pnpm test <file>`, `pnpm typecheck`         |
-| Public API                     | Also `pnpm docs:check`, and `pnpm codegen` when a module is added or removed |
-| Type-level behaviour           | `pnpm test:types <file>`, `pnpm typecheck`                                   |
-| TSDoc examples                 | `pnpm test:docs <file>`, `pnpm docs:check`                                   |
-| Exports, `package.json`, build | `pnpm build`, `pnpm check:dist`, `pnpm pack:check`                           |
-| Workflows                      | `uvx zizmor --offline --config .github/zizmor.yml .github`, `actionlint`     |
-| Docs only                      | `pnpm format`                                                                |
+| Change                         | Validation                                                                    |
+| ------------------------------ | ----------------------------------------------------------------------------- |
+| Source or tests                | `pnpm lint:fix`, `pnpm format`, `pnpm test <file>`, `pnpm typecheck`          |
+| Public API                     | Also `pnpm docs:check`, `pnpm api-snapshot` after a build, and `pnpm codegen` |
+| Type-level behaviour           | `pnpm test:types <file>`, `pnpm typecheck`                                    |
+| TSDoc examples                 | `pnpm test:docs <file>`, `pnpm docs:check`                                    |
+| Exports, `package.json`, build | `pnpm build`, `pnpm check:dist`, `pnpm pack:check`                            |
+| Workflows                      | `uvx zizmor --offline --config .github/zizmor.yml .github`, `actionlint`      |
+| Docs only                      | `pnpm format`                                                                 |
+
+`pnpm codegen` is needed when a module is added or removed. Review the diff of the API report: it is the public
+API.
 
 Report every command you could not run.
 

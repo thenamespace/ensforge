@@ -108,6 +108,7 @@ jobs:
         with:
           cache: pnpm
       - run: pnpm release:build
+      - run: pnpm api-snapshot --check
       - run: pnpm pack:check
 
   unit:

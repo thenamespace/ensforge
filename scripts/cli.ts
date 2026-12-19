@@ -1,5 +1,6 @@
 import * as Command from "effect/cli/Command"
 
+import { apiSnapshot } from "./commands/apiSnapshot.ts"
 import { circular } from "./commands/circular.ts"
 import { clean } from "./commands/clean.ts"
 import { codegenCommand } from "./commands/codegen.ts"
@@ -13,6 +14,7 @@ import { releaseCommand } from "./commands/release.ts"
 export const cli = Command.make("scripts").pipe(
   Command.withDescription("Repository tooling for ensforge, run from the repository root"),
   Command.withSubcommands([
+    apiSnapshot,
     circular,
     clean,
     codegenCommand,

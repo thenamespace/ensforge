@@ -1,8 +1,9 @@
-import { Console, Effect, FileSystem, Formatter, Path } from "effect"
+import { Array as Arr, Console, Effect, FileSystem, Formatter, Path } from "effect"
 import { Command } from "effect/cli"
 import { globSync } from "glob"
 
 import { SetupError } from "../errors.ts"
+import { publishablePackages } from "../publishable.ts"
 import { Tools } from "../services/Tools.ts"
 
 /**
@@ -17,13 +18,7 @@ const run = Effect.fn("distTypes")(
     const tools = yield* Tools
     const root = process.cwd()
 
-    const published: Array<string> = []
-    for (const folder of globSync("packages/*/", { cwd: root, absolute: true })) {
-      const manifest = JSON.parse(yield* fs.readFileString(path.join(folder, "package.json"))) as {
-        readonly private?: boolean
-      }
-      if (manifest.private !== true) published.push(folder)
-    }
+    const published = Arr.map(yield* publishablePackages(root), (pkg) => pkg.dir)
     const declarations = published.flatMap((folder) => globSync("dist/**/*.d.ts", { cwd: folder, absolute: true }))
     const unbuilt = published.filter(
       (folder) => !declarations.some((file) => file.startsWith(path.join(folder, "dist") + path.sep))
@@ -58,7 +53,10 @@ const run = Effect.fn("distTypes")(
     yield* Console.log(`dist-types: ok (${declarations.length} declaration files)`)
   },
   Effect.scoped,
-  Effect.catchTag("PlatformError", (cause) => SetupError.make({ message: String(cause) }))
+  Effect.catchTags({
+    PlatformError: (cause) => SetupError.make({ message: String(cause) }),
+    SchemaError: (cause) => SetupError.make({ message: String(cause) })
+  })
 )
 
 export const distTypes = Command.make("dist-types").pipe(
