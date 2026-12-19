@@ -81,6 +81,22 @@ export const mainnetV2 = {
     dai: "0x6B175474E89094C44Da98b954EedeAC495271d0F",
     usdc: "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48"
   },
+  // Read from each contract's `VERIFIABLE_FACTORY()` and each factory's `proxyLogic()` on 2026-12-19. The ENS app
+  // deploys user registries through 0x6B9B… and resolvers through 0x7751….
+  verifiableFactories: {
+    resolvers: {
+      address: "0x77510ba162dfeA3d8989E3f0928a691B345730D2",
+      proxyLogic: "0x8E77da0dAb32EfCc1C75e0Bd0e17680EBe0b1414"
+    },
+    userRegistries: {
+      address: "0x6B9BCAAd92b05ED24D3e01950048B73E8633053F",
+      proxyLogic: "0x573a82d5EB7C88d041056168678bF328fe3520c0"
+    },
+    standaloneHcaFactory: "0x77510ba162dfeA3d8989E3f0928a691B345730D2",
+    wrapperRegistry: "0x77510ba162dfeA3d8989E3f0928a691B345730D2",
+    lockedMigrationController: "0x77510ba162dfeA3d8989E3f0928a691B345730D2",
+    hcaOwnerAndSessionValidator: "0x77510ba162dfeA3d8989E3f0928a691B345730D2"
+  },
   capabilities: {
     resolutionErrorWrapping: true,
     wrapperRegistryInitializer: "fuse-derived",

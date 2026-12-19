@@ -129,7 +129,10 @@ export interface V2Contracts {
   readonly ensV2Resolver: Address
   /** Shared public resolver. */
   readonly publicResolver: Address
-  /** Factory for per-name user registries and per-user resolvers. */
+  /**
+   * The VerifiableFactory of the deployment records, which the ENSv2 contracts deploy their proxies through. See
+   * `V2.verifiableFactories` for the factory each kind of proxy comes from.
+   */
   readonly verifiableFactory: Address
   /** Label hash to label store. */
   readonly labelStore: Address
@@ -272,6 +275,47 @@ export interface V2PaymentTokens {
 }
 
 /**
+ * A VerifiableFactory and the proxy logic its proxies delegate to. The address of a proxy depends on both, so
+ * predicting one needs the factory that deploys it.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export interface VerifiableFactory {
+  readonly address: Address
+  readonly proxyLogic: Address
+}
+
+/**
+ * The VerifiableFactory each kind of ENSv2 proxy is deployed through. A factory only verifies its own proxies.
+ *
+ * **Details**
+ *
+ * Mainnet has two factories: the ENS app deploys PermissionedResolvers through the one the contracts use, and user
+ * registries through the factory ENS deployed on 2026-11-19 (contracts-v2 #508). The contracts read theirs from an
+ * immutable `VERIFIABLE_FACTORY()`.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export interface V2VerifiableFactories {
+  /** Factory of the PermissionedResolvers an account deploys. */
+  readonly resolvers: VerifiableFactory
+  /** Factory of the UserRegistries an account deploys for its subnames. */
+  readonly userRegistries: VerifiableFactory
+  /** Factory `StandaloneHCAFactory` deploys HCAs through. */
+  readonly standaloneHcaFactory: Address
+  /** Factory `WrapperRegistry` deploys the registries of migrated wrapped names through. */
+  readonly wrapperRegistry: Address
+  /** Factory `LockedMigrationController` deploys WrapperRegistries through. */
+  readonly lockedMigrationController: Address
+  /** Factory whose resolver proxies the HCA validator lets a session deploy. */
+  readonly hcaOwnerAndSessionValidator: Address
+}
+
+/**
  * Behaviour that differs between ENSv2 deployments of the same release. SDK code branches on
  * these flags instead of on the chain.
  *
@@ -346,6 +390,7 @@ export interface V2 {
   readonly dns?: V2Dns
   readonly hca?: V2Hca
   readonly paymentTokens?: V2PaymentTokens
+  readonly verifiableFactories: V2VerifiableFactories
   readonly capabilities: Capabilities
   readonly provenance?: Provenance
 }

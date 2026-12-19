@@ -81,6 +81,25 @@ describe("Deployments.issues", () => {
     ["malformed legacy resolvers", { ...valid, v1: { ...devV1, legacyPublicResolvers: ["nope"] } }, [
       "v1.legacyPublicResolvers must be an array of 0x-prefixed 20-byte addresses"
     ]],
+    [
+      "a factory without its proxy logic",
+      {
+        ...valid,
+        v2: {
+          ...devV2,
+          verifiableFactories: {
+            ...v2.verifiableFactories,
+            userRegistries: { address: v2.contracts.verifiableFactory }
+          }
+        }
+      },
+      ["v2.verifiableFactories.userRegistries.proxyLogic is required"]
+    ],
+    [
+      "a missing factory consumer",
+      { ...valid, v2: { ...devV2, verifiableFactories: { ...v2.verifiableFactories, wrapperRegistry: undefined } } },
+      ["v2.verifiableFactories.wrapperRegistry is required"]
+    ],
     ["no capabilities", { ...valid, v2: { ...devV2, capabilities: undefined } }, ["v2.capabilities is required"]],
     [
       "an unknown capability value",

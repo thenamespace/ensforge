@@ -13,7 +13,9 @@ import type {
   V2Implementations,
   V2Infrastructure,
   V2Migration,
-  V2PaymentTokens
+  V2PaymentTokens,
+  V2VerifiableFactories,
+  VerifiableFactory
 } from "../deployments/types.ts"
 
 type RequiredKeys<Group> = {
@@ -103,6 +105,15 @@ const v2GroupKeys = {
     optional: []
   } satisfies Keys<V2Hca>,
   paymentTokens: { required: ["dai", "usdc"], optional: [] } satisfies Keys<V2PaymentTokens>
+} as const
+
+// The factories of account-deployed proxies are objects; the rest are addresses.
+const verifiableFactoryKeys = {
+  consumers: {
+    required: ["standaloneHcaFactory", "wrapperRegistry", "lockedMigrationController", "hcaOwnerAndSessionValidator"],
+    optional: []
+  } satisfies Keys<Omit<V2VerifiableFactories, "resolvers" | "userRegistries">>,
+  factory: { required: ["address", "proxyLogic"], optional: [] } satisfies Keys<VerifiableFactory>
 } as const
 
 const optionalV2Groups: ReadonlyArray<string> = ["dns", "hca", "paymentTokens"]
@@ -210,6 +221,18 @@ export const profileIssues = (profile: Profile): ReadonlyArray<string> => {
       if (value !== undefined || !optionalV2Groups.includes(group)) {
         issues.push(...groupIssues(`v2.${group}`, value, keys))
       }
+    }
+
+    const factories: unknown = v2.verifiableFactories
+    if (typeof factories !== "object" || factories === null) {
+      issues.push("v2.verifiableFactories must be an object")
+    } else {
+      const { resolvers, userRegistries, ...consumers } = factories as { readonly [key: string]: unknown }
+      issues.push(
+        ...groupIssues("v2.verifiableFactories.resolvers", resolvers, verifiableFactoryKeys.factory),
+        ...groupIssues("v2.verifiableFactories.userRegistries", userRegistries, verifiableFactoryKeys.factory),
+        ...groupIssues("v2.verifiableFactories", consumers, verifiableFactoryKeys.consumers)
+      )
     }
 
     const capabilities: unknown = v2.capabilities

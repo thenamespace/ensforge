@@ -76,6 +76,21 @@ export const sepoliaV2 = {
     dai: "0x2a1Bbd2b307672E848De4b3de9360B0E3407155e",
     usdc: "0xF1ec463D35890E30A0cC58250DB3D10Da59966D6"
   },
+  // Read from each contract's `VERIFIABLE_FACTORY()` and the factory's `proxyLogic()` on 2026-12-19: Sepolia has one.
+  verifiableFactories: {
+    resolvers: {
+      address: "0x85dd30ad2F0aB38a1e30512Ca086F2b64c37Ec2e",
+      proxyLogic: "0x9F055d8fAec47A2255EEB6fEF42DaC3ee834aFB6"
+    },
+    userRegistries: {
+      address: "0x85dd30ad2F0aB38a1e30512Ca086F2b64c37Ec2e",
+      proxyLogic: "0x9F055d8fAec47A2255EEB6fEF42DaC3ee834aFB6"
+    },
+    standaloneHcaFactory: "0x85dd30ad2F0aB38a1e30512Ca086F2b64c37Ec2e",
+    wrapperRegistry: "0x85dd30ad2F0aB38a1e30512Ca086F2b64c37Ec2e",
+    lockedMigrationController: "0x85dd30ad2F0aB38a1e30512Ca086F2b64c37Ec2e",
+    hcaOwnerAndSessionValidator: "0x85dd30ad2F0aB38a1e30512Ca086F2b64c37Ec2e"
+  },
   capabilities: {
     resolutionErrorWrapping: true,
     wrapperRegistryInitializer: "fuse-derived",
