@@ -50,6 +50,7 @@ React or an application runtime.
 | `pnpm check:dist`         | Type-check the built declarations like a consumer                                  |
 | `pnpm pack:check`         | Pack each package and check it with publint and attw                               |
 | `pnpm api-snapshot`       | Write each package's API report, `etc/<name>.api.md`, from its build (`--check`)   |
+| `pnpm network-watch`      | Compare the deployment profiles with upstream and the chains (reads only, weekly)  |
 | `pnpm release:build`      | The publish build: `stripInternal` on, clean build, then `check:dist`              |
 | `pnpm changeset`          | Record a change to a published package                                             |
 
@@ -60,7 +61,9 @@ after it locally.
 
 CI (`.github/workflows/ci.yml`) runs `Static`, `Commits`, `Types`, `Build` and `Unit` in parallel behind a `Gate`
 job. `Unit` runs on the Node in `.node-version` and on 22.19.0, the oldest Node the packages support. `Required` is
-the one check the ruleset needs.
+the one check the ruleset needs. `.github/workflows/weekly-watch.yml` runs `network-watch` every Monday with the
+`ENSFORGE_MAINNET_RPC_URL` and `ENSFORGE_SEPOLIA_RPC_URL` secrets, and keeps one `network-watch` issue open while it
+finds drift.
 
 ## Validation
 

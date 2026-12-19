@@ -22,6 +22,7 @@
     "format:check": "dprint check",
     "lint": "oxlint --deny-warnings --disable-nested-config && node scripts/bin.ts lint",
     "lint:fix": "oxlint --fix --disable-nested-config",
+    "network-watch": "node scripts/bin.ts network-watch",
     "pack:check": "node scripts/bin.ts pack-check",
     "prepare": "lefthook install && effect-tsgo patch",
     "release:build": "node scripts/bin.ts release strip-internal && pnpm clean && pnpm build && pnpm check:dist",

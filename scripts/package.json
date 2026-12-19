@@ -5,9 +5,11 @@
   "version": "0.0.0",
   "dependencies": {
     "@effect/platform-node": "catalog:",
+    "@ensforge/contracts": "workspace:^",
     "effect": "catalog:",
     "glob": "catalog:",
-    "madge": "catalog:"
+    "madge": "catalog:",
+    "viem": "catalog:"
   },
   "devDependencies": {
     "@effect/vitest": "catalog:",

@@ -52,7 +52,12 @@ jobs:
       - run: pnpm lint
       - run: pnpm circular
       - run: pnpm docs:check
-      # Barrels, exports maps and the version modules.
+      # The upstream files the ABIs are generated from. They are pinned, so the cache never goes stale.
+      - uses: actions/cache@v6.1.0
+        with:
+          path: .data/contracts
+          key: contracts-${{ hashFiles('scripts/contracts/sources.ts') }}
+      # The ABIs, barrels, exports maps and the version modules.
       - name: Require generated files to be committed
         run: pnpm codegen:check
 
