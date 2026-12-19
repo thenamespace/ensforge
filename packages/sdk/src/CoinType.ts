@@ -15,6 +15,7 @@ import type { Hex } from "viem"
 
 import type * as InputError from "./InputError.ts"
 import * as internal from "./internal/coinType/coinType.ts"
+import * as registry from "./internal/coinType/registry.ts"
 
 /**
  * A coin type: 60 for ETH, `0x80000000 | chainId` for other EVM chains (ENSIP-11), the SLIP-44 number otherwise.
@@ -58,7 +59,7 @@ export type Input = string | bigint | { readonly chainId: number }
  * @category constructors
  * @since 1.3.0
  */
-export const fromInput = (input: Input): Result.Result<CoinType, InputError.InputError> => internal.fromInput(input)
+export const fromInput = (input: Input): Result.Result<CoinType, InputError.InputError> => registry.fromInput(input)
 
 /**
  * The coin type of a symbol, number or EVM chain, throwing when there is none.
@@ -182,7 +183,7 @@ export const toChainId: (coinType: CoinType) => number | null = internal.toChain
  * @category converting
  * @since 1.3.0
  */
-export const toSymbol: (coinType: CoinType) => string | null = internal.toSymbol
+export const toSymbol: (coinType: CoinType) => string | null = registry.toSymbol
 
 /**
  * An address as the bytes an address record stores (ENSIP-9).
@@ -216,7 +217,7 @@ export const toSymbol: (coinType: CoinType) => string | null = internal.toSymbol
  * @since 1.3.0
  */
 export const encodeAddress = (coinType: CoinType, address: string): Result.Result<Hex, InputError.InputError> =>
-  internal.encodeAddress(coinType, address, internal.coderOf(coinType))
+  internal.encodeAddress(coinType, address, registry.coderOf(coinType))
 
 /**
  * An address as the bytes an address record stores, throwing when the coin rejects it.
@@ -271,7 +272,7 @@ export const encodeAddressUnsafe = (coinType: CoinType, address: string): Hex =>
  * @since 1.3.0
  */
 export const decodeAddress = (coinType: CoinType, data: Hex): Result.Result<string | null, InputError.InputError> =>
-  internal.decodeAddress(coinType, data, internal.coderOf(coinType))
+  internal.decodeAddress(coinType, data, registry.coderOf(coinType))
 
 /**
  * The address an address record's bytes encode, throwing when the coin cannot decode them.

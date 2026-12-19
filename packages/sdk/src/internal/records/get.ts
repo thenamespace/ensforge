@@ -1,4 +1,5 @@
 import * as Effect from "effect/Effect"
+import * as Predicate from "effect/Predicate"
 import type { Address } from "viem"
 
 import type * as ContentHash from "../../ContentHash.ts"
@@ -15,6 +16,8 @@ import { resolveAvatar } from "./avatar.ts"
 import { type Output, plan } from "./plan.ts"
 import { resolveCalls } from "./resolve.ts"
 
+const ethCoinType = BigInt(60)
+
 const read = Effect.fnUntraced(function*(
   ens: Ensforge.Ensforge,
   options: Records.ReadParameters,
@@ -24,7 +27,7 @@ const read = Effect.fnUntraced(function*(
   const context = { operation, ensName: options.name }
   const parts = yield* Effect.fromResult(toParts(options.name, context))
   const reader = yield* Effect.fromResult(Reader.make(ens, options, context))
-  const planned = yield* Effect.fromResult(plan(parts.node, selection, context))
+  const planned = yield* plan(parts.node, selection, context)
   if (planned.calls.length === 0) return { resolver: null, ...yield* planned.assemble([]) }
 
   const { resolver, results } = yield* resolveCalls(reader, parts, planned.calls, options.strict === true)
@@ -75,17 +78,20 @@ export const getAddress = Effect.fn("Records.getAddress")(function*(
   options: Records.getAddress.Parameters
 ): Effect.fn.Return<string | null, EnsforgeError.EnsforgeError> {
   const operation = "Records.getAddress"
-  const coinType = yield* Effect.fromResult(
-    CoinType.fromInput(options.coin ?? "eth", { operation, ensName: options.name })
-  )
+  // A chain needs no coin registry; a symbol loads it with the read's plan.
+  const coin = options.coin === undefined
+    ? ethCoinType
+    : Predicate.isObject(options.coin)
+    ? yield* Effect.fromResult(CoinType.fromChainId(options.coin.chainId, { operation, ensName: options.name }))
+    : options.coin
 
   return yield* readOne(
     ens,
     options,
-    { addresses: [coinType] },
+    { addresses: [coin] },
     operation,
-    `address ${coinType}`,
-    (output) => output.addresses?.[String(coinType)]
+    `address ${coin}`,
+    (output) => output.addresses?.[String(coin)]
   )
 })
 
@@ -126,7 +132,7 @@ export const getAvatar = Effect.fn("Records.getAvatar")(function*(
 ): Effect.fn.Return<string | null, EnsforgeError.EnsforgeError> {
   const operation = "Records.getAvatar"
   // The ETH address comes with the record: an NFT avatar must belong to it.
-  const output = yield* read(ens, options, { texts: ["avatar"], addresses: ["eth"] }, operation)
+  const output = yield* read(ens, options, { texts: ["avatar"], addresses: [ethCoinType] }, operation)
   const avatar = output.texts?.["avatar"] ?? null
   const strict = options.strict === true
   const context = { operation, ensName: options.name, chainId: ens.chain.id }
@@ -149,7 +155,7 @@ export const getAvatar = Effect.fn("Records.getAvatar")(function*(
   const resolved = resolveAvatar(reader, avatar, {
     gateways,
     timeout: options.timeout ?? 10_000,
-    owner: (output.addresses?.["eth"] ?? null) as Address | null
+    owner: (output.addresses?.[String(ethCoinType)] ?? null) as Address | null
   })
 
   // Without `strict`, an avatar that does not load, such as one behind a dead gateway, is `null`.

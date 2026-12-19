@@ -1,15 +1,13 @@
-import { coinNameToTypeMap, coinTypeToNameMap, getCoderByCoinType } from "@ensdomains/address-encoder"
 import * as Predicate from "effect/Predicate"
 import * as Result from "effect/Result"
 import * as Str from "effect/String"
 import { bytesToHex, getAddress, type Hex, hexToBytes, isAddress, isHex, size, zeroAddress } from "viem"
 
-import type * as CoinType from "../../CoinType.ts"
 import type * as EnsforgeError from "../../EnsforgeError.ts"
 import * as InputError from "../../InputError.ts"
 
 /**
- * A non-EVM coin's codec, from `@ensdomains/address-encoder`.
+ * A non-EVM coin's codec, from `@ensdomains/address-encoder` (`registry.ts`).
  *
  * @internal
  */
@@ -23,7 +21,15 @@ const ethCoinType = BigInt(60)
 const evmNamespace = BigInt(0x8000_0000)
 const evmMax = BigInt(0xffff_ffff)
 
-const invalidCoinType = (input: unknown, context?: EnsforgeError.Context) =>
+/**
+ * `InputError` (`InvalidCoinType`) for a coin ensforge does not know.
+ *
+ * @internal
+ */
+export const invalidCoinType = (
+  input: unknown,
+  context?: EnsforgeError.Context
+): Result.Result<never, InputError.InputError> =>
   Result.fail(new InputError.InputError({ reason: new InputError.InvalidCoinType({ input }), ...context }))
 
 const invalidAddress = (input: unknown, coinType: bigint, cause: unknown, context?: EnsforgeError.Context) =>
@@ -37,21 +43,6 @@ const invalidAddress = (input: unknown, coinType: bigint, cause: unknown, contex
       ...context
     })
   )
-
-/**
- * The codec of a non-EVM coin, or `undefined` for EVM coins and coins address-encoder does not know.
- *
- * @internal
- */
-export const coderOf = (coinType: bigint): Coder | undefined => {
-  if (isEvm(coinType)) return undefined
-
-  try {
-    return getCoderByCoinType(Number(coinType))
-  } catch {
-    return undefined
-  }
-}
 
 /**
  * Whether a coin type is an EVM chain: ETH, or ENSIP-11's `0x80000000 | chainId`.
@@ -78,25 +69,6 @@ export const fromChainId = (
 }
 
 /**
- * The coin type of a symbol, number or chain.
- *
- * @internal
- */
-export const fromInput = (
-  input: CoinType.Input,
-  context?: EnsforgeError.Context
-): Result.Result<bigint, InputError.InputError> => {
-  if (Predicate.isBigInt(input)) return input < BigInt(0) ? invalidCoinType(input, context) : Result.succeed(input)
-  if (Predicate.isObject(input)) return fromChainId(input.chainId, context)
-
-  // Symbols are lowercase except the SLIP-44 EVM coins (`etcLegacy`), so the exact spelling is tried first.
-  const coinTypes: Readonly<Record<string, number | undefined>> = coinNameToTypeMap
-  const coinType = coinTypes[input] ?? coinTypes[Str.toLowerCase(input)]
-
-  return coinType === undefined ? invalidCoinType(input, context) : Result.succeed(BigInt(coinType))
-}
-
-/**
  * The EVM chain of a coin type, or `null` for other coins.
  *
  * @internal
@@ -105,17 +77,6 @@ export const toChainId = (coinType: bigint): number | null => {
   if (coinType === ethCoinType) return 1
 
   return isEvm(coinType) ? Number(coinType - evmNamespace) : null
-}
-
-/**
- * The symbol of a coin type, or `null` when address-encoder knows none.
- *
- * @internal
- */
-export const toSymbol = (coinType: bigint): string | null => {
-  const names: Readonly<Record<string, ReadonlyArray<string> | undefined>> = coinTypeToNameMap
-
-  return names[String(coinType)]?.[0] ?? null
 }
 
 /**
