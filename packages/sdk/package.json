@@ -60,6 +60,7 @@
     }
   },
   "scripts": {
+    "build": "tsc -b tsconfig.json && babel dist --plugins annotate-pure-calls --out-dir dist --source-maps",
     "codegen": "cd ../.. && node scripts/bin.ts codegen --dir packages/sdk"
   },
   "peerDependencies": {
