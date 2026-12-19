@@ -35,7 +35,7 @@ DevnetTest.layer(V1Live)("V1Live devnet", (it) => {
             client.readContract({ address: contract.address, abi: Abis.shared.ownable, functionName: "owner" })
           )
       )
-      const nodes = yield* Effect.promise(() =>
+      const nodes = yield* l1.use(() =>
         Promise.all([
           v1.registry.read.owner([zeroHash]),
           v1.registry.read.owner([namehash("eth")]),
@@ -44,7 +44,7 @@ DevnetTest.layer(V1Live)("V1Live devnet", (it) => {
           v1.baseRegistrar.read.owner()
         ])
       )
-      const controllers = yield* Effect.promise(() =>
+      const controllers = yield* l1.use(() =>
         Promise.all([
           ...[
             v1.legacyEthRegistrarController,
@@ -68,5 +68,17 @@ DevnetTest.layer(V1Live)("V1Live devnet", (it) => {
       ])
       // Every `.eth` controller registers; only the DNS registrar that replaced v1.7.0's claims DNS names.
       assert.deepStrictEqual(controllers, [true, true, true, true, true, false])
+    }))
+
+  it.effect("seeds only the fixtures that need no ENSv2", () =>
+    Effect.gen(function*() {
+      const { fixtures } = yield* Devnet.chain(V1Live, "l1")
+
+      const operator = yield* fixtures.byId("account.v1-operator")
+      const hca = yield* Effect.flip(fixtures.byId("account.hca"))
+
+      assert.strictEqual(fixtures.manifest.profile, "v1Live")
+      assert.strictEqual(operator.name, "v1-plain.eth")
+      assert.strictEqual(hca._tag, "FixtureError")
     }))
 })

@@ -86,6 +86,8 @@ private packages need no changeset.
 - Tests that need a chain run on the `devnet` package: `packages/sdk/test/chain/**/*.chain.test.ts`, in the
   `@ensforge/sdk/devnet` projects. The devnets are declared in `packages/sdk/test/devnet/`. A test runs on `Mainnet`
   unless its name ends in `.v1.chain.test.ts` (`V1Live`) or `.sepolia.chain.test.ts` (`Sepolia`).
+- Each devnet seeds the fixtures in `packages/sdk/test/devnet/fixtures/`: named states that serve the cases of
+  `packages/sdk/test/fixtures/catalog/cases.json`. Tests select them with `l1.fixtures.forCase("O08")` and the like.
 - The devnet deploys the committed artifacts in `packages/sdk/test/devnet/artifacts/`. `pnpm devnet:artifacts`
   re-derives them from the pinned sources in `scripts/devnetArtifacts/`. Runtime artifacts (code copied from mainnet)
   keep their committed code unless `ENSFORGE_MAINNET_RPC_URL` is set.

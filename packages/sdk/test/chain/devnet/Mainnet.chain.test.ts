@@ -3,10 +3,9 @@ import { Abis, Deployments } from "@ensforge/contracts"
 import { Devnet } from "devnet/effect"
 import { DevnetTest } from "devnet/vitest/effect"
 import * as Effect from "effect/Effect"
-import { keccak256, labelhash, namehash, toHex, zeroAddress } from "viem"
-import { privateKeyToAddress } from "viem/accounts"
+import { labelhash, namehash, zeroAddress } from "viem"
 
-import { accounts } from "../../devnet/accounts.ts"
+import { accounts, moduleDeployer } from "../../devnet/accounts.ts"
 import { toDeployment } from "../../devnet/deployment.ts"
 import { Mainnet } from "../../devnet/index.ts"
 import { dnsTlds } from "../../devnet/modules/ensV1/dns.ts"
@@ -17,9 +16,9 @@ DevnetTest.layer(Mainnet)("Mainnet devnet", (it) => {
     Effect.gen(function*() {
       const l1 = yield* Devnet.chain(Mainnet, "l1")
       const v2 = l1.ensV2
-      const deployer = privateKeyToAddress(keccak256(toHex("devnet/deployer/ensV2")))
+      const deployer = moduleDeployer("ensV2").address
 
-      const roles = yield* Effect.promise(() =>
+      const roles = yield* l1.use(() =>
         Promise.all(
           [v2.rootRegistry, v2.ethRegistry].flatMap((registry) =>
             [accounts.owner.address, deployer, v2.batchRegistrar.address, v2.rootBatchRegistrar.address].map(
@@ -28,10 +27,10 @@ DevnetTest.layer(Mainnet)("Mainnet devnet", (it) => {
           )
         )
       )
-      const rootNames = yield* Effect.promise(() =>
+      const rootNames = yield* l1.use(() =>
         Promise.all(["eth", "reverse"].map((label) => v2.rootRegistry.read.findOwner([label])))
       )
-      const batchOwners = yield* Effect.promise(() =>
+      const batchOwners = yield* l1.use(() =>
         Promise.all([v2.batchRegistrar.read.owner(), v2.rootBatchRegistrar.read.owner()])
       )
 
@@ -45,7 +44,7 @@ DevnetTest.layer(Mainnet)("Mainnet devnet", (it) => {
       const l1 = yield* Devnet.chain(Mainnet, "l1")
       const { ensV1: v1, ensV2: v2 } = l1
 
-      const controllers = yield* Effect.promise(() =>
+      const controllers = yield* l1.use(() =>
         Promise.all(
           [
             v1.legacyEthRegistrarController,
@@ -57,7 +56,7 @@ DevnetTest.layer(Mainnet)("Mainnet devnet", (it) => {
           ].map((controller) => v1.baseRegistrar.read.controllers([controller.address]))
         )
       )
-      const state = yield* Effect.promise(() =>
+      const state = yield* l1.use(() =>
         Promise.all([
           v1.baseRegistrar.read.owner(),
           v1.nameWrapper.read.owner(),
@@ -72,17 +71,20 @@ DevnetTest.layer(Mainnet)("Mainnet devnet", (it) => {
 
   it.effect("reserves the DNS TLDs on the root registry with the current TLD resolver", () =>
     Effect.gen(function*() {
-      const v2 = (yield* Devnet.chain(Mainnet, "l1")).ensV2
+      const l1 = yield* Devnet.chain(Mainnet, "l1")
+      const v2 = l1.ensV2
+      // A fixture syncs one TLD through the TemporaryDNSRegistrar.
+      const synced = yield* l1.fixtures.byId("dns.synced-tld")
+      const reserved = dnsTlds.filter((label) => label !== synced.name)
 
-      const resolvers = yield* Effect.promise(() =>
-        Promise.all(dnsTlds.map((label) => v2.rootRegistry.read.getResolver([label])))
+      const resolvers = yield* l1.use(() =>
+        Promise.all(reserved.map((label) => v2.rootRegistry.read.getResolver([label])))
       )
-      const owners = yield* Effect.promise(() =>
-        Promise.all(dnsTlds.map((label) => v2.rootRegistry.read.findOwner([label])))
-      )
+      const owners = yield* l1.use(() => Promise.all(reserved.map((label) => v2.rootRegistry.read.findOwner([label]))))
 
-      assert.deepStrictEqual(resolvers, dnsTlds.map(() => v2.dnsTldResolver.address))
-      assert.deepStrictEqual(owners, dnsTlds.map(() => zeroAddress))
+      assert.strictEqual(reserved.length, dnsTlds.length - 1)
+      assert.deepStrictEqual(resolvers, reserved.map(() => v2.dnsTldResolver.address))
+      assert.deepStrictEqual(owners, reserved.map(() => zeroAddress))
     }))
 
   it.effect("describes the chain as a complete deployment profile", () =>

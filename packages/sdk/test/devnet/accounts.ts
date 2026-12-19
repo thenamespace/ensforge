@@ -1,4 +1,4 @@
-import { toHex } from "viem"
+import { keccak256, toHex } from "viem"
 import { mnemonicToAccount, type PrivateKeyAccount, privateKeyToAccount } from "viem/accounts"
 
 // anvil's public test mnemonic: devnet's dev accounts are its first ten keys, each funded on every chain. Setup sends
@@ -38,3 +38,12 @@ export const accounts = {
  * @internal
  */
 export const gatewaySigner = account(10)
+
+/**
+ * The key devnet deploys setup module `module`'s contracts from: devnet derives it from the module's name. A module
+ * that takes over another's contracts signs with it.
+ *
+ * @internal
+ */
+export const moduleDeployer = (module: string): PrivateKeyAccount =>
+  privateKeyToAccount(keccak256(toHex(`devnet/deployer/${module}`)))

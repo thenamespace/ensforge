@@ -169,6 +169,10 @@ races, and test file names (`*.test.ts`, fixtures `*.fixture.ts`, helpers `*.tes
   in the `@ensforge/sdk/devnet` projects, against the declarations in `packages/sdk/test/devnet/`: `Mainnet`, or
   `V1Live` and `Sepolia` for names ending in `.v1.chain.test.ts` and `.sepolia.chain.test.ts`. They need anvil
   1.10.1. Run them from the repository root, so the plugin and `devnet state build` share `.devnet/cache`.
+- Chain tests read seeded name states from the fixtures (`packages/sdk/test/devnet/fixtures/`), selected with
+  `l1.fixtures.byId`, `forCase`, `where` or `one`, never by registering their own names when a fixture exists. Each
+  fixture checks its own state while the devnet builds, so a bad seed fails the build. Use the devnet's Effect API in
+  tests (`l1.use`, `l1.send`), never `Effect.promise` or `await`.
 
 ## Commits and pull requests
 

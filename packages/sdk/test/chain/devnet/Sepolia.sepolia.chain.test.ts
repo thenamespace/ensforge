@@ -16,14 +16,14 @@ DevnetTest.layer(Sepolia)("Sepolia devnet", (it) => {
       const l1 = yield* Devnet.chain(Sepolia, "l1")
       const { ensV1: v1, ensV2: v2 } = l1
 
-      const controllers = yield* Effect.promise(() =>
+      const controllers = yield* l1.use(() =>
         Promise.all(
           [v1.ethRegistrarController, v1.nameWrapper, v2.graveyard, v2.ethRenewerV1].map((controller) =>
             v1.baseRegistrar.read.controllers([controller.address])
           )
         )
       )
-      const state = yield* Effect.promise(() =>
+      const state = yield* l1.use(() =>
         Promise.all([
           v1.baseRegistrar.read.owner(),
           v1.nameWrapper.read.owner(),

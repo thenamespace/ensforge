@@ -7,17 +7,16 @@ import {
   type ContractFunctionName,
   encodeFunctionData,
   type EncodeFunctionDataParameters,
-  keccak256,
-  labelhash,
-  toHex
+  labelhash
 } from "viem"
-import { type PrivateKeyAccount, privateKeyToAccount } from "viem/accounts"
+import type { PrivateKeyAccount } from "viem/accounts"
 
-import { accounts } from "../accounts.ts"
+import { accounts, moduleDeployer } from "../accounts.ts"
 import { sourceInputs } from "../inputs.ts"
 import { ensV1 } from "./ensV1/index.ts"
 import { ensV2 } from "./ensV2/index.ts"
 import { deploymentRoles } from "./ensV2/roles.ts"
+import { premigration } from "./premigration.ts"
 
 /**
  * The ENSv2 launch, as the chain of ENSv2's network shows it: ENSv1's `.eth` controllers and the NameWrapper stop
@@ -34,7 +33,8 @@ export const cutover = SetupModule.define()({
   name: "cutover",
   identifier: "ensforge/cutover",
   version: "1",
-  dependsOn: [ensV1.ref, ensV2.ref],
+  // The premigration reserves names before the launch, where fixtures are seeded.
+  dependsOn: [ensV1.ref, ensV2.ref, SetupModule.optional(premigration.ref)],
   inputs: sourceInputs(
     new URL("./cutover.ts", import.meta.url),
     new URL("./ensV2/roles.ts", import.meta.url),
@@ -43,8 +43,8 @@ export const cutover = SetupModule.define()({
   setup: Effect.fnUntraced(function*(ctx) {
     const v1 = ctx.modules.ensV1
     const v2 = ctx.modules.ensV2
-    // `ensV2`'s deployer holds the registries until now. devnet derives a module's deployer from the module's name.
-    const v2Deployer = privateKeyToAccount(keccak256(toHex("devnet/deployer/ensV2")))
+    // `ensV2`'s deployer holds the registries until now.
+    const v2Deployer = moduleDeployer("ensV2")
     const call = <const abi extends Abi, const fn extends ContractFunctionName<abi, "nonpayable" | "payable">>(
       contract: { readonly address: Address; readonly abi: abi },
       functionName: fn,

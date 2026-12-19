@@ -1,0 +1,181 @@
+import { Abis, Fuses, Roles } from "@ensforge/contracts"
+import * as Effect from "effect/Effect"
+import { type Address, encodeAbiParameters, getAbiItem, hexToBigInt, zeroAddress } from "viem"
+
+import { accounts, moduleDeployer } from "../accounts.ts"
+import { labelId } from "./builders/names.ts"
+import { registerV1, wrappedSubname } from "./builders/v1.ts"
+import type * as Context from "./Context.ts"
+import { days, durations } from "./durations.ts"
+import { factAddress, type Fixture } from "./Fixture.ts"
+
+// `abi.encode(LibMigration.Data)`, the migration controllers' transfer data: the struct `finishERC1155Migration`
+// takes a list of.
+const [, { components: migrationFields }] =
+  getAbiItem({ abi: Abis.v2.unlockedMigrationController, name: "finishERC1155Migration" }).inputs
+const migrationData = (label: string, owner: Address, resolver: Address) =>
+  encodeAbiParameters([{ type: "tuple", components: migrationFields }], [{
+    label,
+    owner,
+    subregistry: zeroAddress,
+    resolver
+  }])
+
+// Premigration (mainnet phase 2) reserves the name on ENSv2, which migration then claims. Before the launch the
+// ENSv2 deployer owns the BatchRegistrar.
+const registerAndReserve = Effect.fnUntraced(function*(c: Context.Context, options: {
+  readonly label: string
+  readonly wrapped?: boolean
+  readonly fuses?: number
+}) {
+  const v2 = yield* c.v2
+
+  const name = yield* registerV1(c, {
+    label: options.label,
+    owner: accounts.alice,
+    duration: durations.active,
+    ...(options.wrapped === true ? { controller: "wrapped" as const, fuses: options.fuses ?? 0 } : {})
+  })
+  yield* c.call(
+    v2.batchRegistrar,
+    "batchRegister",
+    [zeroAddress, v2.ensV1Resolver.address, [options.label], [name.expiry + 1n + days(62n)]],
+    { account: moduleDeployer("ensV2") }
+  )
+
+  return name
+})
+
+const checkMigrated = Effect.fnUntraced(function*(c: Context.Context, label: string) {
+  const v2 = yield* c.v2
+
+  const status = yield* c.read(v2.ethRegistry, "getStatus", [labelId(label)])
+  yield* c.expect("status", status, 2)
+
+  const owner = yield* c.read(v2.ethRegistry, "findOwner", [label])
+  yield* c.expect("owner", owner, accounts.alice.address)
+
+  // Migrated names carry the "was reserved" role.
+  const tokenId = yield* c.read(v2.ethRegistry, "findTokenId", [label])
+  const marked = yield* c.read(v2.ethRegistry, "hasRoles", [
+    tokenId,
+    Roles.registry.wasReserved,
+    accounts.alice.address
+  ])
+  yield* c.expect("was reserved", marked, true)
+})
+
+/**
+ * ENSv1 to ENSv2 migration: unwrapped, wrapped and unlocked, and locked with a locked child.
+ *
+ * @internal
+ */
+export const migration: ReadonlyArray<Fixture> = [
+  {
+    id: "migration.unwrapped",
+    cases: ["M:A20", "O27", "M06"],
+    tags: { kind: "v2-migrated", from: "v1-unwrapped" },
+    v2: true,
+    launched: true,
+    sepolia: true,
+    prelaunch: (c) => registerAndReserve(c, { label: "m-unwrapped" }),
+    postlaunch: Effect.fnUntraced(function*(c, facts) {
+      const v2 = yield* c.v2
+
+      yield* c.call(
+        c.v1.baseRegistrar,
+        "safeTransferFrom",
+        [
+          accounts.alice.address,
+          v2.unlockedMigrationController.address,
+          labelId("m-unwrapped"),
+          migrationData("m-unwrapped", accounts.alice.address, factAddress(facts, "resolver"))
+        ],
+        { account: accounts.alice }
+      )
+
+      return { owner: accounts.alice.address }
+    }),
+    check: (c) => checkMigrated(c, "m-unwrapped")
+  },
+  {
+    id: "migration.wrapped-unlocked",
+    cases: ["M:A21"],
+    tags: { kind: "v2-migrated", from: "v1-wrapped-unlocked" },
+    v2: true,
+    launched: true,
+    sepolia: true,
+    prelaunch: (c) => registerAndReserve(c, { label: "m-wrapped", wrapped: true }),
+    postlaunch: Effect.fnUntraced(function*(c, facts) {
+      const v2 = yield* c.v2
+
+      yield* c.call(
+        c.v1.nameWrapper,
+        "safeTransferFrom",
+        [
+          accounts.alice.address,
+          v2.unlockedMigrationController.address,
+          BigInt(String(facts["node"])),
+          1n,
+          migrationData("m-wrapped", accounts.alice.address, factAddress(facts, "resolver"))
+        ],
+        { account: accounts.alice }
+      )
+
+      return { owner: accounts.alice.address }
+    }),
+    check: (c) => checkMigrated(c, "m-wrapped")
+  },
+  {
+    id: "migration.locked",
+    cases: ["M:A22", "M07", "W38", "O28", "M09"],
+    tags: { kind: "v2-migrated", from: "v1-locked" },
+    v2: true,
+    launched: true,
+    // Sepolia's builds initialize the WrapperRegistry explicitly and grant a renew role.
+    sepolia: true,
+    // A locked parent with a locked, still unmigrated child: after migration the child keeps resolving through ENSv1
+    // under the parent's new WrapperRegistry.
+    prelaunch: Effect.fnUntraced(function*(c) {
+      const name = yield* registerAndReserve(c, {
+        label: "m-locked",
+        wrapped: true,
+        fuses: Fuses.nameWrapper.cannotUnwrap | Fuses.nameWrapper.cannotSetResolver
+      })
+      const [, , expiry] = yield* c.read(c.v1.nameWrapper, "getData", [hexToBigInt(name.node)])
+      const child = yield* wrappedSubname(c, {
+        parent: name.name,
+        label: "child",
+        parentOwner: accounts.alice,
+        owner: accounts.bob.address,
+        fuses: Fuses.nameWrapper.parentCannotControl | Fuses.nameWrapper.cannotUnwrap,
+        expiry
+      })
+
+      return { ...name, child: child.name }
+    }),
+    postlaunch: Effect.fnUntraced(function*(c, facts) {
+      const v2 = yield* c.v2
+
+      yield* c.call(
+        c.v1.nameWrapper,
+        "safeTransferFrom",
+        [
+          accounts.alice.address,
+          v2.lockedMigrationController.address,
+          BigInt(String(facts["node"])),
+          1n,
+          migrationData("m-locked", accounts.alice.address, factAddress(facts, "resolver"))
+        ],
+        { account: accounts.alice }
+      )
+      const subregistry = yield* c.read(v2.ethRegistry, "getSubregistry", ["m-locked"])
+
+      return { owner: accounts.alice.address, wrapperRegistry: subregistry }
+    }),
+    check: Effect.fnUntraced(function*(c, facts) {
+      yield* checkMigrated(c, "m-locked")
+      yield* c.expect("wrapper registry mounted", facts["wrapperRegistry"] !== zeroAddress, true)
+    })
+  }
+]

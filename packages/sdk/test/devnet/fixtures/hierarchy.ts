@@ -1,0 +1,110 @@
+import * as Effect from "effect/Effect"
+import { type Hex, isAddressEqual, keccak256, labelhash, namehash } from "viem"
+
+import { accounts } from "../accounts.ts"
+import { hashedSubname, registerV1, v1Subname } from "./builders/v1.ts"
+import type * as Context from "./Context.ts"
+import { durations } from "./durations.ts"
+import type { Facts, Fixture } from "./Fixture.ts"
+
+const parent = "v1-hierarchy.eth"
+
+// One registered parent for every hierarchy fixture, created by the first of them.
+const ensureParent = Effect.fnUntraced(function*(c: Context.Context) {
+  const owner = yield* c.read(c.v1.registry, "owner", [namehash(parent)])
+  if (isAddressEqual(owner, accounts.alice.address)) return
+
+  yield* registerV1(c, { label: "v1-hierarchy", owner: accounts.alice, duration: durations.active })
+})
+
+const checkOwner = (owner: Hex) =>
+  Effect.fnUntraced(function*(c: Context.Context, facts: Facts) {
+    const found = yield* c.read(c.v1.registry, "owner", [namehash(String(facts["name"]))])
+
+    yield* c.expect("owner", found, owner)
+  })
+
+const hashed = (
+  id: string,
+  cases: ReadonlyArray<string>,
+  tags: { readonly [axis: string]: string },
+  hash: Hex,
+  literal: string
+): Fixture => ({
+  id,
+  cases,
+  tags: { kind: "v1-unwrapped", ...tags },
+  prelaunch: Effect.fnUntraced(function*(c) {
+    yield* ensureParent(c)
+
+    const sub = yield* hashedSubname(c, {
+      parent,
+      labelhash: hash,
+      parentOwner: accounts.alice,
+      owner: accounts.bob.address
+    })
+
+    return { name: sub.name, label: literal, owner: accounts.bob.address }
+  }),
+  check: checkOwner(accounts.bob.address)
+})
+
+/**
+ * Label shapes and depths that only exist on chain by hash, or stress encoding.
+ *
+ * @internal
+ */
+export const hierarchy: ReadonlyArray<Fixture> = [
+  ...([
+    ["hierarchy.label-63", "a".repeat(63), ["H02"]],
+    ["hierarchy.label-64", "b".repeat(64), ["H02"]],
+    ["hierarchy.label-255", "c".repeat(255), ["H01"]]
+  ] as const).map(([id, label, cases]): Fixture => ({
+    id,
+    cases,
+    tags: { kind: "v1-unwrapped", label: `${label.length}-bytes` },
+    prelaunch: Effect.fnUntraced(function*(c) {
+      yield* ensureParent(c)
+
+      const sub = yield* v1Subname(c, { parent, label, parentOwner: accounts.alice, owner: accounts.bob.address })
+
+      return { name: sub.name, owner: accounts.bob.address }
+    }),
+    check: checkOwner(accounts.bob.address)
+  })),
+  // A mainnet-style name registered as one label containing a dot, such as `8436.eth` as one label.
+  hashed("hierarchy.label-with-dot", ["H04"], { label: "contains-dot" }, labelhash("8436.x"), "8436.x"),
+  hashed(
+    "hierarchy.label-literal-hex",
+    ["H05"],
+    { label: "literal-encoded" },
+    labelhash(`[${"ab".repeat(32)}]`),
+    `[${"ab".repeat(32)}]`
+  ),
+  hashed("hierarchy.label-invalid-utf8", ["H06"], { label: "invalid-utf8" }, keccak256("0xff"), "0xff"),
+  hashed("hierarchy.label-unknown", ["M:C6", "H10"], { label: "unknown" }, labelhash("never revealed by ensforge"), ""),
+  // On chain by hash, but not normalized: readable only by node.
+  hashed("hierarchy.label-unnormalized", ["L32", "M:C8"], { label: "unnormalized" }, labelhash("Nick"), "Nick"),
+  {
+    id: "hierarchy.depth-33",
+    cases: ["H13"],
+    tags: { kind: "v1-unwrapped", depth: "35" },
+    prelaunch: Effect.fnUntraced(function*(c) {
+      yield* ensureParent(c)
+
+      let current = parent
+      for (let level = 1; level <= 33; level++) {
+        const sub = yield* v1Subname(c, {
+          parent: current,
+          label: `l${level}`,
+          parentOwner: accounts.alice,
+          owner: accounts.alice.address
+        })
+        current = sub.name
+      }
+
+      return { name: current, owner: accounts.alice.address, labels: current.split(".").length }
+    }),
+    check: checkOwner(accounts.alice.address)
+  }
+]

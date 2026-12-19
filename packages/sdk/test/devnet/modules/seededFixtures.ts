@@ -1,0 +1,58 @@
+import { SetupModule } from "devnet/effect"
+import * as Duration from "effect/Duration"
+import * as Effect from "effect/Effect"
+import * as Schema from "effect/Schema"
+
+import { clockJump, type Facts, type Manifest, Profile, seededOn, select } from "../fixtures/Fixture.ts"
+import { allFixtures } from "../fixtures/index.ts"
+import { manifest, runChecks, runPhase } from "../fixtures/stages.ts"
+import { sourceInputs } from "../inputs.ts"
+import { cutover } from "./cutover.ts"
+import { ensV1 } from "./ensV1/index.ts"
+import { ensV2 } from "./ensV2/index.ts"
+import { mocks } from "./mocks.ts"
+import { premigration } from "./premigration.ts"
+
+/**
+ * The fixtures' states after the launch: every fixture's `postlaunch` phase, one clock jump of 400 days, the
+ * `afterTime` phases, then every fixture's `check`, so a bad seed fails the build. The data is the manifest, and the
+ * helpers select from it: `byId`, `forCase`, `where` and `one`.
+ *
+ * @internal
+ */
+export const fixtures = SetupModule.define()({
+  name: "fixtures",
+  identifier: "ensforge/fixtures",
+  version: "1",
+  options: Schema.Struct({ profile: Profile }),
+  dependsOn: [
+    ensV1.ref,
+    mocks.ref,
+    premigration.ref,
+    SetupModule.optional(ensV2.ref),
+    // Only so the launch runs first where there is one.
+    SetupModule.optional(cutover.ref)
+  ],
+  inputs: sourceInputs(
+    new URL("./seededFixtures.ts", import.meta.url),
+    new URL("../fixtures/", import.meta.url),
+    new URL("../Artifact.ts", import.meta.url),
+    new URL("../accounts.ts", import.meta.url)
+  ),
+  setup: Effect.fnUntraced(function*(ctx, { profile }) {
+    const stage = { ctx, profile, v1: ctx.modules.ensV1, mocks: ctx.modules.mocks, v2: ctx.modules.ensV2 }
+    const selected = allFixtures.filter((fixture) => seededOn(fixture, profile))
+    const facts = new Map<string, Facts>(Object.entries(ctx.modules.premigration.facts))
+
+    yield* runPhase(stage, selected, "postlaunch", facts)
+    yield* ctx.clock.advance(Duration.seconds(Number(clockJump)))
+    const jumpedAt = yield* ctx.clock.now
+    yield* runPhase(stage, selected, "afterTime", facts)
+    yield* runChecks(stage, selected, facts)
+
+    const seeded: Manifest = manifest({ profile, jumpedAt, jump: clockJump, fixtures: selected, facts })
+
+    return { manifest: seeded }
+  }),
+  expose: (_ctx, data: { readonly manifest: Manifest }) => select(data.manifest)
+})
