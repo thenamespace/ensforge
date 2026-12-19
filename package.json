@@ -50,6 +50,7 @@
     "@interfere/landmines": "catalog:",
     "@types/node": "catalog:",
     "babel-plugin-annotate-pure-calls": "catalog:",
+    "devnet": "catalog:",
     "dprint": "catalog:",
     "effect": "catalog:",
     "lefthook": "catalog:",

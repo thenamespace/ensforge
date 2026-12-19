@@ -68,8 +68,11 @@
   },
   "devDependencies": {
     "@effect/vitest": "catalog:",
+    "@ensforge/contracts": "workspace:^",
     "@types/node": "catalog:",
-    "effect": "catalog:"
+    "devnet": "catalog:",
+    "effect": "catalog:",
+    "viem": "catalog:"
   },
   "engines": {
     "node": ">=22.19.0"

@@ -164,7 +164,9 @@ races, and test file names (`*.test.ts`, fixtures `*.fixture.ts`, helpers `*.tes
 - Unit tests live in `test/unit/` and run in their package's project (`@ensforge/sdk`, `@ensforge/contracts`).
 - Internal modules are reached through the `tsconfig.tests.json` path aliases (`@ensforge/sdk/internal/...`), and
   only when no public function carries the behaviour yet.
-- Tests that need a chain run only on the owner's `devnet` package.
+- Tests that need a chain run only on the owner's `devnet` package, as `packages/sdk/test/chain/**/*.chain.test.ts`
+  in the `@ensforge/sdk/devnet` projects, against the declarations in `packages/sdk/test/devnet/`. They need anvil
+  1.10.1. Run them from the repository root, so the plugin and `devnet state build` share `.devnet/cache`.
 
 ## Commits and pull requests
 

@@ -10,6 +10,8 @@ agents alike.
 
 - Node.js 26, pinned in `.node-version`. The published packages support Node.js 22.19 and later.
 - pnpm 12, pinned in `package.json` (`packageManager`). Run `corepack enable` to use it.
+- anvil 1.10.1 for the chain tests: `foundryup --install v1.10.1`. `pnpm --filter @ensforge/sdk exec devnet doctor`
+  checks it.
 
 ## Setup
 
@@ -81,7 +83,8 @@ private packages need no changeset.
 - Each package keeps its tests in `test/`, mirroring `src/`, written with `@effect/vitest`. Packages export their
   source during development, so tests need no build.
 - No test doubles: use real implementations and test layers. No fixed sleeps, polling races or retries.
-- Tests that need a chain run on the `devnet` package.
+- Tests that need a chain run on the `devnet` package: `packages/sdk/test/chain/**/*.chain.test.ts`, in the
+  `@ensforge/sdk/devnet` project. The devnets are declared in `packages/sdk/test/devnet/`.
 - Every test has 10 seconds. A test that needs longer belongs in smaller tests or a hook.
 - Type tests live in `typetest/` (`*.tst.ts`, tstyche). TSDoc examples run with `pnpm test:docs`.
 
