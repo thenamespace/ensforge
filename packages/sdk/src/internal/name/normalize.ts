@@ -1,0 +1,93 @@
+import * as Arr from "effect/Array"
+import * as Predicate from "effect/Predicate"
+import * as Result from "effect/Result"
+import * as Str from "effect/String"
+import type { Hex } from "viem"
+import { labelhash as viemLabelhash, namehash as viemNamehash, normalize as viemNormalize } from "viem/ens"
+
+import type * as EnsforgeError from "../../EnsforgeError.ts"
+import * as InputError from "../../InputError.ts"
+
+/**
+ * A label known only by its hash, as ENS subgraphs and `Name.fromLabelhash` write it: `[<64 lowercase hex>]`.
+ *
+ * @internal
+ */
+export const encodedLabel = /^\[[0-9a-f]{64}\]$/u
+
+/**
+ * `InvalidName` for `input`, with ENSIP-15's reason as the detail when it gave one.
+ *
+ * @internal
+ */
+export const invalidName = (
+  input: unknown,
+  options: { readonly cause?: unknown; readonly detail?: string | undefined },
+  context: EnsforgeError.Context = {}
+): InputError.InputError =>
+  new InputError.InputError({
+    reason: new InputError.InvalidName({
+      input,
+      cause: options.cause,
+      detail: options.detail ?? (Predicate.isError(options.cause) ? options.cause.message : undefined)
+    }),
+    ...context
+  })
+
+/**
+ * ENSIP-15 normalization that keeps encoded labels: ENSIP-15 rejects `[`, so each run of labels between them is
+ * normalized as one name. The root is `""`.
+ *
+ * @internal
+ */
+export const normalize = (
+  name: string,
+  context?: EnsforgeError.Context
+): Result.Result<string, InputError.InputError> => {
+  if (name === "") return Result.succeed("")
+
+  const parts: Array<string> = []
+  let run: Array<string> = []
+  try {
+    for (const label of Str.split(".")(name)) {
+      if (!encodedLabel.test(label)) {
+        run.push(label)
+        continue
+      }
+
+      if (run.length > 0) parts.push(viemNormalize(Arr.join(run, ".")))
+      run = []
+      parts.push(label)
+    }
+    if (run.length > 0) parts.push(viemNormalize(Arr.join(run, ".")))
+  } catch (cause) {
+    return Result.fail(invalidName(name, { cause }, context))
+  }
+
+  return Result.succeed(Arr.join(parts, "."))
+}
+
+/**
+ * The namehash of a name, after normalizing it.
+ *
+ * @internal
+ */
+export const namehash = (name: string, context?: EnsforgeError.Context): Result.Result<Hex, InputError.InputError> =>
+  Result.map(normalize(name, context), viemNamehash)
+
+/**
+ * The labelhash of one label, after normalizing it; an encoded label is its own hash.
+ *
+ * @internal
+ */
+export const labelhash = (
+  label: string,
+  context?: EnsforgeError.Context
+): Result.Result<Hex, InputError.InputError> => {
+  if (encodedLabel.test(label)) return Result.succeed(viemLabelhash(label))
+
+  return Result.flatMap(normalize(label, context), (normalized) =>
+    normalized === "" || Str.includes(".")(normalized)
+      ? Result.fail(invalidName(label, { detail: "a label is one non-empty segment of a name" }, context))
+      : Result.succeed(viemLabelhash(normalized)))
+}

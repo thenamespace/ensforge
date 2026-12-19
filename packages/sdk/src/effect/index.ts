@@ -60,6 +60,12 @@ export * as InputError from "./InputError.ts"
  * @stability stable
  * @since 1.3.0
  */
+export * as Name from "./Name.ts"
+
+/**
+ * @stability stable
+ * @since 1.3.0
+ */
 export * as NameError from "./NameError.ts"
 
 /**
