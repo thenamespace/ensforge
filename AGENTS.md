@@ -132,10 +132,13 @@ Every repository script is a command of the Effect CLI in `scripts/`: `scripts/c
 Load the `effect-conventions` skill before writing or reviewing code.
 
 - Name things for what they are in the domain, consistently: one name per concept.
-- Use what exists before writing a helper: viem, Effect (`Array`, `String`, `Option`, `Schema`, `Predicate`, …),
-  `@ensforge/contracts`, then the sdk's own modules. Never create catch-all `utils` or `helpers`.
-- Inline one-off logic. Extract only substantial or reused logic into a specifically named module.
-- Separate logical blocks with a blank line (setup, validation, execution, result). dprint does not insert them.
+- Use what exists before writing a helper: viem (`isAddress`, `getAddress`, `namehash`, `toFunctionSelector`,
+  `encodePacked`, …), Effect (`Array`, `String`, `Option`, `Schema`, `Predicate`, …), `@ensforge/contracts`, then
+  the sdk's own modules. Never create catch-all `utils` or `helpers`.
+- Inline one-off logic at the call site. No small private helpers at the top of a file for code that runs once or
+  twice: write it where it is used. Extract only substantial or reused logic, into a specifically named module.
+- Separate logical blocks with a blank line: setup, validation, execution and result, and in tests arrange, act and
+  assert. Put a blank line before a `return` that follows other statements. dprint does not insert them.
 - Public functions declare their signatures explicitly, as Effect does.
 - Every export of a published package has TSDoc with `@since`, `@category` and `@stability`, and examples as
   `**Example** (Title)` sections with a `ts import.meta.vitest` fence.
