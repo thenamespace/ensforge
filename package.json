@@ -9,9 +9,11 @@
   "scripts": {
     "build": "tsc -b tsconfig.packages.json && pnpm --recursive --parallel --filter \"./packages/*\" run build",
     "changeset": "changeset",
-    "check": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm circular && pnpm test",
+    "check": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm circular && pnpm codegen:check && pnpm test",
     "circular": "node scripts/bin.ts circular",
     "clean": "node scripts/bin.ts clean",
+    "codegen": "node scripts/bin.ts codegen",
+    "codegen:check": "node scripts/bin.ts codegen --check",
     "format": "dprint fmt",
     "format:check": "dprint check",
     "lint": "oxlint --deny-warnings --disable-nested-config && node scripts/bin.ts lint",

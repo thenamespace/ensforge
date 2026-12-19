@@ -1,0 +1,76 @@
+{
+  "name": "@ensforge/sdk",
+  "version": "1.2.0",
+  "description": "The SDK for ENS: look up names, read and write records, and register and manage names.",
+  "keywords": [
+    "ens",
+    "ensv2",
+    "ethereum",
+    "ethereum-name-service",
+    "names",
+    "primary-name",
+    "resolver",
+    "sdk",
+    "subnames",
+    "typescript",
+    "viem",
+    "web3"
+  ],
+  "homepage": "https://ensforge.com/docs",
+  "bugs": {
+    "url": "https://github.com/thenamespace/ensforge/issues"
+  },
+  "license": "Apache-2.0",
+  "author": "Namespace Inc.",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/thenamespace/ensforge.git",
+    "directory": "packages/sdk"
+  },
+  "files": [
+    "src/**/*.ts",
+    "dist/**/*.js",
+    "dist/**/*.js.map",
+    "dist/**/*.d.ts",
+    "dist/**/*.d.ts.map",
+    "CHANGELOG.md"
+  ],
+  "type": "module",
+  "sideEffects": [],
+  "exports": {
+    "./package.json": "./package.json",
+    ".": "./src/index.ts",
+    "./effect": "./src/effect/index.ts",
+    "./*": "./src/*.ts",
+    "./internal/*": null,
+    "./index": null,
+    "./*/index": null
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true,
+    "exports": {
+      "./package.json": "./package.json",
+      ".": "./dist/index.js",
+      "./effect": "./dist/effect/index.js",
+      "./*": "./dist/*.js",
+      "./internal/*": null,
+      "./index": null,
+      "./*/index": null
+    }
+  },
+  "scripts": {
+    "codegen": "cd ../.. && node scripts/bin.ts codegen --dir packages/sdk"
+  },
+  "peerDependencies": {
+    "effect": "^4.2.1"
+  },
+  "devDependencies": {
+    "@effect/vitest": "catalog:",
+    "@types/node": "catalog:",
+    "effect": "catalog:"
+  },
+  "engines": {
+    "node": ">=22.19.0"
+  }
+}

@@ -12,7 +12,8 @@
     "./scripts/**/*.ts",
     "./packages/*/test/**/*.ts",
     "./packages/*/test/**/*.tsx",
-    "./packages/*/typetest/**/*.ts"
+    "./packages/*/typetest/**/*.ts",
+    "./packages/*/package.json"
   ],
   "exclude": [
     "**/node_modules/**",
@@ -34,7 +35,11 @@
       "DOM",
       "DOM.Iterable"
     ],
-    "paths": {},
+    "paths": {
+      "@ensforge/sdk": ["./packages/sdk/src/index.ts"],
+      "@ensforge/sdk/effect": ["./packages/sdk/src/effect/index.ts"],
+      "@ensforge/sdk/*": ["./packages/sdk/src/*.ts"]
+    },
     "plugins": [
       {
         "name": "@effect/language-service",
