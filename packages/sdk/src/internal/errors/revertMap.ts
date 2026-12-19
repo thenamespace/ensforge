@@ -1,6 +1,6 @@
 import * as Roles from "@ensforge/contracts/Roles"
 import * as Predicate from "effect/Predicate"
-import { type Address, type Hex, hexToBytes, isAddressEqual, isHex } from "viem"
+import { type Address, type Hex, hexToBytes, isAddress, isAddressEqual, isHex } from "viem"
 
 import * as AuthorizationError from "../../AuthorizationError.ts"
 import * as ConfigError from "../../ConfigError.ts"
@@ -344,7 +344,14 @@ export const revertMap: { readonly [errorName: string]: Mapper } = {
   UnsupportedResolverProfile: (args, where) =>
     resolver(new ResolverError.ResolverProfileUnsupported({ selector: hexAt(args, 0), cause: where.cause })),
   ResolverNotFound: resolverNotFound,
-  ResolverNotContract: resolverNotFound,
+  // A resolver address without code: misconfigured, unlike a name without a resolver.
+  ResolverNotContract: (args, where) => {
+    const address = args[1]
+
+    return Predicate.isString(address) && isAddress(address, { strict: false })
+      ? resolver(new ResolverError.ResolverNotDeployed({ resolver: address, cause: where.cause }))
+      : resolverNotFound(args, where)
+  },
   // The ENSv1 bridge (ENSV1Resolver) finds no usable ENSv1 resolver for the name.
   UnreachableName: resolverNotFound,
   ReverseAddressMismatch: (_, where) => resolver(new ResolverError.PrimaryNameMismatch({ cause: where.cause })),

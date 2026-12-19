@@ -2,7 +2,7 @@ import { assert, describe, it } from "@effect/vitest"
 import { Abis, Roles } from "@ensforge/contracts"
 import { fromRevert } from "@ensforge/sdk/internal/errors/revert"
 import { revertMap } from "@ensforge/sdk/internal/errors/revertMap"
-import { type Abi, encodeErrorResult, type Hex, toHex } from "viem"
+import { type Abi, encodeErrorResult, getAddress, type Hex, toHex } from "viem"
 import { packetToBytes } from "viem/ens"
 
 const abi: Abi = Abis.shared.errors
@@ -72,6 +72,16 @@ describe("fromRevert", () => {
     const error = fromRevert({ data: encode("ResolverNotFound", [toHex(packetToBytes("sub.nick.eth"))]) }, {}, {})
 
     assert.deepInclude(error.reason, { _tag: "ResolverNotFound", ensName: "sub.nick.eth" })
+  })
+
+  it("reads a resolver address without code as a resolver that is not deployed", () => {
+    const error = fromRevert(
+      { data: encode("ResolverNotContract", [toHex(packetToBytes("nick.eth")), resolver]) },
+      {},
+      {}
+    )
+
+    assert.deepInclude(error.reason, { _tag: "ResolverNotDeployed", resolver: getAddress(resolver) })
   })
 
   it("tells the two signatures of an overloaded error apart", () => {
