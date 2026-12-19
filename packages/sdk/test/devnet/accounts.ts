@@ -1,7 +1,15 @@
-import { mnemonicToAccount } from "viem/accounts"
+import { toHex } from "viem"
+import { mnemonicToAccount, type PrivateKeyAccount, privateKeyToAccount } from "viem/accounts"
 
-// anvil's public test mnemonic: devnet's dev accounts are its first ten keys, each funded on every chain.
-const mnemonic = "test test test test test test test test test test test junk"
+// anvil's public test mnemonic: devnet's dev accounts are its first ten keys, each funded on every chain. Setup sends
+// take private-key accounts, so each key is taken out of the HD wallet.
+const account = (addressIndex: number): PrivateKeyAccount =>
+  privateKeyToAccount(
+    toHex(
+      mnemonicToAccount("test test test test test test test test test test test junk", { addressIndex }).getHdKey()
+        .privateKey!
+    )
+  )
 
 /**
  * The named dev accounts of the ENS devnets. Index 0 stays devnet's default signer; each setup module deploys from
@@ -11,16 +19,16 @@ const mnemonic = "test test test test test test test test test test test junk"
  */
 export const accounts = {
   /** Stands in for the ENS DAO: owns the root, the registrars and every admin role. */
-  owner: mnemonicToAccount(mnemonic, { addressIndex: 1 }),
-  user: mnemonicToAccount(mnemonic, { addressIndex: 2 }),
-  user2: mnemonicToAccount(mnemonic, { addressIndex: 3 }),
+  owner: account(1),
+  user: account(2),
+  user2: account(3),
   /** Owns the root names fixtures register under. */
-  nameOwner: mnemonicToAccount(mnemonic, { addressIndex: 4 }),
-  alice: mnemonicToAccount(mnemonic, { addressIndex: 5 }),
-  bob: mnemonicToAccount(mnemonic, { addressIndex: 6 }),
-  carol: mnemonicToAccount(mnemonic, { addressIndex: 7 }),
-  operator: mnemonicToAccount(mnemonic, { addressIndex: 8 }),
-  approved: mnemonicToAccount(mnemonic, { addressIndex: 9 })
+  nameOwner: account(4),
+  alice: account(5),
+  bob: account(6),
+  carol: account(7),
+  operator: account(8),
+  approved: account(9)
 }
 
 /**
@@ -29,4 +37,4 @@ export const accounts = {
  *
  * @internal
  */
-export const gatewaySigner = mnemonicToAccount(mnemonic, { addressIndex: 10 })
+export const gatewaySigner = account(10)

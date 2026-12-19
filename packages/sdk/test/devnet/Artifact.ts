@@ -1,9 +1,9 @@
-import type { ContractRef, SetupModule } from "devnet/effect"
+import type { ContractRef, DevnetError, SetupModule } from "devnet/effect"
 import * as Data from "effect/Data"
 import * as Effect from "effect/Effect"
 import * as Schema from "effect/Schema"
 import { fileURLToPath } from "node:url"
-import { type Abi, type Address, type Hex, isAddress, isHex } from "viem"
+import { type Abi, type Address, type ContractConstructorArgs, type Hex, isAddress, isHex } from "viem"
 
 /**
  * A committed artifact could not be read, or is not what its caller needs.
@@ -83,3 +83,26 @@ export const place = Effect.fnUntraced(function*<const abi extends Abi, const la
 
   return placed
 })
+
+/**
+ * Deploys a committed artifact, typed with `abi` when given. ENS deployed its contracts from an EOA, and most of
+ * their constructors make `msg.sender` the owner, so `salt: "none"` deploys by CREATE from the module's deployer.
+ *
+ * @internal
+ */
+export const deploy = <const label extends string, const abi extends Abi = Abi>(
+  ctx: SetupModule.Context<unknown>,
+  params: {
+    readonly label: label
+    readonly name: string
+    readonly abi?: abi | undefined
+    readonly args?: ContractConstructorArgs<abi> | undefined
+    readonly salt?: Hex | "none" | undefined
+  }
+): Effect.Effect<ContractRef.ContractRef<abi, label>, ArtifactError | DevnetError.DevnetError> =>
+  Effect.flatMap(
+    params.abi === undefined
+      ? load(ctx, params.name) as Effect.Effect<Artifact<abi>, ArtifactError>
+      : load(ctx, params.name, params.abi),
+    (artifact) => ctx.deploy({ label: params.label, artifact, args: params.args, salt: params.salt })
+  )

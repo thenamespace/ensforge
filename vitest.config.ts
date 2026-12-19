@@ -46,6 +46,17 @@ const project = (name: string, directory: string, config: ViteUserConfig = {}) =
   return merged
 }
 
+// A chain test project: one devnet declaration, the tests named for it, and a group of its own. The plugin binds a
+// project to one declaration and sizes a group's workers to the machine, so the groups run one after another.
+const chain = (name: string, declaration: string, include: ReadonlyArray<string>, groupOrder: number) =>
+  project(`@ensforge/sdk/${name}`, "packages/sdk", {
+    plugins: [devnet({ config: "./test/devnet/index.ts", export: declaration })],
+    test: { include: [...include], sequence: { groupOrder } }
+  })
+
+// Tests on another declaration than Mainnet name it in their suffix.
+const declared = ["**/*.v1.chain.test.ts"]
+
 export default defineConfig({
   test: {
     passWithNoTests: true,
@@ -54,11 +65,9 @@ export default defineConfig({
       project("@ensforge/contracts", "packages/contracts", { test: { include: ["test/unit/**/*.test.ts"] } }),
       project("@ensforge/sdk", "packages/sdk", { test: { include: ["test/unit/**/*.test.ts"] } }),
       // Chain tests run on the owner's devnet. The plugin starts one devnet per worker (a slot) and reverts it after
-      // every test, so a slot runs one test at a time. Its own group: the plugin sizes the group's workers.
-      project("@ensforge/sdk/devnet", "packages/sdk", {
-        plugins: [devnet({ config: "./test/devnet/index.ts", export: "Mainnet" })],
-        test: { include: ["test/chain/**/*.chain.test.ts"], sequence: { groupOrder: 1 } }
-      })
+      // every test, so a slot runs one test at a time.
+      mergeConfig(chain("devnet", "Mainnet", ["test/chain/**/*.chain.test.ts"], 1), { test: { exclude: declared } }),
+      chain("devnet-v1", "V1Live", ["test/chain/**/*.v1.chain.test.ts"], 2)
     ]
   }
 })
