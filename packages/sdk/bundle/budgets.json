@@ -1,0 +1,26 @@
+{
+  "Records.getText": {
+    "source": "import { Records } from \"@ensforge/sdk\"\nexport const read = Records.getText",
+    "bytes": 42700
+  },
+  "Effect Records.get": {
+    "source": "import { Records } from \"@ensforge/sdk/effect\"\nexport const read = Records.get",
+    "bytes": 42300
+  },
+  "Name.get and the Records reads": {
+    "source": "import { Name, Records } from \"@ensforge/sdk\"\nexport const reads = [Name.get, Records.get, Records.getAddress, Records.getText, Records.getContentHash, Records.getAvatar]",
+    "bytes": 52700
+  },
+  "Name.normalizeUnsafe": {
+    "source": "import { Name } from \"@ensforge/sdk\"\nexport const normalize = Name.normalizeUnsafe",
+    "bytes": 6400
+  },
+  "CoinType.encodeAddressUnsafe": {
+    "source": "import { CoinType } from \"@ensforge/sdk\"\nexport const encode = CoinType.encodeAddressUnsafe",
+    "bytes": 50000
+  },
+  "Ensforge.make": {
+    "source": "import { Ensforge } from \"@ensforge/sdk\"\nexport const make = Ensforge.make",
+    "bytes": 38400
+  }
+}

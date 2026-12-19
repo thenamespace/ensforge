@@ -37,6 +37,7 @@ catalog:
   msw: "3.0.11"
   oxlint: "1.98.0"
   publint: "0.3.25"
+  rolldown: "1.5.1"
   # The devnet artifacts compile with the exact compilers of the ENS builds, so their bytecode matches.
   solc-0.8.25: "npm:solc@0.8.25"
   solc-0.8.27: "npm:solc@0.8.27"

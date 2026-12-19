@@ -9,6 +9,7 @@
     "effect": "catalog:",
     "glob": "catalog:",
     "madge": "catalog:",
+    "rolldown": "catalog:",
     "solc-0.8.25": "catalog:",
     "solc-0.8.27": "catalog:",
     "viem": "catalog:"

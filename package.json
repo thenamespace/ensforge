@@ -8,9 +8,10 @@
   "packageManager": "pnpm@12.30.1",
   "scripts": {
     "api-snapshot": "node scripts/bin.ts api-snapshot",
+    "bundle-size": "node scripts/bin.ts bundle-size",
     "build": "tsc -b tsconfig.packages.json && pnpm --recursive --parallel --filter \"./packages/*\" run build",
     "changeset": "changeset",
-    "check": "pnpm format:check && pnpm lint && pnpm docs:check && pnpm typecheck && pnpm circular && pnpm coverage:ledger && pnpm codegen:check && pnpm test && pnpm test:types && pnpm test:docs && pnpm build && pnpm check:dist && pnpm api-snapshot --check && pnpm pack:check",
+    "check": "pnpm format:check && pnpm lint && pnpm docs:check && pnpm typecheck && pnpm circular && pnpm coverage:ledger && pnpm codegen:check && pnpm test && pnpm test:types && pnpm test:docs && pnpm build && pnpm check:dist && pnpm api-snapshot --check && pnpm bundle-size && pnpm pack:check",
     "check:dist": "node scripts/bin.ts dist-types",
     "circular": "node scripts/bin.ts circular",
     "clean": "node scripts/bin.ts clean",

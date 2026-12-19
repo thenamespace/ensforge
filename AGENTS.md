@@ -33,30 +33,31 @@ React or an application runtime.
 
 ## Commands
 
-| Command                   | What it does                                                                       |
-| ------------------------- | ---------------------------------------------------------------------------------- |
-| `pnpm check`              | Everything CI runs, in order. Run it before every push.                            |
-| `pnpm typecheck`          | Type-check everything with tsrs (TypeScript 7 and Effect diagnostics)              |
-| `pnpm lint`               | oxlint with Effect's and ensforge's rules, then the scripts lint                   |
-| `pnpm format`             | Format with dprint (`format:check` only checks)                                    |
-| `pnpm test`               | Run every Vitest project once (`test:watch` for watch mode)                        |
-| `pnpm test:types`         | Type tests (`packages/*/typetest/*.tst.ts`) with tstyche                           |
-| `pnpm test:docs`          | Run the `ts import.meta.vitest` examples in TSDoc                                  |
-| `pnpm docs:check`         | Check TSDoc against the documentation rules                                        |
-| `pnpm circular`           | Fail on import cycles between modules                                              |
-| `pnpm coverage:ledger`    | Check the case ids tests and fixtures declare against the edge-case catalog        |
-| `pnpm codegen`            | Regenerate barrels, exports maps and version modules (`codegen:check` only checks) |
-| `pnpm contracts:generate` | Regenerate the ABIs of `@ensforge/contracts` (`codegen:check` checks them too)     |
-| `pnpm devnet:artifacts`   | Re-derive the ENS devnet's contract artifacts (`codegen:check` checks them too)    |
-| `pnpm devnet:capture`     | Re-record the `Captured` devnet's mainnet and Sepolia state (needs the RPC URLs)   |
-| `pnpm devnet:state`       | Build the chain tests' devnet state (`--check`, `--force`, `--determinism`)        |
-| `pnpm build`              | `tsc -b`, then each package's build                                                |
-| `pnpm check:dist`         | Type-check the built declarations like a consumer                                  |
-| `pnpm pack:check`         | Pack each package and check it with publint and attw                               |
-| `pnpm api-snapshot`       | Write each package's API report, `etc/<name>.api.md`, from its build (`--check`)   |
-| `pnpm network-watch`      | Compare the deployment profiles with upstream and the chains (reads only, weekly)  |
-| `pnpm release:build`      | The publish build: `stripInternal` on, clean build, then `check:dist`              |
-| `pnpm changeset`          | Record a change to a published package                                             |
+| Command                   | What it does                                                                        |
+| ------------------------- | ----------------------------------------------------------------------------------- |
+| `pnpm check`              | Everything CI runs, in order. Run it before every push.                             |
+| `pnpm typecheck`          | Type-check everything with tsrs (TypeScript 7 and Effect diagnostics)               |
+| `pnpm lint`               | oxlint with Effect's and ensforge's rules, then the scripts lint                    |
+| `pnpm format`             | Format with dprint (`format:check` only checks)                                     |
+| `pnpm test`               | Run every Vitest project once (`test:watch` for watch mode)                         |
+| `pnpm test:types`         | Type tests (`packages/*/typetest/*.tst.ts`) with tstyche                            |
+| `pnpm test:docs`          | Run the `ts import.meta.vitest` examples in TSDoc                                   |
+| `pnpm docs:check`         | Check TSDoc against the documentation rules                                         |
+| `pnpm circular`           | Fail on import cycles between modules                                               |
+| `pnpm coverage:ledger`    | Check the case ids tests and fixtures declare against the edge-case catalog         |
+| `pnpm codegen`            | Regenerate barrels, exports maps and version modules (`codegen:check` only checks)  |
+| `pnpm contracts:generate` | Regenerate the ABIs of `@ensforge/contracts` (`codegen:check` checks them too)      |
+| `pnpm devnet:artifacts`   | Re-derive the ENS devnet's contract artifacts (`codegen:check` checks them too)     |
+| `pnpm devnet:capture`     | Re-record the `Captured` devnet's mainnet and Sepolia state (needs the RPC URLs)    |
+| `pnpm devnet:state`       | Build the chain tests' devnet state (`--check`, `--force`, `--determinism`)         |
+| `pnpm build`              | `tsc -b`, then each package's build                                                 |
+| `pnpm check:dist`         | Type-check the built declarations like a consumer                                   |
+| `pnpm pack:check`         | Pack each package and check it with publint and attw                                |
+| `pnpm bundle-size`        | Bundle each package's `bundle/budgets.json` scenarios from its build and check them |
+| `pnpm api-snapshot`       | Write each package's API report, `etc/<name>.api.md`, from its build (`--check`)    |
+| `pnpm network-watch`      | Compare the deployment profiles with upstream and the chains (reads only, weekly)   |
+| `pnpm release:build`      | The publish build: `stripInternal` on, clean build, then `check:dist`               |
+| `pnpm changeset`          | Record a change to a published package                                              |
 
 `pnpm typecheck:tsc` runs the official `tsc` and is for CI. Agents use `pnpm typecheck`.
 
@@ -81,7 +82,7 @@ Use the narrowest validation that covers the change, then `pnpm check` before pu
 | Public API                     | Also `pnpm docs:check`, `pnpm api-snapshot` after a build, and `pnpm codegen` |
 | Type-level behaviour           | `pnpm test:types <file>`, `pnpm typecheck`                                    |
 | TSDoc examples                 | `pnpm test:docs <file>`, `pnpm docs:check`                                    |
-| Exports, `package.json`, build | `pnpm build`, `pnpm check:dist`, `pnpm pack:check`                            |
+| Exports, `package.json`, build | `pnpm build`, `pnpm check:dist`, `pnpm bundle-size`, `pnpm pack:check`        |
 | Workflows                      | `uvx zizmor --offline --config .github/zizmor.yml .github`, `actionlint`      |
 | Docs only                      | `pnpm format`                                                                 |
 
@@ -130,6 +131,8 @@ Every repository script is a command of the Effect CLI in `scripts/`: `scripts/c
 - Fail with the CLI's errors (`CheckFailed` for problems found, `ToolFailed` for a tool that failed). `scripts/bin.ts`
   reports them and sets the exit code. Run other tools through the `Tools` service.
 - Add a command with its first real use, not before.
+- Size budgets live in a package's `bundle/budgets.json`: `{ "<scenario>": { "source", "bytes" } }`. `bytes` caps
+  the gzipped code an app loads up front for `source`. `bundle-size` also prints what loads on demand.
 
 ## Dependencies
 
