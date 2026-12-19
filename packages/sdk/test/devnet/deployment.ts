@@ -4,13 +4,108 @@ import { getContractAddress } from "viem"
 
 import type { ensV1 } from "./modules/ensV1/index.ts"
 import type { ensV2 } from "./modules/ensV2/index.ts"
+import type { l2Families } from "./modules/l2Families.ts"
+import { l2Chains, type l2Namespaces } from "./modules/l2Namespaces.ts"
 
-type Modules = SetupModule.Outputs<[typeof ensV1.ref, typeof ensV2.ref]>
+type Modules = SetupModule.Outputs<[typeof ensV1.ref, typeof ensV2.ref, typeof l2Families.ref, typeof l2Namespaces.ref]>
+
+const ninetyDays = 90 * 86_400
+
+/**
+ * The L2 namespaces of the `L2` devnet, in `@ensforge/contracts`' shape: the families' Ethereum resolvers on `l1`
+ * and their contracts on each L2 chain. Grace periods are mainnet's.
+ *
+ * @internal
+ */
+export const toNamespaces = (devnet: {
+  readonly chainId: number
+  readonly l2Families: Modules["l2Families"]
+  readonly l2: { readonly [chain in keyof typeof l2Chains]: Modules["l2Namespaces"] }
+}): Deployments.Namespaces => {
+  const { chainId: ensChainId, l2Families: families, l2 } = devnet
+  const deployed = <A>(family: A | null, what: string): A => {
+    if (family === null) throw new Error(`the L2 devnet has no ${what}`)
+
+    return family
+  }
+  const basenames = deployed(l2.base.basenames, "Basenames on base")
+  const linea = deployed(l2.linea.linea, "Linea Names on linea")
+  const celonames = deployed(l2.celo.celonames, "Celonames on celo")
+  const durin = deployed(l2.base.durin, "Durin on base")
+  const namespace = {
+    base: deployed(l2.base.namespace, "Namespace on base"),
+    optimism: deployed(l2.optimism.namespace, "Namespace on optimism")
+  }
+
+  return {
+    basenames: {
+      parent: "base.eth",
+      ensChainId,
+      chainId: l2Chains.base,
+      l1Resolver: families.basenames.address,
+      gracePeriod: ninetyDays,
+      contracts: {
+        registry: basenames.registry.address,
+        baseRegistrar: basenames.baseRegistrar.address,
+        resolver: basenames.resolver.address,
+        legacyResolver: basenames.legacyResolver.address
+      }
+    },
+    linea: {
+      parent: "linea.eth",
+      ensChainId,
+      chainId: l2Chains.linea,
+      l1Resolver: families.linea.address,
+      gracePeriod: ninetyDays,
+      contracts: {
+        registry: linea.registry.address,
+        baseRegistrar: linea.baseRegistrar.address,
+        nameWrapper: linea.nameWrapper.address,
+        resolver: linea.resolver.address
+      }
+    },
+    celonames: {
+      parent: "celo.eth",
+      ensChainId,
+      chainId: l2Chains.celo,
+      l1Resolver: families.celonames.address,
+      gracePeriod: 0,
+      contracts: { registry: celonames.registry.address }
+    },
+    durin: {
+      ensChainId,
+      l1Resolver: families.durin.address,
+      factory: durin.factory.address,
+      registryImplementation: durin.registryImplementation.address,
+      chainIds: [l2Chains.base]
+    },
+    namespace: {
+      ensChainId,
+      hybridResolvers: {
+        current: families.namespace.current.address,
+        previous: families.namespace.previous.address,
+        v2: families.namespace.v2.address
+      },
+      routes: { 2: l2Chains.base, 3: l2Chains.optimism },
+      chains: {
+        [l2Chains.base]: {
+          nodeRegistryResolver: namespace.base.nodeRegistryResolver.address,
+          publicResolver: namespace.base.publicResolver.address
+        },
+        [l2Chains.optimism]: {
+          nodeRegistryResolver: namespace.optimism.nodeRegistryResolver.address,
+          publicResolver: namespace.optimism.publicResolver.address
+        }
+      }
+    }
+  }
+}
 
 /**
  * The deployment profile of an ENS devnet chain, in `@ensforge/contracts`' shape, for the clients tests build. ENSv1
  * is `legacy` once `cutover` ran. With ENSv2, the public Universal Resolver proxy resolves both protocols, as on
- * mainnet. ENSv2 runs its network's builds, so it has that network's capabilities.
+ * mainnet. ENSv2 runs its network's builds, so it has that network's capabilities. With `namespaces`
+ * (`toNamespaces`), it lists the L2 namespaces it resolves.
  *
  * @internal
  */
@@ -19,8 +114,10 @@ export const toDeployment = (chain: {
   readonly ensV1: Modules["ensV1"]
   readonly ensV2?: Modules["ensV2"] | undefined
   readonly cutover?: unknown
+  readonly namespaces?: Deployments.Namespaces | undefined
 }): Deployments.Profile => {
   const { chainId, ensV1: v1, ensV2: v2 } = chain
+  const namespaces = chain.namespaces === undefined ? {} : { namespaces: chain.namespaces }
 
   const v1Deployment: Deployments.V1 = {
     id: "devnet-v1",
@@ -54,7 +151,7 @@ export const toDeployment = (chain: {
     ]
   }
   if (v2 === undefined) {
-    return { name: "devnet", chainId, v1: v1Deployment }
+    return { name: "devnet", chainId, v1: v1Deployment, ...namespaces }
   }
 
   // Each VerifiableFactory creates its proxy logic in its constructor, as its first contract.
@@ -67,6 +164,7 @@ export const toDeployment = (chain: {
   return {
     name: "devnet",
     chainId,
+    ...namespaces,
     v1: v1Deployment,
     v2: {
       id: "devnet-v2",

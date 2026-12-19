@@ -1,8 +1,11 @@
 import { accounts } from "./accounts.ts"
 import { dns } from "./dns.ts"
-import type { Fixture } from "./Fixture.ts"
+import type { Fixture, L2Fixture } from "./Fixture.ts"
 import { hierarchy } from "./hierarchy.ts"
 import { migration } from "./migration.ts"
+import { namespaceNames } from "./namespaceNames.ts"
+import { namespaceParents } from "./namespaceParents.ts"
+import { namespaceRegistries } from "./namespaceRegistries.ts"
 import { ownershipV1 } from "./ownershipV1.ts"
 import { ownershipV2 } from "./ownershipV2.ts"
 import { primary } from "./primary.ts"
@@ -32,5 +35,13 @@ export const allFixtures: ReadonlyArray<Fixture> = [
   ...dns,
   ...registration,
   ...migration,
-  ...accounts
+  ...accounts,
+  ...namespaceParents
 ]
+
+/**
+ * Every fixture on the L2 chains, in seeding order.
+ *
+ * @internal
+ */
+export const allL2Fixtures: ReadonlyArray<L2Fixture> = [...namespaceNames, ...namespaceRegistries]

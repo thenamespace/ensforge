@@ -48,14 +48,21 @@ const project = (name: string, directory: string, config: ViteUserConfig = {}) =
 
 // A chain test project: one devnet declaration, the tests named for it, and a group of its own. The plugin binds a
 // project to one declaration and sizes a group's workers to the machine, so the groups run one after another.
-const chain = (name: string, declaration: string, include: ReadonlyArray<string>, groupOrder: number) =>
+// `slots` caps the devnets a declaration with several chains starts at once.
+const chain = (
+  name: string,
+  declaration: string,
+  include: ReadonlyArray<string>,
+  groupOrder: number,
+  slots?: number
+) =>
   project(`@ensforge/sdk/${name}`, "packages/sdk", {
-    plugins: [devnet({ config: "./test/devnet/index.ts", export: declaration })],
+    plugins: [devnet({ config: "./test/devnet/index.ts", export: declaration, slots })],
     test: { include: [...include], sequence: { groupOrder } }
   })
 
 // Tests on another declaration than Mainnet name it in their suffix.
-const declared = ["**/*.v1.chain.test.ts", "**/*.sepolia.chain.test.ts"]
+const declared = ["**/*.v1.chain.test.ts", "**/*.sepolia.chain.test.ts", "**/*.l2.chain.test.ts"]
 
 export default defineConfig({
   test: {
@@ -68,7 +75,8 @@ export default defineConfig({
       // every test, so a slot runs one test at a time.
       mergeConfig(chain("devnet", "Mainnet", ["test/chain/**/*.chain.test.ts"], 1), { test: { exclude: declared } }),
       chain("devnet-v1", "V1Live", ["test/chain/**/*.v1.chain.test.ts"], 2),
-      chain("devnet-sepolia", "Sepolia", ["test/chain/**/*.sepolia.chain.test.ts"], 3)
+      chain("devnet-sepolia", "Sepolia", ["test/chain/**/*.sepolia.chain.test.ts"], 3),
+      chain("devnet-l2", "L2", ["test/chain/**/*.l2.chain.test.ts"], 4, 2)
     ]
   }
 })

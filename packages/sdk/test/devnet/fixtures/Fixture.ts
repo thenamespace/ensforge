@@ -4,7 +4,10 @@ import * as Effect from "effect/Effect"
 import * as Schema from "effect/Schema"
 import { type Address, getAddress, type Hex } from "viem"
 
+import type { L2Chain } from "../modules/l2Namespaces.ts"
 import type * as Context from "./Context.ts"
+import type { L2Context } from "./L2Context.ts"
+import type * as Verbs from "./Verbs.ts"
 
 /**
  * The devnet declarations fixtures are seeded on.
@@ -51,20 +54,32 @@ export class FixtureError extends Data.TaggedError("FixtureError")<{
   readonly cause?: unknown
 }> {}
 
-type Phase = (context: Context.Context, facts: Facts) => Effect.Effect<Facts, Context.Error>
+type Phase<C> = (context: C, facts: Facts) => Effect.Effect<Facts, Verbs.Error>
 
 /**
- * One seeded name state. Phases run in build order: `prelaunch` before the ENSv2 launch (ENSv1 history),
- * `postlaunch` after it, `afterTime` after the build's single clock jump (`clockJump`), and `check` last, against
- * the final state. Each phase returns facts that are merged into the fixture's manifest entry.
+ * One seeded name state, whose phases run with context `C`. Phases run in build order: `prelaunch` before the ENSv2
+ * launch (ENSv1 history), `postlaunch` after it, `afterTime` after the build's single clock jump (`clockJump`), and
+ * `check` last, against the final state. Each phase returns facts that are merged into the fixture's manifest entry.
  *
  * @internal
  */
-export interface Fixture {
+export interface FixtureOf<C> {
   readonly id: string
   /** Catalog IDs (`test/fixtures/catalog/cases.json`) this state serves. */
   readonly cases: ReadonlyArray<string>
   readonly tags: Tags
+  readonly prelaunch?: Phase<C>
+  readonly postlaunch?: Phase<C>
+  readonly afterTime?: Phase<C>
+  readonly check: (context: C, facts: Facts) => Effect.Effect<void, Verbs.Error>
+}
+
+/**
+ * A name state on Ethereum.
+ *
+ * @internal
+ */
+export interface Fixture extends FixtureOf<Context.Context> {
   /** Needs ENSv2, so it is not seeded on `v1Live`. */
   readonly v2?: true
   /** Needs the ENSv2 launch, so it is not seeded on `v1Live`. */
@@ -75,10 +90,17 @@ export interface Fixture {
   readonly sepolia?: true
   /** Left out of the premigration: ENSv2 holds no reservation for the name's `.eth` second-level name. */
   readonly unreserved?: true
-  readonly prelaunch?: Phase
-  readonly postlaunch?: Phase
-  readonly afterTime?: Phase
-  readonly check: (context: Context.Context, facts: Facts) => Effect.Effect<void, Context.Error>
+  /** Needs the L2 families' Ethereum resolvers, so it is seeded on `mainnet` only. */
+  readonly namespaces?: true
+}
+
+/**
+ * A name state on an L2 chain. L2s have no launch, so the first phase is `postlaunch`.
+ *
+ * @internal
+ */
+export interface L2Fixture extends Omit<FixtureOf<L2Context>, "prelaunch"> {
+  readonly chain: L2Chain
 }
 
 /**
@@ -101,7 +123,8 @@ export interface Entry {
  * @internal
  */
 export interface Manifest {
-  readonly profile: Profile
+  /** The profile of an Ethereum build, or the L2 chain. */
+  readonly profile: Profile | L2Chain
   /** The timestamp of the build's clock jump, and its length in seconds. */
   readonly clock: { readonly jumpedAt: bigint; readonly jump: bigint }
   readonly fixtures: ReadonlyArray<Entry>
@@ -122,9 +145,9 @@ export const clockJump = 400n * 86_400n
 export const seededOn = (fixture: Fixture, profile: Profile): boolean => {
   switch (profile) {
     case "v1Live":
-      return fixture.v2 !== true && fixture.launched !== true
+      return fixture.v2 !== true && fixture.launched !== true && fixture.namespaces !== true
     case "sepolia":
-      return fixture.sepolia === true && fixture.unlaunched !== true
+      return fixture.sepolia === true && fixture.unlaunched !== true && fixture.namespaces !== true
     case "mainnet":
       return fixture.unlaunched !== true
   }

@@ -61,9 +61,10 @@ export const load: {
     return { abi: file.abi as Abi, bytecode: file.bytecode, address: file.source.address }
   }
 
-  // Deploys encode their arguments with the constructor, which a published ABI may leave out.
+  // Deploys encode their arguments with the artifact's constructor: a published ABI may leave it out, or be a fork's
+  // (Basenames' registry takes an owner, ENS's does not).
   const constructor = (file.abi as Abi).filter((entry) => entry.type === "constructor")
-  const typed = abi.some((entry) => entry.type === "constructor") ? abi : [...abi, ...constructor] as Abi
+  const typed = [...abi.filter((entry) => entry.type !== "constructor"), ...constructor] as Abi
 
   return { abi: typed, bytecode: file.bytecode, address: file.source.address }
 })

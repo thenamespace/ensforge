@@ -1,30 +1,17 @@
-import type { SetupModule } from "devnet/effect"
 import * as Effect from "effect/Effect"
 import { namehash } from "viem"
 
-import * as FixtureContext from "./Context.ts"
-import { type Facts, type Fixture, FixtureError, type Manifest, type Profile } from "./Fixture.ts"
+import type { L2Chain } from "../modules/l2Namespaces.ts"
+import { type Facts, FixtureError, type FixtureOf, type Manifest, type Profile } from "./Fixture.ts"
+import type * as Verbs from "./Verbs.ts"
 
-/**
- * The chain a fixture stage runs on: its setup context and the ENS contracts there.
- *
- * @internal
- */
-export interface Stage {
-  readonly ctx: SetupModule.Context<unknown>
-  readonly profile: Profile
-  readonly v1: FixtureContext.V1
-  readonly mocks: FixtureContext.Context["mocks"]
-  readonly v2: FixtureContext.V2 | undefined
-}
-
-const run = <A>(
-  stage: Stage,
-  fixture: Fixture,
+const run = <C, A>(
+  context: (id: string) => C,
+  fixture: FixtureOf<C>,
   label: string,
-  f: (context: FixtureContext.Context) => Effect.Effect<A, FixtureContext.Error>
+  f: (context: C) => Effect.Effect<A, Verbs.Error>
 ): Effect.Effect<A, FixtureError> =>
-  f(FixtureContext.make(stage.ctx, { ...stage, id: fixture.id })).pipe(
+  f(context(fixture.id)).pipe(
     Effect.mapError((cause) =>
       cause._tag === "FixtureError"
         ? cause
@@ -33,13 +20,14 @@ const run = <A>(
   )
 
 /**
- * Runs `phase` of every fixture that has one, in order, merging the facts each returns into `facts`.
+ * Runs `phase` of every fixture that has one, in order, merging the facts each returns into `facts`. `context` makes
+ * each fixture's context from its ID.
  *
  * @internal
  */
-export const runPhase = Effect.fnUntraced(function*(
-  stage: Stage,
-  fixtures: ReadonlyArray<Fixture>,
+export const runPhase = Effect.fnUntraced(function*<C>(
+  context: (id: string) => C,
+  fixtures: ReadonlyArray<FixtureOf<C>>,
   phase: "prelaunch" | "postlaunch" | "afterTime",
   facts: Map<string, Facts>
 ) {
@@ -47,7 +35,7 @@ export const runPhase = Effect.fnUntraced(function*(
     const f = fixture[phase]
     if (f === undefined) continue
 
-    const found = yield* run(stage, fixture, phase, (context) => f(context, facts.get(fixture.id) ?? {}))
+    const found = yield* run(context, fixture, phase, (c) => f(c, facts.get(fixture.id) ?? {}))
     facts.set(fixture.id, { ...facts.get(fixture.id), ...found })
   }
 })
@@ -58,13 +46,13 @@ export const runPhase = Effect.fnUntraced(function*(
  *
  * @internal
  */
-export const runChecks = Effect.fnUntraced(function*(
-  stage: Stage,
-  fixtures: ReadonlyArray<Fixture>,
+export const runChecks = Effect.fnUntraced(function*<C>(
+  context: (id: string) => C,
+  fixtures: ReadonlyArray<FixtureOf<C>>,
   facts: Map<string, Facts>
 ) {
   for (const fixture of fixtures) {
-    yield* run(stage, fixture, "check", (context) => fixture.check(context, facts.get(fixture.id) ?? {}))
+    yield* run(context, fixture, "check", (c) => fixture.check(c, facts.get(fixture.id) ?? {}))
   }
 })
 
@@ -73,11 +61,11 @@ export const runChecks = Effect.fnUntraced(function*(
  *
  * @internal
  */
-export const manifest = (params: {
-  readonly profile: Profile
+export const manifest = <C>(params: {
+  readonly profile: Profile | L2Chain
   readonly jumpedAt: bigint
   readonly jump: bigint
-  readonly fixtures: ReadonlyArray<Fixture>
+  readonly fixtures: ReadonlyArray<FixtureOf<C>>
   readonly facts: Map<string, Facts>
 }): Manifest => ({
   profile: params.profile,

@@ -3,6 +3,7 @@ import * as Duration from "effect/Duration"
 import * as Effect from "effect/Effect"
 import * as Schema from "effect/Schema"
 
+import * as FixtureContext from "../fixtures/Context.ts"
 import { clockJump, type Facts, type Manifest, Profile, seededOn, select } from "../fixtures/Fixture.ts"
 import { allFixtures } from "../fixtures/index.ts"
 import { manifest, runChecks, runPhase } from "../fixtures/stages.ts"
@@ -10,6 +11,7 @@ import { sourceInputs } from "../inputs.ts"
 import { cutover } from "./cutover.ts"
 import { ensV1 } from "./ensV1/index.ts"
 import { ensV2 } from "./ensV2/index.ts"
+import { l2Families } from "./l2Families.ts"
 import { mocks } from "./mocks.ts"
 import { premigration } from "./premigration.ts"
 
@@ -31,7 +33,8 @@ export const fixtures = SetupModule.define()({
     premigration.ref,
     SetupModule.optional(ensV2.ref),
     // Only so the launch runs first where there is one.
-    SetupModule.optional(cutover.ref)
+    SetupModule.optional(cutover.ref),
+    SetupModule.optional(l2Families.ref)
   ],
   inputs: sourceInputs(
     new URL("./seededFixtures.ts", import.meta.url),
@@ -40,7 +43,9 @@ export const fixtures = SetupModule.define()({
     new URL("../accounts.ts", import.meta.url)
   ),
   setup: Effect.fnUntraced(function*(ctx, { profile }) {
-    const stage = { ctx, profile, v1: ctx.modules.ensV1, mocks: ctx.modules.mocks, v2: ctx.modules.ensV2 }
+    const { ensV1: v1, ensV2: v2, mocks, l2Families: families } = ctx.modules
+    const contracts = { profile, v1, mocks, v2, families }
+    const stage = (id: string) => FixtureContext.make(ctx, id, contracts)
     const selected = allFixtures.filter((fixture) => seededOn(fixture, profile))
     const facts = new Map<string, Facts>(Object.entries(ctx.modules.premigration.facts))
 

@@ -5,6 +5,7 @@ import { encodeFunctionData, zeroAddress } from "viem"
 
 import { moduleDeployer } from "../accounts.ts"
 import { labelId } from "../fixtures/builders/names.ts"
+import * as FixtureContext from "../fixtures/Context.ts"
 import { days } from "../fixtures/durations.ts"
 import { type Facts, Profile, seededOn } from "../fixtures/Fixture.ts"
 import { allFixtures } from "../fixtures/index.ts"
@@ -40,7 +41,9 @@ export const premigration = SetupModule.define()({
     const selected = allFixtures.filter((fixture) => seededOn(fixture, profile))
     const facts = new Map<string, Facts>()
 
-    yield* runPhase({ ctx, profile, v1, mocks, v2 }, selected, "prelaunch", facts)
+    // The families' resolvers come after the launch, so no prelaunch phase sees them.
+    const contracts = { profile, v1, mocks, v2, families: undefined }
+    yield* runPhase((id) => FixtureContext.make(ctx, id, contracts), selected, "prelaunch", facts)
     if (v2 === undefined) return { facts: Object.fromEntries(facts) }
 
     // The `.eth` second-level name each fixture is or sits under.
