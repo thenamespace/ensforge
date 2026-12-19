@@ -175,7 +175,7 @@ export interface V2Migration {
   readonly ethRenewerV1: Address
   /** Migration controller for unlocked names. */
   readonly unlockedMigrationController: Address
-  /** Migration controller for locked NameWrapper names (a proxy on mainnet). */
+  /** Migration controller for locked NameWrapper names (a proxy). */
   readonly lockedMigrationController: Address
   /** Batched migration helper. */
   readonly migrationHelper: Address
@@ -228,7 +228,7 @@ export interface V2Dns {
   readonly txtResolver: Address
   /** Gateway provider for DNSSEC proofs. */
   readonly gatewayProvider: Address
-  /** Registrar that claims DNS names into ENSv2 (mainnet only). */
+  /** Registrar that claims DNS names into ENSv2. */
   readonly temporaryRegistrar?: Address
 }
 
@@ -303,7 +303,7 @@ export interface Capabilities {
   readonly userRegistryUpgradeGate: boolean
   /**
    * Registries running `implementations.userRegistry` check the `renew` role at their root only
-   * (contracts-v2 #505, mainnet since 2026-11-17). Every other registry, including those created
+   * (contracts-v2 #505: mainnet since 2026-11-17, Sepolia since 2026-12-07). Every other registry, including those created
    * on an earlier UserRegistry implementation, also accepts it on the name.
    */
   readonly userRegistryRootRenewal: boolean
@@ -311,11 +311,17 @@ export interface Capabilities {
   readonly hcaSameChainSourceRejected: boolean
   /**
    * EIP-712 domain HCA session approvals are signed under: Rhinestone's `smart-session` domain
-   * (contracts-v2 v1.0.1), or a dedicated `hca` domain (contracts-v2 #498, not deployed).
+   * (contracts-v2 v1.0.1), or the `hca` domain `ENS HCA Authorization` (contracts-v2 #498, v2.0.2).
    */
   readonly hcaSessionDomain: "smart-session" | "hca"
   /** HCA owners can be contracts that sign with ERC-1271 (contracts-v2 #499, not deployed). */
   readonly hcaContractOwners: boolean
+  /**
+   * Which locked NameWrapper children WrapperRegistry lets migrate: every `emancipated` child (contracts-v2 v2.0.2),
+   * or only an emancipated child that still has an ENSv1 registry owner (`emancipated-with-v1-owner`, mainnet's
+   * WrapperRegistryImpl built before v2.0.2).
+   */
+  readonly wrapperRegistryMigratableChild: "emancipated" | "emancipated-with-v1-owner"
 }
 
 /**

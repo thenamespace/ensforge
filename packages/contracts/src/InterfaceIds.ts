@@ -88,9 +88,10 @@ export type ResolverInterfaceId = (typeof resolver)[keyof typeof resolver]
  *
  * **Details**
  *
- * `explicit` is `initialize(bytes32,address,string,uint256)`, the Sepolia build. `fuseDerived` is
- * `initialize(bytes32,address)`, the mainnet build, which derives roles from the wrapped name's fuses. The
- * `wrapperRegistryInitializer` capability of a deployment profile says which one a chain has.
+ * `fuseDerived` is `initialize(bytes32,address)`, which derives roles from the wrapped name's fuses: the build on
+ * mainnet and Sepolia. `explicit` is `initialize(bytes32,address,string,uint256)`, the build Sepolia ran before its
+ * 2026-12-07 redeploy. The `wrapperRegistryInitializer` capability of a deployment profile says which one a chain
+ * has.
  *
  * @stability stable
  * @category constants

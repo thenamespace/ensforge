@@ -39,6 +39,12 @@ describe("Deployments built-in profiles", () => {
     }
   })
 
+  // HcaSession picks the EIP-712 domain of a session approval from this capability.
+  it("signs HCA sessions under the ENS HCA domain on Sepolia and Rhinestone's on mainnet", () => {
+    assert.strictEqual(Deployments.sepolia.v2.capabilities.hcaSessionDomain, "hca")
+    assert.strictEqual(Deployments.mainnet.v2.capabilities.hcaSessionDomain, "smart-session")
+  })
+
   it("has no profile for other chains", () => {
     assert.isUndefined(Deployments.get({ chainId: 31337 }))
   })

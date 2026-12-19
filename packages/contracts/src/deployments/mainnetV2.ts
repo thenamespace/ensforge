@@ -90,7 +90,8 @@ export const mainnetV2 = {
     userRegistryRootRenewal: true,
     hcaSameChainSourceRejected: true,
     hcaSessionDomain: "smart-session",
-    hcaContractOwners: false
+    hcaContractOwners: false,
+    wrapperRegistryMigratableChild: "emancipated-with-v1-owner"
   },
   provenance: {
     repository: "https://github.com/ensdomains/contracts-v2",

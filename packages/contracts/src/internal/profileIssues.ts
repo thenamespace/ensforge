@@ -113,7 +113,8 @@ const capabilityValues = {
   userRegistryRootRenewal: [true, false],
   hcaSameChainSourceRejected: [true, false],
   hcaSessionDomain: ["smart-session", "hca"],
-  hcaContractOwners: [true, false]
+  hcaContractOwners: [true, false],
+  wrapperRegistryMigratableChild: ["emancipated", "emancipated-with-v1-owner"]
 } as const satisfies { readonly [Key in keyof Capabilities]: ReadonlyArray<Capabilities[Key]> }
 
 const namespaceIds: ReadonlyArray<string> = [
