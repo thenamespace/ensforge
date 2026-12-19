@@ -23,5 +23,7 @@ export const deploymentRoles = {
   ethRenewerV1: role.renew,
   migrationController: role.registerReserved,
   temporaryDnsRegistrar: role.registrar | role.registerReserved,
-  batchRegistrar: role.registrar | role.renew
+  batchRegistrar: role.registrar | role.renew,
+  /** Sepolia's deploy also gives its deployer the `upgrade` roles on both registries. */
+  sepoliaUpgrade: role.upgrade | role.upgradeAdmin
 } as const

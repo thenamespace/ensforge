@@ -20,10 +20,13 @@ import { ensV2 } from "./ensV2/index.ts"
 import { deploymentRoles } from "./ensV2/roles.ts"
 
 /**
- * Mainnet's ENSv2 launch, as its chain shows it: ENSv1's `.eth` controllers and the NameWrapper stop registering,
- * the Graveyard and `ETHRenewerV1` become registrar controllers, the renewer owns the BaseRegistrar and the root
- * locks `eth`. Then the batch registrars lose their roles and owners, the root names `eth` and `reverse` go to the
- * name owner, and the registries' root roles pass from the ENSv2 deployer to the owner.
+ * The ENSv2 launch, as the chain of ENSv2's network shows it: ENSv1's `.eth` controllers and the NameWrapper stop
+ * registering, the Graveyard and `ETHRenewerV1` become registrar controllers and the renewer owns the BaseRegistrar.
+ * Then the batch registrars lose their roles, the root names `eth` and `reverse` go to the name owner, and the
+ * registries' root roles pass from the ENSv2 deployer to the owner.
+ *
+ * Mainnet also renounced the NameWrapper and the batch registrars and locked `eth` on the root. Sepolia, run by one
+ * key, kept them, so the owner gets the batch registrars there.
  *
  * @internal
  */
@@ -54,7 +57,12 @@ export const cutover = SetupModule.define()({
         data: encodeFunctionData({ abi: contract.abi, functionName, args } as EncodeFunctionDataParameters)
       })
 
-    yield* call(v1.nameWrapper, "renounceOwnership", [])
+    const mainnet = v2.network === "mainnet"
+    const deployerRoles = mainnet ? 0n : deploymentRoles.sepoliaUpgrade
+
+    if (mainnet) {
+      yield* call(v1.nameWrapper, "renounceOwnership", [])
+    }
     for (
       const controller of [
         v1.legacyEthRegistrarController,
@@ -69,7 +77,9 @@ export const cutover = SetupModule.define()({
     yield* call(v1.registrarSecurityController, "addRegistrarController", [v2.ethRenewerV1.address])
     // Last: renewals sync the NameWrapper through owner-only BaseRegistrar calls.
     yield* call(v1.registrarSecurityController, "transferRegistrarOwnership", [v2.ethRenewerV1.address])
-    yield* call(v1.root, "lock", [labelhash("eth")])
+    if (mainnet) {
+      yield* call(v1.root, "lock", [labelhash("eth")])
+    }
 
     yield* call(
       v2.ethRegistry,
@@ -91,16 +101,24 @@ export const cutover = SetupModule.define()({
       )
     }
     for (
-      const [registry, deployerRoles] of [
+      const [registry, granted] of [
         [v2.rootRegistry, deploymentRoles.ownerRoot],
         [v2.ethRegistry, deploymentRoles.ethRegistryDeployer]
       ] as const
     ) {
-      yield* call(registry, "grantRootRoles", [deploymentRoles.ownerRoot, accounts.owner.address], v2Deployer)
-      yield* call(registry, "revokeRootRoles", [deployerRoles, v2Deployer.address], v2Deployer)
+      yield* call(
+        registry,
+        "grantRootRoles",
+        [deploymentRoles.ownerRoot | deployerRoles, accounts.owner.address],
+        v2Deployer
+      )
+      yield* call(registry, "revokeRootRoles", [granted | deployerRoles, v2Deployer.address], v2Deployer)
     }
-    yield* call(v2.batchRegistrar, "renounceOwnership", [], v2Deployer)
-    yield* call(v2.rootBatchRegistrar, "renounceOwnership", [], v2Deployer)
+    for (const batchRegistrar of [v2.batchRegistrar, v2.rootBatchRegistrar]) {
+      yield* mainnet
+        ? call(batchRegistrar, "renounceOwnership", [], v2Deployer)
+        : call(batchRegistrar, "transferOwnership", [accounts.owner.address], v2Deployer)
+    }
 
     return {}
   })

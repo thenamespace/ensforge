@@ -30,7 +30,27 @@ export class Mainnet extends Devnet.make("ens-mainnet").add({ l1 }).enable(
   ensCanonical({ chains: ["l1"] }),
   ensV1({ chains: ["l1"], network: "mainnet" }),
   mocks({ chains: ["l1"] }),
-  ensV2({ chains: ["l1"] }),
+  ensV2({ chains: ["l1"], network: "mainnet" }),
+  cutover({ chains: ["l1"] })
+) {}
+
+/**
+ * ENS as on Sepolia, on Sepolia's ENSv2 builds: ENSv1 with the DNS contracts of ens-contracts v1.7.0, and ENSv2 after
+ * Sepolia's launch, which kept the NameWrapper's owner and left `eth` unlocked.
+ *
+ * @internal
+ */
+export class Sepolia extends Devnet.make("ens-sepolia").add({ l1 }).enable(
+  canonical({ chains: ["l1"], include: ["multicall3", "permit2"] }),
+  aa({ chains: ["l1"], entryPoints: ["0.7"], accounts: ["simple"] }),
+  tokens({
+    chains: ["l1"],
+    tokens: { USDC: { decimals: 6, name: "USD Coin" }, DAI: { decimals: 18, name: "Dai Stablecoin" } }
+  }),
+  ensCanonical({ chains: ["l1"] }),
+  ensV1({ chains: ["l1"], network: "sepolia" }),
+  mocks({ chains: ["l1"] }),
+  ensV2({ chains: ["l1"], network: "sepolia" }),
   cutover({ chains: ["l1"] })
 ) {}
 

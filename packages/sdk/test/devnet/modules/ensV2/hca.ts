@@ -6,6 +6,7 @@ import { type Address, encodeFunctionData, zeroAddress } from "viem"
 import { accounts } from "../../accounts.ts"
 import * as Artifact from "../../Artifact.ts"
 import type { ensV1 } from "../ensV1/index.ts"
+import { build, type Network } from "./builds.ts"
 
 /**
  * Hosted Contract Accounts: the standalone factory, the reverse registrar adapters that let an HCA's owner set its
@@ -16,6 +17,7 @@ import type { ensV1 } from "../ensV1/index.ts"
 export const deployHca = Effect.fnUntraced(function*(
   ctx: SetupModule.Context<unknown>,
   contracts: {
+    readonly network: Network
     readonly entryPoint: Address
     readonly contractNamer: ContractRef.ContractRef<typeof Abis.v2.contractNamer>
     readonly verifiableFactory: ContractRef.ContractRef<typeof Abis.v2.verifiableFactory>
@@ -24,23 +26,23 @@ export const deployHca = Effect.fnUntraced(function*(
     readonly v1: SetupModule.Outputs<[typeof ensV1.ref]>["ensV1"]
   }
 ) {
-  const { contractNamer, verifiableFactory, v1 } = contracts
+  const { contractNamer, network, verifiableFactory, v1 } = contracts
   const owner = { account: accounts.owner }
 
   const intentExecutor = yield* Artifact.deploy(ctx, {
     label: "hca.intentExecutor",
-    name: "hca/MockRegistrationIntentExecutor"
+    name: build(network, "hca/MockRegistrationIntentExecutor")
   })
   const standaloneFactory = yield* Artifact.deploy(ctx, {
     label: "hca.standaloneFactory",
-    name: "hca/StandaloneHCAFactory",
+    name: build(network, "hca/StandaloneHCAFactory"),
     abi: Abis.v2.standaloneHcaFactory,
     args: [verifiableFactory.address, accounts.owner.address]
   })
 
   const defaultReverseRegistrarAdapter = yield* Artifact.deploy(ctx, {
     label: "v2.defaultReverseRegistrarAdapter",
-    name: "v2/DefaultReverseRegistrarAdapter",
+    name: build(network, "v2/DefaultReverseRegistrarAdapter"),
     abi: Abis.v2.defaultReverseRegistrarAdapter,
     args: [v1.defaultReverseRegistrar.address, standaloneFactory.address, contractNamer.address]
   })
@@ -55,7 +57,7 @@ export const deployHca = Effect.fnUntraced(function*(
   })
   const reverseRegistrarAdapter = yield* Artifact.deploy(ctx, {
     label: "v2.reverseRegistrarAdapter",
-    name: "v2/ReverseRegistrarAdapter",
+    name: build(network, "v2/ReverseRegistrarAdapter"),
     abi: Abis.v2.reverseRegistrarAdapter,
     args: [v1.reverseRegistrar.address, standaloneFactory.address, contractNamer.address]
   })
@@ -71,7 +73,7 @@ export const deployHca = Effect.fnUntraced(function*(
 
   const ownerAndSessionValidator = yield* Artifact.deploy(ctx, {
     label: "hca.ownerAndSessionValidator",
-    name: "hca/HCAOwnerAndSessionValidator",
+    name: build(network, "hca/HCAOwnerAndSessionValidator"),
     abi: Abis.v2.hcaOwnerAndSessionValidator,
     args: [
       defaultReverseRegistrarAdapter.address,
@@ -85,13 +87,13 @@ export const deployHca = Effect.fnUntraced(function*(
   })
   const upgradeSet = yield* Artifact.deploy(ctx, {
     label: "hca.upgradeSet",
-    name: "hca/HCAUpgradeSet",
+    name: build(network, "hca/HCAUpgradeSet"),
     abi: Abis.v2.permissionedAddressSet,
     args: [accounts.owner.address]
   })
   const standaloneImplementation = yield* Artifact.deploy(ctx, {
     label: "hca.standaloneImplementation",
-    name: "hca/StandaloneHCAImplementation",
+    name: build(network, "hca/StandaloneHCAImplementation"),
     abi: Abis.v2.standaloneSingleOwnerHca,
     args: [
       contracts.entryPoint,
@@ -107,7 +109,7 @@ export const deployHca = Effect.fnUntraced(function*(
 
   const sessionHashes = yield* Artifact.deploy(ctx, {
     label: "hca.sessionHashes",
-    name: "hca/HCASessionHashes",
+    name: build(network, "hca/HCASessionHashes"),
     args: [verifiableFactory.address]
   })
 

@@ -8,6 +8,7 @@ import { accounts } from "../../accounts.ts"
 import * as Artifact from "../../Artifact.ts"
 import { dnsTlds } from "../ensV1/dns.ts"
 import type { ensV1 } from "../ensV1/index.ts"
+import { build, type Network } from "./builds.ts"
 import { deploymentRoles } from "./roles.ts"
 
 /**
@@ -17,7 +18,8 @@ import { deploymentRoles } from "./roles.ts"
  */
 export const deployResolvers = Effect.fnUntraced(function*(
   ctx: SetupModule.Context<unknown>,
-  { contractNamer, rootRegistry, v1 }: {
+  { contractNamer, network, rootRegistry, v1 }: {
+    readonly network: Network
     readonly contractNamer: ContractRef.ContractRef<typeof Abis.v2.contractNamer>
     readonly rootRegistry: ContractRef.ContractRef<typeof Abis.v2.permissionedRegistry>
     readonly v1: SetupModule.Outputs<[typeof ensV1.ref]>["ensV1"]
@@ -28,7 +30,7 @@ export const deployResolvers = Effect.fnUntraced(function*(
 
   const ensV1Resolver = yield* Artifact.deploy(ctx, {
     label: "v2.ensV1Resolver",
-    name: "v2/ENSV1Resolver",
+    name: build(network, "v2/ENSV1Resolver"),
     abi: Abis.v2.ensV1Resolver,
     args: [gateways, contractNamer.address, v1.registry.address]
   })
@@ -44,7 +46,7 @@ export const deployResolvers = Effect.fnUntraced(function*(
   // ENSv1 `.eth` names resolve through ENSv2 from here on; `eth` itself falls back to the owned resolver.
   const ensV2Resolver = yield* Artifact.deploy(ctx, {
     label: "v2.ensV2Resolver",
-    name: "v2/ENSV2Resolver",
+    name: build(network, "v2/ENSV2Resolver"),
     abi: Abis.v2.ensV2Resolver,
     args: [gateways, contractNamer.address, rootRegistry.address, v1.ethResolver.address]
   })
@@ -60,19 +62,19 @@ export const deployResolvers = Effect.fnUntraced(function*(
 
   const dnsTxtResolver = yield* Artifact.deploy(ctx, {
     label: "v2.dnsTxtResolver",
-    name: "v2/DNSTXTResolver",
+    name: build(network, "v2/DNSTXTResolver"),
     abi: Abis.v2.dnsTxtResolver,
     args: [contractNamer.address]
   })
   const dnsAliasResolver = yield* Artifact.deploy(ctx, {
     label: "v2.dnsAliasResolver",
-    name: "v2/DNSAliasResolver",
+    name: build(network, "v2/DNSAliasResolver"),
     abi: Abis.v2.dnsAliasResolver,
     args: [rootRegistry.address, gateways, contractNamer.address]
   })
   const dnssecGatewayProvider = yield* Artifact.deploy(ctx, {
     label: "v2.dnssecGatewayProvider",
-    name: "v2/DNSSECGatewayProvider",
+    name: build(network, "v2/DNSSECGatewayProvider"),
     abi: Abis.v2.dnssecGatewayProvider,
     args: [accounts.owner.address, ["https://dnssec-oracle.ens.domains/"]]
   })
@@ -88,21 +90,21 @@ export const deployResolvers = Effect.fnUntraced(function*(
     ] as const
   const dnsTldResolver = yield* Artifact.deploy(ctx, {
     label: "v2.dnsTldResolver",
-    name: "v2/DNSTLDResolver",
+    name: build(network, "v2/DNSTLDResolver"),
     abi: Abis.v2.dnsTldResolver,
     args: tldResolverArgs(v1.dnssecOracle.address)
   })
   // Mainnet's first TLD resolver, on the DNSSEC oracle of its time. No TLD names it any more.
-  const legacyDnsTldResolver = yield* Artifact.deploy(ctx, {
+  const legacyDnsTldResolver = network === "sepolia" ? null : yield* Artifact.deploy(ctx, {
     label: "v2.legacyDnsTldResolver",
-    name: "v2/DNSTLDResolverOriginal",
+    name: build(network, "v2/DNSTLDResolverOriginal"),
     abi: Abis.v2.dnsTldResolver,
     args: tldResolverArgs((v1.previousDns?.oracle ?? v1.dnssecOracle).address)
   })
 
   const rootBatchRegistrar = yield* Artifact.deploy(ctx, {
     label: "v2.rootBatchRegistrar",
-    name: "v2/RootBatchRegistrar",
+    name: build(network, "v2/RootBatchRegistrar"),
     abi: Abis.v2.batchRegistrar,
     args: [rootRegistry.address, deployer]
   })
@@ -117,7 +119,7 @@ export const deployResolvers = Effect.fnUntraced(function*(
 
   const temporaryDnsRegistrar = yield* Artifact.deploy(ctx, {
     label: "v2.temporaryDnsRegistrar",
-    name: "v2/TemporaryDNSRegistrar",
+    name: build(network, "v2/TemporaryDNSRegistrar"),
     abi: Abis.v2.temporaryDnsRegistrar,
     args: [
       accounts.owner.address,

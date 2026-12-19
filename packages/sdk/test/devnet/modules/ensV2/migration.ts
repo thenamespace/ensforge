@@ -5,6 +5,7 @@ import * as Effect from "effect/Effect"
 import { accounts } from "../../accounts.ts"
 import * as Artifact from "../../Artifact.ts"
 import type { ensV1 } from "../ensV1/index.ts"
+import { build, type Network } from "./builds.ts"
 import { deploymentRoles } from "./roles.ts"
 
 /**
@@ -15,6 +16,7 @@ import { deploymentRoles } from "./roles.ts"
 export const deployMigration = Effect.fnUntraced(function*(
   ctx: SetupModule.Context<unknown>,
   contracts: {
+    readonly network: Network
     readonly contractNamer: ContractRef.ContractRef<typeof Abis.v2.contractNamer>
     readonly labelStore: ContractRef.ContractRef<typeof Abis.v2.labelStore>
     readonly boxedEnsUriRenderer: ContractRef.ContractRef<typeof Abis.v2.boxedEnsUriRenderer>
@@ -28,11 +30,11 @@ export const deployMigration = Effect.fnUntraced(function*(
     readonly v1: SetupModule.Outputs<[typeof ensV1.ref]>["ensV1"]
   }
 ) {
-  const { contractNamer, ethRegistry, graveyard, v1 } = contracts
+  const { contractNamer, ethRegistry, graveyard, network, v1 } = contracts
 
   const unlockedMigrationController = yield* Artifact.deploy(ctx, {
     label: "v2.unlockedMigrationController",
-    name: "v2/UnlockedMigrationController",
+    name: build(network, "v2/UnlockedMigrationController"),
     abi: Abis.v2.unlockedMigrationController,
     args: [v1.nameWrapper.address, graveyard.address, ethRegistry.address, contractNamer.address]
   })
@@ -41,27 +43,46 @@ export const deployMigration = Effect.fnUntraced(function*(
     unlockedMigrationController.address
   ])
 
-  // Mainnet's build takes positional arguments, unlike the `WrapperRegistry` ABI of later releases.
-  const wrapperRegistryImplementation = yield* Artifact.deploy(ctx, {
-    label: "v2.wrapperRegistryImplementation",
-    name: "v2/WrapperRegistryImpl",
-    args: [
-      v1.nameWrapper.address,
-      graveyard.address,
-      contracts.verifiableFactory.address,
-      contracts.ensV1Resolver.address,
-      contracts.registryUpgradeSet.address,
-      contracts.labelStore.address,
-      contracts.boxedEnsUriRenderer.address,
-      contracts.publicResolverSet.address,
-      contracts.publicResolver.address,
-      accounts.owner.address
-    ]
-  })
+  // Mainnet's build takes positional arguments; Sepolia's takes the struct of the `WrapperRegistry` ABI.
+  const wrapperRegistryImplementation = network === "sepolia"
+    ? yield* Artifact.deploy(ctx, {
+      label: "v2.wrapperRegistryImplementation",
+      name: "sepolia/WrapperRegistryImpl",
+      abi: Abis.v2.wrapperRegistry,
+      args: [{
+        nameWrapper: v1.nameWrapper.address,
+        graveyard: graveyard.address,
+        verifiableFactory: contracts.verifiableFactory.address,
+        publicResolverSet: contracts.publicResolverSet.address,
+        publicResolver: contracts.publicResolver.address,
+        labelStore: contracts.labelStore.address,
+        namer: accounts.owner.address,
+        upgradeSet: contracts.registryUpgradeSet.address,
+        upgradeable: [],
+        ensV1Resolver: contracts.ensV1Resolver.address,
+        uriRenderer: contracts.boxedEnsUriRenderer.address
+      }]
+    })
+    : yield* Artifact.deploy(ctx, {
+      label: "v2.wrapperRegistryImplementation",
+      name: "v2/WrapperRegistryImpl",
+      args: [
+        v1.nameWrapper.address,
+        graveyard.address,
+        contracts.verifiableFactory.address,
+        contracts.ensV1Resolver.address,
+        contracts.registryUpgradeSet.address,
+        contracts.labelStore.address,
+        contracts.boxedEnsUriRenderer.address,
+        contracts.publicResolverSet.address,
+        contracts.publicResolver.address,
+        accounts.owner.address
+      ]
+    })
 
   const lockedMigrationControllerImplementation = yield* Artifact.deploy(ctx, {
     label: "v2.lockedMigrationControllerImplementation",
-    name: "v2/LockedMigrationControllerImplementation",
+    name: build(network, "v2/LockedMigrationControllerImplementation"),
     abi: Abis.v2.lockedMigrationController,
     args: [
       v1.nameWrapper.address,
@@ -76,7 +97,7 @@ export const deployMigration = Effect.fnUntraced(function*(
   })
   const lockedMigrationControllerProxy = yield* Artifact.deploy(ctx, {
     label: "v2.lockedMigrationControllerProxy",
-    name: "v2/LockedMigrationControllerProxy",
+    name: build(network, "v2/LockedMigrationControllerProxy"),
     args: [lockedMigrationControllerImplementation.address, accounts.owner.address, "0x"]
   })
   const lockedMigrationController = yield* ctx.at({
@@ -91,7 +112,7 @@ export const deployMigration = Effect.fnUntraced(function*(
 
   const batchRegistrar = yield* Artifact.deploy(ctx, {
     label: "v2.batchRegistrar",
-    name: "v2/BatchRegistrar",
+    name: build(network, "v2/BatchRegistrar"),
     abi: Abis.v2.batchRegistrar,
     args: [ethRegistry.address, ctx.accounts.deployer.address]
   })

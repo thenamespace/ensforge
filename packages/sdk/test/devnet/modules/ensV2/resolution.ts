@@ -5,6 +5,7 @@ import * as Effect from "effect/Effect"
 import { accounts } from "../../accounts.ts"
 import * as Artifact from "../../Artifact.ts"
 import type { ensV1 } from "../ensV1/index.ts"
+import { build, type Network } from "./builds.ts"
 
 /**
  * The migration helper, the universal helper, and the Universal Resolver as mainnet chains it: the public proxy,
@@ -14,6 +15,7 @@ import type { ensV1 } from "../ensV1/index.ts"
 export const deployResolution = Effect.fnUntraced(function*(
   ctx: SetupModule.Context<unknown>,
   contracts: {
+    readonly network: Network
     readonly contractNamer: ContractRef.ContractRef<typeof Abis.v2.contractNamer>
     readonly rootRegistry: ContractRef.ContractRef<typeof Abis.v2.permissionedRegistry>
     readonly unlockedMigrationController: ContractRef.ContractRef<typeof Abis.v2.unlockedMigrationController>
@@ -22,13 +24,13 @@ export const deployResolution = Effect.fnUntraced(function*(
     readonly v1: SetupModule.Outputs<[typeof ensV1.ref]>["ensV1"]
   }
 ) {
-  const { contractNamer, rootRegistry, v1 } = contracts
+  const { contractNamer, network, rootRegistry, v1 } = contracts
   const gateways = v1.batchGatewayProvider.address
   const owner = { account: accounts.owner }
 
   const migrationHelper = yield* Artifact.deploy(ctx, {
     label: "v2.migrationHelper",
-    name: "v2/MigrationHelper",
+    name: build(network, "v2/MigrationHelper"),
     abi: Abis.v2.migrationHelper,
     args: [
       rootRegistry.address,
@@ -40,32 +42,32 @@ export const deployResolution = Effect.fnUntraced(function*(
   })
   const universalHelper = yield* Artifact.deploy(ctx, {
     label: "v2.universalHelper",
-    name: "v2/UniversalHelper",
+    name: build(network, "v2/UniversalHelper"),
     abi: Abis.v2.universalHelper,
     args: [rootRegistry.address, contractNamer.address]
   })
 
   const universalResolverImplementation = yield* Artifact.deploy(ctx, {
     label: "v2.universalResolverImplementation",
-    name: "v2/UniversalResolverV2",
+    name: build(network, "v2/UniversalResolverV2"),
     abi: Abis.v2.universalResolver,
     args: [rootRegistry.address, gateways, contractNamer.address]
   })
   const universalResolverV1 = yield* Artifact.deploy(ctx, {
     label: "v2.universalResolverV1",
-    name: "v2/UniversalResolverV1",
+    name: build(network, "v2/UniversalResolverV1"),
     abi: Abis.v2.universalResolverV1,
     args: [accounts.owner.address, v1.registry.address, gateways]
   })
   const universalResolver = yield* Artifact.deploy(ctx, {
     label: "v2.universalResolver",
-    name: "v2/UpgradableUniversalResolverProxy",
+    name: build(network, "v2/UpgradableUniversalResolverProxy"),
     abi: Abis.v2.universalResolverProxy,
     args: [accounts.owner.address, v1.universalResolver.address]
   })
   const managedUniversalResolverProxy = yield* Artifact.deploy(ctx, {
     label: "v2.managedUniversalResolverProxy",
-    name: "v2/ManagedUniversalResolverProxy",
+    name: build(network, "v2/ManagedUniversalResolverProxy"),
     abi: Abis.v2.universalResolverProxy,
     args: [accounts.owner.address, v1.universalResolver.address]
   })

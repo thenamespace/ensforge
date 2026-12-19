@@ -10,7 +10,7 @@ type Modules = SetupModule.Outputs<[typeof ensV1.ref, typeof ensV2.ref]>
 /**
  * The deployment profile of an ENS devnet chain, in `@ensforge/contracts`' shape, for the clients tests build. ENSv1
  * is `legacy` once `cutover` ran. With ENSv2, the public Universal Resolver proxy resolves both protocols, as on
- * mainnet. The contracts are mainnet's builds, so ENSv2 has mainnet's capabilities.
+ * mainnet. ENSv2 runs its network's builds, so it has that network's capabilities.
  *
  * @internal
  */
@@ -115,7 +115,7 @@ export const toDeployment = (chain: {
       },
       dns: {
         tldResolver: v2.dnsTldResolver.address,
-        legacyTldResolver: v2.legacyDnsTldResolver.address,
+        ...(v2.legacyDnsTldResolver === null ? {} : { legacyTldResolver: v2.legacyDnsTldResolver.address }),
         aliasResolver: v2.dnsAliasResolver.address,
         txtResolver: v2.dnsTxtResolver.address,
         gatewayProvider: v2.dnssecGatewayProvider.address,
@@ -139,7 +139,7 @@ export const toDeployment = (chain: {
         lockedMigrationController: resolvers.address,
         hcaOwnerAndSessionValidator: resolvers.address
       },
-      capabilities: Deployments.mainnet.v2.capabilities
+      capabilities: v2.network === "sepolia" ? Deployments.sepolia.v2.capabilities : Deployments.mainnet.v2.capabilities
     }
   }
 }
