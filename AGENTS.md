@@ -49,6 +49,7 @@ React or an application runtime.
 | `pnpm contracts:generate` | Regenerate the ABIs of `@ensforge/contracts` (`codegen:check` checks them too)     |
 | `pnpm devnet:artifacts`   | Re-derive the ENS devnet's contract artifacts (`codegen:check` checks them too)    |
 | `pnpm devnet:capture`     | Re-record the `Captured` devnet's mainnet and Sepolia state (needs the RPC URLs)   |
+| `pnpm devnet:state`       | Build the chain tests' devnet state (`--check`, `--force`, `--determinism`)        |
 | `pnpm build`              | `tsc -b`, then each package's build                                                |
 | `pnpm check:dist`         | Type-check the built declarations like a consumer                                  |
 | `pnpm pack:check`         | Pack each package and check it with publint and attw                               |

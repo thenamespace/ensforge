@@ -169,6 +169,9 @@ jobs:
           key: >-
             devnet-state-${{ env.FOUNDRY_VERSION }}-${{ hashFiles('packages/sdk/test/devnet/**',
             'packages/contracts/src/**', 'pnpm-lock.yaml', 'patches/**') }}
+      # A miss means an input changed, so the new layers are first built twice and compared.
+      - if: steps.cache.outputs.cache-hit != 'true'
+        run: node scripts/bin.ts devnet-state --determinism
       - if: steps.cache.outputs.cache-hit != 'true'
         run: node scripts/bin.ts devnet-state --force
       - run: node scripts/bin.ts devnet-state --check

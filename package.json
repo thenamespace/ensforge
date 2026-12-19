@@ -20,6 +20,7 @@
     "coverage:ledger": "node scripts/bin.ts coverage-ledger",
     "devnet:artifacts": "node scripts/bin.ts devnet-artifacts",
     "devnet:capture": "node scripts/bin.ts devnet-capture",
+    "devnet:state": "node scripts/bin.ts devnet-state",
     "docs:check": "effect-kit-jsdocs --check",
     "format": "dprint fmt",
     "format:check": "dprint check",
