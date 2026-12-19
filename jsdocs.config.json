@@ -8,7 +8,8 @@
     "**/node_modules/**",
     "packages/*/src/internal/**",
     "packages/*/src/**/internal/**",
-    "packages/contracts/src/abis/**"
+    "packages/contracts/src/abis/**",
+    "packages/contracts/src/deployments/**"
   ],
   "output": ".data/jsdocs.json"
 }

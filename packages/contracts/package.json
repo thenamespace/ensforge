@@ -44,6 +44,8 @@
     ".": "./src/index.ts",
     "./*": "./src/*.ts",
     "./abis/*": null,
+    "./deployments/*": null,
+    "./internal/*": null,
     "./index": null,
     "./*/index": null
   },
@@ -55,6 +57,8 @@
       ".": "./dist/index.js",
       "./*": "./dist/*.js",
       "./abis/*": null,
+      "./deployments/*": null,
+      "./internal/*": null,
       "./index": null,
       "./*/index": null
     }

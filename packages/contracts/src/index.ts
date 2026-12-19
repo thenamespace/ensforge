@@ -18,6 +18,12 @@ export * as Abis from "./Abis.ts"
  * @stability stable
  * @since 1.3.0
  */
+export * as Deployments from "./Deployments.ts"
+
+/**
+ * @stability stable
+ * @since 1.3.0
+ */
 export * as Fuses from "./Fuses.ts"
 
 /**
