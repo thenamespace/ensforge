@@ -24,7 +24,19 @@ export * as ChainError from "./ChainError.ts"
  * @stability stable
  * @since 1.3.0
  */
+export * as CoinType from "./CoinType.ts"
+
+/**
+ * @stability stable
+ * @since 1.3.0
+ */
 export * as ConfigError from "./ConfigError.ts"
+
+/**
+ * @stability stable
+ * @since 1.3.0
+ */
+export * as ContentHash from "./ContentHash.ts"
 
 /**
  * @stability stable

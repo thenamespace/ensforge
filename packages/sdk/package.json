@@ -64,6 +64,8 @@
     "codegen": "cd ../.. && node scripts/bin.ts codegen --dir packages/sdk"
   },
   "dependencies": {
+    "@ensdomains/address-encoder": "catalog:",
+    "@ensdomains/content-hash": "catalog:",
     "@ensforge/contracts": "workspace:^"
   },
   "peerDependencies": {

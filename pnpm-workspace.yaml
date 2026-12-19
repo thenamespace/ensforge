@@ -20,6 +20,8 @@ catalog:
   "@effect/platform-node": "4.2.1"
   "@effect/tsgo": "0.79.0"
   "@effect/vitest": "4.2.1"
+  "@ensdomains/address-encoder": "3.0.0"
+  "@ensdomains/content-hash": "3.2.1"
   "@interfere/landmines": "0.4.0"
   "@oxlint/plugins": "1.98.0"
   "@types/madge": "5.0.3"

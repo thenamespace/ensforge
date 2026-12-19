@@ -10,6 +10,23 @@ const defaultGateways = {
 } as const
 
 /**
+ * `gateways` with each unset one taken from the defaults, as origins without a trailing slash.
+ *
+ * @internal
+ */
+export const resolveGateways = (
+  gateways: Ensforge.Ensforge.Gateways | undefined
+): Ensforge.Ensforge.Config["gateways"] => {
+  const origin = (url: string) => url.replace(/\/+$/u, "")
+
+  return Object.freeze({
+    ipfs: origin(gateways?.ipfs ?? defaultGateways.ipfs),
+    arweave: origin(gateways?.arweave ?? defaultGateways.arweave),
+    swarm: origin(gateways?.swarm ?? defaultGateways.swarm)
+  })
+}
+
+/**
  * Every `Config` default filled in from the options.
  *
  * @internal
@@ -17,7 +34,6 @@ const defaultGateways = {
 export const resolve = (options: Ensforge.Ensforge.Options): Ensforge.Ensforge.Config => {
   const multicall = options.batch?.multicall ?? true
   const custom = typeof multicall === "object" ? multicall : {}
-  const origin = (url: string) => url.replace(/\/+$/u, "")
 
   return Object.freeze({
     ccipRead: options.ccipRead === false
@@ -33,10 +49,6 @@ export const resolve = (options: Ensforge.Ensforge.Options): Ensforge.Ensforge.C
     blockTag: options.blockTag ?? "latest",
     storage: options.storage ?? memoryStorage(),
     simulate: options.simulate ?? true,
-    gateways: Object.freeze({
-      ipfs: origin(options.gateways?.ipfs ?? defaultGateways.ipfs),
-      arweave: origin(options.gateways?.arweave ?? defaultGateways.arweave),
-      swarm: origin(options.gateways?.swarm ?? defaultGateways.swarm)
-    })
+    gateways: resolveGateways(options.gateways)
   })
 }
