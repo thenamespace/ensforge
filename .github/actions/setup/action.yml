@@ -1,0 +1,58 @@
+name: Workspace setup
+description: Install Node (from .node-version unless overridden), pnpm from packageManager, and the frozen workspace dependencies
+
+inputs:
+  node-version:
+    description: Node version to use instead of .node-version (for a minimum-version test)
+    default: ""
+  cache:
+    description: Dependency cache to enable (pnpm or empty)
+    default: ""
+  ignore-scripts:
+    description: Disable dependency lifecycle scripts (true for jobs that only version or publish)
+    default: "false"
+
+runs:
+  using: composite
+  steps:
+    - name: Validate setup inputs
+      shell: bash
+      env:
+        SETUP_CACHE: ${{ inputs.cache }}
+        SETUP_IGNORE_SCRIPTS: ${{ inputs.ignore-scripts }}
+      run: |
+        case "$SETUP_IGNORE_SCRIPTS" in true|false) ;; *) echo 'ignore-scripts must be true or false' >&2; exit 1 ;; esac
+        case "$SETUP_CACHE" in pnpm|'') ;; *) echo 'cache must be pnpm or empty' >&2; exit 1 ;; esac
+
+    - uses: pnpm/action-setup@v6
+
+    - uses: actions/setup-node@v7
+      if: inputs.node-version == ''
+      with:
+        node-version-file: .node-version
+        cache: ${{ inputs.cache }}
+        package-manager-cache: false
+
+    - uses: actions/setup-node@v7
+      if: inputs.node-version != ''
+      with:
+        node-version: ${{ inputs.node-version }}
+        cache: ${{ inputs.cache }}
+        package-manager-cache: false
+
+    - name: Install dependencies
+      shell: bash
+      env:
+        SETUP_IGNORE_SCRIPTS: ${{ inputs.ignore-scripts }}
+        SETUP_NODE_VERSION: ${{ inputs.node-version }}
+      run: |
+        install_args=(--frozen-lockfile)
+        if [ "$SETUP_IGNORE_SCRIPTS" = true ]; then
+          install_args+=(--ignore-scripts)
+        fi
+        # A minimum-version run tests the published packages on their oldest Node; the workspace's own
+        # engines field asks for a newer one, so it can't fail the install there.
+        if [ -n "$SETUP_NODE_VERSION" ]; then
+          install_args+=(--config.engine-strict=false)
+        fi
+        pnpm install "${install_args[@]}"

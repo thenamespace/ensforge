@@ -1,0 +1,169 @@
+# Pull requests, pushes to main, the merge queue and manual runs. Each job runs one stage of
+# `pnpm check`, all in parallel once the gate passes, so a failure names the stage; the tests also run
+# on the oldest Node the packages support.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  merge_group:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One run per branch or PR: a newer push cancels the run in progress, on main too.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # Decides whether CI runs at all, in seconds, so no job waits on another's work. GitHub does not run
+  # workflows on PRs the workflow token opens: the version PR is checked by dispatching CI on its branch,
+  # and again by the release before publishing. Dependabot's PRs are checked here once their updates are
+  # applied on main, so CI skips them; every job needs this one.
+  gate:
+    name: Gate
+    if: >-
+      github.event_name != 'pull_request' ||
+      (github.event.pull_request.user.login != 'dependabot[bot]' &&
+      (github.event.pull_request.user.login != 'github-actions[bot]' ||
+      github.event.pull_request.head.repo.full_name != github.repository ||
+      github.head_ref != 'changeset-release/main'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: echo "CI runs for this event"
+
+  static:
+    name: Static
+    needs: gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          cache: pnpm
+      - run: pnpm format:check
+      - run: pnpm lint
+      - run: pnpm circular
+      - run: pnpm docs:check
+      # Barrels, exports maps and the version modules.
+      - name: Require generated files to be committed
+        run: pnpm codegen:check
+
+  # Pull requests merge with a merge commit, so every commit in one lands on main: each must pass
+  # commitlint, as the commit-msg hook checks locally. Merge commits are ignored.
+  commits:
+    name: Commits
+    needs: gate
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: ./.github/actions/setup
+        with:
+          cache: pnpm
+          ignore-scripts: "true"
+      - name: Check every commit message
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: pnpm exec commitlint --from "$BASE" --to "$HEAD" --verbose
+
+  types:
+    name: Types
+    needs: gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          cache: pnpm
+      - run: pnpm typecheck:tsc
+      - run: pnpm test:types
+
+  # The stripped build the release publishes, then the packed tarballs.
+  build:
+    name: Build
+    needs: gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          cache: pnpm
+      - run: pnpm release:build
+      - run: pnpm pack:check
+
+  unit:
+    name: Unit (Node ${{ matrix.node || 'from .node-version' }})
+    needs: gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        # Empty uses .node-version; 22.19.0 is the oldest Node the packages support (`engines`).
+        node: ["", "22.19.0"]
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          cache: pnpm
+          node-version: ${{ matrix.node }}
+      - run: pnpm exec vitest run
+      - run: pnpm test:docs
+
+  zizmor:
+    name: Workflow audit
+    if: github.event_name != 'pull_request' || github.event.pull_request.user.login != 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      # Annotations instead of code scanning: SARIF uploads would need `security-events: write`.
+      - uses: zizmorcore/zizmor-action@v0.9.2
+        with:
+          version: 1.32.0
+          config: .github/zizmor.yml
+          advanced-security: false
+          annotations: true
+
+  # The one check the main branch ruleset requires, so the required list doesn't change when jobs do.
+  # It fails when any job failed or was cancelled; a skipped job (Commits outside pull requests, every
+  # job on Dependabot's) counts as passed, as GitHub counts a skipped required check.
+  required:
+    name: Required
+    if: always()
+    needs: [gate, static, commits, types, build, unit, zizmor]
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          for result in $RESULTS; do
+            case "$result" in
+              success | skipped) ;;
+              *) echo "a job this check covers ended: $result"; exit 1 ;;
+            esac
+          done
