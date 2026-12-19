@@ -1,77 +1,311 @@
-# Dependencies
+# Ignores generated, local and secret files for every language this repository may grow into.
+# Lockfiles (pnpm-lock.yaml, Cargo.lock, uv.lock, go.sum, …) and tool configs are committed.
+
+# ── Dependencies ──────────────────────────────────────────────────────────────
 node_modules/
 .pnpm-store/
 .pnp.*
-.yarn/
+.yarn/*
+!.yarn/patches/
+!.yarn/plugins/
+!.yarn/releases/
+bower_components/
+jspm_packages/
+web_modules/
 
-# Package builds and packed tarballs
+# ── JavaScript and TypeScript builds ──────────────────────────────────────────
 dist/
 build/
-*.tgz
+out/
+lib-cov/
 *.tsbuildinfo
+*.tgz
+next-env.d.ts
 
-# App builds: TanStack Start, Nitro, Vinxi, Vite and Fumadocs (apps/docs)
+# ── Repository tooling output ─────────────────────────────────────────────────
+# jsdocs model, bundle-size reports, local release packs, scratchpad probes.
+.data/
+stats.txt
+tmp/
+scratchpad/*
+!scratchpad/index.ts
+!scratchpad/package.json
+!scratchpad/tsconfig.json
+
+# ── Frameworks ────────────────────────────────────────────────────────────────
+# Next.js
+.next/
+# TanStack Start / Router, Nitro, Vinxi, Vite
 .output/
 .nitro/
 .vinxi/
 .tanstack/
-.source/
 .vite/
-.next/
+vite.config.*.timestamp-*
+vitest.config.*.timestamp-*
+# Astro, Svelte, Nuxt, Remix / React Router, Solid, Qwik
+.astro/
+.svelte-kit/
+.nuxt/
+.react-router/
+.solid/
+.vercel_build_output/
+# Docs generators (Fumadocs, Docusaurus, VitePress, Mintlify)
+.source/
+.docusaurus/
+**/.vitepress/cache/
+**/.vitepress/dist/
+.mintlify/
+# Expo / React Native
+.expo/
+.expo-shared/
+web-build/
+ios/Pods/
+ios/build/
+android/.gradle/
+android/app/build/
+*.jks
+*.keystore
+!debug.keystore
+*.p8
+*.mobileprovision
+# Storybook
+storybook-static/
+# Deploy targets
 .vercel/
 .netlify/
 .wrangler/
+.dev.vars*
+!.dev.vars.example
+.serverless/
+.sst/
+.amplify/
+.firebase/
+.railway/
+.fly/
 
-# Tool caches
+# ── Tool caches ───────────────────────────────────────────────────────────────
 .turbo/
+.nx/
 .cache/
+.parcel-cache/
 .eslintcache
-.oxlintcache
-.vitest/
+.stylelintcache
+.swc/
+.esbuild/
+.rollup.cache/
+.webpack/
 *.cpuprofile
 *.heapprofile
+*.heapsnapshot
 
-# Tests: coverage, mutation testing, reports and snapshots on failure
+# ── Tests and reports ─────────────────────────────────────────────────────────
+# Vitest browser-mode screenshot baselines (__screenshots__/) are committed; only failures are not.
 coverage/
 .nyc_output/
 .stryker-tmp/
+stryker-setup-*.js
 reports/
 test-results/
 playwright-report/
-__screenshots__/
+blob-report/
+playwright/.cache/
+**/__screenshots__/**/*-actual.*
+**/__screenshots__/**/*-diff.*
+junit.xml
+.vitest-reports/
 
-# Devnet clones and state dumps (committed artifacts live in tests/devnet/artifacts/)
-tests/devnet/.cache/
-tests/services/.cache/
+# ── Rust ──────────────────────────────────────────────────────────────────────
+target/
+**/*.rs.bk
+*.pdb
+.cargo/credentials*
 
-# codegen --check scratch output
-.codegen-check/
+# ── Python ────────────────────────────────────────────────────────────────────
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.venv/
+venv/
+.env/
+*.egg-info/
+*.egg
+.eggs/
+pip-wheel-metadata/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.pyright/
+.pytype/
+.pyre/
+.tox/
+.nox/
+.hypothesis/
+.ipynb_checkpoints/
+htmlcov/
+.coverage
+.coverage.*
+.python-version.local
 
-# Environment and secrets
+# ── Go ────────────────────────────────────────────────────────────────────────
+/bin/
+*.test
+*.out
+go.work
+go.work.sum
+
+# ── JVM: Java, Kotlin, Gradle, Maven ──────────────────────────────────────────
+.gradle/
+.kotlin/
+*.class
+hs_err_pid*
+replay_pid*
+local.properties
+
+# ── Swift and Xcode ───────────────────────────────────────────────────────────
+DerivedData/
+xcuserdata/
+*.xcuserstate
+.swiftpm/
+.build/
+
+# ── C, C++ and Zig ────────────────────────────────────────────────────────────
+*.o
+*.obj
+*.a
+*.lib
+*.dylib
+*.dll
+*.exe
+cmake-build-*/
+CMakeFiles/
+CMakeCache.txt
+.zig-cache/
+zig-cache/
+zig-out/
+
+# ── Dart and Flutter ──────────────────────────────────────────────────────────
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+
+# ── Ruby ──────────────────────────────────────────────────────────────────────
+.bundle/
+vendor/bundle/
+
+# ── Solidity: Foundry and Hardhat ─────────────────────────────────────────────
+# Foundry and Hardhat projects live in their own folder (for example contracts/).
+**/contracts/cache/
+**/contracts/out/
+**/contracts/artifacts/
+**/contracts/broadcast/*/31337/
+typechain-types/
+
+# ── Containers, infrastructure and Nix ────────────────────────────────────────
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+!*.tfvars.example
+.pulumi/
+docker-compose.override.yml
+compose.override.yml
+.direnv/
+/result
+/result-*
+
+# ── Databases ─────────────────────────────────────────────────────────────────
+*.sqlite
+*.sqlite3
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+pgdata/
+dump.rdb
+
+# ── Environment and secrets ───────────────────────────────────────────────────
 .env
 .env.*
 !.env.example
+!.env.*.example
+.envrc.local
 *.pem
 *.key
+*.crt
+*.p12
+*.pfx
+*.gpg
+id_rsa*
+id_ed25519*
+.npmrc.local
+gha-creds-*.json
+service-account*.json
+credentials.json
+.secrets/
 
-# Local working state (plans, research, scratch)
+# ── Local working state ───────────────────────────────────────────────────────
 research/
-scripts-temp/
+scratch/
+temp/
 *.local
 *.local.*
 
-# Logs
+# ── Agents ────────────────────────────────────────────────────────────────────
+# Shared instructions and skills (AGENTS.md, .agents/, .claude/skills/) and the .zed/ project settings are
+# committed; per-user state is not.
+.claude/settings.local.json
+.claude/worktrees/
+.codex/
+.cursor/
+.aider*
+.continue/
+.windsurf/
+
+# ── Logs ──────────────────────────────────────────────────────────────────────
 *.log
 logs/
+npm-debug.log*
+pnpm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+lerna-debug.log*
+report.[0-9]*.[0-9]*.[0-9]*.[0-9]*.json
 
-# Editors and operating systems
+# ── Editors ───────────────────────────────────────────────────────────────────
 .idea/
+*.iml
 .vscode/*
 !.vscode/extensions.json
 !.vscode/settings.json
+!.vscode/launch.json
+!.vscode/tasks.json
+*.code-workspace
+.fleet/
+.history/
 *.swp
 *.swo
 *~
+\#*\#
+.\#*
+*.sublime-workspace
+
+# ── Operating systems ─────────────────────────────────────────────────────────
 .DS_Store
+.AppleDouble
+.LSOverride
+._*
+.Spotlight-V100
+.Trashes
+.fseventsd
 Thumbs.db
+ehthumbs.db
 desktop.ini
+$RECYCLE.BIN/
+.directory
+.Trash-*
+.nfs*
+
+# devnet: slot logs, failure reports and cached module state (`devnet/vitest/plugin`).
+.devnet/

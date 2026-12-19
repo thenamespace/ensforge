@@ -1,0 +1,15 @@
+import * as Command from "effect/cli/Command"
+
+import { circular } from "./commands/circular.ts"
+import { clean } from "./commands/clean.ts"
+import { codegenCommand } from "./commands/codegen.ts"
+import { distTypes } from "./commands/distTypes.ts"
+import { lint } from "./commands/lint.ts"
+import { packCheck } from "./commands/packCheck.ts"
+import { releaseCommand } from "./commands/release.ts"
+
+/** `node scripts/bin.ts <command>`: the repository's tooling, run from the repository root. */
+export const cli = Command.make("scripts").pipe(
+  Command.withDescription("Repository tooling for ensforge, run from the repository root"),
+  Command.withSubcommands([circular, clean, codegenCommand, distTypes, lint, packCheck, releaseCommand])
+)

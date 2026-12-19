@@ -1,0 +1,55 @@
+import * as path from "node:path"
+import { defineConfig, mergeConfig, type ViteUserConfig } from "vitest/config"
+
+export const exclude = [
+  "**/.*/**",
+  "**/node_modules/**",
+  "**/dist/**",
+  "**/legacy/**",
+  "**/benchmark/**",
+  "**/typetest/**",
+  "**/typeperf/**",
+  "**/coverage/**",
+  "**/test/fixtures/**",
+  "**/*.d.ts",
+  "**/*.config.*",
+  "**/vitest.*"
+]
+
+const shared: ViteUserConfig = {
+  // Tests load internal modules through the path aliases in tsconfig.tests.json, as in Effect.
+  resolve: {
+    tsconfigPaths: true
+  },
+  server: {
+    watch: {
+      ignored: exclude
+    }
+  },
+  test: {
+    exclude,
+    passWithNoTests: true,
+    testTimeout: 10_000,
+    setupFiles: [path.join(import.meta.dirname, "vitest.setup.ts")],
+    sequence: {
+      concurrent: true
+    },
+    include: ["test/**/*.test.{ts,tsx}"]
+  }
+}
+
+// `mergeConfig` concatenates arrays, so a project's own `include` replaces the shared one afterwards, as in Effect.
+const project = (name: string, directory: string, config: ViteUserConfig = {}) => {
+  const merged = mergeConfig(shared, mergeConfig({ root: directory, test: { name } }, config))
+  if (config.test?.include !== undefined) merged.test!.include = [...config.test.include]
+  return merged
+}
+
+export default defineConfig({
+  test: {
+    passWithNoTests: true,
+    projects: [
+      project("scripts", "scripts")
+    ]
+  }
+})

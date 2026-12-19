@@ -19,13 +19,13 @@ pnpm add @ensforge/sdk effect@^4 viem
 ```
 
 ```ts
-import { Ensforge, ensActions } from "@ensforge/sdk";
-import { mainnet } from "viem/chains";
+import { ensActions, Ensforge } from "@ensforge/sdk"
+import { mainnet } from "viem/chains"
 
-const ens = Ensforge.create({ chain: mainnet }).extend(ensActions());
+const ens = Ensforge.create({ chain: mainnet }).extend(ensActions())
 
-const address = await ens.record.getAddress({ name: "nick.eth" });
-const profile = await ens.record.get({ name: "nick.eth", texts: ["url", "avatar"] });
+const address = await ens.record.getAddress({ name: "nick.eth" })
+const profile = await ens.record.get({ name: "nick.eth", texts: ["url", "avatar"] })
 ```
 
 Pass `transports` for your own RPCs and a `wallet` (or use `Ensforge.fromWagmi` from

@@ -1,8 +1,44 @@
 {
   "name": "ensforge",
+  "version": "0.0.0",
   "private": true,
+  "description": "TypeScript SDK for the Ethereum Name Service, with a Promise API and an Effect API.",
+  "license": "Apache-2.0",
   "type": "module",
-  "packageManager": "pnpm@12.21.0",
+  "packageManager": "pnpm@12.30.1",
+  "scripts": {
+    "build": "tsc -b tsconfig.packages.json && pnpm --recursive --parallel --filter \"./packages/*\" run build",
+    "changeset": "changeset",
+    "check": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm circular && pnpm test",
+    "circular": "node scripts/bin.ts circular",
+    "clean": "node scripts/bin.ts clean",
+    "format": "dprint fmt",
+    "format:check": "dprint check",
+    "lint": "oxlint --deny-warnings --disable-nested-config && node scripts/bin.ts lint",
+    "lint:fix": "oxlint --fix --disable-nested-config",
+    "prepare": "lefthook install && effect-tsgo patch",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck": "effect-tsgo tsrs -b tsconfig.json",
+    "typecheck:tsc": "tsc -b tsconfig.json"
+  },
+  "devDependencies": {
+    "@commitlint/cli": "catalog:",
+    "@commitlint/config-conventional": "catalog:",
+    "@commitlint/types": "catalog:",
+    "@effect-kit/oxc": "catalog:",
+    "@effect/tsgo": "catalog:",
+    "@effect/vitest": "catalog:",
+    "@interfere/landmines": "catalog:",
+    "@types/node": "catalog:",
+    "dprint": "catalog:",
+    "effect": "catalog:",
+    "lefthook": "catalog:",
+    "oxlint": "catalog:",
+    "typescript": "catalog:",
+    "vite": "catalog:",
+    "vitest": "catalog:"
+  },
   "engines": {
     "node": ">=26.15.1"
   }

@@ -1,2 +1,61 @@
 packages:
-  - "packages/*"
+  - packages/*
+  - scratchpad
+  - scripts
+
+# Every external dependency, pinned exactly and referenced as `catalog:`. Published packages write their peer
+# ranges by hand.
+catalog:
+  "@arethetypeswrong/cli": "0.18.6"
+  "@babel/cli": "8.1.8"
+  "@babel/core": "8.1.8"
+  "@changesets/changelog-github": "2.0.1"
+  "@changesets/cli": "3.2.0"
+  "@commitlint/cli": "21.3.0"
+  "@commitlint/config-conventional": "21.3.0"
+  "@commitlint/types": "21.3.0"
+  "@effect-kit/jsdocs": "0.1.0"
+  "@effect-kit/oxc": "0.1.0"
+  "@effect/doctest": "4.2.1"
+  "@effect/platform-node": "4.2.1"
+  "@effect/tsgo": "0.79.0"
+  "@effect/vitest": "4.2.1"
+  "@interfere/landmines": "0.4.0"
+  "@oxlint/plugins": "1.98.0"
+  "@types/madge": "5.0.3"
+  "@types/node": "26.6.12"
+  babel-plugin-annotate-pure-calls: "0.5.0"
+  dprint: "0.67.1"
+  effect: "4.2.1"
+  glob: "15.0.8"
+  lefthook: "2.3.3"
+  madge: "8.0.0"
+  oxlint: "1.98.0"
+  publint: "0.3.25"
+  tstyche: "8.0.0"
+  typescript: "7.1.2"
+  vite: "8.4.4"
+  vitest: "5.1.2"
+
+engineStrict: true
+# Exact versions when adding dependencies; published packages write their ranges by hand.
+savePrefix: ""
+# Scripts refuse to run on an install that no longer matches the lockfile.
+verifyDepsBeforeRun: error
+
+# A release must be a day old before it installs, so a compromised version is likely caught first.
+minimumReleaseAge: 1440
+# Effect ships the language service, test helpers and runtime together, and @effect-kit republishes Effect's
+# repository tools with provenance: take their releases at once.
+minimumReleaseAgeExclude:
+  - effect
+  - "@effect/*"
+  - "@effect-kit/*"
+  # devnet is the owner's test tooling: take its fixes the day they ship.
+  - devnet
+
+# Dependency install scripts are denied unless listed as true.
+allowBuilds:
+  dprint: false
+  esbuild: false
+  lefthook: true
