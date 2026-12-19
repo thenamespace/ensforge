@@ -4,6 +4,9 @@
   "include": [],
   "references": [
     {
+      "path": "packages/contracts"
+    },
+    {
       "path": "packages/sdk"
     }
   ]

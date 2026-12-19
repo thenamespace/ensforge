@@ -91,13 +91,29 @@ export const duplicateNames = (modules: ReadonlyArray<BarrelModule>): ReadonlyAr
 }
 
 /**
+ * The folders under `src` that `exports` closes: each folder without an `index.ts` (`internal`, generated data),
+ * unless a folder above it is already closed. `folders` is every folder, `indexed` those with an `index.ts`.
+ */
+export const closedFolders = (
+  folders: ReadonlyArray<string>,
+  indexed: ReadonlyArray<string>
+): ReadonlyArray<string> => {
+  const open = new Set(indexed)
+  const isOpenChain = (folder: string) => {
+    const segments = Str.split(folder, "/")
+    return Arr.every(Arr.range(1, segments.length - 1), (depth) => open.has(Arr.join(segments.slice(0, depth), "/")))
+  }
+  return Arr.filter(folders, (folder) => !open.has(folder) && (!folder.includes("/") || isOpenChain(folder)))
+}
+
+/**
  * The `exports` map of a package in Effect's shape, given the folders under `src` that have an `index.ts` and the
- * `internal` folders: the root, one entry per folder index, `"./*"` for every module, and `null` for internals and
- * index paths. `target` maps a source path without extension to the path the map points at.
+ * closed folders ({@link closedFolders}): the root, one entry per folder index, `"./*"` for every module, and `null`
+ * for closed folders and index paths. `target` maps a source path without extension to the path the map points at.
  */
 export const exportsMap = (
   folders: ReadonlyArray<string>,
-  internals: ReadonlyArray<string>,
+  closed: ReadonlyArray<string>,
   target: (path: string) => string
 ): Record<string, string | null> => ({
   "./package.json": "./package.json",
@@ -106,7 +122,7 @@ export const exportsMap = (
     Arr.map(Arr.sort(folders, Order.String), (folder) => [`./${folder}`, target(`${folder}/index`)] as const)
   ),
   "./*": target("*"),
-  ...Rec.fromEntries(Arr.map(Arr.sort(internals, Order.String), (folder) => [`./${folder}/*`, null] as const)),
+  ...Rec.fromEntries(Arr.map(Arr.sort(closed, Order.String), (folder) => [`./${folder}/*`, null] as const)),
   "./index": null,
   "./*/index": null
 })

@@ -36,6 +36,8 @@
       "DOM.Iterable"
     ],
     "paths": {
+      "@ensforge/contracts": ["./packages/contracts/src/index.ts"],
+      "@ensforge/contracts/*": ["./packages/contracts/src/*.ts"],
       "@ensforge/sdk": ["./packages/sdk/src/index.ts"],
       "@ensforge/sdk/effect": ["./packages/sdk/src/effect/index.ts"],
       "@ensforge/sdk/*": ["./packages/sdk/src/*.ts"]

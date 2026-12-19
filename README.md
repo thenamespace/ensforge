@@ -8,13 +8,13 @@ names. It works on ENSv1 and ENSv2 alike, with a Promise API and an optional Eff
 
 ## Packages
 
-| Package                                     | Description                                     |
-| ------------------------------------------- | ----------------------------------------------- |
-| [`@ensforge/sdk`](./packages/sdk/README.md) | The SDK: names, records, registration, accounts |
-| `@ensforge/contracts`                       | ENS ABIs, interfaces and deployment addresses   |
-| `@ensforge/react`                           | React hooks for the SDK                         |
+| Package                                                 | Description                                     |
+| ------------------------------------------------------- | ----------------------------------------------- |
+| [`@ensforge/sdk`](./packages/sdk/README.md)             | The SDK: names, records, registration, accounts |
+| [`@ensforge/contracts`](./packages/contracts/README.md) | ENS ABIs, interfaces and deployment addresses   |
+| `@ensforge/react`                                       | React hooks for the SDK                         |
 
-`@ensforge/contracts` and `@ensforge/react` join this branch as the rewrite reaches them.
+`@ensforge/react` joins this branch as the rewrite reaches it.
 
 ## Contributing
 

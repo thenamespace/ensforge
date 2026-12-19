@@ -1,0 +1,77 @@
+{
+  "name": "@ensforge/contracts",
+  "version": "1.2.0",
+  "description": "ENS contract ABIs, deployment addresses, roles and interface IDs for viem.",
+  "keywords": [
+    "abi",
+    "basenames",
+    "contracts",
+    "deployments",
+    "ens",
+    "ensv2",
+    "ethereum",
+    "ethereum-name-service",
+    "l2",
+    "names",
+    "resolver",
+    "typescript",
+    "viem",
+    "web3"
+  ],
+  "homepage": "https://ensforge.com/docs/contracts",
+  "bugs": {
+    "url": "https://github.com/thenamespace/ensforge/issues"
+  },
+  "license": "Apache-2.0",
+  "author": "Namespace Inc.",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/thenamespace/ensforge.git",
+    "directory": "packages/contracts"
+  },
+  "files": [
+    "src/**/*.ts",
+    "dist/**/*.js",
+    "dist/**/*.js.map",
+    "dist/**/*.d.ts",
+    "dist/**/*.d.ts.map",
+    "CHANGELOG.md"
+  ],
+  "type": "module",
+  "sideEffects": [],
+  "exports": {
+    "./package.json": "./package.json",
+    ".": "./src/index.ts",
+    "./*": "./src/*.ts",
+    "./abis/*": null,
+    "./index": null,
+    "./*/index": null
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true,
+    "exports": {
+      "./package.json": "./package.json",
+      ".": "./dist/index.js",
+      "./*": "./dist/*.js",
+      "./abis/*": null,
+      "./index": null,
+      "./*/index": null
+    }
+  },
+  "scripts": {
+    "build": "tsc -b tsconfig.json && babel dist --plugins annotate-pure-calls --out-dir dist --source-maps",
+    "codegen": "cd ../.. && node scripts/bin.ts codegen --dir packages/contracts"
+  },
+  "peerDependencies": {
+    "viem": "^2.57.0"
+  },
+  "devDependencies": {
+    "@effect/vitest": "catalog:",
+    "effect": "catalog:",
+    "viem": "catalog:"
+  },
+  "engines": {
+    "node": ">=22.19.0"
+  }
+}

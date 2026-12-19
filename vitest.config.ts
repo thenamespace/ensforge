@@ -50,6 +50,7 @@ export default defineConfig({
     passWithNoTests: true,
     projects: [
       project("scripts", "scripts"),
+      project("@ensforge/contracts", "packages/contracts", { test: { include: ["test/unit/**/*.test.ts"] } }),
       project("@ensforge/sdk", "packages/sdk", { test: { include: ["test/unit/**/*.test.ts"] } })
     ]
   }

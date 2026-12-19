@@ -92,6 +92,8 @@ export const renderEntry = (key: string, entry: Entry, abi: Abi): string => {
       "/**",
       ...docLines(entry.summary),
       " *",
+      " * **Details**",
+      " *",
       ...docLines(provenance(entry.source)),
       " *",
       ...(see === undefined ? [] : [` * @see ${see}`]),

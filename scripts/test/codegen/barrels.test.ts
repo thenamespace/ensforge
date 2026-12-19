@@ -1,7 +1,14 @@
 import { assert, describe, it } from "@effect/vitest"
 import { Result } from "effect"
 
-import { duplicateNames, exportsMap, moduleMetadata, parseBarrel, renderBarrel } from "../../codegen/barrels.ts"
+import {
+  closedFolders,
+  duplicateNames,
+  exportsMap,
+  moduleMetadata,
+  parseBarrel,
+  renderBarrel
+} from "../../codegen/barrels.ts"
 
 const moduleDoc = (tags: string) => `/**\n * A module.\n *\n${tags}\n */\nexport const a = 1\n`
 
@@ -70,6 +77,18 @@ describe("duplicateNames", () => {
         { path: "Grant.ts", metadata }
       ]),
       ["Signer"]
+    )
+  })
+})
+
+describe("closedFolders", () => {
+  it("closes each folder without an index, once at its outermost level", () => {
+    assert.deepStrictEqual(
+      closedFolders(
+        ["abis", "abis/v2", "abis/v2/interfaces", "internal", "internal/x", "testing", "testing/internal"],
+        ["testing"]
+      ),
+      ["abis", "internal", "testing/internal"]
     )
   })
 })

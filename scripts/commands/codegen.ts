@@ -11,6 +11,7 @@ import { globSync } from "glob"
 
 import {
   type BarrelModule,
+  closedFolders,
   duplicateNames,
   exportsMap,
   moduleMetadata,
@@ -62,19 +63,18 @@ export const codegen = Effect.fn("codegen")(
     }
 
     const folders = Arr.filter(Arr.map(indexes, (index) => path.dirname(index)), (folder) => folder !== ".")
-    // Only the outermost `internal` folders: everything below one is already blocked by its entry.
-    const internals = Arr.filter(
-      Arr.map(yield* fs.glob("**/internal/", { root: src }), (folder) => Str.replace(/\/$/, "")(folder)),
-      (folder) => Arr.filter(Str.split(folder, "/"), (segment) => segment === "internal").length === 1
+    const closed = closedFolders(
+      Arr.map(yield* fs.glob("**/", { root: src }), (folder) => Str.replace(/\/$/, "")(folder)),
+      folders
     )
 
     const manifestFile = path.join(root, "package.json")
     const manifest = JSON.parse(yield* fs.readFileString(manifestFile))
-    manifest.exports = exportsMap(folders, internals, (module) => `./src/${module}.ts`)
+    manifest.exports = exportsMap(folders, closed, (module) => `./src/${module}.ts`)
     if (manifest.private !== true) {
       manifest.publishConfig = {
         ...manifest.publishConfig,
-        exports: exportsMap(folders, internals, (module) => `./dist/${module}.js`)
+        exports: exportsMap(folders, closed, (module) => `./dist/${module}.js`)
       }
     }
     outputs.set(manifestFile, `${JSON.stringify(manifest, null, 2)}\n`)

@@ -14,7 +14,7 @@
     "circular": "node scripts/bin.ts circular",
     "clean": "node scripts/bin.ts clean",
     "codegen": "node scripts/bin.ts codegen",
-    "codegen:check": "node scripts/bin.ts codegen --check",
+    "codegen:check": "node scripts/bin.ts contracts generate --check && node scripts/bin.ts codegen --check",
     "contracts:generate": "node scripts/bin.ts contracts generate",
     "docs:check": "effect-kit-jsdocs --check",
     "format": "dprint fmt",

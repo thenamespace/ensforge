@@ -4,7 +4,7 @@
   "commit": false,
   "format": false,
   "linked": [],
-  "fixed": [["@ensforge/sdk"]],
+  "fixed": [["@ensforge/contracts", "@ensforge/sdk"]],
   "access": "restricted",
   "baseBranch": "main",
   "updateInternalDependencies": "patch",
