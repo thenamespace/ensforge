@@ -21,7 +21,7 @@ DevnetTest.layer(Mainnet)("Name reads across a name's lifecycle on the Mainnet d
         accounts.alice.address,
         true
       ])
-    }), { meta: { cases: ["O05"] } })
+    }), { meta: { cases: ["O05", "M:A6"] } })
 
   it.effect(
     "reports no owner for an expired ENSv2 name, and keeps its expiry and next resource",
@@ -61,8 +61,30 @@ DevnetTest.layer(Mainnet)("Name reads across a name's lifecycle on the Mainnet d
           ["reserved", false, null, null]
         )
       }),
-    { meta: { cases: ["O16", "O14"] } }
+    { meta: { cases: ["O16", "O14", "M:A19"] } }
   )
+
+  it.effect("reads the NameWrapper's holder of a wrapped name and of its subnames", () =>
+    Effect.gen(function*() {
+      const { l1, layer } = yield* mainnetClient
+      const fixtures = yield* Effect.forEach(
+        ["v1.wrapped", "v1.wrapped.sub", "v1.wrapped.sub.locked"],
+        l1.fixtures.byId
+      )
+
+      const states = yield* Effect.forEach(fixtures, (fixture) => Name.get({ name: fixture.name })).pipe(
+        Effect.provide(layer)
+      )
+
+      assert.deepStrictEqual(
+        states.map((state) => [state.kind, state.status, state.owner, state.manager, state.wrapped]),
+        [
+          ["v1-wrapped", "registered", accounts.alice.address, null, true],
+          ["v1-wrapped", "registered", accounts.bob.address, null, true],
+          ["v1-wrapped", "registered", accounts.bob.address, null, true]
+        ]
+      )
+    }), { meta: { cases: ["M:A7", "M:A9", "M:A11"] } })
 
   it.effect(
     "keeps the holder of a wrapped subname past its expiry until its parent gives up control",

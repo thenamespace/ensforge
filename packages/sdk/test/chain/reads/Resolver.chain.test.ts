@@ -131,5 +131,5 @@ DevnetTest.layer(Mainnet)("Resolver reads on the Mainnet devnet", (it) => {
       )
 
       assert.deepStrictEqual([error._tag, error.reason._tag], ["InputError", "InvalidArgument"])
-    }))
+    }), { meta: { cases: ["R24"] } })
 })

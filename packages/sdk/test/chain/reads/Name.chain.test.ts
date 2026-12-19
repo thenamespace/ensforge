@@ -129,7 +129,7 @@ DevnetTest.layer(Mainnet)("Name reads on the Mainnet devnet", (it) => {
       assert.isTrue(state.available)
       assert.isNull(state.owner)
       assert.isNull(state.inheritedResolver)
-    }))
+    }), { meta: { cases: ["M:A1"] } })
 
   it.effect(
     "reads a name given with an encoded label like the name itself",
@@ -162,7 +162,7 @@ DevnetTest.layer(Mainnet)("Name reads on the Mainnet devnet", (it) => {
         ["InputError", "InvalidName", "Name.get"],
         ["InputError", "InvalidName", "Name.get"]
       ])
-    }))
+    }), { meta: { cases: ["M:C1", "L30", "L31"] } })
 
   it.effect("finds no location for names in ENS", () =>
     Effect.gen(function*() {
