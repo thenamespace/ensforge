@@ -223,8 +223,7 @@ export interface V2Dns {
   /** Resolver for DNS top-level domains. */
   readonly tldResolver: Address
   /**
-   * An earlier DNSTLDResolver the root registry still points DNS TLDs at, when ENS has not
-   * switched over to `tldResolver` yet (mainnet, contracts-v2 v1.0.1).
+   * An earlier DNSTLDResolver that DNS TLDs named before ENS switched them to `tldResolver`.
    */
   readonly legacyTldResolver?: Address
   /** Resolver mapping DNS names onto ENS names through TXT aliases. */
