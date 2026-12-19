@@ -34,6 +34,8 @@
     "@arethetypeswrong/cli": "catalog:",
     "@babel/cli": "catalog:",
     "@babel/core": "catalog:",
+    "@changesets/changelog-github": "catalog:",
+    "@changesets/cli": "catalog:",
     "@commitlint/cli": "catalog:",
     "@commitlint/config-conventional": "catalog:",
     "@commitlint/types": "catalog:",
