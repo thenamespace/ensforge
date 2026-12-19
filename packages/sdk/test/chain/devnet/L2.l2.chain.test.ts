@@ -3,14 +3,15 @@ import { Abis, Deployments } from "@ensforge/contracts"
 import { Devnet } from "devnet/effect"
 import { DevnetTest } from "devnet/vitest/effect"
 import * as Effect from "effect/Effect"
-import { encodeAbiParameters, encodeFunctionData, type Hex, namehash, toHex, zeroAddress } from "viem"
-import { packetToBytes, toCoinType } from "viem/ens"
+import { encodeFunctionData, namehash, zeroAddress } from "viem"
+import { toCoinType } from "viem/ens"
 
 import { accounts, gatewaySigner } from "../../devnet/accounts.ts"
 import { toDeployment, toNamespaces } from "../../devnet/deployment.ts"
 import { l2Records } from "../../devnet/fixtures/builders/l2.ts"
 import { L2 } from "../../devnet/index.ts"
 import { l2Chains } from "../../devnet/modules/l2Namespaces.ts"
+import { encodedString, resolve, textCall } from "../chain.test-utils.ts"
 
 const chains = ["base", "optimism", "linea", "celo"] as const
 
@@ -199,26 +200,8 @@ DevnetTest.layer(L2)("L2 devnet", (it) => {
       assert.strictEqual(subname.node, namehash("sub.subparent.base.eth"))
     }))
 
-  // What ENSv2's Universal Resolver on Ethereum answers for `data` on `name`, following CCIP-Read.
-  const resolve = Effect.fnUntraced(function*(name: string, data: Hex) {
-    const l1 = yield* Devnet.chain(L2, "l1")
-    const [result] = yield* l1.use((client) =>
-      client.readContract({
-        address: l1.ensV2.universalResolver.address,
-        abi: Abis.v2.universalResolver,
-        functionName: "resolve",
-        args: [toHex(packetToBytes(name)), data]
-      })
-    )
-
-    return result
-  })
   const urlOf = (name: string) =>
-    resolve(
-      name,
-      encodeFunctionData({ abi: Abis.shared.textResolver, functionName: "text", args: [namehash(name), "url"] })
-    )
-  const encodedText = (value: string) => encodeAbiParameters([{ type: "string" }], [value])
+    Effect.flatMap(Devnet.chain(L2, "l1"), (l1) => resolve(l1, name, textCall(name, "url")))
 
   it.effect("resolves every family's active L2 names on Ethereum through the family's gateway", () =>
     Effect.gen(function*() {
@@ -240,7 +223,7 @@ DevnetTest.layer(L2)("L2 devnet", (it) => {
       assert.deepStrictEqual(
         urls,
         active.map(({ name }) =>
-          encodedText(l2Records(name, zeroAddress).url)
+          encodedString(l2Records(name, zeroAddress).url)
         )
       )
     }))
@@ -249,12 +232,13 @@ DevnetTest.layer(L2)("L2 devnet", (it) => {
     Effect.gen(function*() {
       const url = yield* urlOf("anyone.ns-offchain.eth")
 
-      assert.strictEqual(url, encodedText("https://ensforge.com/offchain"))
+      assert.strictEqual(url, encodedString("https://ensforge.com/offchain"))
     }))
 
   it.layer(DevnetTest.isolated(L2), { buildPerTest: true })((it) => {
     it.effect("answers an L2 primary name on Ethereum from the chain's L2ReverseRegistrar", () =>
       Effect.gen(function*() {
+        const l1 = yield* Devnet.chain(L2, "l1")
         const base = yield* Devnet.chain(L2, "base")
         const reverseName = `${accounts.alice.address.slice(2).toLowerCase()}.${
           toCoinType(l2Chains.base).toString(16)
@@ -270,11 +254,12 @@ DevnetTest.layer(L2)("L2 devnet", (it) => {
           })
         })
         const primary = yield* resolve(
+          l1,
           reverseName,
           encodeFunctionData({ abi: Abis.shared.nameResolver, functionName: "name", args: [namehash(reverseName)] })
         )
 
-        assert.strictEqual(primary, encodedText("alice.base.eth"))
+        assert.strictEqual(primary, encodedString("alice.base.eth"))
       }))
   })
 })
