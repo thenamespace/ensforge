@@ -18,7 +18,8 @@ const run = Effect.fn("distTypes")(
     const tools = yield* Tools
     const root = process.cwd()
 
-    const published = Arr.map(yield* publishablePackages(root), (pkg) => pkg.dir)
+    const packages = yield* publishablePackages(root)
+    const published = Arr.map(packages, (pkg) => pkg.dir)
     const declarations = published.flatMap((folder) => globSync("dist/**/*.d.ts", { cwd: folder, absolute: true }))
     const unbuilt = published.filter(
       (folder) => !declarations.some((file) => file.startsWith(path.join(folder, "dist") + path.sep))
@@ -44,7 +45,13 @@ const run = Effect.fn("distTypes")(
           moduleResolution: "NodeNext",
           skipLibCheck: false,
           types: ["node"],
-          typeRoots: [path.join(root, "node_modules", "@types")]
+          typeRoots: [path.join(root, "node_modules", "@types")],
+          // A package's declarations import the others as consumers get them, from their published build: in the
+          // workspace their exports point at source.
+          paths: Object.fromEntries(packages.flatMap((pkg) => [
+            [pkg.name, [path.join(pkg.dir, "dist", "index.d.ts")]],
+            [`${pkg.name}/*`, [path.join(pkg.dir, "dist", "*.d.ts")]]
+          ]))
         },
         files: declarations
       })
