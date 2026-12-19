@@ -15,12 +15,18 @@ user's funds or data, disrupt public infrastructure, or test against accounts wi
 
 ## Supported versions
 
-Security fixes target the latest stable ensforge release. Upgrade all directly installed ensforge
-packages together. Older releases and prereleases do not receive guaranteed backports.
+| Version | Supported                     |
+| ------- | ----------------------------- |
+| `1.3.x` | Yes, once released            |
+| `1.2.x` | Yes, until 1.3.0 is released  |
+| `< 1.2` | No: upgrade to the latest 1.x |
+
+The `@ensforge/*` packages version together. Upgrade all directly installed ones together. Prereleases do not receive
+backports.
 
 ## Scope
 
-Reports about authorization, transaction construction, signing, session policies, workflow recovery,
+Reports about authorization, transaction construction, signing, Hosted Contract Account sessions, interrupted writes,
 dependency integrity, and package publishing are welcome. Documentation that causes unsafe use is
 also in scope.
 

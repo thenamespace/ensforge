@@ -1,132 +1,184 @@
-# Ensforge repository guide
+# ensforge repository guide
 
-Ensforge is a pnpm and Turborepo monorepo for the SDK for ENS (Ethereum Name Service). The public API
-is viem-style Promises; the Effect API is optional. Effect is how the packages are implemented
-internally, and the Effect conventions below apply to contributors. Never describe the product as
-"Effect-native". Users should never need to think about ENSv1 versus ENSv2: ensforge handles it.
+ensforge is the SDK for ENS (Ethereum Name Service). It is a pnpm workspace written in TypeScript 7 with Effect v4,
+laid out like the Effect repository. Read this file before changing anything, then load the skills under
+[Skills](#skills) that match the task.
+
+## Product rules
+
+- The public API is viem-style Promises. The Effect API (`@ensforge/sdk/effect`) is optional and mirrors it.
+- Effect is how the packages are built. Never describe the product as "Effect-native".
+- Users never choose between ENSv1 and ENSv2: ensforge handles both.
+- ABIs, interfaces and addresses live in `@ensforge/contracts`. No other package defines an ABI or a fragment.
 
 ## Workspace map
 
-- `packages/contracts`: runtime-neutral ENS ABIs, interfaces, addresses, and deployment metadata.
-- `packages/sdk`: framework-independent SDK client, types, services, and actions.
-- `apps/docs`: the documentation site and blog (`@ensforge/docs`, private): TanStack Start,
-  Fumadocs and Tailwind, served by Node from a Docker image (`apps/docs/Dockerfile`, deployed by
-  `deploy-docs.yml`). Content lives in `apps/docs/content`; docs code blocks marked `twoslash`
-  compile against the workspace packages' built types.
-- `apps/*`: other runnable applications when a concrete application is introduced.
-- `packages/*`: additional publishable packages when they have an independent public boundary.
+- `packages/sdk`: `@ensforge/sdk`. The Promise API (`.`) and the Effect API (`./effect`) mirror each other;
+  `src/internal/` holds the one implementation. Barrels, the exports maps and `src/internal/version.ts` are generated
+  by `pnpm codegen`.
+- `packages/*`: more publishable packages, each with its own public boundary (`@ensforge/contracts`,
+  `@ensforge/react`, as the rewrite adds them).
+- `scripts/`: the repository's tooling, one Effect CLI (`node scripts/bin.ts <command>`): checks, code generation,
+  release checks, and the ensforge oxlint rules (`scripts/oxlint/`).
+- `scratchpad/`: ad hoc probes: `scratchpad/<name>.ts`, run with `node`, deleted afterwards. Git ignores everything
+  there but its skeleton.
+- `.changeset/`: pending release notes.
+- `legacy/`: the 1.2.0 tree, kept only as a reference during the 1.3.0 rewrite. It is deleted before 1.3.0 ships.
+  Never import from it, edit it or fix it. Every tool ignores it.
 
-Dependencies must point inward toward `@ensforge/sdk`. Framework adapters may depend on the sdk; the
-sdk must not depend on React or application runtimes.
+Dependencies point inward toward `@ensforge/sdk`. Framework adapters may depend on the sdk; the sdk never depends on
+React or an application runtime.
 
 ## Commands
 
-- `pnpm check`: formatting, linting, type checking, builds, verify, bundle budgets and tests.
-- `pnpm format`: format the workspace with Oxfmt.
-- `pnpm changeset`: record a publishable package change.
+| Command              | What it does                                                                       |
+| -------------------- | ---------------------------------------------------------------------------------- |
+| `pnpm check`         | Everything CI runs, in order. Run it before every push.                            |
+| `pnpm typecheck`     | Type-check everything with tsrs (TypeScript 7 and Effect diagnostics)              |
+| `pnpm lint`          | oxlint with Effect's and ensforge's rules, then the scripts lint                   |
+| `pnpm format`        | Format with dprint (`format:check` only checks)                                    |
+| `pnpm test`          | Run every Vitest project once (`test:watch` for watch mode)                        |
+| `pnpm test:types`    | Type tests (`packages/*/typetest/*.tst.ts`) with tstyche                           |
+| `pnpm test:docs`     | Run the `ts import.meta.vitest` examples in TSDoc                                  |
+| `pnpm docs:check`    | Check TSDoc against the documentation rules                                        |
+| `pnpm circular`      | Fail on import cycles between modules                                              |
+| `pnpm codegen`       | Regenerate barrels, exports maps and version modules (`codegen:check` only checks) |
+| `pnpm build`         | `tsc -b`, then each package's build                                                |
+| `pnpm check:dist`    | Type-check the built declarations like a consumer                                  |
+| `pnpm pack:check`    | Pack each package and check it with publint and attw                               |
+| `pnpm release:build` | The publish build: `stripInternal` on, clean build, then `check:dist`              |
+| `pnpm changeset`     | Record a change to a published package                                             |
 
-Use the Klarity presets already configured at the workspace root. Packages build with TypeScript 7's
-`tsc` (`ensforge-dev build`, from `tools/cli`), which keeps `export * as` re-exports tree-shakeable; tsdown's
-unbundled output did not. Do not add Prettier, ESLint, Husky, lint-staged, tsup, or Rollup unless a
-demonstrated requirement cannot be met by the existing tools. Pin every external dependency in the
-pnpm catalog. Tool configs live in `.config/`; repository scripts are `ensforge-dev` commands in
-`tools/cli`, written with Effect.
+`pnpm typecheck:tsc` runs the official `tsc` and is for CI. Agents use `pnpm typecheck`.
 
-`tsc` is patched with the Effect language service (`@effect/tsgo`), so typecheck reports Effect
-diagnostics. Fix them in the code rather than silencing them; disable one with an
-`@effect-diagnostics-next-line` comment only when the flagged pattern is the point of the code.
-`pnpm install` also patches oxlint (`effect-tsgo patch --oxlint`): lint is type-aware and runs the
-`@effect/tsgo` oxlint presets, whose rules `tsc` does not run. Silence those the same way, with a
-one-line reason and `// oxlint-disable-next-line effecttsgo/<rule>` (an `@effect-diagnostics`
-comment for a rule `tsc` does not run fails typecheck as having no effect). Unstable and
-experimental APIs used on purpose are allowlisted per package (`allowedUnstableApis`,
-`allowedExperimentalApis` in its tsconfig).
+`pnpm release:build` edits `tsconfig.base.json` to turn `stripInternal` on. Run `git checkout tsconfig.base.json`
+after it locally.
+
+CI (`.github/workflows/ci.yml`) runs `Static`, `Commits`, `Types`, `Build` and `Unit` in parallel behind a `Gate`
+job. `Unit` runs on the Node in `.node-version` and on 22.19.0, the oldest Node the packages support. `Required` is
+the one check the ruleset needs.
+
+## Validation
+
+Use the narrowest validation that covers the change, then `pnpm check` before pushing:
+
+| Change                         | Validation                                                                   |
+| ------------------------------ | ---------------------------------------------------------------------------- |
+| Source or tests                | `pnpm lint:fix`, `pnpm format`, `pnpm test <file>`, `pnpm typecheck`         |
+| Public API                     | Also `pnpm docs:check`, and `pnpm codegen` when a module is added or removed |
+| Type-level behaviour           | `pnpm test:types <file>`, `pnpm typecheck`                                   |
+| TSDoc examples                 | `pnpm test:docs <file>`, `pnpm docs:check`                                   |
+| Exports, `package.json`, build | `pnpm build`, `pnpm check:dist`, `pnpm pack:check`                           |
+| Workflows                      | `uvx zizmor --offline --config .github/zizmor.yml .github`, `actionlint`     |
+| Docs only                      | `pnpm format`                                                                |
+
+Report every command you could not run.
+
+## Tooling
+
+Configuration lives at the root: `dprint.json`, `.oxlintrc.json`, `tsconfig.base.json` (compiler options and the
+Effect language service), `tsconfig.packages.json` and `tsconfig.tests.json` (project references),
+`vitest.config.ts`, `vitest.docs.ts`, `tstyche.json`, `jsdocs.config.json`, `lefthook.yml`, `commitlint.config.ts`.
+
+TypeScript is TypeScript 7 (tsgo), patched with the Effect language service by `pnpm install` (`effect-tsgo patch`),
+so `pnpm typecheck` reports Effect diagnostics. Fix what they flag. Silence one only when the flagged pattern is the
+point, for the next line only (`// @effect-diagnostics-next-line <rule>:off`). Unstable and experimental APIs used on
+purpose are allowlisted in `tsconfig.base.json`.
+
+oxlint is not type-aware. It runs Effect's own rules (`@effect-kit/oxc`): import modules (`effect/Effect`), not
+barrels; relative imports end in `.ts`; `Array<T>`, not `T[]`. The ensforge rules (`scripts/oxlint/`) keep the sdk's
+layers apart:
+
+- Only `src/internal/run.ts` runs effects (`ensforge/no-effect-run`).
+- A feature imports only its own or its ancestors' `internal/` (`ensforge/no-foreign-internal`).
+- The sdk never imports React, and `@ensforge/contracts` never imports Effect.
+
+Never disable a rule file-wide. `pnpm lint` passes `--disable-nested-config` so the configs under `legacy/` are never
+loaded.
+
+Packages export their source during development (`"./*": "./src/*.ts"`) and their build when published
+(`publishConfig.exports` → `dist`), so tests and type checks never need a build. Builds are `tsc -b` plus Babel's
+pure-call annotations, so bundlers tree-shake them like Effect.
+
+Editors: VS Code settings and extensions are in `.vscode/`, Zed settings in `.zed/`. Both format with dprint and lint
+with oxc.
+
+## Repository scripts
+
+Every repository script is a command of the Effect CLI in `scripts/`: `scripts/commands/<name>.ts`, registered in
+`scripts/cli.ts` and run as `node scripts/bin.ts <name>`. Root `package.json` scripts call it. No JavaScript under
+`scripts/`: `pnpm lint` fails on `.js`, `.mjs` and `.cjs` files there.
+
+- Keep commands thin: flags and wiring in the command, logic in exported functions that `scripts/test/` tests with
+  real temporary folders (`FileSystem.makeTempDirectoryScoped`).
+- Fail with the CLI's errors (`CheckFailed` for problems found, `ToolFailed` for a tool that failed). `scripts/bin.ts`
+  reports them and sets the exit code. Run other tools through the `Tools` service.
+- Add a command with its first real use, not before.
+
+## Dependencies
+
+- Every external dependency is pinned exactly in the `pnpm-workspace.yaml` catalog and referenced as `catalog:`.
+  Published packages write their peer ranges by hand (`"effect": "^4.2.1"`). `effect` is a peer of every library.
+- Take the newest release that is at least a day old. pnpm enforces this (`minimumReleaseAge`), except for `effect`,
+  `@effect/*`, `@effect-kit/*` and `devnet`.
+- Dependency install scripts are denied unless listed in `allowBuilds`.
+- Never add Prettier, ESLint, Husky, lint-staged, tsup, Rollup or Turborepo.
 
 ## Code guidelines
 
-These apply to all code: the SDK, HCA, React, contracts, tools and tests. Oxfmt does not insert
-logical blank lines; review grouping explicitly when writing code.
+Load the `effect-conventions` skill before writing or reviewing code.
 
-### Structure and naming
-
-- Name things for what they are in the domain, consistently across the repository: one name per
-  concept (`fixtures.byId`, `services.indexerUrl`), not synonyms per file.
-- Prefer Effect services (`Context.Service` with a static `layer`, methods built with
-  `Effect.fn`/`Effect.fnUntraced`) over free functions that take a client or instance as their
-  first argument. Shared behaviour belongs in a service other code yields. The one exception is
-  the packages' public actions and the internal modules behind them: they take the client first
-  (`Actions.record.get(ens, options)`), which keeps them tree-shakeable and shared by the Promise
-  and Effect APIs.
-- Use what exists before writing a helper: viem, Effect (`Predicate`, `Schema`, `Array`, …), the
-  SDK's own utilities (`Name.parse`, `CoinType`, `Role`), then the shared test services. When a
-  helper is missing and generally useful, add it to the package that owns the concept, with tests.
-- Keep each public action in its own action folder, following neighboring actions. Keep each file
-  to one responsibility.
-
-### Helpers and inlining
-
-- Inline one-off logic at its use site. Do not declare small helpers, constants or fixtures at the
-  top of a file when they are used once or twice in that file: a reader should not have to jump
-  around to follow a test or a function.
-- Extract only substantial logic, or logic reused across files, into a shared module with a
-  specific name; never into catch-all `utils`/`helpers` files.
-- Inline trivial wrappers: a function that only constructs an error, forwards a call, or wraps an
-  assertion (`const fails = (e) => expectFailure(e, …)`) adds navigation without clarifying intent.
-- Preserve existing public APIs when cleaning up.
-
-### Grouping and comments
-
-- Separate logical blocks with a blank line: setup, validation, execution (RPC or provider
-  work), state updates, assertions and result construction. Keep short, related declarations and
-  assertions together; do not add a blank line after every statement. Separate independent
-  functions and type declarations, keeping overloads and schema/type pairs together.
-- Use brief comments for non-obvious constraints, ordering or lifecycle decisions. Avoid comments
-  that repeat the code, section banners, roadmap phase labels, and manual reformatting of
-  generated artifacts.
-
-Defer HCA user documentation until the final documentation phase. Write it in `apps/docs`, not in
-package guides or action README files. Keep the existing research roadmap for implementation
-tracking.
+- Name things for what they are in the domain, consistently: one name per concept.
+- Use what exists before writing a helper: viem, Effect (`Array`, `String`, `Option`, `Schema`, `Predicate`, …),
+  `@ensforge/contracts`, then the sdk's own modules. Never create catch-all `utils` or `helpers`.
+- Inline one-off logic. Extract only substantial or reused logic into a specifically named module.
+- Separate logical blocks with a blank line (setup, validation, execution, result). dprint does not insert them.
+- Public functions declare their signatures explicitly, as Effect does.
+- Every export of a published package has TSDoc with `@since`, `@category` and `@stability`, and examples as
+  `**Example** (Title)` sections with a `ts import.meta.vitest` fence.
+- Comments explain why, not what.
 
 ## Tests
 
-- All tests live under `tests/`: unit tests in `tests/unit/<package>`, the chain, fuzz and
-  services lanes beside them. Unit tests reach package internals through the workspace-only
-  `@ensforge/<package>/internal/*` export.
-- Tests are Effect programs (`it.effect`, `layer(...)` from `@effect/vitest`). Call ensforge
-  through its Effect API (`yield* Actions.record.get(ens, options)`, `Actions` from
-  `@ensforge/sdk/effect` or `@ensforge/hca/effect`) and assert failures with `expectFailure`.
-  Reach the chain, wallets, gateways, indexers and bundlers through the shared test services; do
-  not write `Effect.promise`/`async` in tests. Only the conformance tests that compare the Promise
-  API with the Effect API call Promises.
-- Write the tests a behaviour needs: the documented contract, its failure cases and regressions.
-  Do not add tests that restate the implementation, check what the type checker already proves,
-  or assert the obvious.
-- See the Tests section of CONTRIBUTING.md for lanes, fixtures and the coverage ledger.
+Tests live in each package's `test/` folder, mirroring `src/`. They import the package by name and use
+`@effect/vitest` (`it.effect`, `assert`), never `vitest` directly. Write the tests a behaviour needs: the documented
+contract, its failure cases and regressions. Leave what the type checker proves to `typetest/`.
+
+The landmines rules are enforced: no test doubles, no fixed sleeps (`TestClock`, or await a signal), no polling
+races, and test file names (`*.test.ts`, fixtures `*.fixture.ts`, helpers `*.test-utils.ts`). Every test has 10 s
+(`testTimeout` in `vitest.config.ts`).
+
+- Unit tests live in `test/unit/` and run in the `@ensforge/sdk` project.
+- Internal modules are reached through the `tsconfig.tests.json` path aliases (`@ensforge/sdk/internal/...`), and
+  only when no public function carries the behaviour yet.
+- Tests that need a chain run only on the owner's `devnet` package.
+
+## Commits and pull requests
+
+Conventional Commits with kebab-case scopes (`feat(sdk): resolve avatars`). PRs merge with a merge commit, so every
+commit lands on `main`. commitlint checks each one (the commit-msg hook, and CI's `Commits` job), and the `PR title`
+workflow checks the title, which names the merge. Add a changeset for every change a consumer of a published package
+can observe.
 
 ## Docs
 
-Docs content lives in `apps/docs/content`. Reference pages are generated with `pnpm docs:generate`:
-never hand-edit a page marked `generated: true`; edit the JSDoc in the package source and
-regenerate. The full guide is `research/docs-research/04-writers-guide.md`. Core rules:
+Product docs live in `apps/docs` (added later in the rewrite). Package READMEs stay short and link to them. Write
+plain, short sentences with one fact per sentence. No marketing words, em dashes or exclamation marks. Take facts only
+from the source, the tests or a cited spec.
 
-- Use plain words in titles, headings and descriptions ("Get a name's address"). Explain an ENS term
-  once, where it first appears, and link the glossary.
-- Write short sentences with one fact per sentence. No marketing words, em dashes or exclamation
-  marks.
-- Explain every code block: what it does before it, and the important lines after it when not obvious.
-- Hand-written TypeScript blocks are `ts twoslash` with a `title`, and must compile.
-- Do not use Fumadocs `Steps` or `TypeTable`: use numbered `##` headings and Markdown tables.
-- Use Mermaid for flows and structures.
-- Take facts only from the source, the tests or a cited spec. Leave out what you cannot verify.
-- Default to the Promise API; show Effect only in the Advanced section and in reference tabs.
+## Skills
 
-# Learning more about Effect
+Installed globally (`npx skills add envoy1084/skills`). Repository-specific skills go in `.agents/skills/`.
 
-This repository uses the Effect TypeScript library.
+| Skill                 | Load it when                                               |
+| --------------------- | ---------------------------------------------------------- |
+| `effect-conventions`  | Writing, reviewing, documenting or testing any Effect code |
+| `package-development` | Adding, renaming or publishing a workspace package         |
+| `dependencies`        | Adding, upgrading or removing a dependency                 |
+| `changesets`          | A change affects a published package                       |
+| `testing-guidelines`  | Writing, changing or deleting a test                       |
 
-Before writing any Effect code, first read `node_modules/effect/AGENTS.md` **completely**, and follow
-the links in the file when required.
+## Learning more about Effect
 
-If you need to learn more about particular Effect APIs and concepts that the guide does not cover,
-search through the source code in `node_modules/effect/src`.
+Before writing Effect code, read `node_modules/effect/AGENTS.md` completely and follow its links when needed. For
+anything it does not cover, search `node_modules/effect/src`. Never rely on Effect v3 knowledge.
