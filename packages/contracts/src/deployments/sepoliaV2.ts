@@ -86,7 +86,10 @@ export const sepoliaV2 = {
       address: "0x85dd30ad2F0aB38a1e30512Ca086F2b64c37Ec2e",
       proxyLogic: "0x9F055d8fAec47A2255EEB6fEF42DaC3ee834aFB6"
     },
-    standaloneHcaFactory: "0x85dd30ad2F0aB38a1e30512Ca086F2b64c37Ec2e",
+    hcas: {
+      address: "0x85dd30ad2F0aB38a1e30512Ca086F2b64c37Ec2e",
+      proxyLogic: "0x9F055d8fAec47A2255EEB6fEF42DaC3ee834aFB6"
+    },
     wrapperRegistry: "0x85dd30ad2F0aB38a1e30512Ca086F2b64c37Ec2e",
     lockedMigrationController: "0x85dd30ad2F0aB38a1e30512Ca086F2b64c37Ec2e",
     hcaOwnerAndSessionValidator: "0x85dd30ad2F0aB38a1e30512Ca086F2b64c37Ec2e"

@@ -110,9 +110,9 @@ const v2GroupKeys = {
 // The factories of account-deployed proxies are objects; the rest are addresses.
 const verifiableFactoryKeys = {
   consumers: {
-    required: ["standaloneHcaFactory", "wrapperRegistry", "lockedMigrationController", "hcaOwnerAndSessionValidator"],
+    required: ["wrapperRegistry", "lockedMigrationController", "hcaOwnerAndSessionValidator"],
     optional: []
-  } satisfies Keys<Omit<V2VerifiableFactories, "resolvers" | "userRegistries">>,
+  } satisfies Keys<Omit<V2VerifiableFactories, "resolvers" | "userRegistries" | "hcas">>,
   factory: { required: ["address", "proxyLogic"], optional: [] } satisfies Keys<VerifiableFactory>
 } as const
 
@@ -227,10 +227,11 @@ export const profileIssues = (profile: Profile): ReadonlyArray<string> => {
     if (typeof factories !== "object" || factories === null) {
       issues.push("v2.verifiableFactories must be an object")
     } else {
-      const { resolvers, userRegistries, ...consumers } = factories as { readonly [key: string]: unknown }
+      const { resolvers, userRegistries, hcas, ...consumers } = factories as { readonly [key: string]: unknown }
       issues.push(
         ...groupIssues("v2.verifiableFactories.resolvers", resolvers, verifiableFactoryKeys.factory),
         ...groupIssues("v2.verifiableFactories.userRegistries", userRegistries, verifiableFactoryKeys.factory),
+        ...groupIssues("v2.verifiableFactories.hcas", hcas, verifiableFactoryKeys.factory),
         ...groupIssues("v2.verifiableFactories", consumers, verifiableFactoryKeys.consumers)
       )
     }

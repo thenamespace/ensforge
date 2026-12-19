@@ -92,7 +92,10 @@ export const mainnetV2 = {
       address: "0x6B9BCAAd92b05ED24D3e01950048B73E8633053F",
       proxyLogic: "0x573a82d5EB7C88d041056168678bF328fe3520c0"
     },
-    standaloneHcaFactory: "0x77510ba162dfeA3d8989E3f0928a691B345730D2",
+    hcas: {
+      address: "0x77510ba162dfeA3d8989E3f0928a691B345730D2",
+      proxyLogic: "0x8E77da0dAb32EfCc1C75e0Bd0e17680EBe0b1414"
+    },
     wrapperRegistry: "0x77510ba162dfeA3d8989E3f0928a691B345730D2",
     lockedMigrationController: "0x77510ba162dfeA3d8989E3f0928a691B345730D2",
     hcaOwnerAndSessionValidator: "0x77510ba162dfeA3d8989E3f0928a691B345730D2"

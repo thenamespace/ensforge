@@ -306,7 +306,7 @@ export interface V2VerifiableFactories {
   /** Factory of the UserRegistries an account deploys for its subnames. */
   readonly userRegistries: VerifiableFactory
   /** Factory `StandaloneHCAFactory` deploys HCAs through. */
-  readonly standaloneHcaFactory: Address
+  readonly hcas: VerifiableFactory
   /** Factory `WrapperRegistry` deploys the registries of migrated wrapped names through. */
   readonly wrapperRegistry: Address
   /** Factory `LockedMigrationController` deploys WrapperRegistries through. */

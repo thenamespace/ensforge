@@ -27,6 +27,12 @@ export * as Deployments from "./Deployments.ts"
 export * as Fuses from "./Fuses.ts"
 
 /**
+ * @stability unstable
+ * @since 1.3.0
+ */
+export * as HcaSession from "./HcaSession.ts"
+
+/**
  * @stability stable
  * @since 1.3.0
  */
@@ -37,3 +43,9 @@ export * as InterfaceIds from "./InterfaceIds.ts"
  * @since 1.3.0
  */
 export * as Roles from "./Roles.ts"
+
+/**
+ * @stability stable
+ * @since 1.3.0
+ */
+export * as VerifiableProxy from "./VerifiableProxy.ts"
