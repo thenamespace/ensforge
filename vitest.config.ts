@@ -62,7 +62,12 @@ const chain = (
   })
 
 // Tests on another declaration than Mainnet name it in their suffix.
-const declared = ["**/*.v1.chain.test.ts", "**/*.sepolia.chain.test.ts", "**/*.l2.chain.test.ts"]
+const declared = [
+  "**/*.v1.chain.test.ts",
+  "**/*.sepolia.chain.test.ts",
+  "**/*.l2.chain.test.ts",
+  "**/*.captured.chain.test.ts"
+]
 
 export default defineConfig({
   test: {
@@ -76,7 +81,8 @@ export default defineConfig({
       mergeConfig(chain("devnet", "Mainnet", ["test/chain/**/*.chain.test.ts"], 1), { test: { exclude: declared } }),
       chain("devnet-v1", "V1Live", ["test/chain/**/*.v1.chain.test.ts"], 2),
       chain("devnet-sepolia", "Sepolia", ["test/chain/**/*.sepolia.chain.test.ts"], 3),
-      chain("devnet-l2", "L2", ["test/chain/**/*.l2.chain.test.ts"], 4, 2)
+      chain("devnet-l2", "L2", ["test/chain/**/*.l2.chain.test.ts"], 4, 2),
+      chain("devnet-captured", "Captured", ["test/chain/**/*.captured.chain.test.ts"], 5, 1)
     ]
   }
 })

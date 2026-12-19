@@ -47,6 +47,7 @@ React or an application runtime.
 | `pnpm codegen`            | Regenerate barrels, exports maps and version modules (`codegen:check` only checks) |
 | `pnpm contracts:generate` | Regenerate the ABIs of `@ensforge/contracts` (`codegen:check` checks them too)     |
 | `pnpm devnet:artifacts`   | Re-derive the ENS devnet's contract artifacts (`codegen:check` checks them too)    |
+| `pnpm devnet:capture`     | Re-record the `Captured` devnet's mainnet and Sepolia state (needs the RPC URLs)   |
 | `pnpm build`              | `tsc -b`, then each package's build                                                |
 | `pnpm check:dist`         | Type-check the built declarations like a consumer                                  |
 | `pnpm pack:check`         | Pack each package and check it with publint and attw                               |
@@ -167,7 +168,8 @@ races, and test file names (`*.test.ts`, fixtures `*.fixture.ts`, helpers `*.tes
   only when no public function carries the behaviour yet.
 - Tests that need a chain run only on the owner's `devnet` package, as `packages/sdk/test/chain/**/*.chain.test.ts`
   in the `@ensforge/sdk/devnet` projects, against the declarations in `packages/sdk/test/devnet/`: `Mainnet`, or
-  `V1Live` and `Sepolia` for names ending in `.v1.chain.test.ts` and `.sepolia.chain.test.ts`. They need anvil
+  `V1Live` and `Sepolia` for names ending in `.v1.chain.test.ts` and `.sepolia.chain.test.ts`, and `Captured` (committed
+  mainnet and Sepolia state, with recorded gateway answers served by MSW) for `.captured.chain.test.ts`. They need anvil
   1.10.1. Run them from the repository root, so the plugin and `devnet state build` share `.devnet/cache`.
 - Chain tests read seeded name states from the fixtures (`packages/sdk/test/devnet/fixtures/`), selected with
   `l1.fixtures.byId`, `forCase`, `where` or `one`, never by registering their own names when a fixture exists. Each

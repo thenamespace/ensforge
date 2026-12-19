@@ -73,6 +73,7 @@
     "@types/node": "catalog:",
     "devnet": "catalog:",
     "effect": "catalog:",
+    "msw": "catalog:",
     "viem": "catalog:"
   },
   "engines": {

@@ -6,6 +6,7 @@ import { clean } from "./commands/clean.ts"
 import { codegenCommand } from "./commands/codegen.ts"
 import { contractsCommand } from "./commands/contracts.ts"
 import { devnetArtifacts } from "./commands/devnetArtifacts.ts"
+import { devnetCapture } from "./commands/devnetCapture.ts"
 import { distTypes } from "./commands/distTypes.ts"
 import { lint } from "./commands/lint.ts"
 import { networkWatch } from "./commands/networkWatch.ts"
@@ -22,6 +23,7 @@ export const cli = Command.make("scripts").pipe(
     codegenCommand,
     contractsCommand,
     devnetArtifacts,
+    devnetCapture,
     distTypes,
     lint,
     networkWatch,

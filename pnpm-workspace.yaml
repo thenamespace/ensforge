@@ -31,6 +31,7 @@ catalog:
   glob: "15.0.8"
   lefthook: "2.3.3"
   madge: "8.0.0"
+  msw: "3.0.11"
   oxlint: "1.98.0"
   publint: "0.3.25"
   # The devnet artifacts compile with the exact compilers of the ENS builds, so their bytecode matches.
