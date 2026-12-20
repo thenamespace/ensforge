@@ -1,10 +1,12 @@
 import { assert } from "@effect/vitest"
 import { Abis } from "@ensforge/contracts"
 import { Plan } from "@ensforge/sdk"
-import { Ensforge, PrimaryName, Write } from "@ensforge/sdk/effect"
+import { Ensforge, Hca, PrimaryName, Write } from "@ensforge/sdk/effect"
+import { innerCalls } from "@ensforge/sdk/internal/hca/calls"
 import { Devnet } from "devnet/effect"
 import { DevnetTest } from "devnet/vitest/effect"
 import * as Effect from "effect/Effect"
+import * as Result from "effect/Result"
 import { encodeFunctionData, http, labelhash, namehash } from "viem"
 import type { PrivateKeyAccount } from "viem/accounts"
 
@@ -200,5 +202,55 @@ DevnetTest.layer(Mainnet)("PrimaryName.set on the Mainnet devnet", (it) => {
         assert.deepStrictEqual(plan.steps.map((step) => [step.id, step.from]), [["write", "signer"]])
         assert.deepStrictEqual(plan.warnings.map((warning) => warning.code), ["PRIMARY_NAME_ROUTED_TO_SIGNER"])
       }))
+
+    it.effect("sets the signer's default name through its HCA, with the adapter's HCA entry point", () =>
+      Effect.gen(function*() {
+        const l1 = yield* Devnet.chain(Mainnet, "l1")
+        const { name } = yield* l1.fixtures.byId("records.v1")
+        const adapter = toDeployment(l1).v2?.contracts.defaultReverseRegistrarAdapter
+
+        const { hca, sent, primary } = yield* Effect.gen(function*() {
+          const hca = yield* Hca.predictAddress()
+          const sent = yield* Write.send(PrimaryName.set({ name, coin: "default" }), { via: Hca.route() })
+          const primary = yield* PrimaryName.get({ address: accounts.alice.address, coin: "default", verify: false })
+
+          return { hca, sent, primary }
+        }).pipe(Effect.provide(yield* signingAs(accounts.alice)))
+        const ran = sent.plan.calls.flatMap((call) =>
+          call.to === hca ? Result.getOrElse(innerCalls(call), () => []).map((inner) => inner.to) : []
+        )
+
+        assert.notInclude(sent.plan.warnings.map(({ code }) => code), "PRIMARY_NAME_ROUTED_TO_SIGNER")
+        assert.include(ran, adapter)
+        assert.strictEqual(primary, name)
+      }))
+
+    // P24: the adapters name only the owner the HCA factory certifies for the calling HCA.
+    it.effect(
+      "refuses an HCA naming an account other than its owner",
+      () =>
+        Effect.gen(function*() {
+          const l1 = yield* Devnet.chain(Mainnet, "l1")
+          const { name } = yield* l1.fixtures.byId("records.v1")
+          const adapter = toDeployment(l1).v2?.contracts.defaultReverseRegistrarAdapter ?? accounts.owner.address
+          const setForBob = {
+            to: adapter,
+            data: encodeFunctionData({
+              abi: Abis.v2.defaultReverseRegistrarAdapter,
+              functionName: "setNameWithHCA",
+              args: [accounts.bob.address, name]
+            }),
+            value: 0n
+          }
+
+          const error = yield* Effect.flip(Write.send(Hca.execute({ calls: [setForBob] }))).pipe(
+            Effect.provide(yield* signingAs(accounts.alice))
+          )
+
+          assert.strictEqual(`${error._tag}.${error.reason._tag}`, "AuthorizationError.NotApproved")
+          assert.include(error.message, "the HCA belongs to another account")
+        }),
+      { meta: { cases: ["P24"] } }
+    )
   })
 })

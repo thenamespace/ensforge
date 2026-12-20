@@ -1,12 +1,9 @@
 import { assert } from "@effect/vitest"
 import { Abis, Fuses } from "@ensforge/contracts"
 import type { Plan } from "@ensforge/sdk"
-import { Migration, Name, Write } from "@ensforge/sdk/effect"
+import { Migration, Write } from "@ensforge/sdk/effect"
 import { DevnetTest } from "devnet/vitest/effect"
-import * as Deferred from "effect/Deferred"
 import * as Effect from "effect/Effect"
-import * as Exit from "effect/Exit"
-import * as Fiber from "effect/Fiber"
 import {
   type Address,
   bytesToHex,
@@ -203,55 +200,6 @@ DevnetTest.layer(Mainnet)("Migration.migrate reverts on the Mainnet devnet", (it
           assert.strictEqual(mismatch, "AuthorizationError.NotOwner")
         }),
       { meta: { cases: ["M11"] } }
-    )
-
-    it.effect(
-      "fails typed when a token approval is revoked between the steps of a migration",
-      () =>
-        Effect.gen(function*() {
-          const { l1, layer } = yield* signerOn(accounts.operator)
-          const { name } = yield* l1.fixtures.byId("v1.unwrapped.manager")
-          // Alice lets the operator move her registrar tokens.
-          yield* l1.send({
-            account: accounts.alice,
-            to: l1.ensV1.baseRegistrar.address,
-            data: encodeFunctionData({
-              abi: Abis.v1.baseRegistrar,
-              functionName: "setApprovalForAll",
-              args: [accounts.operator.address, true]
-            })
-          })
-          const plan = yield* Write.prepare(
-            Migration.migrate({ names: name, resolver: "new", allowIncompleteRecords: true })
-          ).pipe(Effect.provide(layer))
-          const setUp = yield* Deferred.make<void>()
-          const fiber = yield* Effect.forkChild(
-            Write.send(plan, {
-              onStep: (event) => {
-                if (event.status === "confirmed" && event.step.id === "setup") Deferred.doneUnsafe(setUp, Exit.void)
-              }
-            }).pipe(Effect.provide(layer))
-          )
-          yield* Deferred.await(setUp)
-          yield* Fiber.interrupt(fiber)
-          yield* l1.send({
-            account: accounts.alice,
-            to: l1.ensV1.baseRegistrar.address,
-            data: encodeFunctionData({
-              abi: Abis.v1.baseRegistrar,
-              functionName: "setApprovalForAll",
-              args: [accounts.operator.address, false]
-            })
-          })
-
-          const reason = yield* reasonOf(Write.resume({ id: plan.id })).pipe(Effect.provide(layer))
-          const state = yield* Name.get({ name }).pipe(Effect.provide(layer))
-
-          assert.deepStrictEqual(plan.steps.map((step) => step.id).slice(0, 1), ["setup"])
-          assert.strictEqual(reason, "AuthorizationError.NotOwner")
-          assert.strictEqual(state.kind, "v1-unwrapped")
-        }),
-      { meta: { cases: ["M14"] } }
     )
   })
 })

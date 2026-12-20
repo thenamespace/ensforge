@@ -1,13 +1,27 @@
 import * as Abis from "@ensforge/contracts/Abis"
 import * as Arr from "effect/Array"
 import * as Effect from "effect/Effect"
+import * as Option from "effect/Option"
 import * as Order from "effect/Order"
-import { type Address, encodeAbiParameters, encodeFunctionData, getAbiItem, hexToBigInt, zeroAddress } from "viem"
+import * as Result from "effect/Result"
+import {
+  type Address,
+  encodeAbiParameters,
+  encodeFunctionData,
+  getAbiItem,
+  hexToBigInt,
+  isAddressEqual,
+  toHex,
+  zeroAddress
+} from "viem"
+import { packetToBytes } from "viem/ens"
 
 import * as ConfigError from "../../ConfigError.ts"
 import type * as EnsforgeError from "../../EnsforgeError.ts"
 import * as MigrationError from "../../MigrationError.ts"
 import type * as Plan from "../../Plan.ts"
+import { isSignerHca } from "../hca/account.ts"
+import { requireHca } from "../hca/deployment.ts"
 import { maxWrappedPerTransfer } from "./gas.ts"
 import type { Context, Contribution, Expectation, Inspection, Part } from "./model.ts"
 import { predictWrapperRegistry } from "./wrapperRegistry.ts"
@@ -120,6 +134,62 @@ export const transferParts = (
 }
 
 /**
+ * M27: the transfers of `moves` as `MigrationHelper.migrate` calls, for a migration routed through the signer's HCA.
+ * MigrationHelper certifies the HCA's owner with the HCA factory and moves the owner's tokens itself, so the owner
+ * approves MigrationHelper (the route's setup step), never the HCA. One call per depth, holder and batch of at most
+ * `maxWrappedPerTransfer` names: unwrapped names, unlocked and locked groups, and locked children grouped by their
+ * parent's DNS name. Each call is a `migrate` part at its names' depth.
+ *
+ * @internal
+ */
+export const helperParts = (
+  contracts: {
+    readonly migrationHelper: Address
+    readonly unlockedMigrationController: Address
+    readonly lockedMigrationController: Address
+  },
+  moves: ReadonlyArray<Move>
+): ReadonlyArray<Part> => {
+  // One batch has one holder: MigrationHelper moves each group with one NameWrapper transfer.
+  const groups = Arr.groupBy(moves, (move) => `${move.depth}:${move.holder.toLowerCase()}`)
+  const batches = Arr.flatMap(Object.values(groups), (group) => Arr.chunksOf(group, maxWrappedPerTransfer))
+  const parts = Arr.map(batches, ([first, ...rest]): Part => {
+    const batch = [first, ...rest]
+    const of = (kind: (move: Move) => boolean) => Arr.map(Arr.filter(batch, kind), (move) => move.data)
+    const nonEmpty = <A>(group: ReadonlyArray<A>) => group.length === 0 ? [] : [group]
+    const unlocked = (move: Move) => move.wrapped && isAddressEqual(move.target, contracts.unlockedMigrationController)
+    const locked = (move: Move) => move.wrapped && isAddressEqual(move.target, contracts.lockedMigrationController)
+    const children = Arr.filter(batch, (move) => move.wrapped && !unlocked(move) && !locked(move))
+    const byParent = Arr.groupBy(children, (move) => move.name.slice(move.name.indexOf(".") + 1))
+
+    return {
+      kind: "migrate",
+      name: first.name,
+      depth: first.depth,
+      calls: [{
+        to: contracts.migrationHelper,
+        data: encodeFunctionData({
+          abi: Abis.v2.migrationHelper,
+          functionName: "migrate",
+          args: [
+            of((move) => !move.wrapped),
+            nonEmpty(of(unlocked)),
+            nonEmpty(of(locked)),
+            Arr.map(Object.entries(byParent), ([parent, named]) => ({
+              parentName: toHex(packetToBytes(parent)),
+              groups: [Arr.map(named, (move) => move.data)]
+            }))
+          ]
+        }),
+        value: BigInt(0)
+      }]
+    }
+  })
+
+  return Arr.sort(parts, Order.mapInput(Order.Number, (each: Part) => each.depth))
+}
+
+/**
  * The registry a migrating name lands in: the ETHRegistry for a `.eth` second-level name, and its parent's
  * WrapperRegistry for a locked child, predicted when the parent moves in the same run (its WrapperRegistry is deployed
  * by the registry the parent lands in). `undefined` when the parent is on ENSv2 without one.
@@ -206,8 +276,13 @@ export const planMoves = Effect.fnUntraced(function*(
     })
   )
 
+  // Through the signer's own HCA, MigrationHelper moves the tokens; any other route's account moves them as an
+  // operator the signer approved.
+  const hca = Result.getSuccess(requireHca(reader.ens, reader.chainId))
+  const viaHelper = context.routed && Option.isSome(hca) && isSignerHca(hca.value, context.signer, context.sender)
+
   return {
-    parts: transferParts(v1, planned),
+    parts: viaHelper ? helperParts(v2.migration, planned) : transferParts(v1, planned),
     deploys: [],
     warnings: [],
     leftBehind: [],

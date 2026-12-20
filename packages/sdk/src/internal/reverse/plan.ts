@@ -1,10 +1,13 @@
 import * as Abis from "@ensforge/contracts/Abis"
 import * as Effect from "effect/Effect"
-import { type Address, isAddressEqual, namehash } from "viem"
+import * as Result from "effect/Result"
+import { type Address, encodeFunctionData, isAddressEqual, namehash, zeroAddress } from "viem"
 
 import type * as EnsforgeError from "../../EnsforgeError.ts"
 import type * as Plan from "../../Plan.ts"
 import { nonZero } from "../address.ts"
+import { isSignerHca } from "../hca/account.ts"
+import { requireHca } from "../hca/deployment.ts"
 import { readContract, readContractOrUndefined } from "../rpc/readContract.ts"
 import type { Reader } from "../rpc/reader.ts"
 import { defaultNameCall, ethClearCall, ethNameCalls, v1Contracts } from "./calls.ts"
@@ -39,7 +42,8 @@ export interface ReverseCalls {
  * - `"all"` sets like `"default"`, and clears both.
  *
  * Reverse registrars name `msg.sender`, so a route sending as another account cannot name the signer: those calls go
- * to the signer, with a warning.
+ * to the signer, with a warning. Through the signer's own HCA, the adapters' HCA entry points name the signer
+ * (`setNameWithHCA`, `claimWithHCA`); only setting an `addr.reverse` name has none, and goes to the signer.
  *
  * @internal
  */
@@ -55,6 +59,9 @@ export const reverseCalls = Effect.fnUntraced(function*(
 ): Effect.fn.Return<ReverseCalls, EnsforgeError.EnsforgeError> {
   const { target, signer, scope, name } = options
   const routedForSigner = !isAddressEqual(options.sender, signer) && isAddressEqual(target, signer)
+  const hca = Result.getOrUndefined(requireHca(reader.ens, reader.chainId))
+  // The adapters name the owner the HCA factory certifies for a calling HCA (`…WithHCA`).
+  const viaHca = routedForSigner && hca !== undefined && isSignerHca(hca, signer, options.sender)
   const sender = routedForSigner ? signer : options.sender
   const set = name !== ""
 
@@ -82,6 +89,39 @@ export const reverseCalls = Effect.fnUntraced(function*(
     }).pipe(Effect.map((stored) => stored ?? null))
   })
   const clearShadow = shadow !== undefined && (set ? shadow !== name : scope === "all")
+
+  // `addr.reverse` has no HCA entry point to set a name with: that one stays the signer's.
+  if (viaHca && !(scope === "eth" && set)) {
+    const v2 = reader.ens.deployment.v2?.contracts
+    if (v2 !== undefined) {
+      return {
+        calls: [
+          ...(scope === "eth" ? [] : [{
+            to: v2.defaultReverseRegistrarAdapter,
+            data: encodeFunctionData({
+              abi: Abis.v2.defaultReverseRegistrarAdapter,
+              functionName: "setNameWithHCA",
+              args: [target, name]
+            }),
+            value: BigInt(0)
+          }]),
+          ...(scope === "eth" || clearShadow
+            ? [{
+              to: v2.reverseRegistrarAdapter,
+              data: encodeFunctionData({
+                abi: Abis.v2.reverseRegistrarAdapter,
+                functionName: "claimWithHCA",
+                args: [target, zeroAddress]
+              }),
+              value: BigInt(0)
+            }]
+            : [])
+        ],
+        signerCalls: [],
+        warnings: []
+      }
+    }
+  }
 
   const calls = scope === "eth"
     ? set

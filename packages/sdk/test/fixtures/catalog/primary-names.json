@@ -226,7 +226,7 @@
         "primary",
         "hca"
       ],
-      "notApplicable": "ensforge never writes a reverse record through an HCA; the owner sets it (writes/hca.test.ts); the adapter HCA checks are contract-only"
+      "notes": "Owner mismatch is tested on the devnet. Untrusted deployment and a spoofed proxy slot are n/a: the devnet trusts only its own factory, and ensforge never writes the proxy slot, so only the contract can reach them"
     },
     {
       "id": "P25",

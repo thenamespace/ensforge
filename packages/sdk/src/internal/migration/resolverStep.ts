@@ -21,7 +21,7 @@ import { readContractOrUndefined } from "../rpc/readContract.ts"
 import { has } from "../wrapper/fuses.ts"
 import type { Context, Contribution, Inspection, Part } from "./model.ts"
 import { chunkByBytes, recordsToCopy, recordWrites } from "./recordCopy.ts"
-import { isDelegated, publicResolverCopy } from "./routedSteps.ts"
+import { delegateCall, isDelegated, publicResolverCopy } from "./routedSteps.ts"
 
 const migrationResolverDomain = keccak256(stringToHex("ensforge.migration.resolver"))
 
@@ -251,6 +251,7 @@ const resumeRecords = Effect.fnUntraced(function*(
     return noContribution(expectation)
   }
 
+  const delegated = yield* isDelegated(context, resolver, state.owner, inspection.node)
   if (given === undefined) {
     const served = yield* readRecordCopy(reader, resolver, inspection.parts, {
       texts: ["avatar", "description", "url"],
@@ -263,7 +264,19 @@ const resumeRecords = Effect.fnUntraced(function*(
       probe: false
     })
     if (Object.keys(served.changes).length > 0 || context.options.allowEmptyResolver === true) {
-      return noContribution(expectation)
+      // H12: an interrupted routed run copied the records but left the route's account their delegate.
+      return delegated
+        ? {
+          ...noContribution(expectation),
+          parts: [{
+            kind: "undelegate",
+            name,
+            depth: inspection.depth,
+            calls: [delegateCall(resolver, inspection.node, context.sender, false)],
+            from: "signer"
+          }]
+        }
+        : noContribution(expectation)
     }
 
     return yield* new MigrationError.MigrationError({
@@ -278,7 +291,6 @@ const resumeRecords = Effect.fnUntraced(function*(
     })
   }
 
-  const delegated = yield* isDelegated(context, resolver, state.owner, inspection.node)
   const routed = yield* publicResolverCopy(context, inspection, {
     resolver,
     owner: state.owner,
