@@ -219,7 +219,10 @@ export declare namespace Write {
    * @since 1.3.0
    */
   export interface Result<A> {
-    /** The write's own value, such as a deployed resolver's address. */
+    /**
+     * The write's own value, such as a deployed resolver's address. Some writes read it from their receipts, such as
+     * the names `Registration.register` registered.
+     */
     readonly value: A
     readonly plan: Plan.Plan
     /** The last transaction's hash. */
@@ -435,7 +438,9 @@ export declare namespace send {
      */
     readonly simulate?: boolean | undefined
     /**
-     * Confirmations to wait for on the last transaction. `0` resolves once every transaction is submitted.
+     * Confirmations to wait for on the last transaction. `0` resolves once every transaction is submitted, except for
+     * a write whose value is read from its receipts, such as `Registration.register`'s token ids: it still waits for
+     * each receipt.
      *
      * @default 1
      */

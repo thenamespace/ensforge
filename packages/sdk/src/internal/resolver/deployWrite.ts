@@ -1,5 +1,5 @@
 import * as Effect from "effect/Effect"
-import { type Address, getAddress, isAddress, maxUint256 } from "viem"
+import { type Address, maxUint256 } from "viem"
 import { getCode } from "viem/actions"
 
 import * as ConfigError from "../../ConfigError.ts"
@@ -10,6 +10,7 @@ import type * as Resolver from "../../Resolver.ts"
 import * as Role from "../../Role.ts"
 import * as WalletError from "../../WalletError.ts"
 import type * as Write from "../../Write.ts"
+import { requireAddress } from "../address.ts"
 import { fromViem } from "../errors/fromViem.ts"
 import { load } from "../name/load.ts"
 import { parts as toParts } from "../name/parts.ts"
@@ -18,19 +19,11 @@ import { authorize } from "../permission/check.ts"
 import { permissionExplainer } from "../permission/explainer.ts"
 import { make as makePlan } from "../plan/plan.ts"
 import { recordCalls } from "../records/write/calls.ts"
-import { blockOf, type Reader } from "../rpc/reader.ts"
+import { blockOf } from "../rpc/reader.ts"
 import { make as makeWrite } from "../write/write.ts"
 import { deployPermissionedResolver, type Grant, randomSalt, writersOf } from "./deploy.ts"
 
 const operation = "Resolver.deploy"
-
-const requireAddress = (reader: Reader, input: string, argument: string) =>
-  isAddress(input) ? Effect.succeed(getAddress(input)) : Effect.fail(
-    new InputError.InputError({
-      reason: new InputError.InvalidAddress({ input, detail: `\`${argument}\` is not an address` }),
-      ...reader.context
-    })
-  )
 
 /** @internal */
 export const deploy = (
@@ -73,10 +66,12 @@ export const deploy = (
 
       // Through a route, the route's account sends `deployProxy` (H5): the address and the grants follow it.
       const sender = (yield* context.sender) ?? signer
-      const owner = options.owner === undefined ? signer : yield* requireAddress(reader, options.owner, "owner")
+      const owner = options.owner === undefined
+        ? signer
+        : yield* Effect.fromResult(requireAddress(options.owner, "owner", reader.context))
       const grants = yield* Effect.forEach(options.grants ?? [], (grant) =>
         Effect.gen(function*(): Effect.fn.Return<Grant, EnsforgeError.EnsforgeError> {
-          const account = yield* requireAddress(reader, grant.account, "grants.account")
+          const account = yield* Effect.fromResult(requireAddress(grant.account, "grants.account", reader.context))
           if (typeof grant.roles !== "bigint") {
             return { account, roleBitmap: yield* Effect.fromResult(Role.from(grant.roles, "resolver")) }
           }

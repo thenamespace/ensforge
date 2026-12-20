@@ -197,6 +197,15 @@ export const revertMap: { readonly [errorName: string]: Mapper } = {
   WrappedOwnerMismatch: notOwner,
   PermissionDenied: notOwner,
   ERC1155MissingApprovalForAll: notApproved,
+  // A contract owner without `onERC1155Received` cannot hold the name's token.
+  ERC1155InvalidReceiver: (args, where) =>
+    input(
+      new InputError.InvalidAddress({
+        input: args[0],
+        detail: "the owner's code does not accept ERC-1155 tokens",
+        cause: where.cause
+      })
+    ),
   UnauthorizedNamer: notApproved,
   NotApprovedOperator: notApproved,
   HCADeploymentNotTrusted: (_, where) =>

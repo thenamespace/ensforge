@@ -170,6 +170,9 @@ export interface Warning {
  * - `PRIMARY_NAME_ROUTED_TO_SIGNER`: a route cannot set this primary name, so the signer sends that step.
  * - `RESOLVER_ROLES_PARTIAL`: the account holds only some of the resolver's roles.
  * - `RESOLVER_SHARING_UNCHECKED`: ensforge could not check whether other names share the resolver.
+ * - `NAME_NORMALIZED`: normalization changed a name, and the plan writes the normalized one.
+ * - `COMMITMENT_RECOMMITTED`: a registration's earlier commitment expired, so the plan commits again.
+ * - `NAME_ALREADY_RENEWED`: a name already expires at or after the renewal's `until`, so it is not renewed.
  *
  * @stability stable
  * @category models
@@ -181,6 +184,9 @@ export type WarningCode =
   | "PRIMARY_NAME_ROUTED_TO_SIGNER"
   | "RESOLVER_ROLES_PARTIAL"
   | "RESOLVER_SHARING_UNCHECKED"
+  | "NAME_NORMALIZED"
+  | "COMMITMENT_RECOMMITTED"
+  | "NAME_ALREADY_RENEWED"
 
 /**
  * A cost of sending the plan, beyond the calls' own values.

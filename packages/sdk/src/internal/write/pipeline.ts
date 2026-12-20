@@ -1,6 +1,7 @@
 import * as Effect from "effect/Effect"
 import * as Result from "effect/Result"
 import { type Account, type Address, isAddressEqual } from "viem"
+import { waitForTransactionReceipt } from "viem/actions"
 
 import type * as Ensforge from "../../Ensforge.ts"
 import type * as EnsforgeError from "../../EnsforgeError.ts"
@@ -9,6 +10,7 @@ import * as PlanError from "../../PlanError.ts"
 import type * as Write from "../../Write.ts"
 import { clientOf } from "../ensforge/ensforge.ts"
 import { addressOf } from "../ensforge/wallet.ts"
+import { fromViem } from "../errors/fromViem.ts"
 import { make as makeReader, on } from "../rpc/reader.ts"
 import { explain } from "./explain.ts"
 import { getProgress } from "./progress.ts"
@@ -116,7 +118,7 @@ export const estimateGas = Effect.fnUntraced(function*(
 
 const sendPrepared = Effect.fnUntraced(function*(
   ens: Ensforge.Ensforge,
-  { explanation, plan, value }: Prepared,
+  { confirm, explanation, plan, value }: Prepared,
   options: SendOptions,
   resumed?: Plan.Progress
 ): Effect.fn.Return<Write.Write.Result<unknown>, EnsforgeError.EnsforgeError> {
@@ -157,8 +159,23 @@ const sendPrepared = Effect.fnUntraced(function*(
     Effect.catch((error) => Effect.flatMap(explain(error, plan, reader, explanation), Effect.fail))
   )
 
+  // Only the last transaction of each group was waited for; a value read from receipts needs every one.
+  const confirmed = confirm === undefined ? value : yield* Effect.flatMap(
+    Effect.forEach(sent.hashes, (hash) => {
+      const known = sent.receipts.find((receipt) => receipt.transactionHash === hash)
+
+      return known === undefined
+        ? Effect.tryPromise({
+          try: () => waitForTransactionReceipt(target.client, { hash }),
+          catch: (cause) => fromViem(cause, { ...context, functionName: "eth_getTransactionReceipt" })
+        })
+        : Effect.succeed(known)
+    }),
+    (receipts) => confirm({ receipts, reader })
+  )
+
   return {
-    value,
+    value: confirmed,
     plan,
     // An off-chain step has no transaction; a plan of only those has no hash.
     hash: sent.hashes.at(-1) ?? "0x",

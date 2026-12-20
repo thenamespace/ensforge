@@ -12,7 +12,7 @@ import { isPlan } from "../plan/schema.ts"
 import { make as makeReader } from "../rpc/reader.ts"
 import type { Explanation } from "./explain.ts"
 import { context as routeContext, routeOf } from "./route.ts"
-import { definitionOf } from "./write.ts"
+import { type Confirmed, definitionOf } from "./write.ts"
 
 /**
  * What the pipeline takes: a write, writes to send as one plan, or a plan prepared before.
@@ -30,6 +30,10 @@ export interface Prepared {
   readonly plan: Plan.Plan
   readonly value: unknown
   readonly explanation: Explanation
+  /** Reads the value again from the receipts, for writes whose value only they know (`Definition.confirmed`). */
+  readonly confirm?:
+    | ((input: Omit<Confirmed<unknown>, "value" | "plan">) => Effect.Effect<unknown, EnsforgeError.EnsforgeError>)
+    | undefined
 }
 
 const noExplanation: Explanation = { explainers: [], contractKind: undefined }
@@ -101,10 +105,21 @@ export const planInput = Effect.fnUntraced(function*(
   }
   const values = definitions.map((definition, index) => definition.value(plans[index] ?? first))
   const kinds = new Set(definitions.map((definition) => definition.contractKind))
+  const confirm = definitions.every((definition) => definition.confirmed === undefined)
+    ? undefined
+    : (input: Omit<Confirmed<unknown>, "value" | "plan">) =>
+      Effect.map(
+        Effect.forEach(definitions, (definition, index) =>
+          definition.confirmed === undefined
+            ? Effect.succeed(values[index])
+            : definition.confirmed({ ...input, plan: plans[index] ?? first, value: values[index] })),
+        (confirmed) => tuple ? confirmed : confirmed[0]
+      )
 
   return {
     plan,
     value: tuple ? values : values[0],
+    confirm,
     explanation: {
       explainers: definitions.flatMap((definition) => definition.explain ?? []),
       // One kind names roles right for every call; writes to different kinds keep the kindless translation.

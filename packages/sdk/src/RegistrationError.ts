@@ -68,9 +68,13 @@ export class CommitmentTooOld extends Data.TaggedError("CommitmentTooOld")<
  * @category errors
  * @since 1.3.0
  */
-export class CommitmentExists
-  extends Data.TaggedError("CommitmentExists")<EnsforgeError.ReasonFields & { readonly commitment?: Hex | undefined }>
-{
+export class CommitmentExists extends Data.TaggedError("CommitmentExists")<
+  EnsforgeError.ReasonFields & {
+    readonly commitment?: Hex | undefined
+    /** When the commitment can be revealed, when known: a UI can show when to register. */
+    readonly readyAt?: bigint | undefined
+  }
+> {
   readonly code = "COMMITMENT_EXISTS"
   readonly isRetryable: boolean = false
   readonly hint: string = "Wait for the existing commitment, or register with it."

@@ -2,7 +2,7 @@ import type * as Effect from "effect/Effect"
 import * as Inspectable from "effect/Inspectable"
 import * as Pipeable from "effect/Pipeable"
 import * as Predicate from "effect/Predicate"
-import type { Address } from "viem"
+import type { Address, TransactionReceipt } from "viem"
 
 import type * as Ensforge from "../../Ensforge.ts"
 import type * as EnsforgeError from "../../EnsforgeError.ts"
@@ -36,6 +36,22 @@ export interface PlanContext {
 }
 
 /**
+ * What a write's `confirmed` reads once its plan is sent.
+ *
+ * @internal
+ */
+export interface Confirmed<A> {
+  /** The write's own plan, before a merge or a route rewrote it. */
+  readonly plan: Plan.Plan
+  /** What `value` returned for it. */
+  readonly value: A
+  /** The receipt of every transaction the send made, in order. */
+  readonly receipts: ReadonlyArray<TransactionReceipt>
+  /** Reads on the plan's chain at its latest block. */
+  readonly reader: Reader
+}
+
+/**
  * How a write becomes a plan, and what it returns once sent.
  *
  * @internal
@@ -45,6 +61,11 @@ export interface Definition<A, E extends EnsforgeError.EnsforgeError> {
   readonly plan: (context: PlanContext) => Effect.Effect<Plan.Plan, E>
   /** What the write returns beyond hashes, read from its own plan. */
   readonly value: (plan: Plan.Plan) => A
+  /**
+   * What the write returns once sent, when only the receipts or the state after them know it, such as a registered
+   * name's token id. `value` gives what is known before; a resumed send returns nothing.
+   */
+  readonly confirmed?: ((input: Confirmed<A>) => Effect.Effect<A, EnsforgeError.EnsforgeError>) | undefined
   /**
    * Explains a revert of the write's plan, in simulation or when sent, before the generic explanations: tried in
    * order, the first `Some` wins (`internal/write/explain.ts`).
@@ -74,7 +95,8 @@ export const isWrite = (u: unknown): u is Write.Write.Any => Predicate.hasProper
 export const make = <A, E extends EnsforgeError.EnsforgeError>(definition: Definition<A, E>): Write.Write<A, E> => {
   const self = Object.create(Proto)
   self.operation = definition.operation
-  definitions.set(self, definition)
+  // `confirmed` takes the value it returns, so the definition is invariant in `A`; the pipeline keeps the pair.
+  definitions.set(self, definition as unknown as Definition<unknown, EnsforgeError.EnsforgeError>)
 
   return self
 }

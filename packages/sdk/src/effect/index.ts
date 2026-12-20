@@ -156,6 +156,12 @@ export * as Records from "./Records.ts"
  * @stability stable
  * @since 1.3.0
  */
+export * as Registration from "./Registration.ts"
+
+/**
+ * @stability stable
+ * @since 1.3.0
+ */
 export * as RegistrationError from "./RegistrationError.ts"
 
 /**
