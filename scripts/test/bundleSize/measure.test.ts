@@ -20,7 +20,9 @@ const workspace = Effect.gen(function*() {
     }),
     "dist/index.js": `export const small = () => 1\nexport const large = () => import("./large.js")`,
     "dist/large.js": `export const text = ${JSON.stringify("a large module ".repeat(200))}`,
-    "dist/Other.js": `export const other = 2`
+    "dist/Other.js": `export const other = 2`,
+    "dist/Account.js":
+      `import { toSmartAccount } from "viem/account-abstraction"\nexport const account = () => toSmartAccount\nexport const chains = () => import("viem/chains")`
   }
   for (const [file, content] of Object.entries(files)) {
     yield* fs.makeDirectory(path.dirname(path.join(dir, file)), { recursive: true })
@@ -60,6 +62,15 @@ describe("measure", () => {
       assert.strictEqual(small.lazy, 0)
       assert.isAbove(lazy.lazy, 0)
       assert.isBelow(small.initial, 100)
+    }).pipe(Effect.provide(NodeServices.layer)))
+
+  it.effect("lists the left-out modules the up-front code imports, not those it imports on demand", () =>
+    Effect.gen(function*() {
+      const { root } = yield* workspace
+
+      const size = yield* measure(root, `export { account, chains } from "@scope/demo/Account"`)
+
+      assert.deepStrictEqual(size.external, ["viem/account-abstraction"])
     }).pipe(Effect.provide(NodeServices.layer)))
 
   it.effect("fails for an import the package does not publish", () =>

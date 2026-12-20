@@ -18,10 +18,14 @@ const Manifest = Schema.fromJsonString(Schema.Struct({
   }))
 }))
 
-/** Gzipped, minified bytes of a scenario: what an app loads up front, and what it loads on demand. */
+/**
+ * Gzipped, minified bytes of a scenario: what an app loads up front, and what it loads on demand. `external` lists the
+ * modules left out of the bundle (`viem` and its subpaths) that the up-front code imports.
+ */
 export interface Size {
   readonly initial: number
   readonly lazy: number
+  readonly external: ReadonlyArray<string>
 }
 
 /**
@@ -103,6 +107,7 @@ export const measure = Effect.fn("measure")(function*(root: string, source: stri
 
   const chunks = new Map(Arr.flatMap(result.output, (file) => file.type === "chunk" ? [[file.fileName, file]] : []))
   const initial = new Set<string>()
+  const external = new Set<string>()
   const pending = Arr.filter([...chunks.values()], (chunk) => chunk.isEntry)
   for (let chunk = pending.pop(); chunk !== undefined; chunk = pending.pop()) {
     if (initial.has(chunk.fileName)) continue
@@ -110,7 +115,8 @@ export const measure = Effect.fn("measure")(function*(root: string, source: stri
     initial.add(chunk.fileName)
     for (const imported of chunk.imports) {
       const next = chunks.get(imported)
-      if (next !== undefined) pending.push(next)
+      if (next === undefined) external.add(imported)
+      else pending.push(next)
     }
   }
 
@@ -119,6 +125,7 @@ export const measure = Effect.fn("measure")(function*(root: string, source: stri
 
   return {
     initial: gzipped([...initial]),
-    lazy: gzipped(Arr.filter([...chunks.keys()], (file) => !initial.has(file)))
+    lazy: gzipped(Arr.filter([...chunks.keys()], (file) => !initial.has(file))),
+    external: Arr.sort([...external], Order.String)
   } satisfies Size
 })
