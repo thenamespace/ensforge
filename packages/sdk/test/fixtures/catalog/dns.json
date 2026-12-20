@@ -180,6 +180,25 @@
         "dns"
       ],
       "bug": true
+    },
+    {
+      "id": "D20",
+      "title": "Name under a TLD with its own ENS integration (`.box`, `.art`): the TLD node has another owner than the DNS registrar",
+      "component": "DNSRegistrar",
+      "expected": "`proveAndClaim` reverts `PreconditionNotMet`; not importable (apps-monorepo `portal/src/features/dns-import/queries/getDnsTldStatus.ts`)",
+      "domains": [
+        "dns"
+      ],
+      "bug": true
+    },
+    {
+      "id": "D21",
+      "title": "Import sent by an account other than the DNS owner, with and without a resolver",
+      "component": "DNSRegistrar",
+      "expected": "`proveAndClaim` gives the name to the DNS owner; `proveAndClaimWithResolver` reverts `PermissionDenied` (ens-contracts `DNSRegistrar.sol`)",
+      "domains": [
+        "dns"
+      ]
     }
   ]
 }

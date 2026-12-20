@@ -482,6 +482,8 @@ export const revertMap: { readonly [errorName: string]: Mapper } = {
   TLDNotPublic: (_, where) => dns(new DnsError.TldNotPublic({ cause: where.cause })),
   InvalidPublicSuffix: (_, where) => dns(new DnsError.TldNotPublic({ cause: where.cause })),
   StaleProof: (_, where) => dns(new DnsError.ProofStale({ cause: where.cause })),
+  // DNSRegistrar's only use: a domain above the name is owned by neither it nor a registrar it replaced.
+  PreconditionNotMet: (_, where) => dns(new DnsError.TldNotManaged({ cause: where.cause })),
   NoOwnerRecordFound: (_, where) => dns(new DnsError.DnsRecordMissing({ cause: where.cause })),
   InvalidClass: dnssecProofFailed,
   InvalidLabelCount: dnssecProofFailed,

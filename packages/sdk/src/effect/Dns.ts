@@ -7,7 +7,7 @@
  */
 import * as Effect from "effect/Effect"
 
-import type * as Root from "../Dns.ts"
+import * as Root from "../Dns.ts"
 import type * as EnsforgeError from "../EnsforgeError.ts"
 import * as reads from "../internal/dns/get.ts"
 import { Ensforge } from "./Ensforge.ts"
@@ -121,3 +121,12 @@ export const getRecords = (
   options: Root.getRecords.Parameters
 ): Effect.Effect<Root.getRecords.Result, EnsforgeError.EnsforgeError, Ensforge> =>
   Effect.flatMap(Ensforge, (ens) => reads.getRecords(ens, options))
+
+/**
+ * Imports a DNS name into ENSv1 with a DNSSEC proof of its `_ens` TXT record; see `Dns.claim` in the Promise API.
+ *
+ * @stability stable
+ * @category writing
+ * @since 1.3.0
+ */
+export const claim: typeof Root.claim = Root.claim

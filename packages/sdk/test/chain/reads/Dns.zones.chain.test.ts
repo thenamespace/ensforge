@@ -214,22 +214,26 @@ DevnetTest.layer(Mainnet)("DNS names whose zones the devnet's DNSSEC gateway pro
   )
 
   it.effect(
-    "lets a name under a listed public suffix of two labels be claimed, and reports one under no suffix unsupported",
+    "lets a name under a listed public suffix of two labels be claimed, and reports one under no suffix, or under a TLD "
+      + "with its own integration, unsupported",
     () =>
       Effect.gen(function*() {
         const { l1, layer } = yield* mainnetClient
         const listed = yield* l1.fixtures.byId("dns.public-suffix.multi-label")
         const unlisted = yield* l1.fixtures.byId("dns.public-suffix.unlisted")
+        const custom = yield* l1.fixtures.byId("dns.custom-tld")
 
-        const [claimable, unsupported] = yield* Effect.all([
-          Dns.getStatus({ name: listed.name }),
-          Dns.getStatus({ name: unlisted.name })
-        ]).pipe(Effect.provide(layer))
+        const statuses = yield* Effect.forEach([listed, unlisted, custom], ({ name }) => Dns.getStatus({ name })).pipe(
+          Effect.provide(layer)
+        )
 
-        assert.deepStrictEqual([claimable.dnsOwner, claimable.action], [accounts.alice.address, "claim"])
-        assert.deepStrictEqual([unsupported.dnsOwner, unsupported.action], [accounts.alice.address, "unsupported"])
+        assert.deepStrictEqual(statuses.map(({ dnsOwner, proofValid, action }) => [dnsOwner, proofValid, action]), [
+          [accounts.alice.address, true, "claim"],
+          [accounts.alice.address, true, "unsupported"],
+          [accounts.alice.address, true, "unsupported"]
+        ])
       }),
-    { meta: { cases: ["H21", "H22"] } }
+    { meta: { cases: ["H21", "H22", "D20"] } }
   )
 
   it.effect(

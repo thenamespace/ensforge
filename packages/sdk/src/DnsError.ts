@@ -93,13 +93,34 @@ export class TldNotPublic extends Data.TaggedError("TldNotPublic")<EnsforgeError
 }
 
 /**
+ * A domain above the name belongs to someone other than the DNS registrar: its top-level domain runs its own ENS
+ * integration (`.box`, `.art`), so the registrar cannot import names under it (`PreconditionNotMet`).
+ *
+ * **Details**
+ *
+ * Code `TLD_NOT_MANAGED`. Retrying fails the same way.
+ *
+ * @stability stable
+ * @category errors
+ * @since 1.3.0
+ */
+export class TldNotManaged extends Data.TaggedError("TldNotManaged")<EnsforgeError.ReasonFields> {
+  readonly code = "TLD_NOT_MANAGED"
+  readonly isRetryable: boolean = false
+  readonly hint: string = "Names under it are claimed through the top-level domain's own integration."
+  override get message(): string {
+    return internal.withDetail("The DNS registrar does not manage the top-level domain", this.detail)
+  }
+}
+
+/**
  * The reason behind a `DnsError`.
  *
  * @stability stable
  * @category models
  * @since 1.3.0
  */
-export type Reason = DnsRecordMissing | DnssecProofFailed | ProofStale | TldNotPublic
+export type Reason = DnsRecordMissing | DnssecProofFailed | ProofStale | TldNotPublic | TldNotManaged
 
 /**
  * The DNS name could not be proven or imported. Fix its DNS records, or fetch a fresh proof.

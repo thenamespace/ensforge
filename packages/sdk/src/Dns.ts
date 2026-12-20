@@ -4,19 +4,27 @@
  *
  * **Gotchas**
  *
- * - DNSSEC proofs come from ENSIP-17 gateways. Only `Dns.getStatus` verifies them on-chain.
- * - Since the root zone's key rollover (October 2026), the root signs with a key the DNSSEC oracles on mainnet and
- *   Sepolia do not anchor, so no proof verifies there until ENS adds it. `Dns.getStatus` reports
- *   `action: "proof-invalid"`.
+ * - DNSSEC proofs come from ENSIP-17 gateways. Only `Dns.getStatus` and `Dns.claim` verify them on-chain.
+ * - Since the root zone's key rollover (October 2026), the root signs with a key Sepolia's DNSSEC oracle does not
+ *   anchor, so no proof verifies there until ENS adds it: `Dns.getStatus` reports `action: "proof-invalid"`. Mainnet's
+ *   oracle anchors both keys.
  *
  * @stability stable
  * @since 1.3.0
  */
 import type { Address, Hex } from "viem"
 
+import type * as AuthorizationError from "./AuthorizationError.ts"
+import type * as ConfigError from "./ConfigError.ts"
+import type * as DnsError from "./DnsError.ts"
 import type * as Ensforge from "./Ensforge.ts"
+import type * as GatewayError from "./GatewayError.ts"
+import type * as InputError from "./InputError.ts"
 import * as reads from "./internal/dns/get.ts"
 import { run } from "./internal/run.ts"
+import * as writes from "./internal/write/write.ts"
+import type * as WalletError from "./WalletError.ts"
+import type * as Write from "./Write.ts"
 
 /**
  * One signed RRSet of a DNSSEC proof, as DNSSEC gateways return it and `DNSRegistrar` takes it: the RRSIG data
@@ -60,9 +68,9 @@ export interface Proof {
  * - `claim`: import it, or import it again to move it to the address in its TXT record.
  * - `set-txt-record`: add a TXT record `_ens.<name>` with the value `a=<address>` to the DNS zone.
  * - `proof-invalid`: the TXT record exists, but its DNSSEC proof does not verify on-chain, or was signed before the
- *   proof the name was last imported with, which the DNS registrar refuses.
- * - `unsupported`: the DNS registrar imports no names under the name's parent, which is not on its public suffix
- *   list (such as a TLD ENS does not support).
+ *   one the DNS registrar holds for one of its record sets, which the registrar refuses.
+ * - `unsupported`: the DNS registrar imports no names under the name's parent: it is not on its public suffix list
+ *   (such as a TLD ENS does not support), or a domain above the name runs its own ENS integration (`.box`).
  *
  * @stability stable
  * @category models
@@ -162,8 +170,10 @@ export interface GatewayOptions extends GatewayParameters {
  *
  * - It compares the name's ENSv1 registry owner with the address in its `_ens` TXT record, and verifies the record's
  *   DNSSEC proof against the deployment's DNSSEC oracle. `action` is the next step.
- * - A proof that does not verify, or is older than the one the name was imported with, is `action: "proof-invalid"`,
- *   not an error. A name whose parent is not on the DNS registrar's public suffix list is `action: "unsupported"`.
+ * - A proof that does not verify, or is older than one the DNS registrar holds, is `action: "proof-invalid"`, not an
+ *   error. A name whose parent is not on the DNS registrar's public suffix list, or under a TLD with its own ENS
+ *   integration, is `action: "unsupported"`. A claim these checks allow is simulated, so `"claim"` means it would
+ *   succeed now.
  * - Gasless DNS names (`ENS1` TXT records) resolve without importing; see `Dns.getOffchainResolver`.
  * - Fails with `InputError` (`InvalidName`) for a name outside DNS, such as a `.eth` name, and with `ConfigError`
  *   (`UnsupportedOnDeployment`) without a DNSSEC gateway, before any request. Fails with `GatewayError` when no
@@ -186,6 +196,84 @@ export interface GatewayOptions extends GatewayParameters {
  */
 export const getStatus = (ens: Ensforge.Ensforge, options: GatewayOptions): Promise<Status> =>
   run(reads.getStatus(ens, options), options)
+
+/**
+ * Types of `Dns.claim`.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+export declare namespace claim {
+  /**
+   * The DNS name to import, and what it is imported with.
+   *
+   * @stability stable
+   * @category models
+   * @since 1.3.0
+   */
+  export interface Options extends GatewayParameters {
+    /**
+     * The resolver the name gets, or `null` for none. Only the DNS owner may set one.
+     *
+     * @default the deployment's ENSv1 PublicResolver when the sender is the DNS owner, otherwise none
+     */
+    readonly resolver?: string | null | undefined
+    /** The ETH address the name resolves to, written on its resolver after the claim. Only the DNS owner may set one. */
+    readonly address?: string | undefined
+  }
+
+  /**
+   * The failures of `Dns.claim`'s plan and its known reverts.
+   *
+   * @stability stable
+   * @category models
+   * @since 1.3.0
+   */
+  export type ErrorType =
+    | DnsError.DnsError
+    | InputError.InputError
+    | AuthorizationError.AuthorizationError
+    | ConfigError.ConfigError
+    | GatewayError.GatewayError
+    | WalletError.WalletError
+}
+
+/**
+ * Imports a DNS name into ENSv1 with a DNSSEC proof of its `_ens` TXT record, which names its owner.
+ *
+ * **Details**
+ *
+ * - Making the write sends nothing: send it with `Write.send`, alone or with other writes.
+ * - The DNS registrar gives the name to the address in the TXT record, whoever sends the claim, so anyone may import
+ *   a name, or import it again to follow a changed record.
+ * - Sent by the DNS owner, the name also gets a resolver (the ENSv1 PublicResolver unless `resolver` says otherwise)
+ *   and, with `address`, its ETH address.
+ * - Before planning it checks the name as `Dns.getStatus` does, and fails with `DnsError`: `DnsRecordMissing` without
+ *   the TXT record, `DnssecProofFailed` or `ProofStale` for a proof the registrar refuses, `TldNotPublic` or
+ *   `TldNotManaged` for a name it cannot import. A `resolver` or `address` from another sender than the DNS owner fails
+ *   with `AuthorizationError` (`NotApproved`).
+ *
+ * **Example** (Importing a DNS name)
+ *
+ * ```ts import.meta.vitest
+ * import { Dns, Write } from "@ensforge/sdk"
+ *
+ * const write = Dns.claim({ name: "example.com", address: "0xb8c2C29ee19D8307cb7255e1Cd9CbDE883A267d5" })
+ *
+ * write.operation // => "Dns.claim"
+ * Write.isWrite(write) // => true
+ * ```
+ *
+ * @stability stable
+ * @category writing
+ * @since 1.3.0
+ */
+export const claim = (options: claim.Options): Write.Write<void, claim.ErrorType> =>
+  writes.lazy(
+    "Dns.claim",
+    options,
+    () => import("./internal/dns/claim.ts").then((planner) => planner.claim(options))
+  ) as Write.Write<void, claim.ErrorType>
 
 /**
  * Fetches the DNSSEC proof of a DNS name's `_ens` TXT record.

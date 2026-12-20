@@ -1,5 +1,5 @@
 import * as Effect from "effect/Effect"
-import { bytesToHex, namehash, zeroAddress } from "viem"
+import { bytesToHex, labelhash, namehash, zeroAddress, zeroHash } from "viem"
 import { packetToBytes } from "viem/ens"
 
 import { accounts } from "../accounts.ts"
@@ -84,6 +84,38 @@ const publicSuffix = (id: string, cases: ReadonlyArray<string>, name: string, su
     })
   } satisfies Fixture
 }
+
+// A public suffix whose TLD node alice owns, as a TLD with its own ENS integration (`.box`) does: the DNS registrar
+// cannot enable it (`PreconditionNotMet`), so no name under it imports.
+const customTld: Fixture = (() => {
+  const fixture = gaslessName({
+    id: "dns.custom-tld",
+    cases: ["D20"],
+    tags: { suffix: "custom", cheat: "impersonation" },
+    name: "ensforge.ensforgecustom",
+    records: () => Effect.succeed([]),
+    owner: [`a=${alice}`]
+  })
+
+  return {
+    ...fixture,
+    prelaunch: Effect.fnUntraced(function*(c) {
+      const root = c.v1.root.address
+
+      yield* c.call(c.v1.publicSuffixList, "addPublicSuffixes", [[bytesToHex(packetToBytes("ensforgecustom"))]])
+      yield* c.cheat((client) => client.impersonateAccount({ address: root }))
+      yield* c.cheat((client) => client.setBalance({ address: root, value: 10n ** 18n }))
+      yield* c.call(c.v1.registry, "setSubnodeOwner", [zeroHash, labelhash("ensforgecustom"), alice], { account: root })
+      yield* c.cheat((client) => client.stopImpersonatingAccount({ address: root }))
+
+      return yield* fixture.prelaunch!(c, {})
+    }),
+    check: Effect.fnUntraced(function*(c, facts) {
+      yield* c.expect("TLD owner", yield* c.read(c.v1.registry, "owner", [namehash("ensforgecustom")]), alice)
+      yield* fixture.check(c, facts)
+    })
+  }
+})()
 
 /**
  * Gasless DNS names whose zones the DNSSEC gateway serves: several `ENS1` records, invalid ones first or only, a
@@ -176,5 +208,6 @@ export const dnsZones: ReadonlyArray<Fixture> = [
     owner: [`a=${alice.toLowerCase()}`]
   }),
   publicSuffix("multi-label", ["H21"], "ensforge.co.nz", "co.nz", true),
-  publicSuffix("unlisted", ["H22"], "ensforge.nottld", "nottld", false)
+  publicSuffix("unlisted", ["H22"], "ensforge.nottld", "nottld", false),
+  customTld
 ]
