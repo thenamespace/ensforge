@@ -11,9 +11,11 @@ import { l2LocationOf, l2Reader } from "../name/location.ts"
 import type { Parts } from "../name/parts.ts"
 import { l2ResolverOf } from "../namespace/l2Resolver.ts"
 import type { L2Location } from "../namespace/l2State.ts"
+import { knownKind } from "../resolver/describe.ts"
 import { call, readContract } from "../rpc/readContract.ts"
 import type { Reader } from "../rpc/reader.ts"
 import { resolve } from "../rpc/universalResolver.ts"
+import { encodeDnsAnswer } from "./dnsAnswer.ts"
 
 /**
  * What a name's resolver answered to several record calls.
@@ -52,9 +54,17 @@ const resolveOnEthereum = Effect.fnUntraced(function*(
   )
   if (resolved === undefined) return none(calls)
 
-  const results = single
+  const raw = single
     ? [resolved.data]
     : decodeFunctionResult({ abi: Abis.shared.multicallResolver, functionName: "multicall", data: resolved.data })
+  // DNS names' records come from TXT records, and some DNS resolvers answer them unencoded.
+  const results = knownKind(reader, resolved.resolver) === "dns"
+    ? raw.map((result, index) => {
+      const call = calls[index]
+
+      return call === undefined ? result : encodeDnsAnswer(call, result)
+    })
+    : raw
   // An answer is ABI-encoded data: non-empty and 32-byte aligned. A failed call returns revert data, which starts
   // with a 4-byte selector, as ensjs checks too.
   const answered = results.map((result) => result !== "0x" && (result.length - 2) % 64 === 0 ? result : undefined)
