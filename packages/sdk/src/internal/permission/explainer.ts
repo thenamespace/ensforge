@@ -12,7 +12,8 @@ import type { ResolverTarget } from "./facts.ts"
 
 /**
  * A write's explainer for reverts the contract gave no reason for: the permission engine's answer for `operations` on
- * `name`, for the account that signed the plan. A name that does not parse, or a read that fails, explains nothing.
+ * `name`, for the account the plan's calls ran as: the route's when a route sent it, as the pre-sign checks used,
+ * else the signer's. A name that does not parse, or a read that fails, explains nothing.
  *
  * @internal
  */
@@ -21,8 +22,8 @@ export const permissionExplainer = (
   operations: ReadonlyArray<Operation>,
   resolver?: ResolverTarget | undefined
 ): Explainer<AuthorizationError.AuthorizationError | NameError.NameError> =>
-({ reader, plan, context }) => {
-  const account = context.account ?? plan.account
+({ reader, plan, sender, context }) => {
+  const account = sender ?? context.account ?? plan.account
   const parts = toParts(name, context)
   if (account === undefined || Result.isFailure(parts)) return Effect.succeedNone
 

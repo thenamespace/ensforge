@@ -436,9 +436,9 @@ export interface Changes {
  *   (`NameExternal`) for it. Linea names take only Linea's PublicResolver.
  * - An ERC-7884 resolver that takes writes through its gateway gets an off-chain step: the signer signs the write
  *   (EIP-712) and ensforge posts it to the gateway.
- * - Before signing it refuses with `AuthorizationError` (`NotOwner`, `MissingRoles`, `FuseBurned`) when the signer
- *   may not write the records, and with `ResolverError` (`ResolverNotFound`, `ResolverNotDeployed`,
- *   `ResolverProfileUnsupported`) when the resolver cannot take them. Bad input fails with `InputError`
+ * - Before signing it refuses with `AuthorizationError` (`NotOwner`, `MissingRoles`, `FuseBurned`) when the sender
+ *   (the route's account with `via`, else the signer) may not write the records, and with `ResolverError`
+ *   (`ResolverNotFound`, `ResolverNotDeployed`, `ResolverProfileUnsupported`) when the resolver cannot take them. Bad input fails with `InputError`
  *   (`InvalidName`, `InvalidAddress`, `InvalidCoinType`, `InvalidContentHash`, `InvalidRecordValue`).
  *
  * **Gotchas**

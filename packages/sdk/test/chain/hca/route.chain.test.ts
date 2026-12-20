@@ -1,15 +1,21 @@
 import { assert } from "@effect/vitest"
+import { Abis } from "@ensforge/contracts"
 import { HcaExecutor as PromiseHcaExecutor } from "@ensforge/sdk"
 import { Ensforge, Hca, HcaExecutor, Name, PrimaryName, Records, Resolver, Write } from "@ensforge/sdk/effect"
 import { bundler } from "@ensforge/sdk/internal/hca/executors/bundler"
 import { membersOf } from "@ensforge/sdk/internal/hca/executors/make"
+import { make as makeReader } from "@ensforge/sdk/internal/rpc/reader"
+import { explain } from "@ensforge/sdk/internal/write/explain"
 import { context } from "@ensforge/sdk/internal/write/route"
+import { planInput } from "@ensforge/sdk/internal/write/tuple"
 import { DevnetTest } from "devnet/vitest/effect"
 import * as Effect from "effect/Effect"
+import * as Result from "effect/Result"
 import * as TestClock from "effect/testing/TestClock"
-import { parseEther } from "viem"
+import { type Address, encodeFunctionData, parseEther } from "viem"
 
 import { accounts } from "../../devnet/accounts.ts"
+import { factAddress } from "../../devnet/fixtures/Fixture.ts"
 import { Mainnet } from "../../devnet/index.ts"
 import { signerOn } from "../writes/writes.test-utils.ts"
 
@@ -146,6 +152,80 @@ DevnetTest.layer(Mainnet)("Hca.route on the Mainnet devnet", (it) => {
         }),
       { meta: { cases: ["Z01"] } }
     )
+
+    it.effect("checks a routed record write for the HCA, the account the resolver sees, not for the signer", () =>
+      Effect.gen(function*() {
+        const alice = yield* signerOn(accounts.alice)
+        const bob = yield* signerOn(accounts.bob)
+        const { name, facts } = yield* alice.l1.fixtures.byId("records.v1")
+        const write = Records.set({ name, texts: { url: "https://hca.example" } })
+
+        // Alice owns the name and makes Bob's HCA an operator on its PublicResolver; Bob himself may not write.
+        const bobHca = yield* Hca.predictAddress().pipe(Effect.provide(bob.layer))
+        yield* alice.l1.send({
+          account: accounts.alice,
+          to: factAddress(facts, "resolver"),
+          data: encodeFunctionData({
+            abi: Abis.v1.publicResolver,
+            functionName: "setApprovalForAll",
+            args: [bobHca, true]
+          })
+        })
+        const signerRefused = yield* Effect.flip(Write.prepare(write)).pipe(Effect.provide(bob.layer))
+        yield* Write.send(write, { via: Hca.route() }).pipe(Effect.provide(bob.layer))
+        const url = yield* text(name).pipe(Effect.provide(alice.layer))
+        const aliceHca = yield* Hca.predictAddress().pipe(Effect.provide(alice.layer))
+        const hcaRefused = yield* Effect.flip(Write.prepare(write, { via: Hca.route() })).pipe(
+          Effect.provide(alice.layer)
+        )
+
+        assert.deepInclude(signerRefused, { _tag: "AuthorizationError", account: accounts.bob.address })
+        assert.strictEqual(url, "https://hca.example")
+        assert.deepInclude(hcaRefused, { _tag: "AuthorizationError", account: aliceHca })
+        assert.strictEqual(hcaRefused.reason._tag, "NotOwner")
+      }))
+
+    it.effect("explains a routed write's revert for the HCA its calls ran as, not for the signer", () =>
+      Effect.gen(function*() {
+        const { l1, layer } = yield* signerOn(accounts.alice)
+        const { name } = yield* l1.fixtures.byId("v1.unwrapped")
+        const approve = (hca: Address, approved: boolean) =>
+          l1.send({
+            account: accounts.alice,
+            to: l1.ensV1.registry.address,
+            data: encodeFunctionData({
+              abi: Abis.v1.ensRegistry,
+              functionName: "setApprovalForAll",
+              args: [hca, approved]
+            })
+          })
+
+        const result = yield* Effect.gen(function*() {
+          const ens = yield* Ensforge.Ensforge
+          const { value: hca } = yield* Write.send(Hca.deploy())
+          // The HCA plans as the owner's registry operator, then loses the approval before the plan runs.
+          yield* approve(hca.address, true)
+          const prepared = yield* planInput(ens, Name.setTtl({ name, ttl: 60n }), accounts.alice.address, Hca.route())
+          yield* approve(hca.address, false)
+          const simulation = yield* Write.simulate(prepared.plan)
+          const reverted = simulation.steps.find((step) => step.error !== undefined)?.error
+          const reader = Result.getOrThrow(makeReader(ens, {}, { operation: "Name.setTtl" }))
+          const routed = reverted === undefined
+            ? undefined
+            : yield* explain(reverted, prepared.plan, reader, prepared.explanation)
+          const signed = reverted === undefined
+            ? undefined
+            : yield* explain(reverted, prepared.plan, reader, { ...prepared.explanation, sender: undefined })
+
+          return { hca: hca.address, reverted, routed, signed }
+        }).pipe(Effect.provide(layer))
+
+        assert.isDefined(result.reverted)
+        assert.deepInclude(result.routed, { _tag: "AuthorizationError", account: result.hca })
+        assert.strictEqual(result.routed?.reason._tag, "NotOwner")
+        // The signer owns the name, so checking it finds nothing to explain.
+        assert.strictEqual(result.signed?._tag, "ChainError")
+      }))
 
     it.effect("resumes a routed plan only through the route, following its references", () =>
       Effect.gen(function*() {

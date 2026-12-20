@@ -89,7 +89,7 @@ const nothingToWrite = (options: Records.set.Options, context: EnsforgeError.Con
  */
 export const plan = Effect.fnUntraced(function*(
   options: Records.set.Options,
-  { account, reader: ensReader }: PlanContext
+  { account, reader: ensReader, sender: routedSender }: PlanContext
 ): Effect.fn.Return<Plan.Plan, EnsforgeError.EnsforgeError> {
   const context = { ...ensReader.context, operation, ensName: options.name }
   const reader: Reader = { ...ensReader, context }
@@ -212,11 +212,13 @@ export const plan = Effect.fnUntraced(function*(
   if (account !== undefined && l2Write !== undefined && l2 !== null && fork !== undefined && switching) {
     yield* l2Write.requireControl(l2.reader, fork, parts, account, "cannotSetResolver")
   }
-  if (account !== undefined && l2 === null && handler._tag === "Unhandled") {
+  // ENS's registries and resolvers check the account the calls run as: a route's (`Write.via`), else the signer.
+  const sender = l2 === null && handler._tag === "Unhandled" ? (yield* routedSender) ?? account : undefined
+  if (sender !== undefined) {
     yield* authorize(
-      { ...reader, context: { ...context, account } },
+      { ...reader, context: { ...context, account: sender } },
       loaded,
-      account,
+      sender,
       operations,
       switching ? { address: resolver, description: writeTarget.description } : undefined
     )

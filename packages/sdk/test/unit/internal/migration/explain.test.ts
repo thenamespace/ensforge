@@ -21,6 +21,7 @@ const explained = (errorName: string, args: ReadonlyArray<unknown>) =>
       plan,
       // The explainer reads nothing: the plan's names say which name a revert is about.
       reader: undefined as never,
+      sender: undefined,
       context: { operation: "Migration.migrate" },
       error: new NameError.NameError({ reason: new NameError.NameNotLocked({}), operation: "Migration.migrate" })
     }),

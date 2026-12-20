@@ -123,7 +123,8 @@ export const planInput = Effect.fnUntraced(function*(
     explanation: {
       explainers: definitions.flatMap((definition) => definition.explain ?? []),
       // One kind names roles right for every call; writes to different kinds keep the kindless translation.
-      contractKind: kinds.size === 1 ? [...kinds][0] : undefined
+      contractKind: kinds.size === 1 ? [...kinds][0] : undefined,
+      sender: sender === undefined ? undefined : routedSender
     }
   }
 })
