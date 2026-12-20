@@ -1,115 +1,220 @@
 import { assert } from "@effect/vitest"
 import { Abis } from "@ensforge/contracts"
 import { Plan } from "@ensforge/sdk"
-import { Ensforge, Write } from "@ensforge/sdk/effect"
+import { Ensforge, Subname, Write } from "@ensforge/sdk/effect"
 import { Devnet } from "devnet/effect"
+import type { DevnetWalletOptions } from "devnet/viem"
 import { DevnetTest } from "devnet/vitest/effect"
 import * as Effect from "effect/Effect"
-import { createWalletClient, encodeFunctionData, http } from "viem"
+import { encodeFunctionData, http, namehash } from "viem"
 
 import { accounts } from "../../devnet/accounts.ts"
 import { toDeployment } from "../../devnet/deployment.ts"
 import { Mainnet } from "../../devnet/index.ts"
-import { devnetWallet } from "../wallet.test-utils.ts"
 
-// An ensforge client on the devnet's L1 that signs as alice through an injected wallet with the given capabilities,
-// and the two writes every test sends: alice's reverse name, set twice.
-const withWallet = Effect.fnUntraced(function*(capabilities: Parameters<typeof devnetWallet>[2]) {
+// An ensforge client on the devnet's L1 that signs as alice through an injected wallet with the given options; the
+// calls the tests send: alice's reverse name, and a registry write the registry refuses, since alice does not own
+// `eth`; and the two writes most tests send, alice's reverse name set twice.
+const withWallet = Effect.fnUntraced(function*(options: DevnetWalletOptions) {
   const l1 = yield* Devnet.chain(Mainnet, "l1")
-  const wallet = devnetWallet(l1, accounts.alice, capabilities)
+  const wallet = l1.wallet(accounts.alice, options)
   const layer = Ensforge.layer({
     chain: l1.chain,
     transports: { [l1.chainId]: http(l1.rpcUrl) },
     deployment: toDeployment(l1),
-    wallet: createWalletClient({ account: accounts.alice.address, chain: l1.chain, transport: wallet.transport }),
+    wallet: wallet.client,
     storage: Plan.memoryStorage()
   })
-  const setName = (name: string) =>
-    Write.fromCalls({
-      operation: "Test.setName",
-      calls: [{
-        to: l1.ensV1.reverseRegistrar.address,
-        data: encodeFunctionData({ abi: Abis.v1.reverseRegistrar, functionName: "setName", args: [name] })
-      }]
-    })
+  const calls = {
+    setName: (name: string) => ({
+      to: l1.ensV1.reverseRegistrar.address,
+      data: encodeFunctionData({ abi: Abis.v1.reverseRegistrar, functionName: "setName", args: [name] })
+    }),
+    takeEth: {
+      to: l1.ensV1.registry.address,
+      data: encodeFunctionData({
+        abi: Abis.v1.ensRegistry,
+        functionName: "setOwner",
+        args: [namehash("eth"), accounts.alice.address]
+      })
+    }
+  }
+  const setName = (name: string) => Write.fromCalls({ operation: "Test.setName", calls: [calls.setName(name)] })
+  const nonce = () => l1.use((client) => client.getTransactionCount({ address: accounts.alice.address }))
 
-  return { l1, layer, requests: wallet.requests, writes: [setName("a.eth"), setName("b.eth")] as const }
+  return { l1, layer, wallet, calls, nonce, setName, writes: [setName("a.eth"), setName("b.eth")] as const }
 })
 
 const sent = (requests: ReadonlyArray<string>) =>
   requests.filter((method) => method === "eth_sendTransaction" || method === "wallet_sendCalls")
 
-DevnetTest.layer(Mainnet)("Write modes on the Mainnet devnet", (it) => {
-  it.layer(DevnetTest.isolated(Mainnet), { buildPerTest: true })((it) => {
-    it.effect("sends consecutive steps as one bundle when the wallet sends atomic bundles", () =>
-      Effect.gen(function*() {
-        const { layer, requests, writes } = yield* withWallet({ atomic: true })
-        const events: Array<string> = []
+DevnetTest.layer(Mainnet, { isolate: true })("Write modes on the Mainnet devnet", (it) => {
+  it.effect("sends consecutive steps as one bundle when the wallet sends atomic bundles", () =>
+    Effect.gen(function*() {
+      const { layer, wallet, writes } = yield* withWallet({ atomic: true })
+      const events: Array<string> = []
 
-        const result = yield* Write.send(writes, {
-          onStep: (event) => events.push(`${event.step.id}:${event.status}:${event.bundleId === undefined}`)
-        }).pipe(Effect.provide(layer))
+      const result = yield* Write.send(writes, {
+        onStep: (event) => events.push(`${event.step.id}:${event.status}:${event.bundleId === undefined}`)
+      }).pipe(Effect.provide(layer))
 
-        assert.deepStrictEqual(sent(requests), ["wallet_sendCalls"])
-        assert.isDefined(result.bundleId)
-        assert.strictEqual(result.hashes.length, 2)
-        assert.deepStrictEqual(events, [
-          "0.calls:submitted:false",
-          "1.calls:submitted:false",
-          "0.calls:confirmed:true",
-          "1.calls:confirmed:true"
-        ])
-      }))
+      assert.deepStrictEqual(sent(wallet.requests), ["wallet_sendCalls"])
+      assert.isDefined(result.bundleId)
+      assert.strictEqual(result.hashes.length, 2)
+      assert.deepStrictEqual(events, [
+        "0.calls:submitted:false",
+        "1.calls:submitted:false",
+        "0.calls:confirmed:true",
+        "1.calls:confirmed:true"
+      ])
+    }))
 
-    it.effect("sends one transaction per call when the wallet has no atomic bundles", () =>
-      Effect.gen(function*() {
-        const { layer, requests, writes } = yield* withWallet({ atomic: false })
+  it.effect("lands none of a bundle's calls when one of them reverts", () =>
+    Effect.gen(function*() {
+      const { layer, wallet, calls, nonce, setName } = yield* withWallet({ atomic: true })
+      const takeEth = Write.fromCalls({ operation: "Test.takeEth", calls: [calls.takeEth] })
+      const before = yield* nonce()
 
-        const result = yield* Write.send(writes).pipe(Effect.provide(layer))
+      const error = yield* Effect.flip(
+        Write.send([setName("a.eth"), takeEth], { simulate: false }).pipe(Effect.provide(layer))
+      )
 
-        assert.deepStrictEqual(sent(requests), ["eth_sendTransaction", "eth_sendTransaction"])
-        assert.isUndefined(result.bundleId)
-        assert.strictEqual(result.receipts.at(-1)?.status, "success")
-      }))
+      assert.deepInclude(error.reason, { _tag: "ContractReverted" })
+      assert.deepStrictEqual(sent(wallet.requests), ["wallet_sendCalls"])
+      assert.strictEqual(yield* nonce(), before)
+    }))
 
-    it.effect("never bundles in sequential mode, and resolves without receipts at zero confirmations", () =>
-      Effect.gen(function*() {
-        const { layer, requests, writes } = yield* withWallet({ atomic: true })
+  it.effect("sends a single write as a bundle through the paymaster the wallet reports", () =>
+    Effect.gen(function*() {
+      const { layer, wallet, setName } = yield* withWallet({ atomic: true, paymaster: true })
 
-        const result = yield* Write.send(writes, { mode: "sequential", confirmations: 0 }).pipe(Effect.provide(layer))
+      const result = yield* Write.send(setName("a.eth"), { paymaster: { url: "https://paymaster.example" } }).pipe(
+        Effect.provide(layer)
+      )
 
-        assert.deepStrictEqual(sent(requests), ["eth_sendTransaction", "eth_sendTransaction"])
-        assert.strictEqual(result.hashes.length, 2)
-        assert.deepStrictEqual(result.receipts.map((receipt) => receipt.transactionHash), [result.hashes[0]])
-      }))
+      assert.deepStrictEqual(sent(wallet.requests), ["wallet_sendCalls"])
+      assert.isDefined(result.bundleId)
+      assert.strictEqual(result.receipts.at(-1)?.status, "success")
+    }))
 
-    it.effect("refuses batch mode and a paymaster the wallet cannot honour before any prompt", () =>
-      Effect.gen(function*() {
-        const { layer, requests, writes } = yield* withWallet({ atomic: false })
+  it.effect("sends a sponsored write as a bundle the wallet need not land atomically when it has no atomic bundles", () =>
+    Effect.gen(function*() {
+      const { layer, wallet, setName } = yield* withWallet({ atomic: false, paymaster: true })
 
-        const batch = yield* Effect.flip(Write.send(writes, { mode: "batch" }).pipe(Effect.provide(layer)))
-        const paymaster = yield* Effect.flip(
-          Write.send(writes, { paymaster: { url: "https://paymaster.example" } }).pipe(Effect.provide(layer))
+      const result = yield* Write.send(setName("a.eth"), { paymaster: { url: "https://paymaster.example" } }).pipe(
+        Effect.provide(layer)
+      )
+
+      assert.deepStrictEqual(sent(wallet.requests), ["wallet_sendCalls"])
+      assert.isDefined(result.bundleId)
+      assert.strictEqual(result.receipts.at(-1)?.status, "success")
+    }))
+
+  it.effect("sends a sponsored step's independent calls as one bundle to a wallet without atomic bundles", () =>
+    Effect.gen(function*() {
+      const { l1, layer, wallet, calls } = yield* withWallet({ atomic: false, paymaster: true })
+      const write = Write.fromCalls({ calls: [calls.setName("a.eth"), calls.setName("b.eth")] })
+
+      const result = yield* Write.send(write, { paymaster: { url: "https://paymaster.example" } }).pipe(
+        Effect.provide(layer)
+      )
+      const landed = yield* l1.use((client) =>
+        Promise.all(result.hashes.map((hash) => client.getTransactionReceipt({ hash })))
+      )
+
+      assert.deepStrictEqual(sent(wallet.requests), ["wallet_sendCalls"])
+      assert.deepStrictEqual(landed.map((receipt) => receipt.status), ["success", "success"])
+    }))
+
+  it.effect("names the calls a partly landed bundle landed, and never sends them again on resume", () =>
+    Effect.gen(function*() {
+      const { l1, layer, wallet, calls, nonce } = yield* withWallet({ atomic: false, paymaster: true })
+      const paymaster = { url: "https://paymaster.example" }
+      const plan = yield* Write.prepare(
+        Write.fromCalls({ calls: [calls.setName("a.eth"), calls.takeEth, calls.setName("b.eth")] })
+      ).pipe(Effect.provide(layer))
+      const before = yield* nonce()
+
+      const error = yield* Effect.flip(Write.send(plan, { simulate: false, paymaster }).pipe(Effect.provide(layer)))
+      const resumed = yield* Effect.flip(
+        Write.resume({ id: plan.id }, { simulate: false, paymaster }).pipe(Effect.provide(layer))
+      )
+      const after = yield* nonce()
+
+      const { reason } = error
+      assert(reason._tag === "BundlePartiallyLanded")
+      const { hashes } = reason
+      const landed = yield* l1.use((client) => Promise.all(hashes.map((hash) => client.getTransaction({ hash }))))
+      assert.deepStrictEqual(landed.map((transaction) => transaction.input), [calls.setName("a.eth").data])
+      assert.deepInclude(resumed.reason, { _tag: "BundlePartiallyLanded", hashes })
+      assert.deepStrictEqual(sent(wallet.requests), ["wallet_sendCalls"])
+      assert.strictEqual(after, before + 1)
+    }))
+
+  it.effect("refuses a sponsored step that must land as one batch before asking a wallet without atomic bundles", () =>
+    Effect.gen(function*() {
+      const { l1, layer, wallet } = yield* withWallet({ atomic: false, paymaster: true })
+      // Removing this subname wraps and deletes it, two calls that must land together.
+      const { name } = yield* l1.fixtures.byId("v1.unwrapped.sub.wrapped-parent")
+
+      const error = yield* Effect.flip(
+        Write.send(Subname.remove({ name }), { paymaster: { url: "https://paymaster.example" } }).pipe(
+          Effect.provide(layer)
         )
+      )
 
-        assert.deepInclude(batch.reason, { _tag: "WalletBatchUnsupported" })
-        assert.deepInclude(paymaster.reason, { _tag: "UnsupportedOnDeployment" })
-        assert.deepStrictEqual(sent(requests), [])
-      }))
+      assert.deepInclude(error.reason, { _tag: "WalletBatchUnsupported" })
+      assert.deepStrictEqual(sent(wallet.requests), [])
+    }))
 
-    it.effect(
-      "asks a wallet on another chain to switch, and fails with ChainMismatch when it refuses",
-      () =>
-        Effect.gen(function*() {
-          const { layer, requests, writes } = yield* withWallet({ atomic: false, chainId: 10 })
+  it.effect("sends one transaction per call when the wallet has no atomic bundles", () =>
+    Effect.gen(function*() {
+      const { layer, wallet, writes } = yield* withWallet({ atomic: false })
 
-          const error = yield* Effect.flip(Write.send(writes).pipe(Effect.provide(layer)))
+      const result = yield* Write.send(writes).pipe(Effect.provide(layer))
 
-          assert.deepInclude(error.reason, { _tag: "ChainMismatch", actualChainId: 10 })
-          assert.include(requests, "wallet_switchEthereumChain")
-          assert.deepStrictEqual(sent(requests), [])
-        }),
-      { meta: { cases: ["A10"] } }
-    )
-  })
+      assert.deepStrictEqual(sent(wallet.requests), ["eth_sendTransaction", "eth_sendTransaction"])
+      assert.isUndefined(result.bundleId)
+      assert.strictEqual(result.receipts.at(-1)?.status, "success")
+    }))
+
+  it.effect("never bundles in sequential mode, and resolves without receipts at zero confirmations", () =>
+    Effect.gen(function*() {
+      const { layer, wallet, writes } = yield* withWallet({ atomic: true })
+
+      const result = yield* Write.send(writes, { mode: "sequential", confirmations: 0 }).pipe(Effect.provide(layer))
+
+      assert.deepStrictEqual(sent(wallet.requests), ["eth_sendTransaction", "eth_sendTransaction"])
+      assert.strictEqual(result.hashes.length, 2)
+      assert.deepStrictEqual(result.receipts.map((receipt) => receipt.transactionHash), [result.hashes[0]])
+    }))
+
+  it.effect("refuses batch mode and a paymaster the wallet cannot honour before any prompt", () =>
+    Effect.gen(function*() {
+      const { layer, wallet, writes } = yield* withWallet({ atomic: false })
+
+      const batch = yield* Effect.flip(Write.send(writes, { mode: "batch" }).pipe(Effect.provide(layer)))
+      const paymaster = yield* Effect.flip(
+        Write.send(writes, { paymaster: { url: "https://paymaster.example" } }).pipe(Effect.provide(layer))
+      )
+
+      assert.deepInclude(batch.reason, { _tag: "WalletBatchUnsupported" })
+      assert.deepInclude(paymaster.reason, { _tag: "UnsupportedOnDeployment" })
+      assert.deepStrictEqual(sent(wallet.requests), [])
+    }))
+
+  it.effect(
+    "asks a wallet on another chain to switch, and fails with ChainMismatch when it refuses",
+    () =>
+      Effect.gen(function*() {
+        const { layer, wallet, writes } = yield* withWallet({ atomic: false, chainId: 10 })
+
+        const error = yield* Effect.flip(Write.send(writes).pipe(Effect.provide(layer)))
+
+        assert.deepInclude(error.reason, { _tag: "ChainMismatch", actualChainId: 10 })
+        assert.include(wallet.requests, "wallet_switchEthereumChain")
+        assert.deepStrictEqual(sent(wallet.requests), [])
+      }),
+    { meta: { cases: ["A10"] } }
+  )
 })

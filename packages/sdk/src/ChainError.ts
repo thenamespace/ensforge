@@ -156,6 +156,29 @@ export class TransactionReverted
 }
 
 /**
+ * An EIP-5792 bundle the wallet did not send atomically stopped part way: some of its calls landed, the rest did not.
+ *
+ * **Details**
+ *
+ * Code `BUNDLE_PARTIALLY_LANDED`. `hashes` are the transactions that landed, in order. Retrying fails the same way:
+ * `Write.resume` never sends a landed call again, so send the calls that did not land as a new write.
+ *
+ * @stability stable
+ * @category errors
+ * @since 1.3.0
+ */
+export class BundlePartiallyLanded extends Data.TaggedError("BundlePartiallyLanded")<
+  EnsforgeError.ReasonFields & { readonly bundleId: string; readonly hashes: ReadonlyArray<Hex> }
+> {
+  readonly code = "BUNDLE_PARTIALLY_LANDED"
+  readonly isRetryable: boolean = false
+  readonly hint: string = "Check which calls landed (`hashes`), then send the others as a new write."
+  override get message(): string {
+    return internal.withDetail("Only some of the bundle's calls landed", this.detail)
+  }
+}
+
+/**
  * No receipt arrived within the timeout.
  *
  * **Details**
@@ -211,6 +234,7 @@ export type Reason =
   | LogRangeTooLarge
   | ContractReverted
   | TransactionReverted
+  | BundlePartiallyLanded
   | ReceiptTimeout
   | NonceConflict
 

@@ -141,27 +141,28 @@ export const sendSequential = Effect.fnUntraced(function*(
 })
 
 /**
- * Sends calls as one atomic EIP-5792 bundle (`wallet_sendCalls`), through an ERC-7677 paymaster when one is given:
- * the bundle's id.
+ * Sends calls as one EIP-5792 bundle (`wallet_sendCalls`), through an ERC-7677 paymaster when one is given: the
+ * bundle's id. `atomic` asks the wallet to land every call or none (`atomicRequired`); a wallet without atomic
+ * bundles refuses such a bundle, so it is set only for several calls on a wallet that sends them.
  *
  * @internal
  */
 export const sendBundle = (
   transport: Transport,
   calls: ReadonlyArray<Plan.Call>,
-  paymaster: Write.Write.Paymaster | undefined
+  options: { readonly atomic: boolean; readonly paymaster: Write.Write.Paymaster | undefined }
 ): Effect.Effect<string, EnsforgeError.EnsforgeError> =>
   tryRpc(transport, () =>
     sendCalls(transport.signer.wallet, {
       account: transport.signer.account,
       chain: transport.signer.wallet.chain,
       calls: calls.map(({ to, data, value }) => ({ to, data, value })),
-      forceAtomic: true,
-      ...(paymaster === undefined ? {} : {
+      forceAtomic: options.atomic,
+      ...(options.paymaster === undefined ? {} : {
         capabilities: {
           paymasterService: {
-            url: paymaster.url,
-            ...(paymaster.context === undefined ? {} : { context: paymaster.context })
+            url: options.paymaster.url,
+            ...(options.paymaster.context === undefined ? {} : { context: options.paymaster.context })
           }
         }
       })
@@ -169,8 +170,9 @@ export const sendBundle = (
 
 /**
  * Follows a bundle until the wallet reports it final: its transactions, or `undefined` when it failed without any
- * (rejected, or unknown to the wallet: it can be sent again). One that failed with transactions fails as
- * `TransactionReverted`, since a reverted ERC-4337 operation can land in a successful transaction. Polls every
+ * (rejected, or unknown to the wallet: it can be sent again). One the wallet reports partly landed (EIP-5792 status
+ * 600) fails as `BundlePartiallyLanded` with the transactions that succeeded. Another that failed with transactions
+ * fails as `TransactionReverted`, since a reverted ERC-4337 operation can land in a successful transaction. Polls every
  * polling interval, up to `timeout` (five minutes by default, since a bundle has no hash to check later):
  * `ReceiptTimeout` with the bundle id after that.
  *
@@ -191,6 +193,17 @@ export const followBundle = (
       // Some wallets report success before the receipts exist.
       if (status.status === "success" && hashes.length > 0) return hashes
       if (status.status === "failure") {
+        const landed = (status.receipts ?? []).filter((receipt) => receipt.status === "success")
+        if (status.statusCode === 600 && landed.length > 0) {
+          return yield* new ChainError.ChainError({
+            reason: new ChainError.BundlePartiallyLanded({
+              bundleId: id,
+              hashes: landed.map((receipt) => receipt.transactionHash)
+            }),
+            ...transport.context
+          })
+        }
+
         const hash = hashes.at(-1)
         if (hash === undefined) return undefined
 

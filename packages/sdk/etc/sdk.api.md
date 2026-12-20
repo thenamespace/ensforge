@@ -746,6 +746,30 @@ export declare class TransactionReverted extends TransactionReverted_base<Ensfor
     readonly hint: string;
     get message(): string;
 }
+declare const BundlePartiallyLanded_base: new <A extends Record<string, any> = {}>(args: import("effect/Types").VoidIfEmpty<{ readonly [P in keyof A as P extends "_tag" ? never : P]: A[P]; }>) => import("effect/Cause").YieldableError & {
+    readonly _tag: "BundlePartiallyLanded";
+} & Readonly<A>;
+/**
+ * An EIP-5792 bundle the wallet did not send atomically stopped part way: some of its calls landed, the rest did not.
+ *
+ * **Details**
+ *
+ * Code `BUNDLE_PARTIALLY_LANDED`. `hashes` are the transactions that landed, in order. Retrying fails the same way:
+ * `Write.resume` never sends a landed call again, so send the calls that did not land as a new write.
+ *
+ * @stability stable
+ * @category errors
+ * @since 1.3.0
+ */
+export declare class BundlePartiallyLanded extends BundlePartiallyLanded_base<EnsforgeError.ReasonFields & {
+    readonly bundleId: string;
+    readonly hashes: ReadonlyArray<Hex>;
+}> {
+    readonly code = "BUNDLE_PARTIALLY_LANDED";
+    readonly isRetryable: boolean;
+    readonly hint: string;
+    get message(): string;
+}
 declare const ReceiptTimeout_base: new <A extends Record<string, any> = {}>(args: import("effect/Types").VoidIfEmpty<{ readonly [P in keyof A as P extends "_tag" ? never : P]: A[P]; }>) => import("effect/Cause").YieldableError & {
     readonly _tag: "ReceiptTimeout";
 } & Readonly<A>;
@@ -796,7 +820,7 @@ export declare class NonceConflict extends NonceConflict_base<EnsforgeError.Reas
  * @category models
  * @since 1.3.0
  */
-export type Reason = RpcRequestFailed | RpcTimeout | RateLimited | LogRangeTooLarge | ContractReverted | TransactionReverted | ReceiptTimeout | NonceConflict;
+export type Reason = RpcRequestFailed | RpcTimeout | RateLimited | LogRangeTooLarge | ContractReverted | TransactionReverted | BundlePartiallyLanded | ReceiptTimeout | NonceConflict;
 declare const ChainError_base: new <A extends Record<string, any> = {}>(args: import("effect/Types").VoidIfEmpty<{ readonly [P in keyof A as P extends "_tag" ? never : P]: A[P]; }>) => import("effect/Cause").YieldableError & {
     readonly _tag: "ChainError";
 } & Readonly<A>;
@@ -16211,7 +16235,11 @@ export declare namespace send {
          * @default 10
          */
         readonly maxBundleCalls?: number | undefined;
-        /** Pays for the bundles through an ERC-7677 paymaster. The wallet must report `paymasterService`. */
+        /**
+         * Pays for the bundles through an ERC-7677 paymaster. The wallet must report `paymasterService`. A wallet without
+         * atomic bundles gets each step as a bundle of its own, and a step that must land as one batch fails with
+         * `WalletBatchUnsupported` before the wallet is asked.
+         */
         readonly paymaster?: Write.Paymaster | undefined;
         readonly onStep?: ((event: Write.Event) => void) | undefined;
     }

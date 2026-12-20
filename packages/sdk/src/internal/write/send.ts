@@ -67,8 +67,10 @@ export interface Sent {
  * - Every step is simulated before the wallet prompt unless `simulate` is off: the steps before the first wait up
  *   front, each later one right before it is sent.
  * - Steps are sent in the groups `bundle.ts` forms: an EIP-5792 bundle when the wallet sends atomic bundles (`auto`),
- *   when `mode` is `"batch"`, or through a paymaster; otherwise one transaction per call. A route that sends sends
- *   each step itself, except `from: "signer"` steps.
+ *   when `mode` is `"batch"`, or through a paymaster; otherwise one transaction per call. Only a wallet with atomic
+ *   bundles groups several steps, and only a bundle of several calls asks it for atomicity: through a paymaster, a
+ *   wallet without atomic bundles gets each step as a bundle of its own, and a step that must land as one batch fails
+ *   before the wallet is asked. A route that sends sends each step itself, except `from: "signer"` steps.
  * - Each group waits for the previous one's receipts, so it can depend on them. A step's `waitFor` counts chain time
  *   from the block that confirmed the previous step, or from its `since`.
  * - A step's preconditions are read right before it is sent; one that changed since planning fails `PlanStale`.
@@ -133,7 +135,7 @@ export const sendPlan = Effect.fnUntraced(
     }
     const bundled = capabilities.atomic || options.paymaster !== undefined
     const atomic = Arr.findFirst(plan.steps, (step) => step.atomic === true && step.calls.length > 1)
-    if (route === undefined && !bundled && Option.isSome(atomic)) {
+    if (route === undefined && !capabilities.atomic && Option.isSome(atomic)) {
       return yield* new WalletError.WalletError({
         reason: new WalletError.WalletBatchUnsupported({
           detail: `step "${atomic.value.id}" must land as one batch, and the wallet sends no atomic EIP-5792 bundles`
@@ -222,7 +224,13 @@ export const sendPlan = Effect.fnUntraced(
     }
 
     const run = Effect.gen(function*() {
-      for (const members of group(plan.steps, { maxCalls: options.maxBundleCalls, bundled, alone: recorded })) {
+      for (
+        const members of group(plan.steps, {
+          maxCalls: options.maxBundleCalls,
+          bundled: capabilities.atomic,
+          alone: recorded
+        })
+      ) {
         current = members
         const [first] = members
         if (first === undefined) continue
@@ -277,7 +285,10 @@ export const sendPlan = Effect.fnUntraced(
         }
 
         if (asBundle(calls.length)) {
-          const id = yield* sendBundle(transport, calls, options.paymaster)
+          const id = yield* sendBundle(transport, calls, {
+            atomic: capabilities.atomic && calls.length > 1,
+            paymaster: options.paymaster
+          })
           bundleId = id
           yield* save({ bundles: { ...progress.bundles, ...Object.fromEntries(members.map((step) => [step.id, id])) } })
           const bundle = yield* followBundle(transport, id)

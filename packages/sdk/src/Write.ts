@@ -492,7 +492,11 @@ export declare namespace send {
      * @default 10
      */
     readonly maxBundleCalls?: number | undefined
-    /** Pays for the bundles through an ERC-7677 paymaster. The wallet must report `paymasterService`. */
+    /**
+     * Pays for the bundles through an ERC-7677 paymaster. The wallet must report `paymasterService`. A wallet without
+     * atomic bundles gets each step as a bundle of its own, and a step that must land as one batch fails with
+     * `WalletBatchUnsupported` before the wallet is asked.
+     */
     readonly paymaster?: Write.Paymaster | undefined
     readonly onStep?: ((event: Write.Event) => void) | undefined
   }

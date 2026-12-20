@@ -3,16 +3,16 @@ import { Plan } from "@ensforge/sdk"
 import { Ensforge } from "@ensforge/sdk/effect"
 import { Devnet } from "devnet/effect"
 import * as Effect from "effect/Effect"
-import { type Address, createWalletClient, hexToBigInt, http, namehash } from "viem"
+import { type Address, hexToBigInt, http, namehash } from "viem"
 import type { PrivateKeyAccount } from "viem/accounts"
 
 import { toDeployment } from "../../devnet/deployment.ts"
 import { Mainnet } from "../../devnet/index.ts"
-import { devnetWallet } from "../wallet.test-utils.ts"
 
 /**
  * An ensforge client on the Mainnet devnet's L1 that signs as `account` through an injected wallet: one that sends
- * atomic EIP-5792 bundles, or one that sends transactions one at a time. `requests` lists the wallet methods asked.
+ * atomic EIP-5792 bundles, or one that sends transactions one at a time. `wallet.requests` lists the methods it was
+ * asked.
  *
  * @internal
  */
@@ -21,18 +21,18 @@ export const subnameSigner = Effect.fnUntraced(function*(
   options: { readonly atomic: boolean } = { atomic: true }
 ) {
   const l1 = yield* Devnet.chain(Mainnet, "l1")
-  const wallet = devnetWallet(l1, account, options)
+  const wallet = l1.wallet(account, options)
   const layer = Ensforge.layer({
     chain: l1.chain,
     transports: { [l1.chainId]: http(l1.rpcUrl) },
     deployment: toDeployment(l1),
-    wallet: createWalletClient({ account: account.address, chain: l1.chain, transport: wallet.transport }),
+    wallet: wallet.client,
     storage: Plan.memoryStorage(),
     pollingInterval: 50,
     publicRpc: false
   })
 
-  return { l1, layer, requests: wallet.requests }
+  return { l1, layer, wallet }
 })
 
 /**
