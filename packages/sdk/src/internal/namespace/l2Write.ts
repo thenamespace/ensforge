@@ -24,7 +24,8 @@ import type { PlanContext } from "../write/write.ts"
 import type { L2Location, L2State } from "./l2State.ts"
 
 // Basenames and Linea Names fork ENSv1, so their names take ENS's registry and NameWrapper calls on their L2. The
-// other families have registries of their own, which ensforge does not write.
+// other families have registries of their own: ensforge moves and approves their ERC-721 tokens, and writes records
+// to their resolvers, but leaves the rest to each namespace's app.
 
 /**
  * A registered name in an L2 namespace, read on its L2 (`reader` is on that chain).
@@ -81,39 +82,48 @@ export const l2Target = Effect.fnUntraced(function*(
 })
 
 /**
- * The fork contracts of a Basenames or Linea name. A name of another family is `NameExternal`: its namespace's own
- * app changes it.
+ * The fork contracts of a Basenames or Linea name, or `null` for a name of another family, whose registry is its own.
  *
  * @internal
  */
-export const forkOf = (target: L2Target, operation: string): Effect.Effect<Fork, NameError.NameError> => {
-  const { location, reader, state } = target
+export const forkContractsOf = ({ location, reader, state }: L2Target): Fork | null => {
   const namespaces = reader.ens.deployment.namespaces ?? {}
   const contracts = location.id === "basenames"
     ? namespaces.basenames?.contracts
     : location.id === "linea"
     ? namespaces.linea?.contracts
     : undefined
-  if (contracts === undefined) {
-    return Effect.fail(
-      new NameError.NameError({
-        reason: new NameError.NameExternal({
-          chainId: location.chainId,
-          detail: `ensforge writes ${operation} only on Basenames and Linea Names; ${location.id} names are not`
-        }),
-        ...reader.context
-      })
-    )
-  }
+  if (contracts === undefined) return null
 
   const nameWrapper = "nameWrapper" in contracts ? contracts.nameWrapper : undefined
 
-  return Effect.succeed({
+  return {
     registry: contracts.registry,
     nameWrapper,
     resolver: contracts.resolver,
     to: state.wrapped && nameWrapper !== undefined ? nameWrapper : contracts.registry
-  })
+  }
+}
+
+/**
+ * The fork contracts of a Basenames or Linea name. A name of another family is `NameExternal`: its namespace's own
+ * app changes it.
+ *
+ * @internal
+ */
+export const forkOf = (target: L2Target, operation: string): Effect.Effect<Fork, NameError.NameError> => {
+  const fork = forkContractsOf(target)
+  if (fork !== null) return Effect.succeed(fork)
+
+  return Effect.fail(
+    new NameError.NameError({
+      reason: new NameError.NameExternal({
+        chainId: target.location.chainId,
+        detail: `ensforge writes ${operation} only on Basenames and Linea Names; ${target.location.id} names are not`
+      }),
+      ...target.reader.context
+    })
+  )
 }
 
 /**

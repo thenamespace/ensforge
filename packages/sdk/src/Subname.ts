@@ -196,7 +196,8 @@ export declare namespace update {
  * - ENSv2: `owner` fails with `NameError` (`UnsupportedProtocol`); use `Name.transfer`. `expiry` needs the `renew`
  *   role at the registry's root, and never reduces the expiry.
  * - A Basenames or Linea subname changes on its L2: its holder's calls first, else its parent's. A Basenames subname
- *   has no expiry: `expiry` fails with `ConfigError` (`UnsupportedOnDeployment`).
+ *   has no expiry: `expiry` fails with `ConfigError` (`UnsupportedOnDeployment`). Celonames, Durin and Namespace
+ *   subnames fail with `NameError` (`NameExternal`): their namespace's app changes them. Move one with `Name.transfer`.
  *
  * **Example** (Moving a subname's resolver)
  *
@@ -266,7 +267,8 @@ export declare namespace remove {
  *   `SUBNAMES_UNCHECKED`. The indexer may lag the chain.
  * - The parent removing a wrapped subname under an unwrapped parent warns `WRAPPER_TOKEN_STRANDED`.
  * - ENSv2: `unregister` drops the subname's subregistry, so its subnames stop resolving.
- * - A Basenames or Linea subname is removed on its L2: by its parent, else by its holder.
+ * - A Basenames or Linea subname is removed on its L2: by its parent, else by its holder. Celonames, Durin and
+ *   Namespace subnames fail with `NameError` (`NameExternal`).
  *
  * **Example** (Removing a subname)
  *

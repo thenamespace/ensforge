@@ -306,7 +306,8 @@ export declare namespace setToken {
  * **Details**
  *
  * - The token is the NameWrapper's for a wrapped name, the BaseRegistrar's for an unwrapped `.eth` second-level name,
- *   and the L2 token of a Basenames or Linea name. Other names fail with `NameError` (`UnsupportedProtocol`).
+ *   and the token of a name in an L2 namespace, approved on its L2. Other names, Basenames subnames among them, fail
+ *   with `NameError` (`UnsupportedProtocol`).
  * - The signer must hold the token or be its holder's operator; the token's approved address cannot approve another.
  *
  * **Gotchas**

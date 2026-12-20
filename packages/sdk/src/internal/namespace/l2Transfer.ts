@@ -1,6 +1,6 @@
 import * as Abis from "@ensforge/contracts/Abis"
 import * as Effect from "effect/Effect"
-import { type Address, hexToBigInt } from "viem"
+import { type Address, encodeFunctionData, hexToBigInt } from "viem"
 
 import * as AuthorizationError from "../../AuthorizationError.ts"
 import * as ConfigError from "../../ConfigError.ts"
@@ -11,34 +11,34 @@ import * as NameError from "../../NameError.ts"
 import type * as Plan from "../../Plan.ts"
 import * as ResolverError from "../../ResolverError.ts"
 import { nonZero, sameAddress } from "../address.ts"
+import { requireL2Token, type Token } from "../approval/token.ts"
 import type { Parts } from "../name/parts.ts"
 import * as V1Calls from "../name/v1Calls.ts"
 import { recordCalls, resolverCall } from "../records/write/calls.ts"
 import { readContract } from "../rpc/readContract.ts"
 import type { Reader } from "../rpc/reader.ts"
 import type { PlanContext } from "../write/write.ts"
-import { forkOf, l2Plan, l2Target, requireControl } from "./l2Write.ts"
+import { forkContractsOf, l2Plan, l2Target, requireControl } from "./l2Write.ts"
 
 const refuse = (reader: Reader, option: string, detail: string) =>
   new ConfigError.ConfigError({
-    reason: new ConfigError.UnsupportedOnDeployment({ feature: `\`${option}\` on Basenames and Linea names`, detail }),
+    reason: new ConfigError.UnsupportedOnDeployment({ feature: `\`${option}\` on L2 names`, detail }),
     ...reader.context
   })
 
-// The BaseRegistrar's ERC-721 rules: the holder, its operator, or the token's approved address moves and reclaims it.
+// ERC-721's rules: the holder, its operator, or the token's approved address moves it (and reclaims a Basename).
 const requireTokenControl = Effect.fnUntraced(function*(
   reader: Reader,
-  baseRegistrar: Address,
-  tokenId: bigint,
+  token: Token,
   holder: Address | null,
   account: Address
 ): Effect.fn.Return<void, EnsforgeError.EnsforgeError> {
   if (sameAddress(holder, account)) return
 
-  const registrar = { address: baseRegistrar, abi: Abis.shared.erc721, contractKind: "registrar" } as const
+  const contract = { address: token.contract, abi: Abis.shared.erc721, contractKind: token.contractKind } as const
   const [operator, approved] = holder === null ? [false, null] : yield* Effect.all([
-    readContract(reader, { ...registrar, functionName: "isApprovedForAll", args: [holder, account] }),
-    readContract(reader, { ...registrar, functionName: "getApproved", args: [tokenId] })
+    readContract(reader, { ...contract, functionName: "isApprovedForAll", args: [holder, account] }),
+    readContract(reader, { ...contract, functionName: "getApproved", args: [token.tokenId] })
   ], { concurrency: "unbounded" })
   if (operator || sameAddress(approved, account)) return
 
@@ -46,17 +46,18 @@ const requireTokenControl = Effect.fnUntraced(function*(
     reason: new AuthorizationError.NotOwner(holder === null ? {} : { owner: holder }),
     ...reader.context,
     account,
-    contract: baseRegistrar
+    contract: token.contract
   })
 })
 
 /**
- * Plans moving a Basenames or Linea name to `to` on its L2, or `null` for a name in no L2 namespace:
+ * Plans moving a name in an L2 namespace to `to` on its L2, or `null` for a name in no L2 namespace:
  *
  * - A Basenames second-level name moves its BaseRegistrar token; with `role: "owner"` the holder first reclaims the
  *   registry record for `to`, as on ENS's `.eth` registrar.
  * - A Basenames subname is a registry record: `setOwner`.
  * - A Linea name moves its NameWrapper token, unless it burned `cannotTransfer`.
+ * - A Celonames, Durin or Namespace name moves its registry's ERC-721 token, whose id is the name's namehash.
  *
  * `setEthAddress` writes `to` as the name's ETH address on its resolver first. The ENSv2 options fail with
  * `ConfigError` (`UnsupportedOnDeployment`).
@@ -74,7 +75,7 @@ export const transferPlan = Effect.fnUntraced(function*(
   if (target === null) return null
 
   const l2 = target.reader
-  const fork = yield* forkOf(target, "transfers")
+  const fork = forkContractsOf(target)
   if (options.unsafe !== undefined && options.unsafe !== "auto") {
     return yield* refuse(l2, "unsafe", "it chooses between ENSv2's transfers")
   }
@@ -90,11 +91,38 @@ export const transferPlan = Effect.fnUntraced(function*(
     ...l2.context
   })
 
+  const registrant = new NameError.NameError({
+    reason: new NameError.UnsupportedProtocol({
+      operation: "Name.transfer with `role: \"registrant\"`",
+      detail: "only a Basenames second-level name has a registrant apart from its owner"
+    }),
+    ...l2.context
+  })
+
   let calls: ReadonlyArray<Plan.Call>
-  if (fork.nameWrapper === undefined && secondLevel && basenames !== undefined) {
-    const tokenId = hexToBigInt(parts.labelhash)
+  if (fork === null) {
+    if (role === "registrant") return yield* registrant
+    const token = yield* Effect.fromResult(requireL2Token(l2, target.location, parts))
     const holder = target.state.owner
-    if (signer !== undefined) yield* requireTokenControl(l2, basenames.baseRegistrar, tokenId, holder, signer)
+    if (signer !== undefined) yield* requireTokenControl(l2, token, holder, signer)
+
+    calls = holder === null || sameAddress(holder, to) ? [] : [{
+      to: token.contract,
+      data: encodeFunctionData({
+        abi: Abis.shared.erc721,
+        functionName: "safeTransferFrom",
+        args: [holder, to, token.tokenId]
+      }),
+      value: BigInt(0)
+    }]
+  } else if (fork.nameWrapper === undefined && secondLevel && basenames !== undefined) {
+    const token: Token = {
+      contract: basenames.baseRegistrar,
+      tokenId: hexToBigInt(parts.labelhash),
+      contractKind: "registrar"
+    }
+    const holder = target.state.owner
+    if (signer !== undefined) yield* requireTokenControl(l2, token, holder, signer)
     const manager = nonZero(
       yield* readContract(l2, {
         address: fork.registry,
@@ -114,15 +142,7 @@ export const transferPlan = Effect.fnUntraced(function*(
       : [V1Calls.registrarTransfer(basenames.baseRegistrar, holder, to, parts.labelhash)]
     calls = [...reclaim, ...move]
   } else {
-    if (role === "registrant") {
-      return yield* new NameError.NameError({
-        reason: new NameError.UnsupportedProtocol({
-          operation: "Name.transfer with `role: \"registrant\"`",
-          detail: "only a Basenames second-level name has a registrant apart from its owner"
-        }),
-        ...l2.context
-      })
-    }
+    if (role === "registrant") return yield* registrant
     if (signer !== undefined) yield* requireControl(l2, fork, parts, signer, "cannotTransfer")
 
     const holder = target.state.owner

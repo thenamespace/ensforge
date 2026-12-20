@@ -95,24 +95,26 @@ export const setToken = (options: Approval.setToken.Options): Write.Write<void, 
         ? zeroAddress
         : yield* Effect.fromResult(requireAddress(options.to, "to", reader.context))
 
-      // A Basenames or Linea name's token is approved on its L2.
+      // A name in an L2 namespace has its token approved on its L2.
       if (loaded.kind === "available") {
-        const { l2Target, forkOf, requireControl } = yield* Effect.promise(() => import("../namespace/l2Write.ts"))
+        const { l2Target, forkContractsOf, requireControl } = yield* Effect.promise(() =>
+          import("../namespace/l2Write.ts")
+        )
         const l2 = yield* l2Target(reader, parts)
         if (l2 !== null) {
-          const fork = yield* forkOf(l2, "token approvals")
+          const fork = forkContractsOf(l2)
           const token = yield* Effect.fromResult(requireL2Token(l2.reader, l2.location, parts))
           const sender = context.account
-          if (sender !== undefined && fork.nameWrapper !== undefined) {
+          if (sender !== undefined && fork?.nameWrapper !== undefined) {
             yield* requireControl(l2.reader, fork, parts, sender, "cannotApprove")
           } else if (sender !== undefined && !sameAddress(l2.state.owner, sender)) {
-            // The BaseRegistrar's ERC-721 `approve` takes the token's holder or its operator.
+            // ERC-721's `approve` takes the token's holder or its operator.
             const operator = l2.state.owner !== null && (yield* readContract(l2.reader, {
               address: token.contract,
               abi: Abis.shared.erc721,
               functionName: "isApprovedForAll",
               args: [l2.state.owner, sender],
-              contractKind: "registrar"
+              contractKind: token.contractKind
             }))
             if (!operator) {
               return yield* new AuthorizationError.AuthorizationError({

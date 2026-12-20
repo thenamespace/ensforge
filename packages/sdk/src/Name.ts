@@ -847,7 +847,7 @@ export declare namespace transfer {
 }
 
 /**
- * Transfers a name to another account, on ENSv1, ENSv2, or the L2 of a Basenames or Linea name.
+ * Transfers a name to another account, on ENSv1, ENSv2, or the L2 of a name in an L2 namespace.
  *
  * **Details**
  *
@@ -864,8 +864,9 @@ export declare namespace transfer {
  *   PermissionedResolver, or when the resolver may serve other names.
  * - `setEthAddress` that the sender cannot write warns `ETH_ADDRESS_NOT_SET`; the transfer still goes ahead.
  * - `to` that is the zero address, the current holder, or a name without an ETH address fails with `InputError`.
- * - Basenames and Linea names move on their L2, as their ENSv1 forks do. `unsafe`, `delegates: "revoke"` and
- *   `records: "handover"` fail there with `ConfigError` (`UnsupportedOnDeployment`).
+ * - Basenames and Linea names move on their L2, as their ENSv1 forks do. Celonames, Durin and Namespace names move
+ *   their registry's ERC-721 token on their L2, sent by its holder, an operator or its approved address. `unsafe`,
+ *   `delegates: "revoke"` and `records: "handover"` fail on every L2 with `ConfigError` (`UnsupportedOnDeployment`).
  *
  * **Gotchas**
  *

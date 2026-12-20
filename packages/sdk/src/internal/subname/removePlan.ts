@@ -23,8 +23,8 @@ const operation = "Subname.remove"
 // Reverts without a reason, found after planning: the route table decides again on the chain as it is now, so a refusal
 // that appeared in between reads as the planner's would.
 const routeExplainer =
-  (name: string): Explainer<EnsforgeError.EnsforgeError> => ({ reader, plan, context, revert }) => {
-    const account = context.account ?? plan.account
+  (name: string): Explainer<EnsforgeError.EnsforgeError> => ({ reader, plan, sender, context, revert }) => {
+    const account = sender ?? context.account ?? plan.account
     const found = subnameReader(reader, name, operation)
     if (revert.errorName !== undefined || account === undefined || Result.isFailure(found)) return Effect.succeedNone
 
@@ -51,8 +51,9 @@ export const remove = (options: Subname.remove.Options): Write.Write<void, Ensfo
       const signer = yield* senderOf(context, reader)
       const subject = yield* load(reader, parts)
       const { child } = subject
-      // A parent ENS's registries do not hold may be a Basenames or Linea name, whose subname is removed on its L2.
-      if (subject.parent.kind === "available") {
+      // A subname ENS's registries do not hold may be in an L2 namespace, under a parent there or in ENS: a Basenames
+      // or Linea subname is removed on its L2, and another family's is its namespace's.
+      if (child.kind === "available") {
         const { removeSubnamePlan } = yield* Effect.promise(() => import("../namespace/l2Subname.ts"))
         const l2 = yield* removeSubnamePlan(context, reader, parts.child, parts.parent)
         if (l2 !== null) return l2

@@ -115,8 +115,9 @@ export const v2Update = Effect.fnUntraced(function*(
 
 // Reverts without a reason, found after planning: the route table decides again on the chain as it is now.
 const routeExplainer =
-  (options: Subname.update.Options): Explainer<EnsforgeError.EnsforgeError> => ({ reader, plan, context, revert }) => {
-    const account = context.account ?? plan.account
+  (options: Subname.update.Options): Explainer<EnsforgeError.EnsforgeError> =>
+  ({ reader, plan, sender, context, revert }) => {
+    const account = sender ?? context.account ?? plan.account
     const found = subnameReader(reader, options.name, operation)
     if (revert.errorName !== undefined || account === undefined || Result.isFailure(found)) return Effect.succeedNone
 
@@ -155,8 +156,9 @@ export const update = (options: Subname.update.Options): Write.Write<void, Ensfo
       const signer = yield* senderOf(context, reader)
       const subject = yield* load(reader, parts)
       const { child } = subject
-      // A parent ENS's registries do not hold may be a Basenames or Linea name, whose subname changes on its L2.
-      if (subject.parent.kind === "available") {
+      // A subname ENS's registries do not hold may be in an L2 namespace, under a parent there or in ENS: a Basenames
+      // or Linea subname changes on its L2, and another family's is its namespace's.
+      if (child.kind === "available") {
         const { updateSubnamePlan } = yield* Effect.promise(() => import("../namespace/l2Subname.ts"))
         const l2 = yield* updateSubnamePlan(context, reader, parts.child, parts.parent, options)
         if (l2 !== null) return l2
