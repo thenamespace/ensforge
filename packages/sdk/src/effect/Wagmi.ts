@@ -15,6 +15,15 @@ import type * as RootWagmi from "../Wagmi.ts"
 import { Ensforge } from "./Ensforge.ts"
 
 /**
+ * A wagmi config, the value `createConfig` returns; see `Wagmi.Config` in the Promise API.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type Config = RootWagmi.Config
+
+/**
  * Makes an ensforge client from a wagmi config; see `Wagmi.fromConfig` in the Promise API.
  *
  * @stability stable
@@ -22,7 +31,7 @@ import { Ensforge } from "./Ensforge.ts"
  * @since 1.3.0
  */
 export const fromConfig = (
-  config: RootWagmi.Config,
+  config: Config,
   options?: RootWagmi.fromConfig.Options
 ): Effect.Effect<Root.Ensforge, ConfigError.ConfigError> =>
   Effect.suspend(() => Effect.fromResult(internal.fromConfig(config, options)))
@@ -45,6 +54,6 @@ export const fromConfig = (
  * @since 1.3.0
  */
 export const layer = (
-  config: RootWagmi.Config,
+  config: Config,
   options?: RootWagmi.fromConfig.Options
 ): Layer.Layer<Ensforge, ConfigError.ConfigError> => Layer.effect(Ensforge, fromConfig(config, options))

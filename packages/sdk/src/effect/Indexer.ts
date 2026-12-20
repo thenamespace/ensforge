@@ -90,6 +90,24 @@ export declare namespace Indexer {
 }
 
 /**
+ * A strict read fails instead of answering `null`.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type StrictOption = Root.StrictOption
+
+/**
+ * A contract as reads take it: an address, on the client's chain unless `chainId` says otherwise.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type ContractInput = Root.ContractInput
+
+/**
  * Checks whether a value is an indexer.
  *
  * @stability stable

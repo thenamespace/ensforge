@@ -23,31 +23,65 @@ import { Ensforge } from "./Ensforge.ts"
 export type HcaExecutor<E = never> = Root.HcaExecutor<E>
 
 /**
- * What an executor can do; see `HcaExecutor.HcaExecutor.Capabilities` in the Promise API.
+ * Types of `HcaExecutor.HcaExecutor`; see the Promise API.
  *
  * @stability stable
- * @category models
  * @since 1.3.0
  */
-export type Capabilities = Root.HcaExecutor.Capabilities
+export declare namespace HcaExecutor {
+  /**
+   * What an executor can do; see `HcaExecutor.HcaExecutor.Capabilities` in the Promise API.
+   *
+   * @stability stable
+   * @category models
+   * @since 1.3.0
+   */
+  export type Capabilities = Root.HcaExecutor.Capabilities
+  /**
+   * One execution the route asks an executor to run; see `HcaExecutor.HcaExecutor.Request` in the Promise API.
+   *
+   * @stability stable
+   * @category models
+   * @since 1.3.0
+   */
+  export type Request = Root.HcaExecutor.Request
+  /**
+   * The gas refund an executor quotes; see `HcaExecutor.HcaExecutor.QuotedRefund` in the Promise API.
+   *
+   * @stability stable
+   * @category models
+   * @since 1.3.0
+   */
+  export type QuotedRefund = Root.HcaExecutor.QuotedRefund
+  /**
+   * The failures of executor `X`.
+   *
+   * @stability stable
+   * @category type-level
+   * @since 1.3.0
+   */
+  export type Error<X> = Root.HcaExecutor.Error<X>
+}
 
 /**
- * One execution the route asks an executor to run; see `HcaExecutor.HcaExecutor.Request` in the Promise API.
+ * The parts of a Rhinestone SDK instance `HcaExecutor.rhinestone` uses; see `HcaExecutor.RhinestoneSdk` in the
+ * Promise API.
  *
  * @stability stable
  * @category models
  * @since 1.3.0
  */
-export type Request = Root.HcaExecutor.Request
+export type RhinestoneSdk = Root.RhinestoneSdk
 
 /**
- * The gas refund an executor quotes; see `HcaExecutor.HcaExecutor.QuotedRefund` in the Promise API.
+ * A Rhinestone SDK account, as `RhinestoneSdk.createAccount` returns it; see `HcaExecutor.RhinestoneAccount` in the
+ * Promise API.
  *
  * @stability stable
  * @category models
  * @since 1.3.0
  */
-export type QuotedRefund = Root.HcaExecutor.QuotedRefund
+export type RhinestoneAccount = Root.RhinestoneAccount
 
 /**
  * Checks whether a value is an HCA executor.

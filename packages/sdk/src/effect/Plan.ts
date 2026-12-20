@@ -112,6 +112,42 @@ export type Estimate = Plan_.Estimate
 export type Storage = Plan_.Storage
 
 /**
+ * What a plan changes, so caches of those names and addresses can be dropped once it is sent.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type Touches = Plan_.Touches
+
+/**
+ * A read a step checks right before it is sent; see `Plan.Precondition` in the Promise API.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type Precondition = Plan_.Precondition
+
+/**
+ * A record write an ERC-7884 resolver hands to its gateway; see `Plan.OffchainWrite` in the Promise API.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type OffchainWrite = Plan_.OffchainWrite
+
+/**
+ * The code of a plan warning; see `Plan.WarningCode` in the Promise API.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type WarningCode = Plan_.WarningCode
+
+/**
  * Checks whether a value has the shape of a plan.
  *
  * @stability stable
