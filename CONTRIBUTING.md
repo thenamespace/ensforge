@@ -33,6 +33,7 @@ the project settings in `.zed/` install the dprint, Oxc and tsgo extensions and 
 ```text
 packages/contracts/  @ensforge/contracts: ENS ABIs, deployment addresses, roles and interface IDs
 packages/sdk/  @ensforge/sdk: the SDK for ENS, with a Promise API and an Effect API
+packages/react/  @ensforge/react: React hooks for the SDK
 scripts/       repository tooling: checks, code generation, release checks, lint rules
 scratchpad/    ad hoc probes (ignored by git)
 .changeset/    pending release notes

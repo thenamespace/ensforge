@@ -141,7 +141,7 @@ jobs:
         with:
           cache: pnpm
           node-version: ${{ matrix.node }}
-      - run: pnpm exec vitest run --project '!@ensforge/sdk/devnet*'
+      - run: pnpm exec vitest run --project '!@ensforge/*/devnet*'
       - run: pnpm test:docs
 
   # Builds the ENS devnet's state once per run for the chain shards. The cache key covers what the setup reads
@@ -225,9 +225,9 @@ jobs:
           REPORT: tmp/reports/chain-${{ matrix.node || 'default' }}-${{ matrix.shard }}.json
         run: |
           mapfile -t files < <(node scripts/bin.ts test-shards --shard "$SHARD/3" --durations tmp/test-durations \
-            'packages/sdk/test/chain/**/*.chain.test.ts')
+            'packages/{sdk,react}/test/chain/**/*.chain.test.{ts,tsx}')
           if [ "${#files[@]}" -eq 0 ] || [ -z "${files[0]}" ]; then echo "no files in this shard"; exit 0; fi
-          pnpm exec vitest run --project '@ensforge/sdk/devnet*' \
+          pnpm exec vitest run --project '@ensforge/*/devnet*' \
             --reporter=default --reporter=json --outputFile.json="$REPORT" "${files[@]}"
       - if: github.event_name == 'push' && github.ref == 'refs/heads/main' && matrix.node == ''
         uses: actions/upload-artifact@v7

@@ -110,6 +110,41 @@
     },
     {
       "files": [
+        "packages/react/**"
+      ],
+      "plugins": [
+        "typescript",
+        "import",
+        "oxc",
+        "eslint",
+        "unicorn",
+        "node",
+        "react"
+      ],
+      "rules": {
+        "react/rules-of-hooks": "error",
+        "react/exhaustive-deps": "error"
+      }
+    },
+    {
+      "files": [
+        "packages/react/src/**"
+      ],
+      "rules": {
+        "ensforge/no-effect-run": "error",
+        "ensforge/no-foreign-internal": "error"
+      }
+    },
+    {
+      "files": [
+        "packages/react/src/internal/run.ts"
+      ],
+      "rules": {
+        "ensforge/no-effect-run": "off"
+      }
+    },
+    {
+      "files": [
         "packages/contracts/src/**"
       ],
       "rules": {

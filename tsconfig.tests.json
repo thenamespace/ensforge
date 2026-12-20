@@ -44,7 +44,12 @@
       "@ensforge/contracts/*": ["./packages/contracts/src/*.ts"],
       "@ensforge/sdk": ["./packages/sdk/src/index.ts"],
       "@ensforge/sdk/effect": ["./packages/sdk/src/effect/index.ts"],
-      "@ensforge/sdk/*": ["./packages/sdk/src/*.ts"]
+      "@ensforge/sdk/*": ["./packages/sdk/src/*.ts"],
+      // The ENS devnet declarations, for chain tests outside the sdk.
+      "@ensforge/sdk/test/devnet": ["./packages/sdk/test/devnet/index.ts"],
+      "@ensforge/sdk/test/devnet/*": ["./packages/sdk/test/devnet/*.ts"],
+      "@ensforge/react": ["./packages/react/src/index.ts"],
+      "@ensforge/react/*": ["./packages/react/src/*.ts"]
     },
     "plugins": [
       {

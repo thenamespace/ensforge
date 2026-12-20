@@ -1,0 +1,87 @@
+{
+  "name": "@ensforge/react",
+  "version": "1.2.0",
+  "description": "React hooks for ENS: look up names, read and write records, and render on the server.",
+  "keywords": [
+    "ens",
+    "ensv2",
+    "ethereum",
+    "ethereum-name-service",
+    "hooks",
+    "names",
+    "react",
+    "resolver",
+    "ssr",
+    "viem"
+  ],
+  "homepage": "https://ensforge.com/docs/react",
+  "bugs": {
+    "url": "https://github.com/thenamespace/ensforge/issues"
+  },
+  "license": "Apache-2.0",
+  "author": "Namespace Inc.",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/thenamespace/ensforge.git",
+    "directory": "packages/react"
+  },
+  "files": [
+    "src/**/*.ts",
+    "dist/**/*.js",
+    "dist/**/*.js.map",
+    "dist/**/*.d.ts",
+    "dist/**/*.d.ts.map",
+    "CHANGELOG.md"
+  ],
+  "type": "module",
+  "sideEffects": [],
+  "exports": {
+    "./package.json": "./package.json",
+    ".": "./src/index.ts",
+    "./*": "./src/*.ts",
+    "./internal/*": null,
+    "./index": null,
+    "./*/index": null
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true,
+    "exports": {
+      "./package.json": "./package.json",
+      ".": "./dist/index.js",
+      "./*": "./dist/*.js",
+      "./internal/*": null,
+      "./index": null,
+      "./*/index": null
+    }
+  },
+  "scripts": {
+    "build": "tsc -b tsconfig.json && babel dist --plugins annotate-pure-calls --out-dir dist --source-maps",
+    "codegen": "cd ../.. && node scripts/bin.ts codegen --dir packages/react"
+  },
+  "dependencies": {
+    "@effect/atom-react": "catalog:",
+    "@ensforge/sdk": "workspace:^"
+  },
+  "peerDependencies": {
+    "effect": "^4.2.1",
+    "react": "^19.0.0",
+    "scheduler": ">=0.25.0 <0.29.0",
+    "viem": "^2.57.0"
+  },
+  "devDependencies": {
+    "@effect/vitest": "catalog:",
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
+    "devnet": "catalog:",
+    "effect": "catalog:",
+    "jsdom": "catalog:",
+    "react": "catalog:",
+    "react-dom": "catalog:",
+    "scheduler": "catalog:",
+    "viem": "catalog:"
+  },
+  "engines": {
+    "node": ">=22.19.0"
+  }
+}

@@ -61,6 +61,10 @@ const chain = (
     test: { include: [...include], sequence: { groupOrder } }
   })
 
+// React renders in jsdom, in an `act` environment (`actEnvironment.ts`). `act` is global, so a file's tests run one
+// after another: overlapping `act` scopes drop each other's renders.
+const react = { environment: "jsdom", setupFiles: ["./test/actEnvironment.ts"], sequence: { concurrent: false } }
+
 // Tests on another declaration than Mainnet name it in their suffix.
 const declared = [
   "**/*.v1.chain.test.ts",
@@ -82,7 +86,19 @@ export default defineConfig({
       chain("devnet-v1", "V1Live", ["test/chain/**/*.v1.chain.test.ts"], 2),
       chain("devnet-sepolia", "Sepolia", ["test/chain/**/*.sepolia.chain.test.ts"], 3),
       chain("devnet-l2", "L2", ["test/chain/**/*.l2.chain.test.ts"], 4, 2),
-      chain("devnet-captured", "Captured", ["test/chain/**/*.captured.chain.test.ts"], 5, 1)
+      chain("devnet-captured", "Captured", ["test/chain/**/*.captured.chain.test.ts"], 5, 1),
+      project("@ensforge/react", "packages/react", { test: { ...react, include: ["test/unit/**/*.test.{ts,tsx}"] } }),
+      // React's chain tests run on the sdk's Mainnet declaration. Devnet keys its module cache (`.devnet/cache` in the
+      // working directory) by the declaration's content, so these slots start from the state the sdk's projects built.
+      project("@ensforge/react/devnet", "packages/react", {
+        plugins: [devnet({ config: "../sdk/test/devnet/index.ts", export: "Mainnet" })],
+        test: {
+          ...react,
+          environment: "./test/chainEnvironment.ts",
+          include: ["test/chain/**/*.chain.test.tsx"],
+          sequence: { ...react.sequence, groupOrder: 6 }
+        }
+      })
     ]
   }
 })
