@@ -1,11 +1,11 @@
 {
   "Records.getText": {
     "source": "import { Records } from \"@ensforge/sdk\"\nexport const read = Records.getText",
-    "bytes": 42700
+    "bytes": 43200
   },
   "Effect Records.get": {
     "source": "import { Records } from \"@ensforge/sdk/effect\"\nexport const read = Records.get",
-    "bytes": 42300
+    "bytes": 42800
   },
   "Name.get and the Records reads": {
     "source": "import { Name, Records } from \"@ensforge/sdk\"\nexport const reads = [Name.get, Records.get, Records.getAddress, Records.getText, Records.getContentHash, Records.getAvatar]",
@@ -42,5 +42,13 @@
   "Effect Event.watch": {
     "source": "import { Event } from \"@ensforge/sdk/effect\"\nexport const watch = Event.watch",
     "bytes": 48200
+  },
+  "Records.set with Write.send": {
+    "source": "import { Records, Write } from \"@ensforge/sdk\"\nexport const write = [Records.set, Write.send]",
+    "bytes": 70500
+  },
+  "Every write": {
+    "source": "import { PrimaryName, Records, Resolver, Write } from \"@ensforge/sdk\"\nexport const writes = [Records.set, Resolver.set, Resolver.link, Resolver.deploy, Resolver.upgrade, PrimaryName.set, PrimaryName.signClaim, Write.send, Write.resume, Write.via]",
+    "bytes": 92500
   }
 }

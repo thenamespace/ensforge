@@ -6788,6 +6788,19 @@ export interface Plan {
     /** Contracts the plan deploys, at the addresses they get. */
     readonly deploys: ReadonlyArray<Deployment>;
     readonly fees?: ReadonlyArray<Fee> | undefined;
+    /** What sending the plan changes: names whose records, resolver or owner change, and addresses whose primary name does. */
+    readonly touches?: Touches | undefined;
+}
+/**
+ * What a plan changes, so caches of those names and addresses can be dropped once it is sent.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export interface Touches {
+    readonly names: ReadonlyArray<string>;
+    readonly addresses: ReadonlyArray<Address>;
 }
 /**
  * One contract call.
@@ -6825,6 +6838,37 @@ export interface Step {
     readonly from?: "signer" | undefined;
     /** A gas limit for the step's transaction, when the planner knows better than an estimate. */
     readonly gas?: bigint | undefined;
+    /** A write the resolver's gateway takes instead of a transaction (ERC-7884). Such a step has no calls. */
+    readonly offchain?: OffchainWrite | undefined;
+}
+/**
+ * A record write an ERC-7884 resolver hands to its gateway: the signer signs `message` over `domain` (EIP-712), and
+ * the step POSTs it to `url`.
+ *
+ * **Details**
+ *
+ * `domain` and `message` are what the resolver reverted with (`OperationHandledOffchain`) when the plan was
+ * prepared. Sending asks the resolver again, so the signed message never expires before it is sent.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export interface OffchainWrite {
+    /** The gateway the write is POSTed to: the resolver's URL without its `/{sender}/{data}.json` suffix. */
+    readonly url: string;
+    readonly domain: {
+        readonly name: string;
+        readonly version: string;
+        readonly chainId: bigint;
+        readonly verifyingContract: Address;
+    };
+    readonly message: {
+        /** The resolver call the gateway applies, such as `setText`. */
+        readonly data: Hex;
+        readonly sender: Address;
+        readonly expirationTimestamp: bigint;
+    };
 }
 /**
  * What the sender needs before the plan can succeed: a balance, or a token approval.
@@ -6854,9 +6898,25 @@ export type Requirement = {
  * @since 1.3.0
  */
 export interface Warning {
-    readonly code: string;
+    readonly code: WarningCode;
     readonly message: string;
 }
+/**
+ * The codes of `Plan.Warning`.
+ *
+ * **Details**
+ *
+ * - `RECORDS_MAY_REMAIN`: the resolver cannot clear every record, so some may stay.
+ * - `DEFAULT_PRIMARY_NAME_ETHEREUM_ONLY`: the default primary name applies on Ethereum only on this deployment.
+ * - `PRIMARY_NAME_ROUTED_TO_SIGNER`: a route cannot set this primary name, so the signer sends that step.
+ * - `RESOLVER_ROLES_PARTIAL`: the account holds only some of the resolver's roles.
+ * - `RESOLVER_SHARING_UNCHECKED`: ensforge could not check whether other names share the resolver.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type WarningCode = "RECORDS_MAY_REMAIN" | "DEFAULT_PRIMARY_NAME_ETHEREUM_ONLY" | "PRIMARY_NAME_ROUTED_TO_SIGNER" | "RESOLVER_ROLES_PARTIAL" | "RESOLVER_SHARING_UNCHECKED";
 /**
  * A cost of sending the plan, beyond the calls' own values.
  *
@@ -6893,11 +6953,11 @@ export interface Deployment {
 export interface Progress {
     readonly plan: Plan;
     readonly status: "pending" | "completed" | "failed";
-    /** Transaction hashes by step id. */
+    /** Transaction hashes by step id; none for an off-chain step the gateway took. */
     readonly submitted: Readonly<Record<string, ReadonlyArray<Hex>>>;
     /** Wallet batch ids (EIP-5792) by step id. */
     readonly bundles: Readonly<Record<string, string>>;
-    /** Off-chain write references (ERC-7884) by step id. */
+    /** What a route (`Write.via`) returned for each step it sent, by step id. */
     readonly references: Readonly<Record<string, string>>;
     /** The failure's message, when `status` is `"failed"`. */
     readonly error?: string | undefined;
@@ -7236,6 +7296,28 @@ export declare class PlanRouteRequired extends PlanRouteRequired_base<EnsforgeEr
     readonly hint: string;
     get message(): string;
 }
+declare const RouteFailed_base: new <A extends Record<string, any> = {}>(args: import("effect/Types").VoidIfEmpty<{ readonly [P in keyof A as P extends "_tag" ? never : P]: A[P]; }>) => import("effect/Cause").YieldableError & {
+    readonly _tag: "RouteFailed";
+} & Readonly<A>;
+/**
+ * A custom route (`Write.via`) failed with an error that is not an ensforge error.
+ *
+ * **Details**
+ *
+ * Code `ROUTE_FAILED`. Whether retrying helps depends on the route; `cause` keeps what it failed with.
+ *
+ * @stability stable
+ * @category errors
+ * @since 1.3.0
+ */
+export declare class RouteFailed extends RouteFailed_base<EnsforgeError.ReasonFields & {
+    readonly via: string;
+}> {
+    readonly code = "ROUTE_FAILED";
+    readonly isRetryable: boolean;
+    readonly hint: string;
+    get message(): string;
+}
 declare const PlanNotFound_base: new <A extends Record<string, any> = {}>(args: import("effect/Types").VoidIfEmpty<{ readonly [P in keyof A as P extends "_tag" ? never : P]: A[P]; }>) => import("effect/Cause").YieldableError & {
     readonly _tag: "PlanNotFound";
 } & Readonly<A>;
@@ -7285,7 +7367,7 @@ export declare class VerificationFailed extends VerificationFailed_base<Ensforge
  * @category models
  * @since 1.3.0
  */
-export type Reason = PlanStale | PlanChainMismatch | PlanAccountMismatch | PlanInvalid | PlanRouteRequired | PlanNotFound | VerificationFailed;
+export type Reason = PlanStale | PlanChainMismatch | PlanAccountMismatch | PlanInvalid | PlanRouteRequired | RouteFailed | PlanNotFound | VerificationFailed;
 declare const PlanError_base: new <A extends Record<string, any> = {}>(args: import("effect/Types").VoidIfEmpty<{ readonly [P in keyof A as P extends "_tag" ? never : P]: A[P]; }>) => import("effect/Cause").YieldableError & {
     readonly _tag: "PlanError";
 } & Readonly<A>;
@@ -7348,8 +7430,18 @@ export {};
  * @stability stable
  * @since 1.3.0
  */
+import type { Account, Address, Hex } from "viem";
+import type * as AuthorizationError from "./AuthorizationError.ts";
+import type * as ChainError from "./ChainError.ts";
 import type * as CoinType from "./CoinType.ts";
+import type * as ConfigError from "./ConfigError.ts";
 import type * as Ensforge from "./Ensforge.ts";
+import type * as GatewayError from "./GatewayError.ts";
+import type * as InputError from "./InputError.ts";
+import type * as NameError from "./NameError.ts";
+import type * as ResolverError from "./ResolverError.ts";
+import type * as WalletError from "./WalletError.ts";
+import type * as Write from "./Write.ts";
 /**
  * Types of `PrimaryName.get`.
  *
@@ -7455,21 +7547,308 @@ export declare function get(ens: Ensforge.Ensforge, options: get.Options & {
     readonly strict: true;
 }): Promise<string>;
 export declare function get(ens: Ensforge.Ensforge, options: get.Options): Promise<string | null>;
+/**
+ * Types of `PrimaryName.set`.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+export declare namespace set {
+    /**
+     * Options for `PrimaryName.set`: a name to set for an address, or a signed claim to relay.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    type Options = NameOptions | ClaimOptions;
+    /**
+     * Sets or clears the primary name of the signer, or of an address it may name.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    interface NameOptions {
+        /** The primary name, normalized and without encoded labels, or `null` to clear it. */
+        readonly name: string | null;
+        /**
+         * Whose primary name: the signer's, or an address it may name. On Ethereum that is an address whose registry
+         * operator the signer is, or a contract it owns (Ownable) or names (ENSv2 ContractNamer); on an L2, a contract it
+         * owns (Ownable).
+         *
+         * @default the signer
+         */
+        readonly address?: string | undefined;
+        /**
+         * The chain of the primary name: a symbol, `{ chainId }` or a coin type of an EVM chain; `"default"` for the name
+         * every EVM chain falls back to; `"all"` to set the default name and clear Ethereum's own.
+         *
+         * @default "eth"
+         */
+        readonly coin?: CoinType.Input | "default" | "all" | undefined;
+        /**
+         * Fail with `PrimaryNameMismatch` unless the name resolves back to the address.
+         *
+         * @default true
+         */
+        readonly verify?: boolean | undefined;
+        /** Write the name's missing address (Ethereum's, or the default EVM address) first, in the same plan. */
+        readonly ensureForward?: boolean | undefined;
+        readonly claim?: undefined;
+        readonly signature?: undefined;
+    }
+    /**
+     * Relays a claim from `PrimaryName.signClaim` on one of its chains. Any account can send it.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    interface ClaimOptions {
+        readonly claim: signClaim.Claim;
+        readonly signature: Hex;
+        /**
+         * The chain to relay the claim on, one of the claim's.
+         *
+         * @default the claim's chain, when it has one
+         */
+        readonly coin?: CoinType.Input | undefined;
+        /**
+         * Fail with `PrimaryNameMismatch` unless the claim's name resolves back to its address on the chain.
+         *
+         * @default true
+         */
+        readonly verify?: boolean | undefined;
+        readonly name?: undefined;
+        readonly address?: undefined;
+        readonly ensureForward?: undefined;
+    }
+    /**
+     * The failures of `PrimaryName.set`'s plan and its known reverts.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    type ErrorType = InputError.InputError | NameError.NameError | ResolverError.ResolverError | AuthorizationError.AuthorizationError | ConfigError.ConfigError | WalletError.WalletError;
+}
+/**
+ * Sets or clears a primary name (ENSIP-19): on Ethereum, as the default for every EVM chain, or on an L2. Or relays a
+ * claim signed with `PrimaryName.signClaim`.
+ *
+ * **Details**
+ *
+ * - Making the write sends nothing: send it with `Write.send`, alone or with other writes.
+ * - `coin` selects the record: Ethereum's (`addr.reverse`) by default, `"default"` for every EVM chain
+ *   (`default.reverse`), `"all"` to set the default and clear Ethereum's, or an L2 such as `{ chainId: 8453 }`.
+ * - Clearing Ethereum's name (`name: null`) removes its reverse record's resolver, so the default name applies again.
+ *   Setting the default name also clears an Ethereum name that differs from it, which would hide it on Ethereum.
+ * - An L2's name is set on the L2, by the signer: the wallet is asked to switch chains. The client needs a transport
+ *   for the chain.
+ * - Before planning, it checks that the name resolves back to the address (`verify`), and fails with `ResolverError`
+ *   (`PrimaryNameMismatch`) otherwise. `ensureForward` writes the missing address instead, through the name's
+ *   resolver, on Ethereum.
+ * - A default name with only an Ethereum address works on Ethereum alone: the plan warns with
+ *   `DEFAULT_PRIMARY_NAME_ETHEREUM_ONLY`.
+ * - Through a route (`via`) that sends as another account, the signer's Ethereum name is still sent by the signer, with
+ *   the warning `PRIMARY_NAME_ROUTED_TO_SIGNER`: reverse registrars name the account that calls them.
+ * - Fails with `InputError` (`InvalidName`) for a name that is not normalized or has an encoded label, (`InvalidAddress`,
+ *   `InvalidCoinType`) for other bad input, `AuthorizationError` (`NotApproved`) when the signer may not name
+ *   `address`, and `ConfigError` (`UnsupportedOnDeployment`) for a chain without an L2 reverse registrar or
+ *   (`ChainNotConfigured`) for one the client does not reach.
+ * - A relayed claim fails with `AuthorizationError` (`SignatureInvalid`, `SignatureExpired`) when the registrar refuses
+ *   it, and with `InputError` (`InvalidCoinType`) before sending when it does not cover the chain.
+ *
+ * **Example** (Setting the signer's primary name)
+ *
+ * ```ts import.meta.vitest
+ * import { PrimaryName, Write } from "@ensforge/sdk"
+ *
+ * const write = PrimaryName.set({ name: "nick.eth" })
+ *
+ * write.operation // => "PrimaryName.set"
+ * Write.isWrite(write) // => true
+ * ```
+ *
+ * **Example** (Sending it, with the name's address written first when missing)
+ *
+ * ```ts
+ * import { Ensforge, PrimaryName, Write } from "@ensforge/sdk"
+ * import { custom } from "viem"
+ * import { mainnet } from "viem/chains"
+ *
+ * const ens = Ensforge.make({ chain: mainnet, wallet: { transport: custom(window.ethereum) } })
+ * await Write.send(ens, PrimaryName.set({ name: "nick.eth", ensureForward: true }))
+ * ```
+ *
+ * **Example** (Setting the Base primary name, on Base)
+ *
+ * ```ts
+ * import { Ensforge, PrimaryName, Write } from "@ensforge/sdk"
+ * import { http } from "viem"
+ * import { base, mainnet } from "viem/chains"
+ *
+ * const ens = Ensforge.make({ chain: mainnet, transports: { [base.id]: http() }, account })
+ * await Write.send(ens, PrimaryName.set({ name: "nick.eth", coin: { chainId: base.id } }))
+ * ```
+ *
+ * @stability stable
+ * @category writing
+ * @since 1.3.0
+ */
+export declare const set: (options: set.Options) => Write.Write<void, set.ErrorType>;
+/**
+ * Types of `PrimaryName.signClaim`.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+export declare namespace signClaim {
+    /**
+     * What `PrimaryName.signClaim` signs.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    interface Parameters {
+        /** The primary name, normalized and without encoded labels, or `null` to clear it. */
+        readonly name: string | null;
+        /** The L2s the claim sets the primary name on, by chain ID, in ascending order. */
+        readonly chainIds: ReadonlyArray<number>;
+        /**
+         * Whose primary name: the signer's, or a contract it owns (Ownable).
+         *
+         * @default the signer
+         */
+        readonly address?: string | undefined;
+        /**
+         * Seconds until the claim expires: at most one hour, the reverse registrars' limit.
+         *
+         * @default 3600n
+         */
+        readonly expiresIn?: bigint | undefined;
+        /**
+         * Fail with `PrimaryNameMismatch` unless the name resolves back to the address on each chain.
+         *
+         * @default true
+         */
+        readonly verify?: boolean | undefined;
+        /** The signer, when not the client's. */
+        readonly account?: Account | Address | undefined;
+    }
+    /**
+     * Options for `PrimaryName.signClaim`.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    interface Options extends Parameters {
+        /** Aborts the call: it rejects with `signal.reason` and stops its requests. */
+        readonly signal?: AbortSignal | undefined;
+    }
+    /**
+     * What a claim's signature covers. Plain JSON, so it can be sent to a relaying server as is.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    interface Claim {
+        /** The L2 reverse registrar the claim is for; its address is part of the signed message. */
+        readonly registrar: Address;
+        /** The address being named. */
+        readonly address: Address;
+        /** The Ownable owner who signed for the contract at `address`; absent when the address signed itself. */
+        readonly owner?: Address | undefined;
+        /** The primary name; empty to clear it. */
+        readonly name: string;
+        /** The L2s the claim covers, by chain ID. */
+        readonly chainIds: ReadonlyArray<number>;
+        /** Unix time in seconds after which the registrars refuse the claim. */
+        readonly expiry: number;
+    }
+    /**
+     * A signed claim, for `PrimaryName.set` on each of its chains.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    interface ReturnType {
+        readonly claim: Claim;
+        readonly signature: Hex;
+    }
+    /**
+     * The failures of `PrimaryName.signClaim`.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    type ErrorType = InputError.InputError | NameError.NameError | ResolverError.ResolverError | WalletError.WalletError | ConfigError.ConfigError | ChainError.ChainError | GatewayError.GatewayError;
+}
+/**
+ * Signs a claim to a primary name on one or more L2s, with one signature and no transaction. Anyone can then relay it
+ * on each chain with `PrimaryName.set({ claim, signature })`, so the account needs no gas there.
+ *
+ * **Details**
+ *
+ * - The claim is for ENS's `L2ReverseRegistrar`: every mainnet L2 shares one, so one signature covers all of
+ *   `chainIds`; testnets share another.
+ * - It expires `expiresIn` seconds (at most one hour) after the latest block of the earliest of those chains: read on
+ *   the chains the client reaches, and on the ENS chain for the others.
+ * - The account signs the registrar's message (EIP-191), without switching chains. A smart account signs as itself
+ *   (ERC-1271), and must be deployed on each L2.
+ * - `address` names a contract the signer owns (Ownable): the claim names the signer as `owner`, and each registrar
+ *   checks the ownership.
+ * - Before signing, it checks that the name resolves back to the address on each chain (`verify`).
+ * - Fails with `InputError` (`InvalidCoinType`) when `chainIds` is empty, not ascending, includes the ENS chain or
+ *   mixes mainnet L2s and testnets, (`InvalidDuration`) when `expiresIn` is not 1 to 3600 seconds, (`InvalidName`,
+ *   `InvalidAddress`) for bad input, and `ConfigError` (`UnsupportedOnDeployment`) for a chain without an L2 reverse
+ *   registrar.
+ *
+ * **Example** (One signature for two L2s, relayed on each)
+ *
+ * ```ts
+ * import { Ensforge, PrimaryName, Write } from "@ensforge/sdk"
+ * import { http } from "viem"
+ * import { base, mainnet, optimism } from "viem/chains"
+ *
+ * const ens = Ensforge.make({ chain: mainnet, account })
+ * const signed = await PrimaryName.signClaim(ens, { name: "nick.eth", chainIds: [optimism.id, base.id] })
+ *
+ * // On a server whose client reaches both chains and pays for the transactions:
+ * const relayer = Ensforge.make({
+ *   chain: mainnet,
+ *   transports: { [optimism.id]: http(), [base.id]: http() },
+ *   account: relayerAccount
+ * })
+ * await Write.send(relayer, PrimaryName.set({ ...signed, coin: { chainId: optimism.id } }))
+ * await Write.send(relayer, PrimaryName.set({ ...signed, coin: { chainId: base.id } }))
+ * ```
+ *
+ * @stability stable
+ * @category writing
+ * @since 1.3.0
+ */
+export declare function signClaim(ens: Ensforge.Ensforge, options: signClaim.Options): Promise<signClaim.ReturnType>;
 ```
 
 ## Records.d.ts
 
 ```ts
-/**
- * ENS records: addresses, texts, content hashes, ABIs and the other resolver profiles, read wherever a name lives.
- *
- * @stability stable
- * @since 1.3.0
- */
 import type { Abi, Address, Hex } from "viem";
+import type * as AuthorizationError from "./AuthorizationError.ts";
 import type * as CoinType from "./CoinType.ts";
 import type * as ContentHash from "./ContentHash.ts";
 import type * as Ensforge from "./Ensforge.ts";
+import type * as InputError from "./InputError.ts";
+import type * as NameError from "./NameError.ts";
+import type * as ResolverError from "./ResolverError.ts";
+import type * as Write from "./Write.ts";
 /**
  * Which records `Records.get` reads. Each key adds the matching field to the result.
  *
@@ -7817,6 +8196,125 @@ export declare function getAvatar(ens: Ensforge.Ensforge, options: getAvatar.Par
     readonly strict: true;
 }): Promise<string>;
 export declare function getAvatar(ens: Ensforge.Ensforge, options: getAvatar.Parameters & SignalOption): Promise<string | null>;
+/**
+ * Records to write. `null` deletes a record; a record left out stays as it is.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export interface Changes {
+    /** Text records by key. */
+    readonly texts?: Readonly<Record<string, string | null>> | undefined;
+    /** Address records by coin symbol (`"eth"`, `"btc"`) or decimal coin type (`"2147492101"`). */
+    readonly addresses?: Readonly<Record<string, string | null>> | undefined;
+    /** The content hash as a URI, such as `ipfs://<cid>` (ENSIP-7). */
+    readonly contentHash?: string | null | undefined;
+    /**
+     * The ABI record (ENSIP-4). An `Abi` is stored as JSON (content type 1, the default), zlib-compressed JSON (2) or
+     * CBOR (4); a URI (8) is a string; hex is stored as given. `null` deletes the record of `contentType`, or every
+     * content type the resolver holds when `contentType` is left out.
+     */
+    readonly abi?: {
+        readonly contentType?: bigint | undefined;
+        readonly value: Abi | Hex | string | null;
+    } | undefined;
+    /** The SECP256k1 public key. PermissionedResolvers do not store one. */
+    readonly pubkey?: {
+        readonly x: Hex;
+        readonly y: Hex;
+    } | null | undefined;
+    /** The `name` record (ENSIP-3), which reverse resolution reads. */
+    readonly nameRecord?: string | null | undefined;
+    /** ERC-165 interface implementers by 4-byte interface ID. */
+    readonly interfaces?: Readonly<Record<Hex, Address | null>> | undefined;
+    /** Data records (ENSIP-24) by key. */
+    readonly data?: Readonly<Record<string, Hex | null>> | undefined;
+}
+/**
+ * Writes records of a name in one transaction, to its resolver or to another one it then points the name at.
+ *
+ * **Details**
+ *
+ * - Making the write reads nothing and never fails. Every check runs when it is prepared, simulated or sent.
+ * - Every record goes in one `multicall` on the resolver. ENSv1 resolvers and the ENSv2 PermissionedResolver both
+ *   work; the kind is read on chain.
+ * - The records go to the resolver the name's registry holds, never to a wildcard resolver of a parent.
+ * - `resolver` writes the records to that resolver, then points the name at it, in one step. `"default"` is ENSv1's
+ *   public resolver, for ENSv1 names.
+ * - `clear: true` deletes every record before the new ones are written. Alone, it is the clear.
+ * - A name in an L2 namespace is written on its L2, to its resolver there.
+ * - An ERC-7884 resolver that takes writes through its gateway gets an off-chain step: the signer signs the write
+ *   (EIP-712) and ensforge posts it to the gateway.
+ * - Before signing it refuses with `AuthorizationError` (`NotOwner`, `MissingRoles`, `FuseBurned`) when the signer
+ *   may not write the records, and with `ResolverError` (`ResolverNotFound`, `ResolverNotDeployed`,
+ *   `ResolverProfileUnsupported`) when the resolver cannot take them. Bad input fails with `InputError`
+ *   (`InvalidName`, `InvalidAddress`, `InvalidCoinType`, `InvalidContentHash`, `InvalidRecordValue`).
+ *
+ * **Gotchas**
+ *
+ * - A PermissionedResolver has no public key records. `clear` there links the name to a fresh record set (it needs
+ *   the `link` role).
+ * - Switching to a resolver that already holds records for the name starts it on a fresh record set, as
+ *   `clear: true` would; `clear: false` keeps them. A resolver that cannot clear keeps them, with the warning
+ *   `RECORDS_MAY_REMAIN`.
+ * - A resolver that keeps its records off-chain through EIP-3668 or ERC-5559 takes no writes: sending fails with
+ *   `ResolverError` `ResolverOffchain`.
+ *
+ * **Example** (Updating a profile)
+ *
+ * ```ts import.meta.vitest
+ * import { Records, Write } from "@ensforge/sdk"
+ *
+ * const write = Records.set({
+ *   name: "nick.eth",
+ *   texts: { url: "https://nick.eth.limo", description: null },
+ *   addresses: { eth: "0x225f137127d9067788314bc7fcc1f36746a3c3B5" }
+ * })
+ *
+ * write.operation // => "Records.set"
+ * Write.isWrite(write) // => true
+ * ```
+ *
+ * @stability stable
+ * @category writing
+ * @since 1.3.0
+ */
+export declare const set: (options: set.Options) => Write.Write<void, set.ErrorType>;
+/**
+ * Types of `Records.set`.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+export declare namespace set {
+    /**
+     * Options for `Records.set`.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    interface Options extends Changes {
+        readonly name: string;
+        /**
+         * Delete every record before writing the new ones.
+         *
+         * @default true when `resolver` switches to one that already holds records for the name
+         */
+        readonly clear?: boolean | undefined;
+        /** Write to this resolver and point the name at it. `"default"` is ENSv1's public resolver. */
+        readonly resolver?: Address | "default" | undefined;
+    }
+    /**
+     * What `Records.set` fails with beyond the failures every send can have (`Write.SendError`).
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    type ErrorType = InputError.InputError | NameError.NameError | ResolverError.ResolverError | AuthorizationError.AuthorizationError;
+}
 export {};
 ```
 
@@ -8026,13 +8524,23 @@ export {};
 
 ```ts
 /**
- * Resolvers: what kind a resolver is, who may write to it, and the record profiles it supports.
+ * Resolvers: what kind a resolver is, who may write to it, and the record profiles it supports; and the writes that
+ * set, link, deploy and upgrade them.
  *
  * @stability stable
  * @since 1.3.0
  */
 import type { Address, Hex } from "viem";
+import type * as AuthorizationError from "./AuthorizationError.ts";
+import type * as ConfigError from "./ConfigError.ts";
 import type * as Ensforge from "./Ensforge.ts";
+import type * as InputError from "./InputError.ts";
+import type * as NameError from "./NameError.ts";
+import type * as Records from "./Records.ts";
+import type * as ResolverError from "./ResolverError.ts";
+import type * as Role from "./Role.ts";
+import type * as WalletError from "./WalletError.ts";
+import type * as Write from "./Write.ts";
 /**
  * What a resolver contract is.
  *
@@ -8296,6 +8804,275 @@ export declare namespace resolve {
  * @since 1.3.0
  */
 export declare const resolve: (ens: Ensforge.Ensforge, options: resolve.Parameters & SignalOption) => Promise<resolve.Result>;
+/**
+ * Types of `Resolver.set`.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+export declare namespace set {
+    /**
+     * What `Resolver.set` changes.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    interface Options {
+        readonly name: string;
+        /** The resolver's address; `"default"`, the deployment's public resolver (ENSv1 names); `null` removes it. */
+        readonly resolver: Address | "default" | null;
+        /** Accept an address without code, such as a resolver deployed later at a known address. */
+        readonly allowNonContract?: boolean | undefined;
+    }
+    /**
+     * What planning `Resolver.set` fails with.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    type ErrorType = InputError.InputError | NameError.NameError | ResolverError.ResolverError | AuthorizationError.AuthorizationError | ConfigError.ConfigError;
+}
+/**
+ * Points a name at a resolver, or removes its resolver.
+ *
+ * **Details**
+ *
+ * - `"default"` is ENSv1's public resolver. An ENSv2 name fails with `NameError` (`UnsupportedProtocol`): give it a
+ *   resolver of its own, such as one from `Resolver.deploy`.
+ * - An address without code fails with `ResolverError` (`ResolverNotDeployed`) unless `allowNonContract` is set: a
+ *   name pointed at it resolves nothing.
+ * - An account that may not change the name's resolver fails with `AuthorizationError` before anything is signed.
+ * - The name must be registered: an expired, reserved or unregistered name fails with `NameError`.
+ *
+ * **Example** (Removing a resolver)
+ *
+ * ```ts import.meta.vitest
+ * import { Resolver, Write } from "@ensforge/sdk"
+ *
+ * const write = Resolver.set({ name: "alice.eth", resolver: null })
+ *
+ * write.operation // => "Resolver.set"
+ * Write.isWrite(write) // => true
+ * ```
+ *
+ * **Example** (Sending it)
+ *
+ * ```ts
+ * import { Ensforge, Resolver, Write } from "@ensforge/sdk"
+ * import { mainnet } from "viem/chains"
+ *
+ * const ens = Ensforge.make({ chain: mainnet, wallet: walletClient })
+ * await Write.send(ens, Resolver.set({ name: "alice.eth", resolver: "default" }))
+ * ```
+ *
+ * @stability stable
+ * @category writing
+ * @since 1.3.0
+ */
+export declare const set: (options: set.Options) => Write.Write<void, set.ErrorType>;
+/**
+ * Types of `Resolver.link`.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+export declare namespace link {
+    /**
+     * What `Resolver.link` changes.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    interface Options {
+        readonly name: string;
+        /**
+         * The record set to share: another name's on the same resolver, or a record set by ID. `null` gives the name an
+         * empty record set of its own.
+         */
+        readonly to: string | {
+            readonly recordId: bigint;
+        } | null;
+    }
+    /**
+     * What planning `Resolver.link` fails with.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    type ErrorType = InputError.InputError | NameError.NameError | ResolverError.ResolverError | AuthorizationError.AuthorizationError | ConfigError.ConfigError;
+}
+/**
+ * Points a name at another name's record set on its PermissionedResolver, or unlinks it.
+ *
+ * **Details**
+ *
+ * - Linked names share one record set: a change to its records shows on every name linked to it.
+ * - Unlinking (`to: null`) gives the name a new, empty record set.
+ * - The name's resolver must be a PermissionedResolver: otherwise `ResolverError` (`ResolverNotFound`,
+ *   `ResolverProfileUnsupported`).
+ * - A target without records on that resolver fails with `InputError` (`InvalidArgument`).
+ *
+ * **Example** (Sharing records)
+ *
+ * ```ts import.meta.vitest
+ * import { Resolver } from "@ensforge/sdk"
+ *
+ * Resolver.link({ name: "app.alice.eth", to: "alice.eth" }).operation // => "Resolver.link"
+ * ```
+ *
+ * @stability stable
+ * @category writing
+ * @since 1.3.0
+ */
+export declare const link: (options: link.Options) => Write.Write<void, link.ErrorType>;
+/**
+ * Types of `Resolver.deploy`.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+export declare namespace deploy {
+    /**
+     * What `Resolver.deploy` deploys.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    interface Options {
+        /** A name to point at the new resolver in the same plan. */
+        readonly name?: string | undefined;
+        /** Records of `name`, written while the resolver initializes. */
+        readonly records?: Omit<Records.Changes, "pubkey"> | undefined;
+        /** Gets every role. The signer by default. */
+        readonly owner?: Address | undefined;
+        /** More accounts and the resolver roles they get at its root, as names or a bitmap. */
+        readonly grants?: ReadonlyArray<{
+            readonly account: Address;
+            readonly roles: ReadonlyArray<Role.ResolverName> | bigint;
+        }> | undefined;
+        /** Picks the resolver's address with the deploying account. Random by default. */
+        readonly salt?: bigint | undefined;
+    }
+    /**
+     * What `Resolver.deploy` returns once sent.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    interface Value {
+        /** The new resolver's address. */
+        readonly resolver: Address;
+    }
+    /**
+     * What planning `Resolver.deploy` fails with.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    type ErrorType = InputError.InputError | NameError.NameError | ResolverError.ResolverError | AuthorizationError.AuthorizationError | ConfigError.ConfigError | WalletError.WalletError;
+}
+/**
+ * Deploys an ENSv2 PermissionedResolver through the VerifiableFactory, optionally with records, and points a name at
+ * it.
+ *
+ * **Details**
+ *
+ * - The resolver's address is known before sending: it is in `plan.deploys`, and the result's `value.resolver`.
+ * - `owner` gets every role (`Role.all`); `grants` add more accounts.
+ * - With `name`, `records` are written while the resolver initializes, and the name is pointed at it in the same plan.
+ * - Fails with `ConfigError` (`UnsupportedOnDeployment`) on a deployment without ENSv2.
+ *
+ * **Gotchas**
+ *
+ * - Through `via`, the route's account deploys the resolver; it and the signer both get every role.
+ * - The address depends on the deploying account and `salt`: send the plan from the account it was prepared for. A
+ *   `salt` that account already used fails with `InputError` (`SaltTaken`), whose `address` is the existing resolver.
+ *
+ * **Example** (A resolver for a name)
+ *
+ * ```ts import.meta.vitest
+ * import { Resolver } from "@ensforge/sdk"
+ *
+ * const write = Resolver.deploy({ name: "alice.eth", records: { texts: { url: "https://alice.dev" } } })
+ *
+ * write.operation // => "Resolver.deploy"
+ * ```
+ *
+ * **Example** (Reading the new address)
+ *
+ * ```ts
+ * import { Ensforge, Resolver, Write } from "@ensforge/sdk"
+ * import { mainnet } from "viem/chains"
+ *
+ * const ens = Ensforge.make({ chain: mainnet, wallet: walletClient })
+ * const { value } = await Write.send(ens, Resolver.deploy({ name: "alice.eth" }))
+ * console.log(value.resolver)
+ * ```
+ *
+ * @stability stable
+ * @category writing
+ * @since 1.3.0
+ */
+export declare const deploy: (options?: deploy.Options) => Write.Write<deploy.Value, deploy.ErrorType>;
+/**
+ * Types of `Resolver.upgrade`.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+export declare namespace upgrade {
+    /**
+     * What `Resolver.upgrade` changes.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    interface Options {
+        readonly name: string;
+        /** The implementation to run. The deployment's current PermissionedResolver implementation by default. */
+        readonly implementation?: Address | undefined;
+    }
+    /**
+     * What planning `Resolver.upgrade` fails with.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    type ErrorType = InputError.InputError | ResolverError.ResolverError | AuthorizationError.AuthorizationError | ConfigError.ConfigError;
+}
+/**
+ * Upgrades a name's PermissionedResolver to another implementation.
+ *
+ * **Details**
+ *
+ * - The target must accept an upgrade from the resolver's current implementation (`canUpgradeFrom`): otherwise
+ *   `InputError` (`UpgradeNotApproved`). Upgrading to the implementation it already runs is `InvalidArgument`.
+ * - The name's resolver must be a PermissionedResolver: otherwise `ResolverError` (`ResolverNotFound`,
+ *   `ResolverProfileUnsupported`).
+ * - The upgrade changes the resolver of every name on it, not only `name`.
+ *
+ * **Example** (Upgrading to the latest implementation)
+ *
+ * ```ts import.meta.vitest
+ * import { Resolver } from "@ensforge/sdk"
+ *
+ * Resolver.upgrade({ name: "alice.eth" }).operation // => "Resolver.upgrade"
+ * ```
+ *
+ * @stability stable
+ * @category writing
+ * @since 1.3.0
+ */
+export declare const upgrade: (options: upgrade.Options) => Write.Write<void, upgrade.ErrorType>;
 ```
 
 ## ResolverError.d.ts
@@ -8462,6 +9239,30 @@ export declare class ResolverOffchain extends ResolverOffchain_base<EnsforgeErro
     readonly hint: string;
     get message(): string;
 }
+declare const OffchainWriteFailed_base: new <A extends Record<string, any> = {}>(args: import("effect/Types").VoidIfEmpty<{ readonly [P in keyof A as P extends "_tag" ? never : P]: A[P]; }>) => import("effect/Cause").YieldableError & {
+    readonly _tag: "OffchainWriteFailed";
+} & Readonly<A>;
+/**
+ * The gateway of an ERC-7884 resolver refused a signed off-chain write.
+ *
+ * **Details**
+ *
+ * Code `OFFCHAIN_WRITE_FAILED`. Retryable when the gateway failed (a 5xx status or no answer), not when it refused
+ * the write. `detail` carries the gateway's message.
+ *
+ * @stability stable
+ * @category errors
+ * @since 1.3.0
+ */
+export declare class OffchainWriteFailed extends OffchainWriteFailed_base<EnsforgeError.ReasonFields & {
+    readonly url: string;
+    readonly status?: number | undefined;
+}> {
+    readonly code = "OFFCHAIN_WRITE_FAILED";
+    get isRetryable(): boolean;
+    readonly hint: string;
+    get message(): string;
+}
 /**
  * The reason behind a `ResolverError`.
  *
@@ -8469,7 +9270,7 @@ export declare class ResolverOffchain extends ResolverOffchain_base<EnsforgeErro
  * @category models
  * @since 1.3.0
  */
-export type Reason = ResolverNotFound | ResolverNotDeployed | RecordNotFound | PrimaryNameNotSet | PrimaryNameMismatch | ResolverProfileUnsupported | ResolverOffchain;
+export type Reason = ResolverNotFound | ResolverNotDeployed | RecordNotFound | PrimaryNameNotSet | PrimaryNameMismatch | ResolverProfileUnsupported | ResolverOffchain | OffchainWriteFailed;
 declare const ResolverError_base: new <A extends Record<string, any> = {}>(args: import("effect/Types").VoidIfEmpty<{ readonly [P in keyof A as P extends "_tag" ? never : P]: A[P]; }>) => import("effect/Cause").YieldableError & {
     readonly _tag: "ResolverError";
 } & Readonly<A>;
@@ -8522,6 +9323,227 @@ export declare class ResolverError extends ResolverError_base<{
  */
 export declare const isResolverError: (u: unknown) => u is ResolverError;
 export {};
+```
+
+## Role.d.ts
+
+```ts
+/**
+ * The roles of ENSv2 registries and PermissionedResolvers: their tables, and bitmaps built from and read as role
+ * names.
+ *
+ * **Details**
+ *
+ * Registry and resolver roles share bit positions: the bit of the resolver's `setAddr` is the registry's `registrar`.
+ * So every helper takes the target whose table it reads, and refuses names of the other one. `from` returns a
+ * `Result`; `fromUnsafe` throws its `InputError`. Both APIs export the same values.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+import * as Roles from "@ensforge/contracts/Roles";
+import * as Result from "effect/Result";
+import * as InputError from "./InputError.ts";
+/**
+ * The registry roles of contracts-v2 v2.0.2, as bitmaps.
+ *
+ * **Example** (A registry role)
+ *
+ * ```ts import.meta.vitest
+ * import { Role } from "@ensforge/sdk"
+ *
+ * Role.registry.setResolver // => 16777216n
+ * ```
+ *
+ * @stability stable
+ * @category constants
+ * @since 1.3.0
+ */
+export declare const registry: typeof Roles.registry;
+/**
+ * The PermissionedResolver roles of contracts-v2 v2.0.2, as bitmaps.
+ *
+ * **Example** (A resolver role)
+ *
+ * ```ts import.meta.vitest
+ * import { Role } from "@ensforge/sdk"
+ *
+ * Role.resolver.setText // => 16n
+ * ```
+ *
+ * @stability stable
+ * @category constants
+ * @since 1.3.0
+ */
+export declare const resolver: typeof Roles.resolver;
+/**
+ * Every role and every admin role: the bitmap a PermissionedResolver's deployer grants its owner.
+ *
+ * **Example** (Every role includes each one)
+ *
+ * ```ts import.meta.vitest
+ * import { Role } from "@ensforge/sdk"
+ *
+ * Role.has(Role.all, ["setText", "upgradeAdmin"], "resolver") // => true
+ * ```
+ *
+ * @stability stable
+ * @category constants
+ * @since 1.3.0
+ */
+export declare const all: bigint;
+/**
+ * The name of a registry role.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type RegistryName = Roles.RegistryRole;
+/**
+ * The name of a PermissionedResolver role.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type ResolverName = Roles.ResolverRole;
+/**
+ * The name of a registry or resolver role.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type Name = RegistryName | ResolverName;
+/**
+ * The names both tables define, with the same bit in each: `canName`, `upgrade` and their admin roles.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type SharedName = Extract<RegistryName, ResolverName>;
+/**
+ * The contract a role bitmap belongs to.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type Target = "registry" | "resolver";
+/**
+ * The role names of a target's table.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type NameOf<T extends Target> = {
+    readonly registry: RegistryName;
+    readonly resolver: ResolverName;
+}[T];
+/**
+ * The bitmap with every role in `names` set.
+ *
+ * **Details**
+ *
+ * Without a target, only the names both tables share are accepted. Fails with `InputError` (`InvalidRoles`) for a
+ * name the target's table does not define, such as a resolver role on a registry.
+ *
+ * **Example** (Building bitmaps)
+ *
+ * ```ts import.meta.vitest
+ * import { Role } from "@ensforge/sdk"
+ * import { Result } from "effect"
+ *
+ * Result.getOrThrow(Role.from(["setText", "setAddr"], "resolver")) // => 17n
+ * Result.getOrThrow(Role.from(["upgrade"])) === Role.resolver.upgrade // => true
+ * Result.isFailure(Role.from(["setAddr"] as never, "registry")) // => true
+ * ```
+ *
+ * @see fromUnsafe
+ * @stability stable
+ * @category constructors
+ * @since 1.3.0
+ */
+export declare const from: {
+    <const T extends Target>(names: ReadonlyArray<NameOf<T>>, target: T): Result.Result<bigint, InputError.InputError>;
+    (names: ReadonlyArray<SharedName>): Result.Result<bigint, InputError.InputError>;
+};
+/**
+ * The bitmap with every role in `names` set, throwing for a name the target's table does not define.
+ *
+ * **Gotchas**
+ *
+ * - Throws `InputError` (`InvalidRoles`) for an unknown name, or a name of the other table.
+ *
+ * **Example** (A resolver bitmap)
+ *
+ * ```ts import.meta.vitest
+ * import { Role } from "@ensforge/sdk"
+ *
+ * Role.fromUnsafe(["setText", "setTextAdmin"], "resolver") === (Role.resolver.setText | Role.resolver.setTextAdmin) // => true
+ * ```
+ *
+ * @see from
+ * @stability stable
+ * @category constructors
+ * @since 1.3.0
+ */
+export declare const fromUnsafe: {
+    <const T extends Target>(names: ReadonlyArray<NameOf<T>>, target: T): bigint;
+    (names: ReadonlyArray<SharedName>): bigint;
+};
+/**
+ * Checks whether a bitmap holds every role in `names`.
+ *
+ * **Details**
+ *
+ * A name the target's table does not define is never held.
+ *
+ * **Example** (Checking roles)
+ *
+ * ```ts import.meta.vitest
+ * import { Role } from "@ensforge/sdk"
+ * import { pipe } from "effect"
+ *
+ * const bitmap = Role.resolver.setText | Role.resolver.setAddr
+ *
+ * Role.has(bitmap, "setText", "resolver") // => true
+ * Role.has(bitmap, ["setText", "setData"], "resolver") // => false
+ * pipe(bitmap, Role.has("setAddr", "resolver")) // => true
+ * ```
+ *
+ * @stability stable
+ * @category predicates
+ * @since 1.3.0
+ */
+export declare const has: {
+    <const T extends Target>(names: NameOf<T> | ReadonlyArray<NameOf<T>>, target: T): (self: bigint) => boolean;
+    <const T extends Target>(self: bigint, names: NameOf<T> | ReadonlyArray<NameOf<T>>, target: T): boolean;
+};
+/**
+ * The names of the roles a bitmap holds, in the order of the target's table.
+ *
+ * **Details**
+ *
+ * Bits the table does not define are left out.
+ *
+ * **Example** (Listing roles)
+ *
+ * ```ts import.meta.vitest
+ * import { Role } from "@ensforge/sdk"
+ *
+ * Role.toNames(Role.resolver.setText | Role.resolver.setAddr, "resolver") // => ["setAddr", "setText"]
+ * Role.toNames(Role.resolver.setAddr, "registry") // => ["registrar"]
+ * ```
+ *
+ * @stability stable
+ * @category converting
+ * @since 1.3.0
+ */
+export declare const toNames: <const T extends Target>(bitmap: bigint, target: T) => ReadonlyArray<NameOf<T>>;
 ```
 
 ## WalletError.d.ts
@@ -8778,10 +9800,12 @@ import type * as ConfigError from "./ConfigError.ts";
 import type * as Ensforge from "./Ensforge.ts";
 import type * as EnsforgeError from "./EnsforgeError.ts";
 import type * as GatewayError from "./GatewayError.ts";
+import type * as InputError from "./InputError.ts";
 import type * as Plan from "./Plan.ts";
 import type * as PlanError from "./PlanError.ts";
 import type * as WalletError from "./WalletError.ts";
 declare const TypeId: "~@ensforge/sdk/Write";
+declare const ViaTypeId: "~@ensforge/sdk/Write/Via";
 /**
  * A write ensforge can send: a value that becomes a plan when sent, returning `A` and failing with `E` beyond the
  * failures every send can have.
@@ -8845,7 +9869,8 @@ export declare namespace Write {
      */
     type SendError = ChainError.ChainError | WalletError.WalletError | PlanError.PlanError | ConfigError.ConfigError | GatewayError.GatewayError;
     /**
-     * A step's progress, reported to `onStep` as it happens.
+     * A step's progress, reported to `onStep` as it happens: `waiting` before a step's chain-time wait, `submitted`
+     * once sent, `confirmed` once its receipts arrived, and `failed` with the error that stopped the send.
      *
      * @stability stable
      * @category models
@@ -8855,9 +9880,102 @@ export declare namespace Write {
         readonly planId: string;
         readonly step: Plan.Step;
         readonly status: "waiting" | "submitted" | "confirmed" | "failed";
-        /** The step's transactions, once submitted. */
+        /** The step's transactions, once submitted; none for an off-chain step. */
         readonly hashes?: ReadonlyArray<Hex> | undefined;
+        /** The EIP-5792 bundle the step went in. */
+        readonly bundleId?: string | undefined;
+        /** What the route (`via`) returned for the step, when one sent it. */
+        readonly reference?: string | undefined;
         readonly error?: EnsforgeError.EnsforgeError | undefined;
+    }
+    /**
+     * How steps reach the wallet. `"auto"` sends consecutive steps as one EIP-5792 bundle when the wallet sends atomic
+     * bundles, and one transaction per call otherwise. `"batch"` always bundles, and fails without atomic support.
+     * `"sequential"` never bundles.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    type Mode = "auto" | "batch" | "sequential";
+    /**
+     * An ERC-7677 paymaster service that pays for the bundles a send makes.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    interface Paymaster {
+        readonly url: string;
+        readonly context?: Readonly<Record<string, unknown>> | undefined;
+    }
+    /**
+     * A route that sends a write for the signer, such as a smart account or a relayer, failing with `E`. Make one with
+     * `Write.via`.
+     *
+     * **Details**
+     *
+     * A route is never applied implicitly: a write goes through one only when `via` is passed.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    interface Via<out E = never> extends Pipeable.Pipeable, Inspectable.Inspectable {
+        readonly [ViaTypeId]: {
+            readonly _E: Types.Covariant<E>;
+        };
+        /** Names the route in progress events and errors, such as `"hca"`. */
+        readonly id: string;
+    }
+    /**
+     * Types of `Write.Via`.
+     *
+     * @stability stable
+     * @since 1.3.0
+     */
+    namespace Via {
+        /**
+         * What a route sees of the write it sends.
+         *
+         * @stability stable
+         * @category models
+         * @since 1.3.0
+         */
+        interface Context {
+            readonly chainId: number;
+            /** The signer of the write. */
+            readonly account: Address | undefined;
+            readonly publicClient: Ensforge.ViemClient;
+            /** The wallet that signs, on whatever chain it is; `undefined` without one. */
+            readonly walletClient: Ensforge.ViemClient | undefined;
+        }
+        /**
+         * Where a step a route sent is: pending, landed with its transactions, or failed. A failure without
+         * transactions can be sent again; one with them reverted.
+         *
+         * @stability stable
+         * @category models
+         * @since 1.3.0
+         */
+        type Status = {
+            readonly status: "pending";
+        } | {
+            readonly status: "success";
+            readonly hashes: ReadonlyArray<Hex>;
+        } | {
+            readonly status: "failed";
+            readonly reason: string;
+            readonly hashes?: ReadonlyArray<Hex> | undefined;
+        };
+        /**
+         * The failures of route `V`.
+         *
+         * @stability stable
+         * @category type-level
+         * @since 1.3.0
+         */
+        type Error<V> = V extends Via<infer E> ? E : never;
     }
     /**
      * What a sent write returns.
@@ -8876,6 +9994,8 @@ export declare namespace Write {
         readonly hashes: ReadonlyArray<Hex>;
         /** The receipts the send waited for; the last one's unless `confirmations` is `0`. */
         readonly receipts: ReadonlyArray<TransactionReceipt>;
+        /** The last EIP-5792 bundle's id, when steps went as bundles. */
+        readonly bundleId?: string | undefined;
     }
 }
 /**
@@ -8942,15 +10062,81 @@ export declare namespace fromCalls {
     }
 }
 /**
+ * Makes a custom route: a smart account, relayer or other executor that sends writes for the signer.
+ *
+ * **Details**
+ *
+ * - Routes are never applied implicitly. A write goes through one only when `via` is passed to `Write.send`,
+ *   `Write.prepare`, `Write.simulate`, `Write.estimateGas` or `Write.resume`.
+ * - `sender` returns the account the calls run as (`msg.sender`); planners that deploy or grant to the sender read it.
+ * - `prepare` rewrites the plan. It must keep steps marked `from: "signer"`: those are sent by the signer's wallet,
+ *   never by the route. The plan keeps its id.
+ * - `send` sends one step and returns a reference; `status` reports where that reference is. A route without `send`
+ *   only rewrites plans, and its steps go to the wallet.
+ * - A rejection that is an ensforge error passes through. Anything else becomes `PlanError` `RouteFailed`, with the
+ *   rejection as its `cause`.
+ *
+ * **Example** (A route that tags its plans)
+ *
+ * ```ts import.meta.vitest
+ * import { Write } from "@ensforge/sdk"
+ *
+ * const route = Write.via({ id: "relayer", prepare: async (plan) => ({ ...plan, operation: `relayed:${plan.operation}` }) })
+ *
+ * route.id // => "relayer"
+ * Write.isVia(route) // => true
+ * ```
+ *
+ * @stability stable
+ * @category routes
+ * @since 1.3.0
+ */
+export declare const via: (options: via.Options) => Write.Via<EnsforgeError.EnsforgeError>;
+/**
+ * Types of `Write.via`.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+export declare namespace via {
+    /**
+     * The members of a route made with `Write.via`, each returning a Promise. Every member is optional.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    interface Options {
+        readonly id: string;
+        readonly sender?: ((context: Write.Via.Context) => Promise<Address>) | undefined;
+        readonly prepare?: ((plan: Plan.Plan, context: Write.Via.Context) => Promise<Plan.Plan>) | undefined;
+        readonly send?: ((step: Plan.Step, context: Write.Via.Context) => Promise<string>) | undefined;
+        readonly status?: ((reference: string, context: Write.Via.Context) => Promise<Write.Via.Status>) | undefined;
+    }
+}
+/**
+ * Checks whether a value is a route made with `Write.via`.
+ *
+ * @stability stable
+ * @category guards
+ * @since 1.3.0
+ */
+export declare const isVia: (u: unknown) => u is Write.Via<unknown>;
+/**
  * Plans, simulates and sends a write, writes merged into one plan, or a plan prepared before, then waits for the
  * receipts.
  *
  * **Details**
  *
- * - Steps are sent in order, one transaction per call, each after the previous one's receipt.
+ * - Steps are sent in order. With a wallet that sends atomic EIP-5792 bundles, consecutive steps go as one bundle
+ *   of up to `maxBundleCalls` calls (`mode: "auto"`); otherwise one transaction per call, each after the previous
+ *   one's receipt. A step that waits for chain time starts a new bundle.
+ * - A plan on another chain than the wallet's asks the wallet to switch first.
  * - Progress is saved to `ens.config.storage` after every submission, so `Write.resume` continues a send that was
  *   interrupted.
- * - A failing simulation stops the send before the wallet prompt, with the decoded revert.
+ * - A failing simulation stops the send before the wallet prompt, with the revert explained: a plan prepared before
+ *   its name changed fails with `PlanError` `PlanStale`.
+ * - `onStep` is called synchronously with each step's progress.
  *
  * **Example** (Sending calls)
  *
@@ -8981,9 +10167,7 @@ export declare namespace send {
      * @category models
      * @since 1.3.0
      */
-    interface Options {
-        /** The signer, when not the client's. */
-        readonly account?: Account | Address | undefined;
+    interface Options extends prepare.Options {
         /**
          * Simulate before the wallet prompt.
          *
@@ -8996,10 +10180,23 @@ export declare namespace send {
          * @default 1
          */
         readonly confirmations?: number | undefined;
-        /** How long to wait for each receipt, in milliseconds. */
+        /** How long to wait for each receipt or bundle, in milliseconds. */
         readonly timeout?: number | undefined;
+        /**
+         * How steps reach the wallet.
+         *
+         * @default "auto"
+         */
+        readonly mode?: Write.Mode | undefined;
+        /**
+         * The most calls one EIP-5792 bundle holds.
+         *
+         * @default 10
+         */
+        readonly maxBundleCalls?: number | undefined;
+        /** Pays for the bundles through an ERC-7677 paymaster. The wallet must report `paymasterService`. */
+        readonly paymaster?: Write.Paymaster | undefined;
         readonly onStep?: ((event: Write.Event) => void) | undefined;
-        readonly signal?: AbortSignal | undefined;
     }
     /**
      * What `Write.send` rejects with for `W`.
@@ -9033,9 +10230,12 @@ export declare namespace prepare {
      * @since 1.3.0
      */
     interface Options {
-        /** The account to plan for, when not the client's. */
-        readonly account?: Account | Address | undefined;
+        /** Aborts the call: it rejects with `signal.reason` and stops its requests. */
         readonly signal?: AbortSignal | undefined;
+        /** The signer, when not the client's. */
+        readonly account?: Account | Address | undefined;
+        /** The route that sends the write for the signer. Its `sender` and `prepare` shape the plan. */
+        readonly via?: Write.Via<any> | undefined;
     }
 }
 /**
@@ -9044,7 +10244,7 @@ export declare namespace prepare {
  * **Details**
  *
  * Steps after a wait are simulated in later blocks, timed after the wait, when the node supports it; otherwise only
- * the steps before the first wait.
+ * the steps before the first wait. A failing step's error is explained as a send's would be.
  *
  * @stability stable
  * @category sending
@@ -9063,13 +10263,134 @@ export declare function estimateGas(ens: Ensforge.Ensforge, write: Write.Any | P
  * Continues a send that was interrupted, from its saved progress or its plan id: confirms the steps it submitted and
  * sends the rest.
  *
+ * **Gotchas**
+ *
+ * - A plan a route sent resumes only with the same route: without `via` it fails with `PlanError`
+ *   `PlanRouteRequired`.
+ *
  * @stability stable
  * @category sending
  * @since 1.3.0
  */
 export declare function resume(ens: Ensforge.Ensforge, target: {
     readonly id: string;
-} | Plan.Progress, options?: send.Options): Promise<Write.Result<void>>;
+} | Plan.Progress, options?: Omit<send.Options, "account">): Promise<Write.Result<void>>;
+/**
+ * The saved progress of a plan sent before.
+ *
+ * **Gotchas**
+ *
+ * - Rejects with `PlanError` `PlanNotFound` when the client's storage has no plan with the id.
+ *
+ * @stability stable
+ * @category progress
+ * @since 1.3.0
+ */
+export declare function getProgress(ens: Ensforge.Ensforge, options: getProgress.Options): Promise<Plan.Progress>;
+/**
+ * Types of `Write.getProgress`.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+export declare namespace getProgress {
+    /**
+     * Options for `Write.getProgress`.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    interface Options {
+        /** Aborts the call: it rejects with `signal.reason` and stops its requests. */
+        readonly signal?: AbortSignal | undefined;
+        readonly id: string;
+    }
+}
+/**
+ * The saved progress of every plan in the client's storage, most recently changed first.
+ *
+ * **Example** (Plans left pending)
+ *
+ * ```ts
+ * import { Write } from "@ensforge/sdk"
+ *
+ * const pending = await Write.listProgress(ens, { account, status: "pending" })
+ * for (const progress of pending) await Write.resume(ens, progress)
+ * ```
+ *
+ * @stability stable
+ * @category progress
+ * @since 1.3.0
+ */
+export declare function listProgress(ens: Ensforge.Ensforge, options?: listProgress.Options): Promise<ReadonlyArray<Plan.Progress>>;
+/**
+ * Types of `Write.listProgress`.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+export declare namespace listProgress {
+    /**
+     * Options for `Write.listProgress`.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    interface Options {
+        /** Aborts the call: it rejects with `signal.reason` and stops its requests. */
+        readonly signal?: AbortSignal | undefined;
+        /** Only plans prepared for this account. */
+        readonly account?: Address | undefined;
+        readonly status?: Plan.Progress["status"] | undefined;
+    }
+}
+/**
+ * Records a transaction sent outside ensforge for a step, such as when a wallet lost the response, so `Write.resume`
+ * confirms it instead of sending the step again.
+ *
+ * **Gotchas**
+ *
+ * - Rejects with `InputError` `InvalidArgument` for a hash that is not 32 bytes, a step the plan does not have, or a
+ *   transaction that is neither from the plan's account nor to one of the step's contracts.
+ * - Rejects with `PlanError` `PlanNotFound` when the client's storage has no plan with the id.
+ *
+ * @stability stable
+ * @category progress
+ * @since 1.3.0
+ */
+export declare function reconcile(ens: Ensforge.Ensforge, options: reconcile.Options): Promise<Plan.Progress>;
+/**
+ * Types of `Write.reconcile`.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+export declare namespace reconcile {
+    /**
+     * Options for `Write.reconcile`.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    interface Options {
+        /** Aborts the call: it rejects with `signal.reason` and stops its requests. */
+        readonly signal?: AbortSignal | undefined;
+        readonly id: string;
+        readonly step: string;
+        readonly hash: Hex;
+    }
+    /**
+     * What `Write.reconcile` rejects with.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    type ErrorType = PlanError.PlanError | InputError.InputError | ChainError.ChainError | ConfigError.ConfigError;
+}
 export {};
 ```
 
@@ -10502,7 +11823,8 @@ export * from "../PlanError.ts";
  */
 import * as Effect from "effect/Effect";
 import type * as EnsforgeError from "../EnsforgeError.ts";
-import type * as Root from "../PrimaryName.ts";
+import * as Root from "../PrimaryName.ts";
+import type * as Write from "../Write.ts";
 import { Ensforge } from "./Ensforge.ts";
 /**
  * Reads the primary name of an address (ENSIP-19), checked to resolve back to the address; see `PrimaryName.get` in
@@ -10518,6 +11840,24 @@ export declare const get: {
     }): Effect.Effect<string, EnsforgeError.EnsforgeError, Ensforge>;
     (options: Root.get.Parameters): Effect.Effect<string | null, EnsforgeError.EnsforgeError, Ensforge>;
 };
+/**
+ * Sets or clears a primary name, or relays a signed claim; see `PrimaryName.set` in the Promise API. Send it with
+ * `Write.send`.
+ *
+ * @stability stable
+ * @category writing
+ * @since 1.3.0
+ */
+export declare const set: (options: Root.set.Options) => Write.Write<void, Root.set.ErrorType>;
+/**
+ * Signs a claim to a primary name on one or more L2s, for anyone to relay with `PrimaryName.set`; see
+ * `PrimaryName.signClaim` in the Promise API.
+ *
+ * @stability stable
+ * @category writing
+ * @since 1.3.0
+ */
+export declare const signClaim: (options: Root.signClaim.Parameters) => Effect.Effect<Root.signClaim.ReturnType, Root.signClaim.ErrorType, Ensforge>;
 ```
 
 ## effect/Records.d.ts
@@ -10533,7 +11873,8 @@ import * as Effect from "effect/Effect";
 import type * as CoinType from "../CoinType.ts";
 import type * as ContentHash from "../ContentHash.ts";
 import type * as EnsforgeError from "../EnsforgeError.ts";
-import type * as Root from "../Records.ts";
+import * as Root from "../Records.ts";
+import type * as Write from "../Write.ts";
 import { Ensforge } from "./Ensforge.ts";
 /**
  * Which records `Records.get` reads.
@@ -10567,6 +11908,32 @@ export type Records<S extends Selection = Selection> = Root.Records<S>;
  * @since 1.3.0
  */
 export type ReadParameters = Root.ReadParameters;
+/**
+ * Records to write; `null` deletes a record.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type Changes = Root.Changes;
+/**
+ * Writes records of a name in one transaction; see `Records.set` in the Promise API. Send it with `Write.send`.
+ *
+ * **Example** (Updating a profile)
+ *
+ * ```ts import.meta.vitest
+ * import { Records } from "@ensforge/sdk/effect"
+ *
+ * const write = Records.set({ name: "nick.eth", texts: { url: "https://nick.eth.limo" } })
+ *
+ * write.operation // => "Records.set"
+ * ```
+ *
+ * @stability stable
+ * @category writing
+ * @since 1.3.0
+ */
+export declare const set: (options: Root.set.Options) => Write.Write<void, Root.set.ErrorType>;
 /**
  * Reads a selection of records of a name in one request; see `Records.get` in the Promise API.
  *
@@ -10645,14 +12012,15 @@ export * from "../RegistrationError.ts";
 
 ```ts
 /**
- * Resolvers: what kind a resolver is, who may write to it, and the record profiles it supports.
+ * Resolvers: what kind a resolver is, who may write to it, and the record profiles it supports; and the writes that
+ * set, link, deploy and upgrade them.
  *
  * @stability stable
  * @since 1.3.0
  */
 import * as Effect from "effect/Effect";
 import type * as EnsforgeError from "../EnsforgeError.ts";
-import type * as Root from "../Resolver.ts";
+import * as Root from "../Resolver.ts";
 import { Ensforge } from "./Ensforge.ts";
 /**
  * What a resolver contract is; see `Resolver.Kind` in the Promise API.
@@ -10728,6 +12096,38 @@ export declare const getLink: {
  * @since 1.3.0
  */
 export declare const resolve: (options: Root.resolve.Parameters) => Effect.Effect<Root.resolve.Result, EnsforgeError.EnsforgeError, Ensforge>;
+/**
+ * Points a name at a resolver, or removes its resolver; see `Resolver.set` in the Promise API. The same write as there: send it with `Write.send`.
+ *
+ * @stability stable
+ * @category writing
+ * @since 1.3.0
+ */
+export declare const set: typeof Root.set;
+/**
+ * Points a name at another name's record set on its PermissionedResolver, or unlinks it; see `Resolver.link` in the Promise API. The same write as there: send it with `Write.send`.
+ *
+ * @stability stable
+ * @category writing
+ * @since 1.3.0
+ */
+export declare const link: typeof Root.link;
+/**
+ * Deploys an ENSv2 PermissionedResolver, optionally with records, and points a name at it; see `Resolver.deploy` in the Promise API. The same write as there: send it with `Write.send`.
+ *
+ * @stability stable
+ * @category writing
+ * @since 1.3.0
+ */
+export declare const deploy: typeof Root.deploy;
+/**
+ * Upgrades a name's PermissionedResolver to another implementation; see `Resolver.upgrade` in the Promise API. The same write as there: send it with `Write.send`.
+ *
+ * @stability stable
+ * @category writing
+ * @since 1.3.0
+ */
+export declare const upgrade: typeof Root.upgrade;
 ```
 
 ## effect/ResolverError.d.ts
@@ -10740,6 +12140,19 @@ export declare const resolve: (options: Root.resolve.Parameters) => Effect.Effec
  * @since 1.3.0
  */
 export * from "../ResolverError.ts";
+```
+
+## effect/Role.d.ts
+
+```ts
+/**
+ * The roles of ENSv2 registries and PermissionedResolvers: their tables, and bitmaps built from and read as role
+ * names. The same values as the Promise API.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+export * from "../Role.ts";
 ```
 
 ## effect/WalletError.d.ts
@@ -10765,8 +12178,10 @@ export * from "../WalletError.ts";
  * @since 1.3.0
  */
 import * as Effect from "effect/Effect";
+import type { Address } from "viem";
 import type * as EnsforgeError from "../EnsforgeError.ts";
 import type * as Plan from "../Plan.ts";
+import type * as PlanError from "../PlanError.ts";
 import * as Root from "../Write.ts";
 import { Ensforge } from "./Ensforge.ts";
 /**
@@ -10794,13 +12209,76 @@ export declare const isWrite: (u: unknown) => u is Root.Write.Any;
  */
 export declare const fromCalls: (options: Root.fromCalls.Options) => Root.Write<void, EnsforgeError.EnsforgeError>;
 /**
+ * The members of a route made with the Effect `Write.via`: Effects that fail with `E` and read the client from the
+ * `Ensforge` service.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export interface ViaOptions<E> {
+    readonly id: string;
+    readonly sender?: ((context: Root.Write.Via.Context) => Effect.Effect<Address, E, Ensforge>) | undefined;
+    readonly prepare?: ((plan: Plan.Plan, context: Root.Write.Via.Context) => Effect.Effect<Plan.Plan, E, Ensforge>) | undefined;
+    readonly send?: ((step: Plan.Step, context: Root.Write.Via.Context) => Effect.Effect<string, E, Ensforge>) | undefined;
+    readonly status?: ((reference: string, context: Root.Write.Via.Context) => Effect.Effect<Root.Write.Via.Status, E, Ensforge>) | undefined;
+}
+/**
+ * Makes a custom route whose members are Effects; see `Write.via` in the Promise API for the rules routes follow.
+ * Passing it as `via` adds its error type, `E`, to the send's errors.
+ *
+ * **Example** (A route that tags its plans)
+ *
+ * ```ts import.meta.vitest
+ * import { Write } from "@ensforge/sdk/effect"
+ * import * as Effect from "effect/Effect"
+ *
+ * const route = Write.via({ id: "relayer", prepare: (plan) => Effect.succeed({ ...plan, operation: "relayed" }) })
+ *
+ * route.id // => "relayer"
+ * ```
+ *
+ * @stability stable
+ * @category routes
+ * @since 1.3.0
+ */
+export declare const via: <E = never>(options: ViaOptions<E>) => Root.Write.Via<E>;
+/**
+ * Checks whether a value is a route made with `Write.via`.
+ *
+ * @stability stable
+ * @category guards
+ * @since 1.3.0
+ */
+export declare const isVia: (u: unknown) => u is Root.Write.Via<unknown>;
+/**
+ * Options of the Effect `Write.prepare`, `Write.simulate` and `Write.estimateGas`, with route `V`.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type PrepareOptions<V> = Omit<Root.prepare.Options, "signal" | "via"> & {
+    readonly via?: V | undefined;
+};
+/**
+ * Options of the Effect `Write.send`, with route `V`.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type SendOptions<V> = Omit<Root.send.Options, "signal" | "via"> & {
+    readonly via?: V | undefined;
+};
+/**
  * Plans, simulates and sends a write, writes merged into one plan, or a plan; see `Write.send` in the Promise API.
  *
  * @stability stable
  * @category sending
  * @since 1.3.0
  */
-export declare const send: <const W extends Root.Write.Any | Plan.Plan | readonly [Root.Write.Any, ...ReadonlyArray<Root.Write.Any>]>(write: W, options?: Omit<Root.send.Options, "signal">) => Effect.Effect<Root.Write.Result<Root.Write.Success<W>>, Root.send.ErrorType<W>, Ensforge>;
+export declare const send: <const W extends Root.Write.Any | Plan.Plan | readonly [Root.Write.Any, ...ReadonlyArray<Root.Write.Any>], V extends Root.Write.Via<any> = never>(write: W, options?: SendOptions<V>) => Effect.Effect<Root.Write.Result<Root.Write.Success<W>>, Root.send.ErrorType<W> | Root.Write.Via.Error<V>, Ensforge>;
 /**
  * Plans a write, or writes merged in order, without sending it; see `Write.prepare` in the Promise API.
  *
@@ -10808,7 +12286,7 @@ export declare const send: <const W extends Root.Write.Any | Plan.Plan | readonl
  * @category sending
  * @since 1.3.0
  */
-export declare const prepare: <const W extends Root.Write.Any | readonly [Root.Write.Any, ...ReadonlyArray<Root.Write.Any>]>(write: W, options?: Omit<Root.prepare.Options, "signal">) => Effect.Effect<Plan.Plan, Root.Write.Error<W> | Root.Write.SendError, Ensforge>;
+export declare const prepare: <const W extends Root.Write.Any | readonly [Root.Write.Any, ...ReadonlyArray<Root.Write.Any>], V extends Root.Write.Via<any> = never>(write: W, options?: PrepareOptions<V>) => Effect.Effect<Plan.Plan, Root.Write.Error<W> | Root.Write.SendError | Root.Write.Via.Error<V>, Ensforge>;
 /**
  * Simulates every step of a write or a plan in order; see `Write.simulate` in the Promise API.
  *
@@ -10816,7 +12294,7 @@ export declare const prepare: <const W extends Root.Write.Any | readonly [Root.W
  * @category sending
  * @since 1.3.0
  */
-export declare const simulate: <const W extends Root.Write.Any | Plan.Plan | readonly [Root.Write.Any, ...ReadonlyArray<Root.Write.Any>]>(write: W, options?: Omit<Root.prepare.Options, "signal">) => Effect.Effect<Plan.Simulation, Root.Write.Error<W> | Root.Write.SendError, Ensforge>;
+export declare const simulate: <const W extends Root.Write.Any | Plan.Plan | readonly [Root.Write.Any, ...ReadonlyArray<Root.Write.Any>], V extends Root.Write.Via<any> = never>(write: W, options?: PrepareOptions<V>) => Effect.Effect<Plan.Simulation, Root.Write.Error<W> | Root.Write.SendError | Root.Write.Via.Error<V>, Ensforge>;
 /**
  * The gas and value sending a write or a plan takes; see `Write.estimateGas` in the Promise API.
  *
@@ -10824,7 +12302,7 @@ export declare const simulate: <const W extends Root.Write.Any | Plan.Plan | rea
  * @category sending
  * @since 1.3.0
  */
-export declare const estimateGas: <const W extends Root.Write.Any | Plan.Plan | readonly [Root.Write.Any, ...ReadonlyArray<Root.Write.Any>]>(write: W, options?: Omit<Root.prepare.Options, "signal">) => Effect.Effect<Plan.Estimate, Root.Write.Error<W> | Root.Write.SendError, Ensforge>;
+export declare const estimateGas: <const W extends Root.Write.Any | Plan.Plan | readonly [Root.Write.Any, ...ReadonlyArray<Root.Write.Any>], V extends Root.Write.Via<any> = never>(write: W, options?: PrepareOptions<V>) => Effect.Effect<Plan.Estimate, Root.Write.Error<W> | Root.Write.SendError | Root.Write.Via.Error<V>, Ensforge>;
 /**
  * Continues a send that was interrupted; see `Write.resume` in the Promise API.
  *
@@ -10832,9 +12310,33 @@ export declare const estimateGas: <const W extends Root.Write.Any | Plan.Plan | 
  * @category sending
  * @since 1.3.0
  */
-export declare const resume: (target: {
+export declare const resume: <V extends Root.Write.Via<any> = never>(target: {
     readonly id: string;
-} | Plan.Progress, options?: Omit<Root.send.Options, "signal">) => Effect.Effect<Root.Write.Result<void>, EnsforgeError.EnsforgeError, Ensforge>;
+} | Plan.Progress, options?: Omit<SendOptions<V>, "account">) => Effect.Effect<Root.Write.Result<void>, EnsforgeError.EnsforgeError | Root.Write.Via.Error<V>, Ensforge>;
+/**
+ * The saved progress of a plan sent before; see `Write.getProgress` in the Promise API.
+ *
+ * @stability stable
+ * @category progress
+ * @since 1.3.0
+ */
+export declare const getProgress: (options: Omit<Root.getProgress.Options, "signal">) => Effect.Effect<Plan.Progress, PlanError.PlanError, Ensforge>;
+/**
+ * The saved progress of every plan in the client's storage; see `Write.listProgress` in the Promise API.
+ *
+ * @stability stable
+ * @category progress
+ * @since 1.3.0
+ */
+export declare const listProgress: (options?: Omit<Root.listProgress.Options, "signal">) => Effect.Effect<ReadonlyArray<Plan.Progress>, PlanError.PlanError, Ensforge>;
+/**
+ * Records a transaction sent outside ensforge for a step; see `Write.reconcile` in the Promise API.
+ *
+ * @stability stable
+ * @category progress
+ * @since 1.3.0
+ */
+export declare const reconcile: (options: Omit<Root.reconcile.Options, "signal">) => Effect.Effect<Plan.Progress, Root.reconcile.ErrorType, Ensforge>;
 ```
 
 ## effect/index.d.ts
@@ -10982,6 +12484,11 @@ export * as Resolver from "./Resolver.ts";
  * @since 1.3.0
  */
 export * as ResolverError from "./ResolverError.ts";
+/**
+ * @stability stable
+ * @since 1.3.0
+ */
+export * as Role from "./Role.ts";
 /**
  * @stability stable
  * @since 1.3.0
@@ -11139,6 +12646,11 @@ export * as Resolver from "./Resolver.ts";
  * @since 1.3.0
  */
 export * as ResolverError from "./ResolverError.ts";
+/**
+ * @stability stable
+ * @since 1.3.0
+ */
+export * as Role from "./Role.ts";
 /**
  * @stability stable
  * @since 1.3.0
