@@ -1,4 +1,4 @@
-import { coinNameToTypeMap, coinTypeToNameMap, getCoderByCoinType } from "@ensdomains/address-encoder"
+import { coinNameToTypeMap, coinTypeToNameMap } from "@ensdomains/address-encoder"
 import * as Predicate from "effect/Predicate"
 import * as Result from "effect/Result"
 import * as Str from "effect/String"
@@ -6,25 +6,10 @@ import * as Str from "effect/String"
 import type * as CoinType from "../../CoinType.ts"
 import type * as EnsforgeError from "../../EnsforgeError.ts"
 import type * as InputError from "../../InputError.ts"
-import { type Coder, fromChainId, invalidCoinType, isEvm } from "./coinType.ts"
+import { fromChainId, invalidCoinType } from "./coinType.ts"
 
-// The coins address-encoder knows: their symbols and codecs. They weigh more than the rest of a record read, so reads
-// load this module only for the coins that need it.
-
-/**
- * The codec of a non-EVM coin, or `undefined` for EVM coins and coins address-encoder does not know.
- *
- * @internal
- */
-export const coderOf = (coinType: bigint): Coder | undefined => {
-  if (isEvm(coinType)) return undefined
-
-  try {
-    return getCoderByCoinType(Number(coinType))
-  } catch {
-    return undefined
-  }
-}
+// The symbols address-encoder knows. Importing only its maps leaves its codecs out of the bundle (`coders.ts` loads
+// them per coin).
 
 /**
  * The coin type of a symbol, number or chain.

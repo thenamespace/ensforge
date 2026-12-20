@@ -1,5 +1,8 @@
 import { assert, describe, it } from "@effect/vitest"
+import { nonEvmCoinTypeToNameMap } from "@ensdomains/address-encoder"
 import { CoinType, type InputError } from "@ensforge/sdk"
+import * as Codecs from "@ensforge/sdk/effect/CoinType"
+import * as Effect from "effect/Effect"
 import * as Result from "effect/Result"
 import * as Schema from "effect/Schema"
 import * as Str from "effect/String"
@@ -11,6 +14,7 @@ const ChainId = Schema.Int.pipe(Schema.check(Schema.isBetween({ minimum: 0, maxi
 
 const tagOf = <A>(result: Result.Result<A, InputError.InputError>) =>
   Result.isFailure(result) ? result.failure.reason._tag : undefined
+const failureOf = <A>(effect: Effect.Effect<A, InputError.InputError>) => Effect.map(Effect.result(effect), tagOf)
 
 describe("CoinType", () => {
   it("maps chains to ENSIP-11 coin types and rejects IDs out of range", () => {
@@ -60,85 +64,127 @@ describe("CoinType", () => {
     }
   })
 
-  it("keeps the SLIP-44 types of Avalanche, RSK and the legacy EVM coins", { meta: { cases: ["K12", "K13"] } }, () => {
-    assert.strictEqual(CoinType.fromInputUnsafe("avax"), BigInt(9000))
-    assert.strictEqual(CoinType.fromInputUnsafe("rbtc"), BigInt(137))
-    assert.strictEqual(CoinType.fromInputUnsafe("etcLegacy"), BigInt(61))
-    assert.strictEqual(CoinType.fromInputUnsafe("etc"), CoinType.fromChainIdUnsafe(61))
-    assert.isFalse(CoinType.isEvm(BigInt(61)))
-    assert.strictEqual(CoinType.decodeAddressUnsafe(BigInt(61), Str.toLowerCase(vitalik)), vitalik)
-  })
-
-  it("stores EVM addresses as 20 bytes and checks mixed-case checksums", { meta: { cases: ["K07"] } }, () => {
-    for (const coinType of [BigInt(60), base]) {
-      assert.strictEqual(CoinType.encodeAddressUnsafe(coinType, vitalik), Str.toLowerCase(vitalik))
-      assert.strictEqual(CoinType.decodeAddressUnsafe(coinType, Str.toLowerCase(vitalik)), vitalik)
-    }
-    assert.strictEqual(
-      CoinType.encodeAddressUnsafe(BigInt(60), `0x${Str.toUpperCase(vitalik.slice(2))}`),
-      Str.toLowerCase(vitalik)
-    )
-
-    for (const address of [Str.replace("d8dA", "D8dA")(vitalik), "", "0x123", "1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa"]) {
-      assert.strictEqual(tagOf(CoinType.encodeAddress(BigInt(60), address)), "InvalidAddress", address)
-    }
-  })
-
-  it("decodes empty records and the zero address as null", () => {
-    assert.isNull(CoinType.decodeAddressUnsafe(BigInt(60), "0x"))
-    assert.isNull(CoinType.decodeAddressUnsafe(base, "0x0000000000000000000000000000000000000000"))
-    assert.isNull(CoinType.decodeAddressUnsafe(BigInt(0), "0x"))
-  })
-
-  it("rejects malformed EVM bytes", { meta: { cases: ["K06"] } }, () => {
-    for (const data of ["0x1234", `0x${Str.repeat(12)("00")}${Str.repeat(20)("ab")}`] as const) {
-      assert.strictEqual(tagOf(CoinType.decodeAddress(BigInt(60), data)), "InvalidAddress", data)
-    }
-  })
-
-  it.prop(
-    "decodes what it encodes for every EVM chain",
-    { seed: ChainId, chainId: ChainId },
-    ({ chainId, seed }) => {
-      const address = getAddress(keccak256(toHex(seed)).slice(0, 42))
-      const coinType = CoinType.fromChainIdUnsafe(chainId)
-
-      return CoinType.decodeAddressUnsafe(coinType, CoinType.encodeAddressUnsafe(coinType, address)) === address
-    }
+  it.effect(
+    "keeps the SLIP-44 types of Avalanche, RSK and the legacy EVM coins",
+    () =>
+      Effect.gen(function*() {
+        assert.strictEqual(CoinType.fromInputUnsafe("avax"), BigInt(9000))
+        assert.strictEqual(CoinType.fromInputUnsafe("rbtc"), BigInt(137))
+        assert.strictEqual(CoinType.fromInputUnsafe("etcLegacy"), BigInt(61))
+        assert.strictEqual(CoinType.fromInputUnsafe("etc"), CoinType.fromChainIdUnsafe(61))
+        assert.isFalse(CoinType.isEvm(BigInt(61)))
+        assert.strictEqual(yield* Codecs.decodeAddress(BigInt(61), Str.toLowerCase(vitalik)), vitalik)
+      }),
+    { meta: { cases: ["K12", "K13"] } }
   )
 
-  it("routes non-EVM coins to their codec", { meta: { cases: ["K08", "K10"] } }, () => {
-    const script = "0x76a91462e907b15cbf27d5425399ebf6f0fb50ebb88f1888ac"
+  it.effect(
+    "stores EVM addresses as 20 bytes and checks mixed-case checksums",
+    () =>
+      Effect.gen(function*() {
+        for (const coinType of [BigInt(60), base]) {
+          assert.strictEqual(yield* Codecs.encodeAddress(coinType, vitalik), Str.toLowerCase(vitalik))
+          assert.strictEqual(yield* Codecs.decodeAddress(coinType, Str.toLowerCase(vitalik)), vitalik)
+        }
+        assert.strictEqual(
+          yield* Codecs.encodeAddress(BigInt(60), `0x${Str.toUpperCase(vitalik.slice(2))}`),
+          Str.toLowerCase(vitalik)
+        )
 
-    assert.strictEqual(CoinType.encodeAddressUnsafe(BigInt(0), "1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa"), script)
-    assert.strictEqual(CoinType.decodeAddressUnsafe(BigInt(0), script), "1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa")
-    // RSK checksums with its chain ID 30 (EIP-1191), not EIP-55.
-    assert.strictEqual(
-      CoinType.decodeAddressUnsafe(BigInt(137), Str.toLowerCase(vitalik)),
-      checksumAddress(vitalik, 30)
-    )
-    // Each format of a Bitcoin Cash address stores the same bytes.
-    assert.strictEqual(
-      CoinType.encodeAddressUnsafe(BigInt(145), "bitcoincash:qpm2qsznhks23z7629mms6s4cwef74vcwvy22gdx6a"),
-      CoinType.encodeAddressUnsafe(BigInt(145), "1BpEi6DfDAUFd7GtittLSdBeYJvcoaVggu")
-    )
+        for (
+          const address of [Str.replace("d8dA", "D8dA")(vitalik), "", "0x123", "1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa"]
+        ) {
+          assert.strictEqual(yield* failureOf(Codecs.encodeAddress(BigInt(60), address)), "InvalidAddress", address)
+        }
+      }),
+    { meta: { cases: ["K07"] } }
+  )
 
-    for (
-      const [coinType, address] of [[0, ""], [0, vitalik], [0, "1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNb"], [
-        501,
-        "TYPE"
-      ]] as const
-    ) {
-      assert.strictEqual(tagOf(CoinType.encodeAddress(BigInt(coinType), address)), "InvalidAddress", address)
-    }
-    assert.strictEqual(tagOf(CoinType.decodeAddress(BigInt(0), "0x010203")), "InvalidAddress")
-  })
+  it.effect("decodes empty records and the zero address as null", () =>
+    Effect.gen(function*() {
+      assert.isNull(yield* Codecs.decodeAddress(BigInt(60), "0x"))
+      assert.isNull(yield* Codecs.decodeAddress(base, "0x0000000000000000000000000000000000000000"))
+      assert.isNull(yield* Codecs.decodeAddress(BigInt(0), "0x"))
+    }))
 
-  it("rejects coins without a codec", { meta: { cases: ["K14"] } }, () => {
-    // EOS (194) is one of the coins address-encoder 3 dropped.
-    assert.strictEqual(tagOf(CoinType.fromInput("eos")), "InvalidCoinType")
-    assert.strictEqual(tagOf(CoinType.encodeAddress(BigInt(194), "eosio")), "InvalidCoinType")
-    assert.strictEqual(tagOf(CoinType.decodeAddress(BigInt(194), "0x01")), "InvalidCoinType")
-    assert.strictEqual(tagOf(CoinType.decodeAddress(BigInt(123_456_789), "0x01")), "InvalidCoinType")
+  it.effect(
+    "rejects malformed EVM bytes",
+    () =>
+      Effect.gen(function*() {
+        for (const data of ["0x1234", `0x${Str.repeat(12)("00")}${Str.repeat(20)("ab")}`] as const) {
+          assert.strictEqual(yield* failureOf(Codecs.decodeAddress(BigInt(60), data)), "InvalidAddress", data)
+        }
+      }),
+    { meta: { cases: ["K06"] } }
+  )
+
+  it.effect.prop(
+    "decodes what it encodes for every EVM chain",
+    { seed: ChainId, chainId: ChainId },
+    ({ chainId, seed }) =>
+      Effect.gen(function*() {
+        const address = getAddress(keccak256(toHex(seed)).slice(0, 42))
+        const coinType = CoinType.fromChainIdUnsafe(chainId)
+
+        return (yield* Codecs.decodeAddress(coinType, yield* Codecs.encodeAddress(coinType, address))) === address
+      })
+  )
+
+  it.effect(
+    "routes non-EVM coins to their codec",
+    () =>
+      Effect.gen(function*() {
+        const script = "0x76a91462e907b15cbf27d5425399ebf6f0fb50ebb88f1888ac"
+
+        assert.strictEqual(yield* Codecs.encodeAddress(BigInt(0), "1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa"), script)
+        assert.strictEqual(yield* Codecs.decodeAddress(BigInt(0), script), "1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa")
+        // RSK checksums with its chain ID 30 (EIP-1191), not EIP-55.
+        assert.strictEqual(
+          yield* Codecs.decodeAddress(BigInt(137), Str.toLowerCase(vitalik)),
+          checksumAddress(vitalik, 30)
+        )
+        // Each format of a Bitcoin Cash address stores the same bytes.
+        assert.strictEqual(
+          yield* Codecs.encodeAddress(BigInt(145), "bitcoincash:qpm2qsznhks23z7629mms6s4cwef74vcwvy22gdx6a"),
+          yield* Codecs.encodeAddress(BigInt(145), "1BpEi6DfDAUFd7GtittLSdBeYJvcoaVggu")
+        )
+
+        const invalid = [[0, ""], [0, vitalik], [0, "1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNb"], [501, "TYPE"]] as const
+        for (const [coinType, address] of invalid) {
+          assert.strictEqual(
+            yield* failureOf(Codecs.encodeAddress(BigInt(coinType), address)),
+            "InvalidAddress",
+            address
+          )
+        }
+        assert.strictEqual(yield* failureOf(Codecs.decodeAddress(BigInt(0), "0x010203")), "InvalidAddress")
+      }),
+    { meta: { cases: ["K08", "K10"] } }
+  )
+
+  it.effect("loads a codec for every non-EVM coin address-encoder knows", () =>
+    Effect.gen(function*() {
+      for (const [coinType, [name]] of Object.entries(nonEvmCoinTypeToNameMap)) {
+        if (coinType === "60") continue
+        assert.notStrictEqual(yield* failureOf(Codecs.decodeAddress(BigInt(coinType), "0x01")), "InvalidCoinType", name)
+      }
+    }))
+
+  it.effect(
+    "rejects coins without a codec",
+    () =>
+      Effect.gen(function*() {
+        // EOS (194) is one of the coins address-encoder 3 dropped.
+        assert.strictEqual(tagOf(CoinType.fromInput("eos")), "InvalidCoinType")
+        assert.strictEqual(yield* failureOf(Codecs.encodeAddress(BigInt(194), "eosio")), "InvalidCoinType")
+        assert.strictEqual(yield* failureOf(Codecs.decodeAddress(BigInt(194), "0x01")), "InvalidCoinType")
+        assert.strictEqual(yield* failureOf(Codecs.decodeAddress(BigInt(123_456_789), "0x01")), "InvalidCoinType")
+      }),
+    { meta: { cases: ["K14"] } }
+  )
+
+  it("encodes and decodes through the Promise API", async () => {
+    assert.strictEqual(await CoinType.encodeAddress(BigInt(60), vitalik), Str.toLowerCase(vitalik))
+    assert.strictEqual(await CoinType.decodeAddress(BigInt(60), Str.toLowerCase(vitalik)), vitalik)
   })
 })

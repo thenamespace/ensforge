@@ -228,9 +228,6 @@ catalogs:
     '@ensdomains/address-encoder':
       specifier: 3.0.0
       version: 3.0.0
-    '@ensdomains/content-hash':
-      specifier: 3.2.1
-      version: 3.2.1
     '@interfere/landmines':
       specifier: 0.4.0
       version: 0.4.0
@@ -407,15 +404,9 @@ importers:
       '@ensdomains/address-encoder':
         specifier: 'catalog:'
         version: 3.0.0
-      '@ensdomains/content-hash':
-        specifier: 'catalog:'
-        version: 3.2.1
       '@ensforge/contracts':
         specifier: workspace:^
         version: link:../contracts
-      cborg:
-        specifier: 'catalog:'
-        version: 6.2.1
     devDependencies:
       '@effect/platform-node':
         specifier: 'catalog:'
@@ -426,6 +417,9 @@ importers:
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.12
+      cborg:
+        specifier: 'catalog:'
+        version: 6.2.1
       devnet:
         specifier: 'catalog:'
         version: 0.0.4(patch_hash=6c571e33cc0cee26eefd1464d89177f3abe5c09fadc1bb1ed65ecfe879623c44)(@effect/vitest@4.2.1(effect@4.2.1)(vitest@5.1.2(@types/node@26.6.12)(msw@3.0.11(@types/node@26.6.12)(supports-color@7.2.0)(typescript@7.1.2)(vite@8.4.4(@types/node@26.6.12)(jiti@2.7.0)(yaml@2.9.1)))(vite@8.4.4(@types/node@26.6.12)(jiti@2.7.0)(yaml@2.9.1))))(redis@6.4.0)(viem@2.58.14(typescript@7.1.2)(zod@4.6.6))(vitest@5.1.2(@types/node@26.6.12)(msw@3.0.11(@types/node@26.6.12)(supports-color@7.2.0)(typescript@7.1.2)(vite@8.4.4(@types/node@26.6.12)(jiti@2.7.0)(yaml@2.9.1)))(vite@8.4.4(@types/node@26.6.12)(jiti@2.7.0)(yaml@2.9.1)))
@@ -970,10 +964,6 @@ packages:
   '@ensdomains/address-encoder@3.0.0':
     resolution: {integrity: sha512-dmIsxuByf7B6cqiyMKbui57li12X+ZZehqB2yi7QoTg7pxbP/MfSNytGZJpA077K6kLfZWzJEuwpSFWWeTHucw==}
 
-  '@ensdomains/content-hash@3.2.1':
-    resolution: {integrity: sha512-ThZFT8niKmDTIApPcUwYVG30XCw9bMG+o4MDsRyfxyXv4nu1e9kCJN7Fl+qPnKbm07nbERJV0NEl85cJZ0hoNw==}
-    engines: {node: '>=18'}
-
   '@inquirer/ansi@2.1.2':
     resolution: {integrity: sha512-gs91nc/KlpNAEWKdSrxZ+Sqwv/IxWMXvGkORdr0gmAz1eDre1o9Y7RCusRMS78TvUyNGiy+nPjQpIsMk2FDZfg==}
     engines: {node: '>=23.5.0 || ^22.13.0 || ^20.17.0'}
@@ -1052,9 +1042,6 @@ packages:
   '@mswjs/interceptors@0.45.15':
     resolution: {integrity: sha512-/coXOxUYnMMs9qo89dvi7wi+H8KZScaCxM5I7M66Sy6ftIYrHsoO5XbHr3Y598ybwHhKgZhy5NjHg7lPvPRv3A==}
     engines: {node: '>=22'}
-
-  '@multiformats/sha3@4.0.0':
-    resolution: {integrity: sha512-y/tB2RWyeIhUToaUIYkwZUtGqfGIa3kaTvAMVekvxWJUYaD7YLa7L6O8QYaOblxxc1MMobGwh63kS1NhocRQPw==}
 
   '@napi-rs/wasm-runtime@1.3.0':
     resolution: {integrity: sha512-S3gO1nTb64lybyfaHQ4MCRqCvNK34ikSCjkd56vZfSYbOpAHJ+C8Word1j98tZ2J0U8Ao8tG/d4uhSusnNbjNA==}
@@ -2318,9 +2305,6 @@ packages:
   js-sha3@0.8.0:
     resolution: {integrity: sha512-gF1cRrHhIzNfToc802P800N8PpXS+evLLXfsVpowqmAFR9uwbi89WvXg2QspOmXL8QL86J4T1EpFu+yUkwJY3Q==}
 
-  js-sha3@0.9.3:
-    resolution: {integrity: sha512-BcJPCQeLg6WjEx3FE591wVAevlli8lxsxm9/FzV4HXkV49TmBH38Yvrpce6fjbADGMKFrBMGTqrVz3qPIZ88Gg==}
-
   js-tokens@10.0.3:
     resolution: {integrity: sha512-hnxC4JqFGFv1VxK/R5b7j+0IrrwQlaGkMk/QDe6Ft3J58/5EPrsIMuvjwoxGwtemG98IKH0XtgE1nBOxfImggA==}
 
@@ -2575,9 +2559,6 @@ packages:
         optional: true
       vite:
         optional: true
-
-  multiformats@14.0.8:
-    resolution: {integrity: sha512-zIqvA0fi/y9lFJhC0IysGlXKMBB3CDDi2Ppp8NWiR85dwRhyl54rVK8ZtjfeNz/f1tdq+aZSFIF5aRGpDjZ6Bw==}
 
   mute-stream@3.0.0:
     resolution: {integrity: sha512-dkEJPVvun4FryqBmZ5KhDo0K9iDXAwn08tMLDinNdRBNPcYEDiWYysLcc6k3mjTMlbP9KyylvRpd4wFtwrT9rw==}
@@ -3763,11 +3744,6 @@ snapshots:
       '@scure/base': 1.2.6
       cborg: 6.2.1
 
-  '@ensdomains/content-hash@3.2.1':
-    dependencies:
-      '@multiformats/sha3': 4.0.0
-      multiformats: 14.0.8
-
   '@inquirer/ansi@2.1.2': {}
 
   '@inquirer/confirm@6.4.2(@types/node@26.6.12)':
@@ -3851,11 +3827,6 @@ snapshots:
       rettime: 0.11.13
     transitivePeerDependencies:
       - supports-color
-
-  '@multiformats/sha3@4.0.0':
-    dependencies:
-      js-sha3: 0.9.3
-      multiformats: 14.0.8
 
   '@napi-rs/wasm-runtime@1.3.0(@emnapi/core@1.11.2)(@emnapi/runtime@1.11.2)':
     dependencies:
@@ -4806,8 +4777,6 @@ snapshots:
 
   js-sha3@0.8.0: {}
 
-  js-sha3@0.9.3: {}
-
   js-tokens@10.0.3: {}
 
   js-tokens@4.0.0: {}
@@ -5026,8 +4995,6 @@ snapshots:
     transitivePeerDependencies:
       - '@types/node'
       - supports-color
-
-  multiformats@14.0.8: {}
 
   mute-stream@3.0.0: {}
 

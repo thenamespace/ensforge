@@ -10,7 +10,6 @@ import type * as InputError from "../../InputError.ts"
 import type * as Records from "../../Records.ts"
 import { nonZero } from "../address.ts"
 import * as CoinType from "../coinType/coinType.ts"
-import type * as Registry from "../coinType/registry.ts"
 import { decodeAbiRecord } from "./abi.ts"
 
 /**
@@ -83,11 +82,11 @@ const addressBytes = (result: Hex | undefined): Hex | undefined =>
 const toAddress = (
   coinType: bigint,
   bytes: Hex | undefined,
-  registry: typeof Registry | undefined
+  coders: ReadonlyMap<bigint, CoinType.Coder | undefined>
 ): string | null =>
   bytes === undefined || bytes === "0x"
     ? null
-    : Result.getOrNull(CoinType.decodeAddress(coinType, bytes, registry?.coderOf(coinType)))
+    : Result.getOrNull(CoinType.decodeAddress(coinType, bytes, coders.get(coinType)))
 
 /**
  * Plans the resolver calls for a selection of `node`'s records. Fails with `InputError` (`InvalidCoinType`) for a coin
@@ -101,7 +100,8 @@ export const plan = Effect.fnUntraced(function*(
   context: EnsforgeError.Context
 ): Effect.fn.Return<Plan, InputError.InputError> {
   const coins = selection.addresses ?? []
-  // Symbols and non-EVM codecs weigh more than the rest of a read: they load only for the coins that need them.
+  // Symbols and non-EVM codecs weigh more than the rest of a read: they load only for the coins that need them, and
+  // each non-EVM coin loads only its own codec.
   const registry = coins.some((coin) => Predicate.isString(coin) || !CoinType.isEvm(coin))
     ? yield* Effect.promise(() => import("../coinType/registry.ts"))
     : undefined
@@ -110,6 +110,13 @@ export const plan = Effect.fnUntraced(function*(
       coins.map((coin) => registry === undefined ? Result.succeed(BigInt(coin)) : registry.fromInput(coin, context))
     )
   )
+  const nonEvm = coinTypes.filter((coinType) => !CoinType.isEvm(coinType))
+  const coders = nonEvm.length === 0
+    ? new Map<bigint, CoinType.Coder | undefined>()
+    : yield* Effect.flatMap(
+      Effect.promise(() => import("../coinType/coders.ts")),
+      (Coders) => Coders.loadCoders(nonEvm)
+    )
 
   const calls: Array<Hex> = []
   const uses: Array<readonly [number, Use]> = []
@@ -140,10 +147,10 @@ export const plan = Effect.fnUntraced(function*(
         const extra = results.slice(uses.length)
         // Only a coin without a record of its own uses the default: a zero address set on purpose blocks it.
         c.addresses[String(coin)] = (bytes === undefined || bytes === "0x") && usesDefault
-          ? toAddress(coinType, addressBytes(extra[0]), registry)
+          ? toAddress(coinType, addressBytes(extra[0]), coders)
           : bytes === undefined && coinType === ethCoinType
-          ? toAddress(coinType, legacyEth(extra[needsDefault ? 1 : 0]), registry)
-          : toAddress(coinType, bytes, registry)
+          ? toAddress(coinType, legacyEth(extra[needsDefault ? 1 : 0]), coders)
+          : toAddress(coinType, bytes, coders)
       }
     )
   }

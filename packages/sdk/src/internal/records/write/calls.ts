@@ -77,7 +77,11 @@ export const coinTypesOf = Effect.fnUntraced(function*(
 })
 
 // An ENSIP-4 ABI record's bytes: JSON (1), zlib-compressed JSON (2), CBOR (4), a URI (8), or hex as given.
-const abiBytes = (contentType: bigint, value: Abi | string): Effect.Effect<Hex> => {
+const abiBytes = (
+  contentType: bigint,
+  value: Abi | string,
+  context: EnsforgeError.Context
+): Effect.Effect<Hex, InputError.InputError> => {
   if (Predicate.isString(value)) return Effect.succeed(isHex(value) ? value : stringToHex(value))
 
   const json = JSON.stringify(value)
@@ -88,7 +92,11 @@ const abiBytes = (contentType: bigint, value: Abi | string): Effect.Effect<Hex> 
         new Response(new Blob([json]).stream().pipeThrough(new CompressionStream("deflate"))).arrayBuffer()
       ).pipe(Effect.map((buffer) => toHex(new Uint8Array(buffer))))
     case BigInt(4):
-      return Effect.promise(() => import("cborg")).pipe(Effect.map(({ encode }) => toHex(encode(value))))
+      return Effect.promise(() => import("../cbor.ts")).pipe(
+        Effect.flatMap(({ encode }) => Effect.fromResult(encode(value))),
+        Effect.mapError((reason) => new InputError.InputError({ reason, ...context })),
+        Effect.map(toHex)
+      )
     default:
       return Effect.succeed(stringToHex(json))
   }
@@ -144,12 +152,17 @@ export const recordCalls = Effect.fnUntraced(function*(
   }
 
   const coins = yield* coinTypesOf(changes.addresses ?? {}, context)
-  const registry = coins.some(([coinType, value]) => value !== null && !CoinType.isEvm(coinType))
-    ? yield* Effect.promise(() => import("../../coinType/registry.ts"))
-    : undefined
+  // Each non-EVM coin loads only its own codec.
+  const nonEvm = coins.flatMap(([coinType, value]) => value !== null && !CoinType.isEvm(coinType) ? [coinType] : [])
+  const coders = nonEvm.length === 0
+    ? new Map<bigint, CoinType.Coder | undefined>()
+    : yield* Effect.flatMap(
+      Effect.promise(() => import("../../coinType/coders.ts")),
+      (Coders) => Coders.loadCoders(nonEvm)
+    )
   for (const [coinType, value] of coins) {
     const bytes = value !== null
-      ? yield* Effect.fromResult(CoinType.encodeAddress(coinType, value, registry?.coderOf(coinType), context))
+      ? yield* Effect.fromResult(CoinType.encodeAddress(coinType, value, coders.get(coinType), context))
       : !byName && coinType === ethCoinType
       ? zeroAddress
       : "0x"
@@ -208,7 +221,7 @@ export const recordCalls = Effect.fnUntraced(function*(
       ? options.abiContentTypes
       : [contentType]
     for (const type of types) {
-      const data = value === null ? "0x" : yield* abiBytes(type, value)
+      const data = value === null ? "0x" : yield* abiBytes(type, value, context)
       calls.push(
         byName
           ? encodeFunctionData({ abi: Abis.v2.permissionedResolver, functionName: "setABI", args: [dns, type, data] })

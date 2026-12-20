@@ -65,9 +65,7 @@
   },
   "dependencies": {
     "@ensdomains/address-encoder": "catalog:",
-    "@ensdomains/content-hash": "catalog:",
-    "@ensforge/contracts": "workspace:^",
-    "cborg": "catalog:"
+    "@ensforge/contracts": "workspace:^"
   },
   "peerDependencies": {
     "effect": "^4.2.1",
@@ -77,6 +75,7 @@
     "@effect/platform-node": "catalog:",
     "@effect/vitest": "catalog:",
     "@types/node": "catalog:",
+    "cborg": "catalog:",
     "devnet": "catalog:",
     "effect": "catalog:",
     "msw": "catalog:",

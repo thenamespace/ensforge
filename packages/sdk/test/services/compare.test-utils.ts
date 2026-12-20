@@ -1,5 +1,5 @@
-import { CoinType, ContentHash, type IndexerModel } from "@ensforge/sdk"
-import { Indexer, Name, Records } from "@ensforge/sdk/effect"
+import { ContentHash, type IndexerModel } from "@ensforge/sdk"
+import { CoinType, Indexer, Name, Records } from "@ensforge/sdk/effect"
 import * as Effect from "effect/Effect"
 import * as Result from "effect/Result"
 import * as Str from "effect/String"
@@ -98,7 +98,9 @@ export const recordDifferences = Effect.fnUntraced(function*(label: string, name
   // bigname serves the record's bytes; `Records.get` decodes them (a zero EVM address is `null`).
   for (const coin of coins) {
     const bytes = indexed.addresses[`${coin}`] ?? null
-    const decoded = bytes !== null && isHex(bytes) ? Result.getOrNull(CoinType.decodeAddress(coin, bytes)) : null
+    const decoded = bytes !== null && isHex(bytes)
+      ? yield* Effect.orElseSucceed(CoinType.decodeAddress(coin, bytes), () => null)
+      : null
     const answer = chain.success.addresses[`${coin}`] ?? null
     if (Str.toLowerCase(decoded ?? "") !== Str.toLowerCase(answer ?? "")) {
       found.push(`${label}: addr ${coin} ${decoded}, chain ${answer}`)

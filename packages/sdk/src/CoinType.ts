@@ -4,8 +4,9 @@
  *
  * **Details**
  *
- * The helpers that can fail come as pairs: `x` returns a `Result`, `xUnsafe` throws its `InputError`. Both APIs
- * export the same values.
+ * The helpers that can fail come as pairs: `x` returns a `Result`, `xUnsafe` throws its `InputError`.
+ * `encodeAddress` and `decodeAddress` load a non-EVM coin's codec on first use, so they return a `Promise` here and an
+ * `Effect` in the Effect API.
  *
  * @stability stable
  * @since 1.3.0
@@ -14,8 +15,10 @@ import * as Result from "effect/Result"
 import type { Hex } from "viem"
 
 import type * as InputError from "./InputError.ts"
+import * as addressRecord from "./internal/coinType/addressRecord.ts"
 import * as internal from "./internal/coinType/coinType.ts"
 import * as registry from "./internal/coinType/registry.ts"
+import { run } from "./internal/run.ts"
 
 /**
  * A coin type: 60 for ETH, `0x80000000 | chainId` for other EVM chains (ENSIP-11), the SLIP-44 number otherwise.
@@ -191,111 +194,49 @@ export const toSymbol: (coinType: CoinType) => string | null = registry.toSymbol
  * **Details**
  *
  * EVM addresses are their 20 bytes for every EVM coin; a mixed-case EVM address must carry a valid EIP-55 checksum.
- * Other coins use their own encoding. Fails with `InputError` (`InvalidAddress`) for an address the coin rejects, and
- * (`InvalidCoinType`) for a coin without a codec.
- *
- * **Gotchas**
- *
- * - Loads every coin's codec. Record reads and writes load only the codecs they need, so prefer them when the size
- *   of the bundle matters.
+ * Other coins use their own encoding, and load only their own codec. Rejects with `InputError` (`InvalidAddress`) for
+ * an address the coin rejects, and (`InvalidCoinType`) for a coin without a codec.
  *
  * **Example** (Encoding addresses)
  *
  * ```ts import.meta.vitest
  * import { CoinType } from "@ensforge/sdk"
- * import { Result } from "effect"
  *
  * const vitalik = "0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045"
  *
- * Result.getOrThrow(CoinType.encodeAddress(60n, vitalik)) // => "0xd8da6bf26964af9d7eed9e03e53415d37aa96045"
- * Result.isFailure(CoinType.encodeAddress(60n, "0xd8DA6BF26964aF9D7eEd9e03E53415D37aA96045")) // => true
+ * await CoinType.encodeAddress(60n, vitalik) // => "0xd8da6bf26964af9d7eed9e03e53415d37aa96045"
+ * await CoinType.encodeAddress(0n, "1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa") // => "0x76a91462e907b15cbf27d5425399ebf6f0fb50ebb88f1888ac"
  * ```
  *
- * @see encodeAddressUnsafe
  * @stability stable
  * @category encoding
  * @since 1.3.0
  */
-export const encodeAddress = (coinType: CoinType, address: string): Result.Result<Hex, InputError.InputError> =>
-  internal.encodeAddress(coinType, address, registry.coderOf(coinType))
-
-/**
- * An address as the bytes an address record stores, throwing when the coin rejects it.
- *
- * **Gotchas**
- *
- * - Throws `InputError` (`InvalidAddress`) for an address the coin rejects, and (`InvalidCoinType`) for a coin
- *   without a codec.
- *
- * **Example** (Bitcoin)
- *
- * ```ts import.meta.vitest
- * import { CoinType } from "@ensforge/sdk"
- *
- * const genesis = "1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa"
- *
- * CoinType.encodeAddressUnsafe(0n, genesis) // => "0x76a91462e907b15cbf27d5425399ebf6f0fb50ebb88f1888ac"
- * ```
- *
- * @see encodeAddress
- * @stability stable
- * @category encoding
- * @since 1.3.0
- */
-export const encodeAddressUnsafe = (coinType: CoinType, address: string): Hex =>
-  Result.getOrThrow(encodeAddress(coinType, address))
+export const encodeAddress = (coinType: CoinType, address: string): Promise<Hex> =>
+  run(addressRecord.encodeAddress(coinType, address))
 
 /**
  * The address an address record's bytes encode.
  *
  * **Details**
  *
- * Succeeds with `null` for an empty record and for the EVM zero address, which ENSv1 resolvers store to delete an
- * address. EVM addresses come back checksummed. Fails with `InputError` (`InvalidAddress`) for bytes the coin cannot
- * decode, and (`InvalidCoinType`) for a coin without a codec.
+ * Resolves to `null` for an empty record and for the EVM zero address, which ENSv1 resolvers store to delete an
+ * address. EVM addresses come back checksummed. Other coins load only their own codec. Rejects with `InputError`
+ * (`InvalidAddress`) for bytes the coin cannot decode, and (`InvalidCoinType`) for a coin without a codec.
  *
  * **Example** (Decoding addresses)
  *
  * ```ts import.meta.vitest
  * import { CoinType } from "@ensforge/sdk"
- * import { Result } from "effect"
  *
- * const bytes = "0xd8da6bf26964af9d7eed9e03e53415d37aa96045"
- *
- * Result.getOrThrow(CoinType.decodeAddress(60n, bytes)) // => "0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045"
- * Result.getOrThrow(CoinType.decodeAddress(60n, "0x")) // => null
+ * await CoinType.decodeAddress(60n, "0xd8da6bf26964af9d7eed9e03e53415d37aa96045") // => "0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045"
+ * await CoinType.decodeAddress(0n, "0x76a91462e907b15cbf27d5425399ebf6f0fb50ebb88f1888ac") // => "1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa"
+ * await CoinType.decodeAddress(60n, "0x") // => null
  * ```
  *
- * @see decodeAddressUnsafe
  * @stability stable
  * @category decoding
  * @since 1.3.0
  */
-export const decodeAddress = (coinType: CoinType, data: Hex): Result.Result<string | null, InputError.InputError> =>
-  internal.decodeAddress(coinType, data, registry.coderOf(coinType))
-
-/**
- * The address an address record's bytes encode, throwing when the coin cannot decode them.
- *
- * **Gotchas**
- *
- * - Throws `InputError` (`InvalidAddress`) for bytes the coin cannot decode, and (`InvalidCoinType`) for a coin
- *   without a codec.
- *
- * **Example** (Bitcoin)
- *
- * ```ts import.meta.vitest
- * import { CoinType } from "@ensforge/sdk"
- *
- * const script = "0x76a91462e907b15cbf27d5425399ebf6f0fb50ebb88f1888ac"
- *
- * CoinType.decodeAddressUnsafe(0n, script) // => "1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa"
- * ```
- *
- * @see decodeAddress
- * @stability stable
- * @category decoding
- * @since 1.3.0
- */
-export const decodeAddressUnsafe = (coinType: CoinType, data: Hex): string | null =>
-  Result.getOrThrow(decodeAddress(coinType, data))
+export const decodeAddress = (coinType: CoinType, data: Hex): Promise<string | null> =>
+  run(addressRecord.decodeAddress(coinType, data))

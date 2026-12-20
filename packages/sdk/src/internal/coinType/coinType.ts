@@ -7,7 +7,7 @@ import type * as EnsforgeError from "../../EnsforgeError.ts"
 import * as InputError from "../../InputError.ts"
 
 /**
- * A non-EVM coin's codec, from `@ensdomains/address-encoder` (`registry.ts`).
+ * A non-EVM coin's codec, from `@ensdomains/address-encoder` (`coders.ts` loads it).
  *
  * @internal
  */

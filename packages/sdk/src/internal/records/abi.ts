@@ -1,13 +1,17 @@
 import * as Effect from "effect/Effect"
 import { type Abi, bytesToString, type Hex, hexToBytes } from "viem"
 
+import type * as InputError from "../../InputError.ts"
 import type * as Records from "../../Records.ts"
 
 // zlib streams are deflate with a header: the platform's `DecompressionStream` reads them, so no zlib library ships.
 const inflate = (bytes: Uint8Array): Promise<string> =>
   new Response(new Blob([new Uint8Array(bytes)]).stream().pipeThrough(new DecompressionStream("deflate"))).text()
 
-const decodeBody = (contentType: bigint, bytes: Uint8Array): Effect.Effect<Pick<Records.AbiRecord, "abi" | "uri">> => {
+const decodeBody = (
+  contentType: bigint,
+  bytes: Uint8Array
+): Effect.Effect<Pick<Records.AbiRecord, "abi" | "uri">, InputError.InvalidRecordValue> => {
   switch (contentType) {
     case BigInt(1):
       return Effect.sync(() => ({ abi: JSON.parse(bytesToString(bytes)) as Abi, uri: null }))
@@ -17,8 +21,9 @@ const decodeBody = (contentType: bigint, bytes: Uint8Array): Effect.Effect<Pick<
       )
     case BigInt(4):
       // CBOR loads only for the records that need it.
-      return Effect.promise(() => import("cborg")).pipe(
-        Effect.map(({ decode }) => ({ abi: decode(bytes) as Abi, uri: null }))
+      return Effect.promise(() => import("./cbor.ts")).pipe(
+        Effect.flatMap(({ decode }) => Effect.fromResult(decode(bytes))),
+        Effect.map((abi) => ({ abi: abi as Abi, uri: null }))
       )
     case BigInt(8):
       return Effect.succeed({ abi: null, uri: bytesToString(bytes) })
@@ -41,6 +46,7 @@ export const decodeAbiRecord = (contentType: bigint, data: Hex): Effect.Effect<R
   return Effect.suspend(() => decodeBody(contentType, hexToBytes(data))).pipe(
     Effect.map((body) => ({ contentType, data, ...body })),
     // A malformed record is the resolver's data, not a failure of the read.
+    Effect.catch(() => Effect.succeed(raw)),
     Effect.catchDefect(() => Effect.succeed(raw))
   )
 }

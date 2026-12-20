@@ -1,35 +1,119 @@
-import {
-  type Codec,
-  decode as decodeContentHash,
-  encode as encodeContentHash,
-  getCodec
-} from "@ensdomains/content-hash"
 import * as Arr from "effect/Array"
 import * as Option from "effect/Option"
 import * as Result from "effect/Result"
 import * as Str from "effect/String"
-import type { Hex } from "viem"
+import { bytesToHex, concatBytes, type Hex, hexToBytes, isHex, stringToBytes } from "viem"
 
 import type * as ContentHash from "../../ContentHash.ts"
 import type * as Ensforge from "../../Ensforge.ts"
 import * as InputError from "../../InputError.ts"
+import {
+  decodeCid,
+  decodeVarint,
+  encodeVarint,
+  libp2pKey,
+  makeCid,
+  makeMultihash,
+  type Multihash,
+  parseCid,
+  toV1
+} from "./cid.ts"
+import { base32, base36, base58btc, base64url } from "./multibase.ts"
 
-// The URI scheme of each protocol, and the codec content-hash names it by.
-const codecs = {
-  ipfs: "ipfs",
-  ipns: "ipns",
-  bzz: "swarm",
-  onion: "onion",
-  onion3: "onion3",
-  sia: "skynet",
-  ar: "arweave"
-} as const satisfies Readonly<Record<ContentHash.Protocol, Codec>>
+// The multicodec code of each protocol (ENSIP-7), keyed by its URI scheme.
+const codes = {
+  ipfs: 0xe3,
+  ipns: 0xe5,
+  bzz: 0xe4,
+  onion: 0x01bc,
+  onion3: 0x01bd,
+  sia: 0xb19910,
+  ar: 0xb29910
+} as const satisfies Readonly<Record<ContentHash.Protocol, number>>
 
-const protocols = Arr.map(Object.keys(codecs), (key) => key as ContentHash.Protocol)
+const protocols = Arr.map(Object.keys(codes), (key) => key as ContentHash.Protocol)
 const uriPattern = /^([a-z0-9]+):\/\/(.+)$/u
+// Swarm's content codec, and the keccak-256 multihash code.
+const swarmManifest = 0xfa
+const keccak256 = 0x1b
 
-const invalid = (input: unknown, cause?: unknown) =>
-  Result.fail(new InputError.InputError({ reason: new InputError.InvalidContentHash({ input, cause }) }))
+const invalid = (input: unknown, reason?: InputError.InvalidContentHash) =>
+  Result.fail(
+    new InputError.InputError({
+      reason: new InputError.InvalidContentHash({ input, detail: reason?.detail, cause: reason?.cause })
+    })
+  )
+
+const fail = (input: string, detail: string) => Result.fail(new InputError.InvalidContentHash({ input, detail }))
+
+// An IPNS name must be a key: a short identity multihash inlines a string, such as a DNSLink domain, and an ED25519
+// key, the shortest key, is 36 bytes inlined (ens-app#849).
+const isKey = (multihash: Multihash): boolean => multihash.code !== 0 || multihash.digest.length >= 36
+
+const encodeValue = (
+  protocol: ContentHash.Protocol,
+  value: string
+): Result.Result<Uint8Array, InputError.InvalidContentHash> => {
+  switch (protocol) {
+    case "ipfs":
+      return Result.map(parseCid(value), (cid) => toV1(cid).bytes)
+    case "ipns": {
+      const multihash = Result.orElse(
+        Result.map(parseCid(value), (cid) => cid.multihash),
+        // A legacy name: base58btc without a multibase prefix, its first two bytes dropped.
+        () => Result.map(base58btc.decode(value), (bytes) => makeMultihash(0, bytes.subarray(2)))
+      )
+
+      return Result.flatMap(multihash, (multihash) =>
+        isKey(multihash)
+          ? Result.succeed(makeCid(libp2pKey, multihash).bytes)
+          : fail(value, "an IPNS name must be a libp2p key, such as an ED25519 public key"))
+    }
+    case "bzz": {
+      const hex = Str.startsWith("0x")(value) ? value : `0x${value}`
+
+      return isHex(hex) && hex.length % 2 === 0
+        ? Result.succeed(makeCid(swarmManifest, makeMultihash(keccak256, hexToBytes(hex))).bytes)
+        : fail(value, "a Swarm hash is whole bytes of hex")
+    }
+    case "onion":
+    case "onion3":
+      return Result.succeed(stringToBytes(value))
+    case "sia":
+    case "ar":
+      return base64url.decode(value)
+  }
+}
+
+const decodeValue = (
+  protocol: ContentHash.Protocol,
+  bytes: Uint8Array
+): Result.Result<string, InputError.InvalidContentHash> => {
+  switch (protocol) {
+    case "ipfs":
+      return Result.map(decodeCid(bytes), (decoded) => {
+        const cid = toV1(decoded)
+
+        return cid.code === libp2pKey ? `k${base36.encode(cid.bytes)}` : `b${base32.encode(cid.bytes)}`
+      })
+    case "ipns":
+      return Result.map(decodeCid(bytes), (decoded) => {
+        const cid = toV1(decoded)
+
+        // A record that inlines a name instead of a key, as old records do, reads as that name.
+        return isKey(cid.multihash) ? `k${base36.encode(cid.bytes)}` : String.fromCodePoint(...cid.multihash.digest)
+      })
+    case "bzz":
+      return Result.map(decodeCid(bytes), (cid) => bytesToHex(cid.multihash.digest).slice(2))
+    case "onion":
+    case "onion3":
+      // content-hash drops a leading byte order mark; viem's `bytesToString` keeps it.
+      return Result.succeed(new TextDecoder().decode(bytes))
+    case "sia":
+    case "ar":
+      return Result.succeed(base64url.encode(bytes))
+  }
+}
 
 /**
  * The content-hash record (ENSIP-7) of a URI such as `ipfs://<cid>`.
@@ -41,11 +125,10 @@ export const encode = (uri: string): Result.Result<Hex, InputError.InputError> =
   const protocol = Option.getOrUndefined(Arr.findFirst(protocols, (candidate) => candidate === match?.[1]))
   if (match === null || protocol === undefined) return invalid(uri)
 
-  try {
-    return Result.succeed<Hex>(`0x${encodeContentHash(codecs[protocol], match[2] ?? "")}`)
-  } catch (cause) {
-    return invalid(uri, cause)
-  }
+  return Result.match(encodeValue(protocol, match[2] ?? ""), {
+    onFailure: (reason) => invalid(uri, reason),
+    onSuccess: (value) => Result.succeed(bytesToHex(concatBytes([encodeVarint(codes[protocol]), value])))
+  })
 }
 
 /**
@@ -56,17 +139,23 @@ export const encode = (uri: string): Result.Result<Hex, InputError.InputError> =
 export const decode = (data: Hex): Result.Result<ContentHash.Decoded | null, InputError.InputError> => {
   if (data === "0x") return Result.succeed(null)
 
-  try {
-    const codec = getCodec(Str.slice(2)(data))
-    const protocol = Option.getOrUndefined(Arr.findFirst(protocols, (candidate) => codecs[candidate] === codec))
-    if (protocol === undefined) return invalid(data)
+  const decoded = Result.gen(function*() {
+    if (!isHex(data) || data.length % 2 !== 0) return yield* fail(data, "a content hash is whole bytes of hex")
 
-    const value = decodeContentHash(Str.slice(2)(data))
+    const bytes = hexToBytes(data)
+    const [code, length] = yield* decodeVarint(bytes, 0)
+    const protocol = Option.getOrUndefined(Arr.findFirst(protocols, (candidate) => codes[candidate] === code))
+    if (protocol === undefined) return yield* fail(data, `unknown protocol code ${code}`)
 
-    return Result.succeed({ protocol, value, uri: `${protocol}://${value}` })
-  } catch (cause) {
-    return invalid(data, cause)
-  }
+    const value = yield* decodeValue(protocol, bytes.subarray(length))
+
+    return { protocol, value, uri: `${protocol}://${value}` }
+  })
+
+  return Result.mapError(decoded, (reason) =>
+    new InputError.InputError({
+      reason: new InputError.InvalidContentHash({ input: data, detail: reason.detail, cause: reason.cause })
+    }))
 }
 
 /**
