@@ -9,7 +9,7 @@ import * as PrimaryName from "@ensforge/sdk/PrimaryName"
 import * as Records from "@ensforge/sdk/Records"
 import * as Resolver from "@ensforge/sdk/Resolver"
 import * as Effect from "effect/Effect"
-import { http } from "viem"
+import { type Address, http, isAddressEqual } from "viem"
 import { base, mainnet, sepolia } from "viem/chains"
 
 import { read } from "./chain.ts"
@@ -35,9 +35,39 @@ export const staleness = (status: IndexerModel.IndexerStatus, chainId: number): 
   return undefined
 }
 
+/** The names whose indexed owner and resolver the watch compares with the chain's: nick.eth migrated to ENSv2, the rest are ENSv1. */
+export const comparedNames: ReadonlyArray<string> = ["nick.eth", "vitalik.eth", "ens.eth", "raffy.eth"]
+
 /**
- * The canary reads: names, records, primary names, resolvers and DNS on mainnet and Sepolia, and the freshness of the
- * bigname and Goldsky indexers. Ethereum's reads use `urls` when set, and every other chain its public RPC.
+ * How bigname's owner and resolver of a name differ from the chain's at the block bigname indexed, or `undefined`
+ * when they agree. Expiries are not compared: for an ENSv1 name bigname's top-level fields describe its ENSv2
+ * reservation (KL-58), so its resolver is the ENSv1 one bigname reports beside them.
+ */
+export const indexerDifference = (
+  indexed: IndexerModel.IndexedNameDetail | null,
+  chain: Pick<Name.State, "owner" | "resolver" | "status">
+): string | undefined => {
+  if (indexed === null) {
+    return chain.status === "available"
+      ? undefined
+      : `is not indexed, the chain says ${chain.status}`
+  }
+
+  const same = (a: Address | null | undefined, b: Address | null) =>
+    a === null || a === undefined || b === null ? (a ?? null) === b : isAddressEqual(a, b)
+  const v1 = indexed.authority === "ensV1" || indexed.authority === "ensV0"
+  const resolver = v1 ? indexed.ensV1?.resolver?.address : indexed.resolver?.address
+  const differences = [
+    ...same(indexed.owner, chain.owner) ? [] : [`owner ${indexed.owner}, chain ${chain.owner}`],
+    ...same(resolver, chain.resolver) ? [] : [`resolver ${resolver ?? null}, chain ${chain.resolver}`]
+  ]
+
+  return differences.length === 0 ? undefined : differences.join("; ")
+}
+
+/**
+ * The canary reads: names, records, primary names, resolvers and DNS on mainnet and Sepolia, the freshness of the
+ * bigname and Goldsky indexers, and bigname's owners and resolvers against the chain's. Ethereum's reads use `urls` when set, and every other chain its public RPC.
  */
 export const canaryFindings = (
   urls: { readonly mainnet: string | undefined; readonly sepolia: string | undefined }
@@ -114,6 +144,16 @@ export const canaryFindings = (
       (status) => staleness(status, sepolia.id)
     ),
     // Goldsky serves no snapshots (KL-47): it only has to answer.
-    read("indexer", "Goldsky", () => Indexer.getStatus(goldsky), () => undefined)
+    read("indexer", "Goldsky", () => Indexer.getStatus(goldsky), () => undefined),
+    // The chain is read at the block bigname answered from, so a name that changed since is no drift.
+    ...comparedNames.map((name) =>
+      read("indexer", `Indexer.getName ${name} against Name.get`, async () => {
+        const indexed = await Indexer.getName(bigname, { name })
+        const at = indexed?.asOf?.blockNumber
+        const chain = await Name.get(ens, at === undefined ? { name } : { name, blockNumber: at })
+
+        return { indexed, chain }
+      }, ({ chain, indexed }) => indexerDifference(indexed, chain))
+    )
   ], { concurrency: 4 }).pipe(Effect.map((results) => results.flat()))
 }
