@@ -193,6 +193,28 @@ export class InvalidRoles
 }
 
 /**
+ * A fuse name the NameWrapper does not define.
+ *
+ * **Details**
+ *
+ * Code `INVALID_FUSES`. Retrying fails the same way.
+ *
+ * @stability stable
+ * @category errors
+ * @since 1.3.0
+ */
+export class InvalidFuses
+  extends Data.TaggedError("InvalidFuses")<EnsforgeError.ReasonFields & { readonly input: unknown }>
+{
+  readonly code = "INVALID_FUSES"
+  readonly isRetryable: boolean = false
+  readonly hint: string = "Name fuses from `Wrapper.fuses`."
+  override get message(): string {
+    return internal.withDetail(`${internal.describeInput(this.input)} is not a NameWrapper fuse`, this.detail)
+  }
+}
+
+/**
  * A deterministic deploy would land on an address that already has code.
  *
  * **Details**
@@ -294,6 +316,7 @@ export type Reason =
   | InvalidDuration
   | InvalidExpiry
   | InvalidRoles
+  | InvalidFuses
   | SaltTaken
   | UpgradeNotApproved
   | RecordsUnknown

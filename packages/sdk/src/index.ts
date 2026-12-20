@@ -192,4 +192,10 @@ export * as WalletError from "./WalletError.ts"
  * @stability stable
  * @since 1.3.0
  */
+export * as Wrapper from "./Wrapper.ts"
+
+/**
+ * @stability stable
+ * @since 1.3.0
+ */
 export * as Write from "./Write.ts"
