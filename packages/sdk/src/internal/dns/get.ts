@@ -90,7 +90,9 @@ export const getStatus = Effect.fn("Dns.getStatus")(function*(
   }
 
   const { parts, reader, urls } = yield* prepare(ens, options, operation)
-  const { proven, registryOwner, inception } = yield* Effect.all({
+  // DNSRegistrar imports a name only under a public suffix of its list: `com`, or `co.nz` for `example.co.nz`.
+  const parent = Arr.join(Arr.drop(Str.split(".")(parts.name), 1), ".")
+  const { proven, registryOwner, inception, publicSuffix } = yield* Effect.all({
     proven: fetchTxtProof(reader, `_ens.${parts.name}`, urls),
     registryOwner: readContract(reader, {
       address: v1.registry,
@@ -103,7 +105,19 @@ export const getStatus = Effect.fn("Dns.getStatus")(function*(
       abi: Abis.v1.dnsRegistrar,
       functionName: "inceptions",
       args: [parts.node]
-    })
+    }),
+    publicSuffix: readContract(reader, {
+      address: v1.dnsRegistrar,
+      abi: Abis.v1.dnsRegistrar,
+      functionName: "suffixes"
+    }).pipe(Effect.flatMap((suffixes) =>
+      readContract(reader, {
+        address: suffixes,
+        abi: Abis.v1.publicSuffixList,
+        functionName: "isPublicSuffix",
+        args: [parent === "" ? "0x00" : bytesToHex(packetToBytes(parent))]
+      })
+    ))
   }, { concurrency: "unbounded" })
 
   // An empty proof proves nothing, though the oracle accepts it: it ends at the trust anchors.
@@ -118,12 +132,18 @@ export const getStatus = Effect.fn("Dns.getStatus")(function*(
 
   const owner = nonZero(registryOwner)
   const dnsOwner = ownerOf(proven.records)
-  const action: Dns.ImportAction = dnsOwner === null
+  // DNSRegistrar refuses a proof signed before the one the name was last imported with (`StaleProof`).
+  const stale = proven.proof.inception < inception
+  const action: Dns.ImportAction = !publicSuffix
+    ? "unsupported"
+    : dnsOwner === null
     ? "set-txt-record"
     : !proofValid
     ? "proof-invalid"
     : owner !== null && isAddressEqual(owner, dnsOwner)
     ? "none"
+    : stale
+    ? "proof-invalid"
     : "claim"
 
   return {

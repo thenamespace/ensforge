@@ -59,13 +59,16 @@ export interface Proof {
  * - `none`: it is imported and owned by the address in its `_ens` TXT record.
  * - `claim`: import it, or import it again to move it to the address in its TXT record.
  * - `set-txt-record`: add a TXT record `_ens.<name>` with the value `a=<address>` to the DNS zone.
- * - `proof-invalid`: the TXT record exists, but its DNSSEC proof does not verify on-chain.
+ * - `proof-invalid`: the TXT record exists, but its DNSSEC proof does not verify on-chain, or was signed before the
+ *   proof the name was last imported with, which the DNS registrar refuses.
+ * - `unsupported`: the DNS registrar imports no names under the name's parent, which is not on its public suffix
+ *   list (such as a TLD ENS does not support).
  *
  * @stability stable
  * @category models
  * @since 1.3.0
  */
-export type ImportAction = "none" | "claim" | "set-txt-record" | "proof-invalid"
+export type ImportAction = "none" | "claim" | "set-txt-record" | "proof-invalid" | "unsupported"
 
 /**
  * Whether a DNS name is imported into ENS, and what it needs to be.
@@ -159,7 +162,8 @@ export interface GatewayOptions extends GatewayParameters {
  *
  * - It compares the name's ENSv1 registry owner with the address in its `_ens` TXT record, and verifies the record's
  *   DNSSEC proof against the deployment's DNSSEC oracle. `action` is the next step.
- * - A proof that does not verify is `action: "proof-invalid"`, not an error.
+ * - A proof that does not verify, or is older than the one the name was imported with, is `action: "proof-invalid"`,
+ *   not an error. A name whose parent is not on the DNS registrar's public suffix list is `action: "unsupported"`.
  * - Gasless DNS names (`ENS1` TXT records) resolve without importing; see `Dns.getOffchainResolver`.
  * - Fails with `InputError` (`InvalidName`) for a name outside DNS, such as a `.eth` name, and with `ConfigError`
  *   (`UnsupportedOnDeployment`) without a DNSSEC gateway, before any request. Fails with `GatewayError` when no
