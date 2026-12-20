@@ -1,14 +1,28 @@
 /**
- * Resolvers: what kind a resolver is, who may write to it, and the record profiles it supports.
+ * Resolvers: what kind a resolver is, who may write to it, and the record profiles it supports; and the writes that
+ * set, link, deploy and upgrade them.
  *
  * @stability stable
  * @since 1.3.0
  */
 import type { Address, Hex } from "viem"
 
+import type * as AuthorizationError from "./AuthorizationError.ts"
+import type * as ConfigError from "./ConfigError.ts"
 import type * as Ensforge from "./Ensforge.ts"
+import type * as InputError from "./InputError.ts"
+import * as deployWrite from "./internal/resolver/deployWrite.ts"
 import * as reads from "./internal/resolver/get.ts"
+import * as linkWrite from "./internal/resolver/link.ts"
+import * as setWrite from "./internal/resolver/set.ts"
+import * as upgradeWrite from "./internal/resolver/upgrade.ts"
 import { run } from "./internal/run.ts"
+import type * as NameError from "./NameError.ts"
+import type * as Records from "./Records.ts"
+import type * as ResolverError from "./ResolverError.ts"
+import type * as Role from "./Role.ts"
+import type * as WalletError from "./WalletError.ts"
+import type * as Write from "./Write.ts"
 
 /**
  * What a resolver contract is.
@@ -301,3 +315,306 @@ export const resolve = (
   ens: Ensforge.Ensforge,
   options: resolve.Parameters & SignalOption
 ): Promise<resolve.Result> => run(reads.resolve(ens, options), options)
+
+/**
+ * Types of `Resolver.set`.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+export declare namespace set {
+  /**
+   * What `Resolver.set` changes.
+   *
+   * @stability stable
+   * @category models
+   * @since 1.3.0
+   */
+  export interface Options {
+    readonly name: string
+    /** The resolver's address; `"default"`, the deployment's public resolver (ENSv1 names); `null` removes it. */
+    readonly resolver: Address | "default" | null
+    /** Accept an address without code, such as a resolver deployed later at a known address. */
+    readonly allowNonContract?: boolean | undefined
+  }
+
+  /**
+   * What planning `Resolver.set` fails with.
+   *
+   * @stability stable
+   * @category models
+   * @since 1.3.0
+   */
+  export type ErrorType =
+    | InputError.InputError
+    | NameError.NameError
+    | ResolverError.ResolverError
+    | AuthorizationError.AuthorizationError
+    | ConfigError.ConfigError
+}
+
+/**
+ * Points a name at a resolver, or removes its resolver.
+ *
+ * **Details**
+ *
+ * - `"default"` is ENSv1's public resolver. An ENSv2 name fails with `NameError` (`UnsupportedProtocol`): give it a
+ *   resolver of its own, such as one from `Resolver.deploy`.
+ * - An address without code fails with `ResolverError` (`ResolverNotDeployed`) unless `allowNonContract` is set: a
+ *   name pointed at it resolves nothing.
+ * - An account that may not change the name's resolver fails with `AuthorizationError` before anything is signed.
+ * - The name must be registered: an expired, reserved or unregistered name fails with `NameError`.
+ *
+ * **Example** (Removing a resolver)
+ *
+ * ```ts import.meta.vitest
+ * import { Resolver, Write } from "@ensforge/sdk"
+ *
+ * const write = Resolver.set({ name: "alice.eth", resolver: null })
+ *
+ * write.operation // => "Resolver.set"
+ * Write.isWrite(write) // => true
+ * ```
+ *
+ * **Example** (Sending it)
+ *
+ * ```ts
+ * import { Ensforge, Resolver, Write } from "@ensforge/sdk"
+ * import { mainnet } from "viem/chains"
+ *
+ * const ens = Ensforge.make({ chain: mainnet, wallet: walletClient })
+ * await Write.send(ens, Resolver.set({ name: "alice.eth", resolver: "default" }))
+ * ```
+ *
+ * @stability stable
+ * @category writing
+ * @since 1.3.0
+ */
+export const set = (options: set.Options): Write.Write<void, set.ErrorType> =>
+  setWrite.set(options) as Write.Write<void, set.ErrorType>
+
+/**
+ * Types of `Resolver.link`.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+export declare namespace link {
+  /**
+   * What `Resolver.link` changes.
+   *
+   * @stability stable
+   * @category models
+   * @since 1.3.0
+   */
+  export interface Options {
+    readonly name: string
+    /**
+     * The record set to share: another name's on the same resolver, or a record set by ID. `null` gives the name an
+     * empty record set of its own.
+     */
+    readonly to: string | { readonly recordId: bigint } | null
+  }
+
+  /**
+   * What planning `Resolver.link` fails with.
+   *
+   * @stability stable
+   * @category models
+   * @since 1.3.0
+   */
+  export type ErrorType =
+    | InputError.InputError
+    | NameError.NameError
+    | ResolverError.ResolverError
+    | AuthorizationError.AuthorizationError
+    | ConfigError.ConfigError
+}
+
+/**
+ * Points a name at another name's record set on its PermissionedResolver, or unlinks it.
+ *
+ * **Details**
+ *
+ * - Linked names share one record set: a change to its records shows on every name linked to it.
+ * - Unlinking (`to: null`) gives the name a new, empty record set.
+ * - The name's resolver must be a PermissionedResolver: otherwise `ResolverError` (`ResolverNotFound`,
+ *   `ResolverProfileUnsupported`).
+ * - A target without records on that resolver fails with `InputError` (`InvalidArgument`).
+ *
+ * **Example** (Sharing records)
+ *
+ * ```ts import.meta.vitest
+ * import { Resolver } from "@ensforge/sdk"
+ *
+ * Resolver.link({ name: "app.alice.eth", to: "alice.eth" }).operation // => "Resolver.link"
+ * ```
+ *
+ * @stability stable
+ * @category writing
+ * @since 1.3.0
+ */
+export const link = (options: link.Options): Write.Write<void, link.ErrorType> =>
+  linkWrite.link(options) as Write.Write<void, link.ErrorType>
+
+/**
+ * Types of `Resolver.deploy`.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+export declare namespace deploy {
+  /**
+   * What `Resolver.deploy` deploys.
+   *
+   * @stability stable
+   * @category models
+   * @since 1.3.0
+   */
+  export interface Options {
+    /** A name to point at the new resolver in the same plan. */
+    readonly name?: string | undefined
+    /** Records of `name`, written while the resolver initializes. */
+    readonly records?: Omit<Records.Changes, "pubkey"> | undefined
+    /** Gets every role. The signer by default. */
+    readonly owner?: Address | undefined
+    /** More accounts and the resolver roles they get at its root, as names or a bitmap. */
+    readonly grants?:
+      | ReadonlyArray<{ readonly account: Address; readonly roles: ReadonlyArray<Role.ResolverName> | bigint }>
+      | undefined
+    /** Picks the resolver's address with the deploying account. Random by default. */
+    readonly salt?: bigint | undefined
+  }
+
+  /**
+   * What `Resolver.deploy` returns once sent.
+   *
+   * @stability stable
+   * @category models
+   * @since 1.3.0
+   */
+  export interface Value {
+    /** The new resolver's address. */
+    readonly resolver: Address
+  }
+
+  /**
+   * What planning `Resolver.deploy` fails with.
+   *
+   * @stability stable
+   * @category models
+   * @since 1.3.0
+   */
+  export type ErrorType =
+    | InputError.InputError
+    | NameError.NameError
+    | ResolverError.ResolverError
+    | AuthorizationError.AuthorizationError
+    | ConfigError.ConfigError
+    | WalletError.WalletError
+}
+
+/**
+ * Deploys an ENSv2 PermissionedResolver through the VerifiableFactory, optionally with records, and points a name at
+ * it.
+ *
+ * **Details**
+ *
+ * - The resolver's address is known before sending: it is in `plan.deploys`, and the result's `value.resolver`.
+ * - `owner` gets every role (`Role.all`); `grants` add more accounts.
+ * - With `name`, `records` are written while the resolver initializes, and the name is pointed at it in the same plan.
+ * - Fails with `ConfigError` (`UnsupportedOnDeployment`) on a deployment without ENSv2.
+ *
+ * **Gotchas**
+ *
+ * - Through `via`, the route's account deploys the resolver; it and the signer both get every role.
+ * - The address depends on the deploying account and `salt`: send the plan from the account it was prepared for. A
+ *   `salt` that account already used fails with `InputError` (`SaltTaken`), whose `address` is the existing resolver.
+ *
+ * **Example** (A resolver for a name)
+ *
+ * ```ts import.meta.vitest
+ * import { Resolver } from "@ensforge/sdk"
+ *
+ * const write = Resolver.deploy({ name: "alice.eth", records: { texts: { url: "https://alice.dev" } } })
+ *
+ * write.operation // => "Resolver.deploy"
+ * ```
+ *
+ * **Example** (Reading the new address)
+ *
+ * ```ts
+ * import { Ensforge, Resolver, Write } from "@ensforge/sdk"
+ * import { mainnet } from "viem/chains"
+ *
+ * const ens = Ensforge.make({ chain: mainnet, wallet: walletClient })
+ * const { value } = await Write.send(ens, Resolver.deploy({ name: "alice.eth" }))
+ * console.log(value.resolver)
+ * ```
+ *
+ * @stability stable
+ * @category writing
+ * @since 1.3.0
+ */
+export const deploy = (options: deploy.Options = {}): Write.Write<deploy.Value, deploy.ErrorType> =>
+  deployWrite.deploy(options) as Write.Write<deploy.Value, deploy.ErrorType>
+
+/**
+ * Types of `Resolver.upgrade`.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+export declare namespace upgrade {
+  /**
+   * What `Resolver.upgrade` changes.
+   *
+   * @stability stable
+   * @category models
+   * @since 1.3.0
+   */
+  export interface Options {
+    readonly name: string
+    /** The implementation to run. The deployment's current PermissionedResolver implementation by default. */
+    readonly implementation?: Address | undefined
+  }
+
+  /**
+   * What planning `Resolver.upgrade` fails with.
+   *
+   * @stability stable
+   * @category models
+   * @since 1.3.0
+   */
+  export type ErrorType =
+    | InputError.InputError
+    | ResolverError.ResolverError
+    | AuthorizationError.AuthorizationError
+    | ConfigError.ConfigError
+}
+
+/**
+ * Upgrades a name's PermissionedResolver to another implementation.
+ *
+ * **Details**
+ *
+ * - The target must accept an upgrade from the resolver's current implementation (`canUpgradeFrom`): otherwise
+ *   `InputError` (`UpgradeNotApproved`). Upgrading to the implementation it already runs is `InvalidArgument`.
+ * - The name's resolver must be a PermissionedResolver: otherwise `ResolverError` (`ResolverNotFound`,
+ *   `ResolverProfileUnsupported`).
+ * - The upgrade changes the resolver of every name on it, not only `name`.
+ *
+ * **Example** (Upgrading to the latest implementation)
+ *
+ * ```ts import.meta.vitest
+ * import { Resolver } from "@ensforge/sdk"
+ *
+ * Resolver.upgrade({ name: "alice.eth" }).operation // => "Resolver.upgrade"
+ * ```
+ *
+ * @stability stable
+ * @category writing
+ * @since 1.3.0
+ */
+export const upgrade = (options: upgrade.Options): Write.Write<void, upgrade.ErrorType> =>
+  upgradeWrite.upgrade(options) as Write.Write<void, upgrade.ErrorType>

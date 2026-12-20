@@ -1,5 +1,6 @@
 /**
- * Resolvers: what kind a resolver is, who may write to it, and the record profiles it supports.
+ * Resolvers: what kind a resolver is, who may write to it, and the record profiles it supports; and the writes that
+ * set, link, deploy and upgrade them.
  *
  * @stability stable
  * @since 1.3.0
@@ -8,7 +9,7 @@ import * as Effect from "effect/Effect"
 
 import type * as EnsforgeError from "../EnsforgeError.ts"
 import * as reads from "../internal/resolver/get.ts"
-import type * as Root from "../Resolver.ts"
+import * as Root from "../Resolver.ts"
 import { Ensforge } from "./Ensforge.ts"
 
 /**
@@ -93,3 +94,39 @@ export const resolve = (
   options: Root.resolve.Parameters
 ): Effect.Effect<Root.resolve.Result, EnsforgeError.EnsforgeError, Ensforge> =>
   Effect.flatMap(Ensforge, (ens) => reads.resolve(ens, options))
+
+/**
+ * Points a name at a resolver, or removes its resolver; see `Resolver.set` in the Promise API. The same write as there: send it with `Write.send`.
+ *
+ * @stability stable
+ * @category writing
+ * @since 1.3.0
+ */
+export const set: typeof Root.set = Root.set
+
+/**
+ * Points a name at another name's record set on its PermissionedResolver, or unlinks it; see `Resolver.link` in the Promise API. The same write as there: send it with `Write.send`.
+ *
+ * @stability stable
+ * @category writing
+ * @since 1.3.0
+ */
+export const link: typeof Root.link = Root.link
+
+/**
+ * Deploys an ENSv2 PermissionedResolver, optionally with records, and points a name at it; see `Resolver.deploy` in the Promise API. The same write as there: send it with `Write.send`.
+ *
+ * @stability stable
+ * @category writing
+ * @since 1.3.0
+ */
+export const deploy: typeof Root.deploy = Root.deploy
+
+/**
+ * Upgrades a name's PermissionedResolver to another implementation; see `Resolver.upgrade` in the Promise API. The same write as there: send it with `Write.send`.
+ *
+ * @stability stable
+ * @category writing
+ * @since 1.3.0
+ */
+export const upgrade: typeof Root.upgrade = Root.upgrade
