@@ -132,12 +132,14 @@ export declare const mainnet: {
             readonly universalResolver: "0xeEeEEEeE14D718C2B47D9923Deab1335E144EeEe";
             readonly reverseRegistrar: "0xa58E81fe9b61B5c3fE2AFD33CF304c454AbFc7Cb";
             readonly defaultReverseRegistrar: "0x283F227c4Bd38ecE252C4Ae7ECE650B0e913f1f9";
+            readonly defaultReverseResolver: "0xA7d635c8de9a58a228AA69353a1699C7Cc240DCF";
             readonly dnsRegistrar: "0x084462610A20eFbDB686b30fe587ecA0E234D2EF";
             readonly dnssecOracle: "0x668ad4467129d49ECbe6274d95197797C0E262AA";
             readonly offchainDnsResolver: "0xA4A2d86B30896fe5c4f2A7F2Ee0BDE3dbff26924";
         };
         readonly legacyPublicResolvers: readonly ["0x231b0Ee14048e9dCcD1d247744d114a4EB5E8E63", "0x4976fb03C32e5B8cfe2b6cCB31c09Ba78EBaBa41", "0xDaaF96c344f63131acadD0Ea35170E7892d3dfBA"];
         readonly frozenPublicResolvers: readonly ["0x226159d592E2b063810a10Ebf6dcbADA94Ed68b8", "0x1da022710dF5002339274AaDEe8D58218e9D6AB5", "0x5FfC014343cd971B7eb70732021E26C35B744cc4"];
+        readonly extendedDnsResolvers: readonly ["0x238A8F792dFA6033814B18618aD4100654aeef01", "0x08769D484a7Cd9c4A98E928D9E270221F3E8578c"];
         readonly provenance: {
             readonly repository: "https://github.com/ensdomains/ens-contracts";
             readonly release: "v1.7.0";
@@ -172,6 +174,27 @@ export declare const mainnet: {
             readonly userRegistry: "0x3269b830b61b3186Dc6d2f57Cab118E2FBC3E2df";
             readonly wrapperRegistry: "0xe86A4ef4d7A210aAA1d6A9594fC7Add7cD2Cf888";
             readonly contractNamer: "0x87d7CDffAfBe9826D978FBdBE3Ad45E7A4BF3D1C";
+        };
+        readonly earlierImplementations: {
+            readonly userRegistry: readonly [{
+                readonly address: "0x86013382F943C6214E1433d1e64936F4000925CB";
+                readonly acceptsAnyUpgrade: false;
+            }, {
+                readonly address: "0x43d937F91eC7597c096A1e2e6B7cbd2ddcAEb23D";
+                readonly acceptsAnyUpgrade: false;
+            }, {
+                readonly address: "0x664814F5bD5E6E617742029fA781bbee6c230Dc0";
+                readonly acceptsAnyUpgrade: false;
+            }, {
+                readonly address: "0xC927bCaA77cd7bE283518760896Be0CF3Cfbe08d";
+                readonly acceptsAnyUpgrade: false;
+            }, {
+                readonly address: "0xFAA23592ACA10A6d8875b18eA86954e8EB6d8d72";
+                readonly acceptsAnyUpgrade: true;
+            }, {
+                readonly address: "0x75FF9AdBcFcE2469B097AC68f6Ae650EaE1351Bb";
+                readonly acceptsAnyUpgrade: true;
+            }];
         };
         readonly migration: {
             readonly ensV1Resolver: "0x394D8EB4a4fDF599384DeAb25F31d111d755c398";
@@ -354,6 +377,7 @@ export declare const sepolia: {
             readonly root: "0xDaaF96c344f63131acadD0Ea35170E7892d3dfBA";
             readonly baseRegistrar: "0x57f1887a8BF19b14fC0dF6Fd9B2acc9Af147eA85";
             readonly ethRegistrarController: "0xfb3cE5D01e0f33f41DbB39035dB9745962F1f968";
+            readonly wrappedEthRegistrarController: "0xFED6a969AaA60E4961FCD3EBF1A2e8913ac65B72";
             readonly bulkRenewal: "0x6394b694a8C0DC716e447802E568F0Fb2c4E0965";
             readonly priceOracle: "0x6810DbCE73C67506f785A225F818b30D8f209AAb";
             readonly nameWrapper: "0x0635513f179D50A207757E05759CbD106d7dFcE8";
@@ -361,11 +385,13 @@ export declare const sepolia: {
             readonly universalResolver: "0xeEeEEEeE14D718C2B47D9923Deab1335E144EeEe";
             readonly reverseRegistrar: "0xA0a1AbcDAe1a2a4A2EF8e9113Ff0e02DD81DC0C6";
             readonly defaultReverseRegistrar: "0x4F382928805ba0e23B30cFB75fC9E848e82DFD47";
+            readonly defaultReverseResolver: "0x9DC60e7BD81cCc96774C55214fF389D42Ae5E9Ac";
             readonly dnsRegistrar: "0x5a07C75Ae469Bf3ee2657B588e8E6ABAC6741b4f";
             readonly dnssecOracle: "0xe62E4b6cE018Ad6e916fcC24545e20a33b9d8653";
             readonly offchainDnsResolver: "0x179Be112b24Ad4cFC392eF8924DfA08C20Ad8583";
         };
         readonly legacyPublicResolvers: readonly ["0x8948458626811dd0c23EB25Cc74291247077cC51", "0x8FADE66B79cC9f707aB26799354482EB93a5B7dD", "0x0CeEC524b2807841739D3B5E161F5bf1430FFA48"];
+        readonly extendedDnsResolvers: readonly ["0x0EF1aF80c24B681991d675176D9c07d8C9236B9a", "0xebD6b1881639E560BDB37f235DC34C88B9a16b6A"];
         readonly provenance: {
             readonly repository: "https://github.com/ensdomains/ens-contracts";
             readonly release: "v1.7.0";
@@ -400,6 +426,33 @@ export declare const sepolia: {
             readonly userRegistry: "0xFBF40D9Eb1938c88609144C0307343A0fF42D1F1";
             readonly wrapperRegistry: "0x5e3F47539C2f3792a8eBF71E420F957dDf07f5DC";
             readonly contractNamer: "0x4F4b7776329d683F8b38C11f387eC24Ffe1E904e";
+        };
+        readonly earlierImplementations: {
+            readonly userRegistry: readonly [{
+                readonly address: "0x0822d199699f0a9D378617817a1439663234a126";
+                readonly acceptsAnyUpgrade: false;
+            }, {
+                readonly address: "0x9BD8a88719068D09ecee662f36C0E3856708366a";
+                readonly acceptsAnyUpgrade: true;
+            }, {
+                readonly address: "0xA80338aAA8D23831cEa25E858D1774534aBb0263";
+                readonly acceptsAnyUpgrade: true;
+            }, {
+                readonly address: "0x624a25d67B59D587752EbEc8DdeD8827dAe52050";
+                readonly acceptsAnyUpgrade: true;
+            }, {
+                readonly address: "0x840Fa461059862Ea466A711E8C98c8dE732061C0";
+                readonly acceptsAnyUpgrade: true;
+            }, {
+                readonly address: "0x0F99e7Ea74903AfCB7224d0354fD7428A6f92917";
+                readonly acceptsAnyUpgrade: true;
+            }, {
+                readonly address: "0xb146A81b83Ac63065aeAFA16F25971f70176143E";
+                readonly acceptsAnyUpgrade: true;
+            }, {
+                readonly address: "0xEa93AFf7375E8176053ab6ab36B57cab53CbF702";
+                readonly acceptsAnyUpgrade: false;
+            }];
         };
         readonly migration: {
             readonly ensV1Resolver: "0x551480F1492C616526BaDad2C84AE3E13524C9f6";
@@ -770,8 +823,9 @@ export declare const namespaceOf: (options: {
     readonly resolver: string;
 }) => NamespaceId | undefined;
 /**
- * The off-chain providers on Ethereum mainnet, by ID, with the status of their gateways on 2026-11-19. A name under
- * one of their resolvers resolves through CCIP-Read; its owner and expiry are not on any chain.
+ * The off-chain providers on Ethereum mainnet, by ID, with their status: their gateways as checked on 2026-11-19 and
+ * their parent names on 2026-12-21. A name under one of their resolvers resolves through CCIP-Read; its owner and
+ * expiry are not on any chain.
  *
  * @stability stable
  * @category constants
@@ -1806,12 +1860,14 @@ export declare const mainnetV1: {
         readonly universalResolver: "0xeEeEEEeE14D718C2B47D9923Deab1335E144EeEe";
         readonly reverseRegistrar: "0xa58E81fe9b61B5c3fE2AFD33CF304c454AbFc7Cb";
         readonly defaultReverseRegistrar: "0x283F227c4Bd38ecE252C4Ae7ECE650B0e913f1f9";
+        readonly defaultReverseResolver: "0xA7d635c8de9a58a228AA69353a1699C7Cc240DCF";
         readonly dnsRegistrar: "0x084462610A20eFbDB686b30fe587ecA0E234D2EF";
         readonly dnssecOracle: "0x668ad4467129d49ECbe6274d95197797C0E262AA";
         readonly offchainDnsResolver: "0xA4A2d86B30896fe5c4f2A7F2Ee0BDE3dbff26924";
     };
     readonly legacyPublicResolvers: readonly ["0x231b0Ee14048e9dCcD1d247744d114a4EB5E8E63", "0x4976fb03C32e5B8cfe2b6cCB31c09Ba78EBaBa41", "0xDaaF96c344f63131acadD0Ea35170E7892d3dfBA"];
     readonly frozenPublicResolvers: readonly ["0x226159d592E2b063810a10Ebf6dcbADA94Ed68b8", "0x1da022710dF5002339274AaDEe8D58218e9D6AB5", "0x5FfC014343cd971B7eb70732021E26C35B744cc4"];
+    readonly extendedDnsResolvers: readonly ["0x238A8F792dFA6033814B18618aD4100654aeef01", "0x08769D484a7Cd9c4A98E928D9E270221F3E8578c"];
     readonly provenance: {
         readonly repository: "https://github.com/ensdomains/ens-contracts";
         readonly release: "v1.7.0";
@@ -1859,6 +1915,27 @@ export declare const mainnetV2: {
         readonly userRegistry: "0x3269b830b61b3186Dc6d2f57Cab118E2FBC3E2df";
         readonly wrapperRegistry: "0xe86A4ef4d7A210aAA1d6A9594fC7Add7cD2Cf888";
         readonly contractNamer: "0x87d7CDffAfBe9826D978FBdBE3Ad45E7A4BF3D1C";
+    };
+    readonly earlierImplementations: {
+        readonly userRegistry: readonly [{
+            readonly address: "0x86013382F943C6214E1433d1e64936F4000925CB";
+            readonly acceptsAnyUpgrade: false;
+        }, {
+            readonly address: "0x43d937F91eC7597c096A1e2e6B7cbd2ddcAEb23D";
+            readonly acceptsAnyUpgrade: false;
+        }, {
+            readonly address: "0x664814F5bD5E6E617742029fA781bbee6c230Dc0";
+            readonly acceptsAnyUpgrade: false;
+        }, {
+            readonly address: "0xC927bCaA77cd7bE283518760896Be0CF3Cfbe08d";
+            readonly acceptsAnyUpgrade: false;
+        }, {
+            readonly address: "0xFAA23592ACA10A6d8875b18eA86954e8EB6d8d72";
+            readonly acceptsAnyUpgrade: true;
+        }, {
+            readonly address: "0x75FF9AdBcFcE2469B097AC68f6Ae650EaE1351Bb";
+            readonly acceptsAnyUpgrade: true;
+        }];
     };
     readonly migration: {
         readonly ensV1Resolver: "0x394D8EB4a4fDF599384DeAb25F31d111d755c398";
@@ -2130,7 +2207,8 @@ export interface NamespaceFamily<id extends NamespaceId, deployment> {
     readonly testnet?: deployment;
 }
 /**
- * Whether an off-chain provider's gateway answered when the table was last checked.
+ * Whether an off-chain provider's names resolved when the table was last checked: its gateway answered and its
+ * parent names were registered.
  *
  * @stability stable
  * @category models
@@ -2342,9 +2420,9 @@ export declare const namespace: {
     };
 };
 /**
- * Off-chain providers on Ethereum mainnet, by ID, with the status of their gateways on
- * 2026-11-19. A name under one of their resolvers resolves through CCIP-Read; its owner and expiry
- * are not on any chain.
+ * Off-chain providers on Ethereum mainnet, by ID, with their status: their gateways as checked on
+ * 2026-11-19 and their parent names on 2026-12-21. A name under one of their resolvers resolves
+ * through CCIP-Read; its owner and expiry are not on any chain.
  *
  * @stability stable
  * @category constants
@@ -2400,7 +2478,7 @@ export declare const offchainProviders: {
         readonly id: "namespace";
         readonly name: "Namespace";
         readonly ensChainId: 1;
-        readonly parents: readonly ["calderans.eth", "offchainsub.eth"];
+        readonly parents: readonly ["calderans.eth"];
         readonly resolvers: readonly ["0xe5A0277018879679d18cCDb66B52BD06f7fE95FD", "0x0dcD506D1Be162E50A2b434028A9a148F2686444", "0x0A67542cbD8d71CB760d1EeB5a4b4a77ea35Ff9b"];
         readonly gateways: readonly ["https://ccip-gateway.namespace.ninja/offchain-resolver/chain/1/data/{sender}/{data}.json"];
         readonly status: "active";
@@ -2412,7 +2490,7 @@ export declare const offchainProviders: {
         readonly parents: readonly ["clv.eth"];
         readonly resolvers: readonly ["0x96317e8648866012885F56E0562EA1Ae1b66D81e"];
         readonly gateways: readonly ["https://resolver.getclave.io/ccip/resolve/{sender}/{data}.json"];
-        readonly status: "active";
+        readonly status: "unavailable";
     };
     readonly namestone: {
         readonly id: "namestone";
@@ -2473,6 +2551,7 @@ export declare const sepoliaV1: {
         readonly root: "0xDaaF96c344f63131acadD0Ea35170E7892d3dfBA";
         readonly baseRegistrar: "0x57f1887a8BF19b14fC0dF6Fd9B2acc9Af147eA85";
         readonly ethRegistrarController: "0xfb3cE5D01e0f33f41DbB39035dB9745962F1f968";
+        readonly wrappedEthRegistrarController: "0xFED6a969AaA60E4961FCD3EBF1A2e8913ac65B72";
         readonly bulkRenewal: "0x6394b694a8C0DC716e447802E568F0Fb2c4E0965";
         readonly priceOracle: "0x6810DbCE73C67506f785A225F818b30D8f209AAb";
         readonly nameWrapper: "0x0635513f179D50A207757E05759CbD106d7dFcE8";
@@ -2480,11 +2559,13 @@ export declare const sepoliaV1: {
         readonly universalResolver: "0xeEeEEEeE14D718C2B47D9923Deab1335E144EeEe";
         readonly reverseRegistrar: "0xA0a1AbcDAe1a2a4A2EF8e9113Ff0e02DD81DC0C6";
         readonly defaultReverseRegistrar: "0x4F382928805ba0e23B30cFB75fC9E848e82DFD47";
+        readonly defaultReverseResolver: "0x9DC60e7BD81cCc96774C55214fF389D42Ae5E9Ac";
         readonly dnsRegistrar: "0x5a07C75Ae469Bf3ee2657B588e8E6ABAC6741b4f";
         readonly dnssecOracle: "0xe62E4b6cE018Ad6e916fcC24545e20a33b9d8653";
         readonly offchainDnsResolver: "0x179Be112b24Ad4cFC392eF8924DfA08C20Ad8583";
     };
     readonly legacyPublicResolvers: readonly ["0x8948458626811dd0c23EB25Cc74291247077cC51", "0x8FADE66B79cC9f707aB26799354482EB93a5B7dD", "0x0CeEC524b2807841739D3B5E161F5bf1430FFA48"];
+    readonly extendedDnsResolvers: readonly ["0x0EF1aF80c24B681991d675176D9c07d8C9236B9a", "0xebD6b1881639E560BDB37f235DC34C88B9a16b6A"];
     readonly provenance: {
         readonly repository: "https://github.com/ensdomains/ens-contracts";
         readonly release: "v1.7.0";
@@ -2532,6 +2613,33 @@ export declare const sepoliaV2: {
         readonly userRegistry: "0xFBF40D9Eb1938c88609144C0307343A0fF42D1F1";
         readonly wrapperRegistry: "0x5e3F47539C2f3792a8eBF71E420F957dDf07f5DC";
         readonly contractNamer: "0x4F4b7776329d683F8b38C11f387eC24Ffe1E904e";
+    };
+    readonly earlierImplementations: {
+        readonly userRegistry: readonly [{
+            readonly address: "0x0822d199699f0a9D378617817a1439663234a126";
+            readonly acceptsAnyUpgrade: false;
+        }, {
+            readonly address: "0x9BD8a88719068D09ecee662f36C0E3856708366a";
+            readonly acceptsAnyUpgrade: true;
+        }, {
+            readonly address: "0xA80338aAA8D23831cEa25E858D1774534aBb0263";
+            readonly acceptsAnyUpgrade: true;
+        }, {
+            readonly address: "0x624a25d67B59D587752EbEc8DdeD8827dAe52050";
+            readonly acceptsAnyUpgrade: true;
+        }, {
+            readonly address: "0x840Fa461059862Ea466A711E8C98c8dE732061C0";
+            readonly acceptsAnyUpgrade: true;
+        }, {
+            readonly address: "0x0F99e7Ea74903AfCB7224d0354fD7428A6f92917";
+            readonly acceptsAnyUpgrade: true;
+        }, {
+            readonly address: "0xb146A81b83Ac63065aeAFA16F25971f70176143E";
+            readonly acceptsAnyUpgrade: true;
+        }, {
+            readonly address: "0xEa93AFf7375E8176053ab6ab36B57cab53CbF702";
+            readonly acceptsAnyUpgrade: false;
+        }];
     };
     readonly migration: {
         readonly ensV1Resolver: "0x551480F1492C616526BaDad2C84AE3E13524C9f6";
@@ -2700,6 +2808,11 @@ export interface V1Contracts {
     readonly reverseRegistrar: Address;
     /** Reverse registrar for `default.reverse`. */
     readonly defaultReverseRegistrar: Address;
+    /**
+     * Resolver of `reverse`, which answers `default.reverse` names: one address with `name`, many at once with
+     * `resolveNames`.
+     */
+    readonly defaultReverseResolver?: Address;
     /** DNSSEC registrar for DNS names. */
     readonly dnsRegistrar: Address;
     /** DNSSEC oracle. */
@@ -2731,6 +2844,11 @@ export interface V1 {
      * but no longer changed; the oldest store raw `content` instead of `contenthash`.
      */
     readonly frozenPublicResolvers?: ReadonlyArray<Address>;
+    /**
+     * ENS's ExtendedDNSResolver builds, which a gasless DNS name names in its `ENS1` TXT record. The first is the one
+     * ENS publishes as `dnsname.ens.eth` and its apps tell names to use.
+     */
+    readonly extendedDnsResolvers?: ReadonlyArray<Address>;
     readonly provenance?: Provenance;
 }
 /**
@@ -2791,6 +2909,33 @@ export interface V2Implementations {
     readonly wrapperRegistry: Address;
     /** ContractNamer implementation. */
     readonly contractNamer: Address;
+}
+/**
+ * An implementation ENS deployed before the one `V2Implementations` names. Registries created on it still run it:
+ * the latest implementation accepts no upgrade from it.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export interface EarlierImplementation {
+    readonly address: Address;
+    /**
+     * Its `canUpgradeFrom` accepts every previous implementation (contracts-v2 before #487). A registry on it can run
+     * other code and upgrade back, so the implementation it runs proves nothing about what it ran. The ENS Explorer
+     * refuses to verify such registries.
+     */
+    readonly acceptsAnyUpgrade: boolean;
+}
+/**
+ * Implementations ENS deployed before the ones `V2Implementations` names.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export interface V2EarlierImplementations {
+    readonly userRegistry: ReadonlyArray<EarlierImplementation>;
 }
 /**
  * ENSv1 to ENSv2 migration contracts.
@@ -2997,6 +3142,7 @@ export interface V2 {
     readonly status: Status;
     readonly contracts: V2Contracts;
     readonly implementations: V2Implementations;
+    readonly earlierImplementations?: V2EarlierImplementations;
     readonly migration: V2Migration;
     readonly infrastructure: V2Infrastructure;
     readonly dns?: V2Dns;

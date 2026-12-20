@@ -1958,6 +1958,16 @@ export declare const useAddress: <const C extends CoinType.Input | undefined = u
  */
 export declare const useAvatar: (options: PromiseRecords.getAvatar.Parameters | undefined, config?: ReadConfig | undefined) => ReadResult<string | null, EnsforgeError.EnsforgeError>;
 /**
+ * Reads a name's header (ENSIP-18) as an image URL a browser loads, resolved as an avatar is: `null` when it is not
+ * set.
+ *
+ * @see `Records.getHeader`
+ * @stability stable
+ * @category hooks
+ * @since 1.3.0
+ */
+export declare const useHeader: (options: PromiseRecords.getHeader.Parameters | undefined, config?: ReadConfig | undefined) => ReadResult<string | null, EnsforgeError.EnsforgeError>;
+/**
  * Reads a selection of a name's records in one request. The result has exactly the selected fields.
  *
  * **Details**
@@ -2063,6 +2073,19 @@ export declare const getContentHash: Read.Read<Records.ReadParameters, ContentHa
  * @since 1.3.0
  */
 export declare const getAvatar: Read.Read<PromiseRecords.getAvatar.Parameters, string | null, EnsforgeError.EnsforgeError>;
+/**
+ * Reads the header image of a name as a URL a browser loads.
+ *
+ * **Details**
+ *
+ * The `Read` of `Records.getHeader` in `@ensforge/sdk/effect`, keyed by its span name,
+ * `"Records.getHeader"`.
+ *
+ * @stability stable
+ * @category constants
+ * @since 1.3.0
+ */
+export declare const getHeader: Read.Read<PromiseRecords.getHeader.Parameters, string | null, EnsforgeError.EnsforgeError>;
 ```
 
 ## RecordsWriteHooks.d.ts

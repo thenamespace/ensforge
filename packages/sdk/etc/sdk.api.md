@@ -746,6 +746,33 @@ export declare class TransactionReverted extends TransactionReverted_base<Ensfor
     readonly hint: string;
     get message(): string;
 }
+declare const TransactionReplaced_base: new <A extends Record<string, any> = {}>(args: import("effect/Types").VoidIfEmpty<{ readonly [P in keyof A as P extends "_tag" ? never : P]: A[P]; }>) => import("effect/Cause").YieldableError & {
+    readonly _tag: "TransactionReplaced";
+} & Readonly<A>;
+/**
+ * The wallet replaced a transaction with another of the same nonce that runs something else: cancelled it, or sent
+ * other calls. The replaced calls never ran.
+ *
+ * **Details**
+ *
+ * Code `TRANSACTION_REPLACED`. `hash` is the transaction that was sent, `replacement` the one that took its nonce,
+ * and `replacedBy` says how they differ. A replacement that only changed the fees (a speed-up) is no failure: the
+ * write goes on with it. Retrying sends the calls again.
+ *
+ * @stability stable
+ * @category errors
+ * @since 1.3.0
+ */
+export declare class TransactionReplaced extends TransactionReplaced_base<EnsforgeError.ReasonFields & {
+    readonly hash: Hex;
+    readonly replacement: Hex;
+    readonly replacedBy: "cancelled" | "replaced";
+}> {
+    readonly code = "TRANSACTION_REPLACED";
+    readonly isRetryable: boolean;
+    readonly hint: string;
+    get message(): string;
+}
 declare const BundlePartiallyLanded_base: new <A extends Record<string, any> = {}>(args: import("effect/Types").VoidIfEmpty<{ readonly [P in keyof A as P extends "_tag" ? never : P]: A[P]; }>) => import("effect/Cause").YieldableError & {
     readonly _tag: "BundlePartiallyLanded";
 } & Readonly<A>;
@@ -820,7 +847,7 @@ export declare class NonceConflict extends NonceConflict_base<EnsforgeError.Reas
  * @category models
  * @since 1.3.0
  */
-export type Reason = RpcRequestFailed | RpcTimeout | RateLimited | LogRangeTooLarge | ContractReverted | TransactionReverted | BundlePartiallyLanded | ReceiptTimeout | NonceConflict;
+export type Reason = RpcRequestFailed | RpcTimeout | RateLimited | LogRangeTooLarge | ContractReverted | TransactionReverted | TransactionReplaced | BundlePartiallyLanded | ReceiptTimeout | NonceConflict;
 declare const ChainError_base: new <A extends Record<string, any> = {}>(args: import("effect/Types").VoidIfEmpty<{ readonly [P in keyof A as P extends "_tag" ? never : P]: A[P]; }>) => import("effect/Cause").YieldableError & {
     readonly _tag: "ChainError";
 } & Readonly<A>;
@@ -1351,7 +1378,8 @@ export {};
 
 ```ts
 /**
- * Content-hash records (ENSIP-7): the IPFS, IPNS, Swarm, Arweave, Onion and Sia content a name points to, as URIs.
+ * Content-hash records (ENSIP-7): the IPFS, IPNS, Swarm, Arweave, Onion, Sia, TON ADNL and TON Storage content a name
+ * points to, as URIs.
  *
  * **Details**
  *
@@ -1366,13 +1394,14 @@ import type { Hex } from "viem";
 import type * as Ensforge from "./Ensforge.ts";
 import type * as InputError from "./InputError.ts";
 /**
- * A content protocol, as its URI scheme.
+ * A content protocol, as its URI scheme. `adnl` is a TON site's ADNL address and `tonstorage` a TON Storage bag ID,
+ * each 32 bytes written as 64 hex digits.
  *
  * @stability stable
  * @category models
  * @since 1.3.0
  */
-export type Protocol = "ipfs" | "ipns" | "bzz" | "onion" | "onion3" | "sia" | "ar";
+export type Protocol = "ipfs" | "ipns" | "bzz" | "onion" | "onion3" | "sia" | "ar" | "adnl" | "tonstorage";
 /**
  * A decoded content-hash record.
  *
@@ -1520,16 +1549,23 @@ export declare const toGatewayUrl: (uri: string, gateways?: Ensforge.Ensforge.Ga
  *
  * **Gotchas**
  *
- * - DNSSEC proofs come from ENSIP-17 gateways. Only `Dns.getStatus` verifies them on-chain.
- * - Since the root zone's key rollover (October 2026), the root signs with a key the DNSSEC oracles on mainnet and
- *   Sepolia do not anchor, so no proof verifies there until ENS adds it. `Dns.getStatus` reports
- *   `action: "proof-invalid"`.
+ * - DNSSEC proofs come from ENSIP-17 gateways. Only `Dns.getStatus` and `Dns.claim` verify them on-chain.
+ * - Since the root zone's key rollover (October 2026), the root signs with a key Sepolia's DNSSEC oracle does not
+ *   anchor, so no proof verifies there until ENS adds it: `Dns.getStatus` reports `action: "proof-invalid"`. Mainnet's
+ *   oracle anchors both keys.
  *
  * @stability stable
  * @since 1.3.0
  */
 import type { Address, Hex } from "viem";
+import type * as AuthorizationError from "./AuthorizationError.ts";
+import type * as ConfigError from "./ConfigError.ts";
+import type * as DnsError from "./DnsError.ts";
 import type * as Ensforge from "./Ensforge.ts";
+import type * as GatewayError from "./GatewayError.ts";
+import type * as InputError from "./InputError.ts";
+import type * as WalletError from "./WalletError.ts";
+import type * as Write from "./Write.ts";
 /**
  * One signed RRSet of a DNSSEC proof, as DNSSEC gateways return it and `DNSRegistrar` takes it: the RRSIG data
  * followed by the records it signs, and the signature.
@@ -1570,9 +1606,9 @@ export interface Proof {
  * - `claim`: import it, or import it again to move it to the address in its TXT record.
  * - `set-txt-record`: add a TXT record `_ens.<name>` with the value `a=<address>` to the DNS zone.
  * - `proof-invalid`: the TXT record exists, but its DNSSEC proof does not verify on-chain, or was signed before the
- *   proof the name was last imported with, which the DNS registrar refuses.
- * - `unsupported`: the DNS registrar imports no names under the name's parent, which is not on its public suffix
- *   list (such as a TLD ENS does not support).
+ *   one the DNS registrar holds for one of its record sets, which the registrar refuses.
+ * - `unsupported`: the DNS registrar imports no names under the name's parent: it is not on its public suffix list
+ *   (such as a TLD ENS does not support), or a domain above the name runs its own ENS integration (`.box`).
  *
  * @stability stable
  * @category models
@@ -1666,8 +1702,10 @@ export interface GatewayOptions extends GatewayParameters {
  *
  * - It compares the name's ENSv1 registry owner with the address in its `_ens` TXT record, and verifies the record's
  *   DNSSEC proof against the deployment's DNSSEC oracle. `action` is the next step.
- * - A proof that does not verify, or is older than the one the name was imported with, is `action: "proof-invalid"`,
- *   not an error. A name whose parent is not on the DNS registrar's public suffix list is `action: "unsupported"`.
+ * - A proof that does not verify, or is older than one the DNS registrar holds, is `action: "proof-invalid"`, not an
+ *   error. A name whose parent is not on the DNS registrar's public suffix list, or under a TLD with its own ENS
+ *   integration, is `action: "unsupported"`. A claim these checks allow is simulated, so `"claim"` means it would
+ *   succeed now.
  * - Gasless DNS names (`ENS1` TXT records) resolve without importing; see `Dns.getOffchainResolver`.
  * - Fails with `InputError` (`InvalidName`) for a name outside DNS, such as a `.eth` name, and with `ConfigError`
  *   (`UnsupportedOnDeployment`) without a DNSSEC gateway, before any request. Fails with `GatewayError` when no
@@ -1689,6 +1727,70 @@ export interface GatewayOptions extends GatewayParameters {
  * @since 1.3.0
  */
 export declare const getStatus: (ens: Ensforge.Ensforge, options: GatewayOptions) => Promise<Status>;
+/**
+ * Types of `Dns.claim`.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+export declare namespace claim {
+    /**
+     * The DNS name to import, and what it is imported with.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    interface Options extends GatewayParameters {
+        /**
+         * The resolver the name gets, or `null` for none. Only the DNS owner may set one.
+         *
+         * @default the deployment's ENSv1 PublicResolver when the sender is the DNS owner, otherwise none
+         */
+        readonly resolver?: string | null | undefined;
+        /** The ETH address the name resolves to, written on its resolver after the claim. Only the DNS owner may set one. */
+        readonly address?: string | undefined;
+    }
+    /**
+     * The failures of `Dns.claim`'s plan and its known reverts.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    type ErrorType = DnsError.DnsError | InputError.InputError | AuthorizationError.AuthorizationError | ConfigError.ConfigError | GatewayError.GatewayError | WalletError.WalletError;
+}
+/**
+ * Imports a DNS name into ENSv1 with a DNSSEC proof of its `_ens` TXT record, which names its owner.
+ *
+ * **Details**
+ *
+ * - Making the write sends nothing: send it with `Write.send`, alone or with other writes.
+ * - The DNS registrar gives the name to the address in the TXT record, whoever sends the claim, so anyone may import
+ *   a name, or import it again to follow a changed record.
+ * - Sent by the DNS owner, the name also gets a resolver (the ENSv1 PublicResolver unless `resolver` says otherwise)
+ *   and, with `address`, its ETH address.
+ * - Before planning it checks the name as `Dns.getStatus` does, and fails with `DnsError`: `DnsRecordMissing` without
+ *   the TXT record, `DnssecProofFailed` or `ProofStale` for a proof the registrar refuses, `TldNotPublic` or
+ *   `TldNotManaged` for a name it cannot import. A `resolver` or `address` from another sender than the DNS owner fails
+ *   with `AuthorizationError` (`NotApproved`).
+ *
+ * **Example** (Importing a DNS name)
+ *
+ * ```ts import.meta.vitest
+ * import { Dns, Write } from "@ensforge/sdk"
+ *
+ * const write = Dns.claim({ name: "example.com", address: "0xb8c2C29ee19D8307cb7255e1Cd9CbDE883A267d5" })
+ *
+ * write.operation // => "Dns.claim"
+ * Write.isWrite(write) // => true
+ * ```
+ *
+ * @stability stable
+ * @category writing
+ * @since 1.3.0
+ */
+export declare const claim: (options: claim.Options) => Write.Write<void, claim.ErrorType>;
 /**
  * Fetches the DNSSEC proof of a DNS name's `_ens` TXT record.
  *
@@ -1906,6 +2008,27 @@ export declare class TldNotPublic extends TldNotPublic_base<EnsforgeError.Reason
     readonly hint: string;
     get message(): string;
 }
+declare const TldNotManaged_base: new <A extends Record<string, any> = {}>(args: import("effect/Types").VoidIfEmpty<{ readonly [P in keyof A as P extends "_tag" ? never : P]: A[P]; }>) => import("effect/Cause").YieldableError & {
+    readonly _tag: "TldNotManaged";
+} & Readonly<A>;
+/**
+ * A domain above the name belongs to someone other than the DNS registrar: its top-level domain runs its own ENS
+ * integration (`.box`, `.art`), so the registrar cannot import names under it (`PreconditionNotMet`).
+ *
+ * **Details**
+ *
+ * Code `TLD_NOT_MANAGED`. Retrying fails the same way.
+ *
+ * @stability stable
+ * @category errors
+ * @since 1.3.0
+ */
+export declare class TldNotManaged extends TldNotManaged_base<EnsforgeError.ReasonFields> {
+    readonly code = "TLD_NOT_MANAGED";
+    readonly isRetryable: boolean;
+    readonly hint: string;
+    get message(): string;
+}
 /**
  * The reason behind a `DnsError`.
  *
@@ -1913,7 +2036,7 @@ export declare class TldNotPublic extends TldNotPublic_base<EnsforgeError.Reason
  * @category models
  * @since 1.3.0
  */
-export type Reason = DnsRecordMissing | DnssecProofFailed | ProofStale | TldNotPublic;
+export type Reason = DnsRecordMissing | DnssecProofFailed | ProofStale | TldNotPublic | TldNotManaged;
 declare const DnsError_base: new <A extends Record<string, any> = {}>(args: import("effect/Types").VoidIfEmpty<{ readonly [P in keyof A as P extends "_tag" ? never : P]: A[P]; }>) => import("effect/Cause").YieldableError & {
     readonly _tag: "DnsError";
 } & Readonly<A>;
@@ -2671,12 +2794,17 @@ export interface Event {
  * - It reads the contracts that hold the name at `toBlock`: the ENSv1 registry, `.eth` registrar and controllers,
  *   NameWrapper, DNS registrar and resolver, and the ENSv2 registry (following token regenerations), `.eth` registrar,
  *   resolver and subregistry.
+ * - ENSv1 record events also come from every resolver the range sets for the name, so records on a resolver it left,
+ *   cleared or migrated away from stay in the history. A resolver set before `fromBlock` and left after it is not
+ *   seen: start the range before the resolver was set.
  * - Ranges the RPC provider rejects are split in half. Past `maxRequests` `eth_getLogs` requests it fails with
  *   `ChainError` (`LogRangeTooLarge`) instead of sending more.
  * - Fails with `InputError` (`InvalidName`) for an invalid name, and with `InputError` (`InvalidArgument`) when
  *   `fromBlock` is after `toBlock`. A numeric `toBlock` is checked before any request.
  * - Registrations, renewals and transfers are part of the history: from the `.eth` registrars and controllers of
- *   both protocols, and from ENSv2's renewer of ENSv1 names, whose event carries the payment.
+ *   both protocols, and from ENSv2's renewer of ENSv1 names, whose event carries the payment. Controllers ENSv1
+ *   retired (mainnet's before 2023) are not read: the `.eth` registrar's events still show those registrations, without
+ *   their cost.
  * - A name's whole history, or an address's, needs an indexer: public RPCs limit log ranges.
  *
  * **Example** (Reading a name's recent events)
@@ -5248,8 +5376,6 @@ export declare namespace Query {
         readonly limit?: number | undefined;
         /** The previous page's `cursor`. */
         readonly cursor?: string | undefined;
-        /** Count every row (`totalCount`), which is slower. */
-        readonly includeTotal?: boolean | undefined;
     }
     /**
      * The query of `getName`.
@@ -5277,6 +5403,8 @@ export declare namespace Query {
      */
     interface GetNamesForAddress extends List {
         readonly address: Address;
+        /** Count every row (`totalCount`) up to 10,000, which is slower; up to 1,000 are counted without it. */
+        readonly includeTotal?: boolean | undefined;
         /** Every namespace the indexer serves when unset. */
         readonly namespace?: IndexerModel.Namespace | undefined;
         /**
@@ -5352,6 +5480,10 @@ export declare namespace Query {
     interface HistoryFilters extends List {
         readonly types?: ReadonlyArray<Event.Type> | undefined;
         readonly excludeTypes?: ReadonlyArray<Event.Type> | undefined;
+        /** The indexer's raw event kinds (`IndexedEvent.kind`), such as `RecordChanged`; they narrow `types`. */
+        readonly kinds?: ReadonlyArray<string> | undefined;
+        /** Count every row (`totalCount`), which is slower. */
+        readonly includeTotal?: boolean | undefined;
         /** A record key, such as `avatar`, `text:url` or `addr:60`. */
         readonly recordKey?: string | undefined;
         /** Inclusive time bounds (Unix seconds or dates). */
@@ -5388,7 +5520,7 @@ export declare namespace Query {
         readonly name: string;
         readonly namespace: IndexerModel.Namespace;
         readonly address?: undefined;
-        /** Also the registrations of its children. */
+        /** Also the registrations of its children. bigname refuses it for `eth` and `base.eth`. */
         readonly includeChildRegistrations?: boolean | undefined;
         readonly relation?: undefined;
     } | {
@@ -5965,7 +6097,7 @@ export declare namespace getHistory {
     } & ({
         readonly name: string;
         readonly address?: undefined;
-        /** Also the registrations of its children. */
+        /** Also the registrations of its children. bigname refuses it for `eth` and `base.eth`. */
         readonly includeChildRegistrations?: boolean | undefined;
         readonly relation?: undefined;
     } | {
@@ -6638,7 +6770,7 @@ export interface Options {
      */
     readonly timeout?: number | undefined;
     /**
-     * Retries of unavailable, rate-limited and timed-out requests. `Retry-After` is honoured.
+     * Retries of unavailable, rate-limited, stale and timed-out requests. `Retry-After` is honoured.
      *
      * @default 2
      */
@@ -7173,7 +7305,10 @@ export interface Page<A> extends Meta {
     /** Pass it as `cursor` for the next page; `null` on the last page. */
     readonly cursor: string | null;
     readonly hasMore: boolean;
-    /** The total across pages, when asked for with `includeTotal` and the indexer can count. */
+    /**
+     * The total across pages, when the indexer counts it: subnames up to 10,000, an address's names up to 1,000, and
+     * with `includeTotal`, an address's names up to 10,000 and history.
+     */
     readonly totalCount: number | null;
 }
 /**
@@ -7320,7 +7455,7 @@ export interface IndexedEvent {
     readonly type: Event.Type;
     /** What happened; present when the event data was asked for (`includeData`). */
     readonly action: Event.Action | null;
-    /** The indexer's event kind, such as `NameRegistered`. */
+    /** The indexer's event kind, such as `RegistrationGranted`. */
     readonly kind: string | null;
     /** The name the event is about; `null` when the indexer does not say. */
     readonly name: string | null;
@@ -8014,8 +8149,9 @@ export type Route = "unwrapped" | "wrapped-unlocked" | "wrapped-locked" | "locke
  * - `unknown-label`: only the label's hash is known.
  * - `uncertified-parent-registry`: a locked child's parent registry is not the WrapperRegistry the parent's migration
  *   created. The child's transfer into it could not be undone.
- * - `wrapper-out-of-sync`: the name was renewed without the NameWrapper being told, which now reports it with no
- *   owner or fuses. Run `Wrapper.sync` first.
+ * - `wrapper-out-of-sync`: the name was renewed without the NameWrapper being told, which no longer transfers it once
+ *   its old NameWrapper expiry, less the grace period, passes. Run `Wrapper.sync` first:
+ *   any account may send it, and it charges no rent. A renewal through `Registration.renew` syncs the name too.
  * - `records-not-replayable`: a locked `cannotSetResolver` name with records goes to another owner, who alone can
  *   write them on its new PublicResolverV2.
  * - `recipient-cannot-receive`: the new owner is a contract, or an EIP-7702 account, that does not accept ERC-1155
@@ -8259,7 +8395,10 @@ export declare namespace migrate {
         readonly names: NameInput | ReadonlyArray<NameInput>;
         /** The resolver each name gets. `"new"` by default, `"keep"` for an off-chain resolver. */
         readonly resolver?: ResolverChoice | undefined;
-        /** The ENSv2 owner of every name. The signer by default. */
+        /**
+         * The ENSv2 owner of every name. By default each name's current holder, or the signer for a name in grace,
+         * whose holder the registrar does not report. The default is never a route's account.
+         */
         readonly owner?: Address | undefined;
         /** Copies the records that can be read when some cannot, instead of failing with `RecordsUnknown`. */
         readonly allowIncompleteRecords?: boolean | undefined;
@@ -11634,7 +11773,8 @@ export interface Selection {
     readonly texts?: ReadonlyArray<string> | undefined;
     /**
      * Coins by symbol (`"eth"`, `"btc"`, `"base"`) or coin type (`2147492101n`). EVM chains without an address of their
-     * own fall back to the default EVM address (ENSIP-19).
+     * own fall back to the default EVM address (ENSIP-19). A non-EVM coin type address-encoder has no codec for reads as
+     * `null`, as an address its codec cannot decode does.
      */
     readonly addresses?: ReadonlyArray<string | bigint> | undefined;
     /** Read the content hash (ENSIP-7). */
@@ -11742,8 +11882,9 @@ export type ReadParameters = Ensforge.Ensforge.ReadOptions & {
     readonly name: string;
     /**
      * Fail instead of answering `null`: with `ResolverError` when the name has no resolver, its resolver supports none
-     * of the records or the record is not set, and with `ConfigError` (`ChainNotConfigured`) when the name lives on an
-     * L2 the client does not reach.
+     * of the records or the record is not set, with `GatewayError` (`GatewayRequestFailed`, status 404) when the name's
+     * gateway does not know it, and with `ConfigError` (`ChainNotConfigured`) when the name lives on an L2 the client
+     * does not reach.
      */
     readonly strict?: boolean | undefined;
 };
@@ -11764,7 +11905,9 @@ export interface SignalOption {
  *
  * - Every selected record is read in one Universal Resolver call (ENSIP-10), wildcards and CCIP-Read included.
  * - A name in an L2 namespace is read from its resolver on its L2 when the client reaches that chain.
- * - Records that are not set are `null`. Without `strict`, a name without a resolver reads as all `null`.
+ * - Records that are not set are `null`. Without `strict`, a name without a resolver, or whose gateway answers HTTP
+ *   404, reads as all `null`. Other gateway failures fail the read.
+ * - Several records of an off-chain name go to its gateway in one request.
  * - Fails with `InputError` (`InvalidName`, `InvalidCoinType`) for invalid input.
  *
  * **Example** (Reading a profile)
@@ -11969,6 +12112,50 @@ export declare function getAvatar(ens: Ensforge.Ensforge, options: getAvatar.Par
     readonly strict: true;
 }): Promise<string>;
 export declare function getAvatar(ens: Ensforge.Ensforge, options: getAvatar.Parameters & SignalOption): Promise<string | null>;
+/**
+ * Types of `Records.getHeader`.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+export declare namespace getHeader {
+    /**
+     * What `Records.getHeader` reads: the same options as `Records.getAvatar`.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    type Parameters = getAvatar.Parameters;
+}
+/**
+ * Reads the header image of a name (ENSIP-18's `header` text record) as a URL a browser loads.
+ *
+ * **Details**
+ *
+ * The record has the avatar's format (ENSIP-12) and resolves as `Records.getAvatar` does: URLs pass through, storage
+ * URIs go through the gateways, and an NFT counts only when the name's ETH address holds it. It returns `null` when
+ * the record is not set or the image does not load. With `strict` it fails instead: with `ResolverError`
+ * (`RecordNotFound`) or `GatewayError`.
+ *
+ * **Example** (Showing a header)
+ *
+ * ```ts
+ * import { Ensforge, Records } from "@ensforge/sdk"
+ * import { mainnet } from "viem/chains"
+ *
+ * const ens = Ensforge.make({ chain: mainnet })
+ * const header = await Records.getHeader(ens, { name: "nick.eth" })
+ * ```
+ *
+ * @stability stable
+ * @category reading
+ * @since 1.3.0
+ */
+export declare function getHeader(ens: Ensforge.Ensforge, options: getHeader.Parameters & SignalOption & {
+    readonly strict: true;
+}): Promise<string>;
+export declare function getHeader(ens: Ensforge.Ensforge, options: getHeader.Parameters & SignalOption): Promise<string | null>;
 /**
  * Records to write. `null` deletes a record; a record left out stays as it is.
  *
@@ -12266,7 +12453,8 @@ export interface SignalOption {
  *
  * **Details**
  *
- * A name in its grace period, or still reserved for an ENSv1 name, is not available.
+ * - A name in its grace period, or still reserved for an ENSv1 name, is not available.
+ * - Nor is a label the registrar's price oracle does not sell, such as one of one or two characters.
  *
  * **Example** (Checking a name)
  *
@@ -12315,6 +12503,8 @@ export declare namespace getPrice {
  * - Now, it is the registrar's own `getRegisterPrice`, the price `register` charges in the next block.
  * - At a past block, it asks the oracle the registrar used then: the oracle's owner can replace it.
  * - With `at`, it prices the premium of a released name as it will be at that time.
+ * - A name not released at that time (registered, reserved for an ENSv1 name, or in grace) is priced at its rent
+ *   alone, with no premium. `register` refuses it until it is released, at the highest premium.
  * - Fails with `RegistrationError` (`DurationTooShort`) below the registrar's minimum, and with
  *   `PaymentTokenUnsupported` for a token the oracle refuses.
  *
@@ -12485,7 +12675,7 @@ export declare namespace commit {
         /** The secret the commitments hide; `Registration.register` needs it with the same options. */
         readonly secret: Hex;
         readonly commitments: ReadonlyArray<Hex>;
-        /** The block timestamp after which the names can be registered. */
+        /** The first block timestamp at which the names can be registered. */
         readonly readyAt: bigint;
     }
     /**
@@ -12664,7 +12854,7 @@ export declare namespace renew {
  *   retry never pays twice. When every name is, it fails with `NameError` (`NameAlreadyRenewed`).
  * - A name in grace renews from its old expiry. A renewal that would leave it expired, or expiring within a day,
  *   fails with `RegistrationError` (`DurationTooShort`).
- * - Approvals are exact, one per renewing contract: a renewal's price does not drift.
+ * - Approvals are exact, one per renewing contract: a renewal has no premium to move its price.
  * - Each call of at most 25 names is its own step, so a resumed plan does not renew a mined call's names again.
  *
  * **Example** (Renewing to a date)
@@ -12683,7 +12873,7 @@ export declare namespace renew {
  */
 export declare const renew: (options: renew.Options) => Write.Write<renew.Output, renew.ErrorType>;
 /**
- * `n` days, in seconds.
+ * `n` days, in seconds. A fraction of a day rounds to the nearest second.
  *
  * **Example** (28 days)
  *
@@ -12691,6 +12881,7 @@ export declare const renew: (options: renew.Options) => Write.Write<renew.Output
  * import { Registration } from "@ensforge/sdk"
  *
  * Registration.days(28) // => 2419200n
+ * Registration.days(1.5) // => 129600n
  * ```
  *
  * @stability stable
@@ -12699,7 +12890,12 @@ export declare const renew: (options: renew.Options) => Write.Write<renew.Output
  */
 export declare const days: (n: number | bigint) => bigint;
 /**
- * `n` years of 365 days, in seconds, as the registrar counts them.
+ * `n` years of 365 days, in seconds. A fraction of a year rounds to the nearest second.
+ *
+ * **Details**
+ *
+ * The registrar charges by the second and adds the duration to the expiry, so a year of 365 days ends a day before
+ * the anniversary when it spans February 29. Renew with `until` to reach a date exactly.
  *
  * **Example** (A year)
  *
@@ -12707,6 +12903,7 @@ export declare const days: (n: number | bigint) => bigint;
  * import { Registration } from "@ensforge/sdk"
  *
  * Registration.years(1) // => 31536000n
+ * Registration.years(1.5) // => 47304000n
  * ```
  *
  * @stability stable
@@ -13051,6 +13248,24 @@ export type Kind = "root" | "eth" | "user" | "wrapper" | "unknown";
  */
 export type UpgradeBlocker = "up-to-date" | "not-approved" | "unauthorized" | "not-upgradeable";
 /**
+ * Which implementation build a registry runs, by the deployment profile.
+ *
+ * **Details**
+ *
+ * - `latest`: the deployment's latest implementation for its kind.
+ * - `earlier`: an implementation ENS deployed before the latest one. It accepts no upgrade back, so a registry that
+ *   ever ran other code would still show it in `implementation`.
+ * - `untrusted`: an earlier implementation that accepts an upgrade from any implementation (contracts-v2 before #487).
+ *   Whoever holds the root `upgrade` role can run other code and upgrade back, so neither the implementation nor the
+ *   registry's state proves what code ran. The ENS Explorer refuses to verify these registries.
+ * - `unlisted`: an implementation the deployment profile does not list, which may be any code.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type Build = "latest" | "earlier" | "untrusted" | "unlisted";
+/**
  * An ENSv2 registry.
  *
  * @stability stable
@@ -13075,6 +13290,8 @@ export interface Info {
     readonly renderer: Address | null;
     /** No root role holder can take subnames back: unregister them, repoint them or move their control. */
     readonly emancipated: boolean;
+    /** Which build its implementation is; `null` when it is not a user or wrapper registry behind a proxy. */
+    readonly build: Build | null;
     readonly upgrade: {
         /** The deployment's latest implementation for this kind of registry. */
         readonly latest: Address | null;
@@ -13129,7 +13346,8 @@ export declare namespace get {
     };
 }
 /**
- * Describes an ENSv2 registry: its kind, implementation, parent, canonical name, metadata URI and upgrade status.
+ * Describes an ENSv2 registry: its kind, implementation and build, parent, canonical name, metadata URI and upgrade
+ * status.
  *
  * **Details**
  *
@@ -13137,6 +13355,7 @@ export declare namespace get {
  *   none, and fails with `NameError` (`RegistryNotFound`) instead with `strict`.
  * - The kind comes from the deployment's addresses and ERC-165: an address that is no registry is `unknown`.
  * - With `account`, `upgrade.blocker` also says whether that account may upgrade it.
+ * - `build` says whether ensforge knows the implementation, and whether it could have run other code and come back.
  *
  * **Example** (Describing a name's subregistry)
  *
@@ -14815,7 +15034,7 @@ export declare namespace create {
  * - An ENSv2 subname gets the registration roles, never expires, and gets its own PermissionedResolver granting the
  *   owner every role, unless options say otherwise.
  * - ENSv1: the parent's registry or NameWrapper writes the subname. On a deployment without ENSv2 it gets ENSv1's
- *   public resolver by default.
+ *   public resolver by default. The NameWrapper takes labels of at most 255 bytes: `InputError` (`InvalidName`).
  * - Records on an existing resolver for another owner: the subname is created for the signer, gets its records, and
  *   is then handed to `owner`; fuses burn last, since `cannotTransfer` would block the hand-over.
  * - An upsert changes only what it is given. An ENSv1 subname keeps its owner unless `owner` is given; an existing
@@ -15558,7 +15777,10 @@ export declare namespace wrap {
      * @since 1.3.0
      */
     interface Options {
-        /** An unwrapped ENSv1 name. Its label must be known: not `[labelhash]`. */
+        /**
+         * An unwrapped ENSv1 name. Every label must be known (not `[labelhash]`) and at most 255 bytes, as the NameWrapper
+         * stores them; `InputError` (`InvalidName`) otherwise.
+         */
         readonly name: string;
         /** Who holds the wrapped name. Its current holder by default, so an operator wraps it for the holder. */
         readonly owner?: Address | undefined;
@@ -15775,6 +15997,10 @@ export declare namespace sync {
  * - A name renewed through a controller that skips the NameWrapper, such as the 2020 one, keeps an older NameWrapper
  *   expiry: the NameWrapper may read it as expired, with no holder and no fuses, while the registrar still holds it.
  *   Syncing restores its holder and fuses.
+ * - It clears the `wrapper-out-of-sync` blocker of `Migration.get` and `Migration.migrate`. Send it, wait for it, then
+ *   migrate. `Migration.migrate` does not sync by itself: once the old NameWrapper expiry passes, the NameWrapper
+ *   hides the owner and fuses a migration is planned from until the sync lands.
+ * - A renewal through `Registration.renew` syncs the name as well. Syncing a name already in sync changes nothing.
  * - Any account may send it, for any number of names in one call.
  * - Each name must be a wrapped `.eth` second-level name not past its grace period, else `NameError`.
  * - It needs a deployment with ENSv2: `ConfigError` (`UnsupportedOnDeployment`) otherwise.
@@ -16308,8 +16534,15 @@ export declare function estimateGas(ens: Ensforge.Ensforge, write: Write.Any | P
  * Continues a send that was interrupted, from its saved progress or its plan id: confirms the steps it submitted and
  * sends the rest.
  *
+ * **Details**
+ *
+ * - A transaction the wallet sped up while ensforge waited for it is saved under its replacement's hash, so resuming
+ *   confirms the step instead of sending it again.
+ *
  * **Gotchas**
  *
+ * - A transaction sped up while no send was waiting for it is unknown under its saved hash, and its step is sent
+ *   again: record the replacement with `Write.reconcile` first.
  * - A plan a route sent resumes only with the same route: without `via` it fails with `PlanError`
  *   `PlanRouteRequired`.
  *
@@ -16768,7 +17001,7 @@ export declare const toGatewayUrl: (uri: string, gateways?: Ensforge.Ensforge.Ga
  * @since 1.3.0
  */
 import * as Effect from "effect/Effect";
-import type * as Root from "../Dns.ts";
+import * as Root from "../Dns.ts";
 import type * as EnsforgeError from "../EnsforgeError.ts";
 import { Ensforge } from "./Ensforge.ts";
 /**
@@ -16860,6 +17093,14 @@ export declare const getOffchainResolver: (options: GatewayParameters) => Effect
  * @since 1.3.0
  */
 export declare const getRecords: (options: Root.getRecords.Parameters) => Effect.Effect<Root.getRecords.Result, EnsforgeError.EnsforgeError, Ensforge>;
+/**
+ * Imports a DNS name into ENSv1 with a DNSSEC proof of its `_ens` TXT record; see `Dns.claim` in the Promise API.
+ *
+ * @stability stable
+ * @category writing
+ * @since 1.3.0
+ */
+export declare const claim: typeof Root.claim;
 ```
 
 ## effect/DnsError.d.ts
@@ -18970,6 +19211,19 @@ export declare const getAvatar: {
     }): Effect.Effect<string, EnsforgeError.EnsforgeError, Ensforge>;
     (options: Root.getAvatar.Parameters): Effect.Effect<string | null, EnsforgeError.EnsforgeError, Ensforge>;
 };
+/**
+ * Reads the header image of a name as a URL a browser loads; see `Records.getHeader` in the Promise API.
+ *
+ * @stability stable
+ * @category reading
+ * @since 1.3.0
+ */
+export declare const getHeader: {
+    (options: Root.getHeader.Parameters & {
+        readonly strict: true;
+    }): Effect.Effect<string, EnsforgeError.EnsforgeError, Ensforge>;
+    (options: Root.getHeader.Parameters): Effect.Effect<string | null, EnsforgeError.EnsforgeError, Ensforge>;
+};
 ```
 
 ## effect/Registration.d.ts
@@ -19268,6 +19522,14 @@ export type Kind = Root.Kind;
  * @since 1.3.0
  */
 export type UpgradeBlocker = Root.UpgradeBlocker;
+/**
+ * Which implementation build a registry runs; see `Registry.Build` in the Promise API.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type Build = Root.Build;
 /**
  * An ENSv2 registry.
  *

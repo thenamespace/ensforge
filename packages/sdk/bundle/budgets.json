@@ -1,15 +1,15 @@
 {
   "Records.getText": {
     "source": "import { Records } from \"@ensforge/sdk\"\nexport const read = Records.getText",
-    "bytes": 44500
+    "bytes": 45800
   },
   "Effect Records.get": {
     "source": "import { Records } from \"@ensforge/sdk/effect\"\nexport const read = Records.get",
-    "bytes": 44000
+    "bytes": 45400
   },
   "Name.get and the Records reads": {
     "source": "import { Name, Records } from \"@ensforge/sdk\"\nexport const reads = [Name.get, Records.get, Records.getAddress, Records.getText, Records.getContentHash, Records.getAvatar]",
-    "bytes": 54300
+    "bytes": 57100
   },
   "Name.normalizeUnsafe": {
     "source": "import { Name } from \"@ensforge/sdk\"\nexport const normalize = Name.normalizeUnsafe",
@@ -25,7 +25,7 @@
   },
   "Ensforge.make": {
     "source": "import { Ensforge } from \"@ensforge/sdk\"\nexport const make = Ensforge.make",
-    "bytes": 38600
+    "bytes": 40200
   },
   "PrimaryName.get": {
     "source": "import { PrimaryName } from \"@ensforge/sdk\"\nexport const read = PrimaryName.get",
@@ -33,7 +33,7 @@
   },
   "Every ENS read": {
     "source": "import { Dns, Event, Name, PrimaryName, Records, Resolver } from \"@ensforge/sdk\"\nexport const reads = [Name.get, Records.get, Records.getAvatar, Resolver.get, PrimaryName.get, Dns.getStatus, Dns.getRecords, Event.get, Event.watch]",
-    "bytes": 84500
+    "bytes": 87200
   },
   "Indexer.getName with bigname": {
     "source": "import { Indexer, IndexerBigname } from \"@ensforge/sdk\"\nexport const indexer = IndexerBigname.make()\nexport const read = Indexer.getName",
@@ -53,7 +53,7 @@
   },
   "Every write": {
     "source": "import { Approval, Hca, HcaGovernance, HcaSession, Migration, Name, Permission, PrimaryName, Records, Registry, Resolver, Role, Subname, Wrapper, Write } from \"@ensforge/sdk\"\nexport const writes = [Records.set, Resolver.set, Resolver.link, Resolver.deploy, Resolver.upgrade, PrimaryName.set, PrimaryName.signClaim, Name.transfer, Name.setManager, Name.reclaim, Name.setTtl, Subname.create, Subname.update, Subname.remove, Registry.deploy, Registry.attach, Registry.setUri, Registry.upgrade, Role.grant, Role.revoke, Permission.setRecordAccess, Approval.setOperator, Approval.setToken, Approval.setDelegate, Wrapper.wrap, Wrapper.unwrap, Wrapper.setFuses, Wrapper.setChildFuses, Wrapper.sync, Migration.migrate, Hca.execute, Hca.deploy, Hca.upgrade, Hca.addDeposit, Hca.withdrawDeposit, HcaSession.revokeAll, HcaGovernance.setDeploymentApproval, HcaGovernance.setUpgradeApproval, HcaGovernance.grantRoles, HcaGovernance.revokeRoles, HcaGovernance.transfer, HcaGovernance.renounce, Write.send, Write.resume, Write.via]",
-    "bytes": 95600
+    "bytes": 101200
   },
   "Registration.getPrice": {
     "source": "import { Registration } from \"@ensforge/sdk\"\nexport const read = Registration.getPrice",
@@ -65,11 +65,11 @@
   },
   "Subname.create with Write.send": {
     "source": "import { Subname, Write } from \"@ensforge/sdk\"\nexport const write = [Subname.create, Write.send]",
-    "bytes": 71800
+    "bytes": 73600
   },
   "Name.transfer with Write.send": {
     "source": "import { Name, Write } from \"@ensforge/sdk\"\nexport const write = [Name.transfer, Write.send]",
-    "bytes": 74000
+    "bytes": 76300
   },
   "Registry.get": {
     "source": "import { Registry } from \"@ensforge/sdk\"\nexport const read = Registry.get",
@@ -109,7 +109,7 @@
   },
   "Wrapper.wrap with Write.send": {
     "source": "import { Wrapper, Write } from \"@ensforge/sdk\"\nexport const write = [Wrapper.wrap, Write.send]",
-    "bytes": 68100
+    "bytes": 69600
   },
   "Migration.get": {
     "source": "import { Migration } from \"@ensforge/sdk\"\nexport const read = Migration.get",
@@ -117,7 +117,7 @@
   },
   "Migration.migrate with Write.send": {
     "source": "import { Migration, Write } from \"@ensforge/sdk\"\nexport const write = [Migration.migrate, Write.send]",
-    "bytes": 71500
+    "bytes": 73000
   },
   "Hca.get": {
     "source": "import { Hca } from \"@ensforge/sdk\"\nexport const read = Hca.get",
