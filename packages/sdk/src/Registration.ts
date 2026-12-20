@@ -194,7 +194,8 @@ export interface SignalOption {
  *
  * **Details**
  *
- * A name in its grace period, or still reserved for an ENSv1 name, is not available.
+ * - A name in its grace period, or still reserved for an ENSv1 name, is not available.
+ * - Nor is a label the registrar's price oracle does not sell, such as one of one or two characters.
  *
  * **Example** (Checking a name)
  *
@@ -246,6 +247,8 @@ export declare namespace getPrice {
  * - Now, it is the registrar's own `getRegisterPrice`, the price `register` charges in the next block.
  * - At a past block, it asks the oracle the registrar used then: the oracle's owner can replace it.
  * - With `at`, it prices the premium of a released name as it will be at that time.
+ * - A name not released at that time (registered, reserved for an ENSv1 name, or in grace) is priced at its rent
+ *   alone, with no premium. `register` refuses it until it is released, at the highest premium.
  * - Fails with `RegistrationError` (`DurationTooShort`) below the registrar's minimum, and with
  *   `PaymentTokenUnsupported` for a token the oracle refuses.
  *
@@ -434,7 +437,7 @@ export declare namespace commit {
     /** The secret the commitments hide; `Registration.register` needs it with the same options. */
     readonly secret: Hex
     readonly commitments: ReadonlyArray<Hex>
-    /** The block timestamp after which the names can be registered. */
+    /** The first block timestamp at which the names can be registered. */
     readonly readyAt: bigint
   }
 
@@ -658,7 +661,7 @@ export declare namespace renew {
  *   retry never pays twice. When every name is, it fails with `NameError` (`NameAlreadyRenewed`).
  * - A name in grace renews from its old expiry. A renewal that would leave it expired, or expiring within a day,
  *   fails with `RegistrationError` (`DurationTooShort`).
- * - Approvals are exact, one per renewing contract: a renewal's price does not drift.
+ * - Approvals are exact, one per renewing contract: a renewal has no premium to move its price.
  * - Each call of at most 25 names is its own step, so a resumed plan does not renew a mined call's names again.
  *
  * **Example** (Renewing to a date)
@@ -694,7 +697,7 @@ export const renew = (options: renew.Options): Write.Write<renew.Output, renew.E
   }) as Write.Write<renew.Output, renew.ErrorType>
 
 /**
- * `n` days, in seconds.
+ * `n` days, in seconds. A fraction of a day rounds to the nearest second.
  *
  * **Example** (28 days)
  *
@@ -702,6 +705,7 @@ export const renew = (options: renew.Options): Write.Write<renew.Output, renew.E
  * import { Registration } from "@ensforge/sdk"
  *
  * Registration.days(28) // => 2419200n
+ * Registration.days(1.5) // => 129600n
  * ```
  *
  * @stability stable
@@ -711,7 +715,12 @@ export const renew = (options: renew.Options): Write.Write<renew.Output, renew.E
 export const days: (n: number | bigint) => bigint = duration.days
 
 /**
- * `n` years of 365 days, in seconds, as the registrar counts them.
+ * `n` years of 365 days, in seconds. A fraction of a year rounds to the nearest second.
+ *
+ * **Details**
+ *
+ * The registrar charges by the second and adds the duration to the expiry, so a year of 365 days ends a day before
+ * the anniversary when it spans February 29. Renew with `until` to reach a date exactly.
  *
  * **Example** (A year)
  *
@@ -719,6 +728,7 @@ export const days: (n: number | bigint) => bigint = duration.days
  * import { Registration } from "@ensforge/sdk"
  *
  * Registration.years(1) // => 31536000n
+ * Registration.years(1.5) // => 47304000n
  * ```
  *
  * @stability stable

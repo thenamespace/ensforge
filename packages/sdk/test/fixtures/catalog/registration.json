@@ -282,6 +282,15 @@
         "reg"
       ],
       "notApplicable": "ensforge takes a 32-byte or address referrer (ENSv2 `register` argument); it has no ENSIP-14 secret prefix or ensjs campaign number"
+    },
+    {
+      "id": "G31",
+      "title": "Register price of a name not released yet: registered, in grace, or reserved for ENSv1",
+      "component": "ETHRegistrar, RentPriceOracle",
+      "expected": "Rent alone, no premium; the starting premium applies only from the release",
+      "domains": [
+        "reg"
+      ]
     }
   ]
 }

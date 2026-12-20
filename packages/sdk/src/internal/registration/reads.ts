@@ -23,13 +23,25 @@ export const isAvailable = Effect.fn("Registration.isAvailable")(function*(
   const reader = yield* Effect.fromResult(Reader.make(ens, options, { ...context, ensName: parts.name }))
   const contracts = yield* requireRegistrationContracts(reader)
 
-  return yield* readContract(reader, {
-    address: contracts.registrar,
-    abi: Abis.v2.ethRegistrar,
-    functionName: "isAvailable",
-    args: [parts.label],
-    contractKind: "registrar"
-  })
+  // The registrar's `isAvailable` reads the registry alone: a label its oracle does not sell, such as one of two
+  // characters, is unregistered there and still cannot be registered.
+  const { available, valid } = yield* Effect.all({
+    available: readContract(reader, {
+      address: contracts.registrar,
+      abi: Abis.v2.ethRegistrar,
+      functionName: "isAvailable",
+      args: [parts.label],
+      contractKind: "registrar"
+    }),
+    valid: readContract(reader, {
+      address: contracts.oracle,
+      abi: Abis.v2.standardRentPriceOracle,
+      functionName: "isValid",
+      args: [parts.label]
+    })
+  }, { concurrency: "unbounded" })
+
+  return available && valid
 })
 
 /** @internal */

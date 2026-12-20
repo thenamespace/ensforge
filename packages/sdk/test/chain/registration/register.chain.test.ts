@@ -348,20 +348,27 @@ DevnetTest.layer(Mainnet, { isolate: true })("Registration.register on the Mainn
   )
 
   it.effect(
-    "refuses labels the oracle does not sell, before anything is sent",
+    "reports labels the oracle does not sell as unavailable, and refuses them before anything is sent",
     () =>
       Effect.gen(function*() {
         const { layer } = yield* registrant()
+        const names = ["ab.eth", "💩💩.eth", "たこ.eth", `${"a".repeat(256)}.eth`]
 
-        const errors = yield* Effect.forEach(["ab.eth", "💩💩.eth", "たこ.eth", `${"a".repeat(256)}.eth`], (name) =>
+        const available = yield* Effect.forEach(names, (name) => Registration.isAvailable({ name })).pipe(
+          Effect.provide(layer)
+        )
+        const errors = yield* Effect.forEach(names, (name) =>
           Effect.flip(Write.prepare(Registration.register({ names: name, duration }))).pipe(Effect.provide(layer)))
+        const sold = yield* Registration.isAvailable({ name: "abc.eth" }).pipe(Effect.provide(layer))
 
+        assert.deepStrictEqual(available, [false, false, false, false])
         assert.deepStrictEqual(
           errors.map((error) =>
             error.reason._tag
           ),
           ["InvalidName", "InvalidName", "InvalidName", "InvalidName"]
         )
+        assert.isTrue(sold)
       }),
     { meta: { cases: ["G02", "G03", "G04"] } }
   )

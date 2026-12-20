@@ -1,6 +1,6 @@
 import * as Abis from "@ensforge/contracts/Abis"
 import * as Effect from "effect/Effect"
-import { hexToBigInt } from "viem"
+import { hexToBigInt, maxUint64 } from "viem"
 
 import type * as Ensforge from "../../Ensforge.ts"
 import type * as EnsforgeError from "../../EnsforgeError.ts"
@@ -61,10 +61,12 @@ export const getPrice = Effect.fn("Registration.getPrice")(function*(
   }
 
   // The registrar prices a name by how long it has been available (ETHRegistrar `_availablePeriod`): that period at
-  // `at` gives the premium at a future time.
+  // `at` gives the premium at a future time. A name not released by then (registered, reserved or in grace) has no
+  // premium: the registrar's period would be 0, the starting premium, but it refuses to register the name at all.
+  // A period past any premium's end prices its rent alone.
   const time = options.at ?? now
   const end = state.expiry + gracePeriod
-  const available = state.expiry === BigInt(0) ? time : time > end ? time - end : BigInt(0)
+  const available = state.expiry === BigInt(0) ? time : time >= end ? time - end : maxUint64
   const [base, premium] = yield* readContract(reader, {
     address: contracts.oracle,
     abi: Abis.v2.standardRentPriceOracle,

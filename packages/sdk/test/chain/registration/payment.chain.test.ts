@@ -51,7 +51,7 @@ DevnetTest.layer(Mainnet)("Registration payments on the Mainnet devnet", (it) =>
     )
 
     it.effect(
-      "prices the premium of a name past its grace period, now and as it decays",
+      "prices the premium of a name past its grace period, now and as it decays, and none before its release",
       () =>
         Effect.gen(function*() {
           const { l1, layer } = yield* registrant()
@@ -67,15 +67,26 @@ DevnetTest.layer(Mainnet)("Registration payments on the Mainnet devnet", (it) =>
 
           const live = yield* priceAt()
           const now = yield* priceAt(timestamp)
+          const unreleased = yield* priceAt(expiry + gracePeriod - 1n)
           const released = yield* priceAt(expiry + gracePeriod)
           const decayed = yield* priceAt(expiry + gracePeriod + 21n * 86_400n)
+          const taken = yield* Effect.forEach(["v2.registered", "v2.grace", "v1.unwrapped"] as const, (id) =>
+            Effect.flatMap(l1.fixtures.byId(id), ({ name }) =>
+              Registration.getPrice({ name, duration }).pipe(
+                Effect.map((price) =>
+                  price.premium
+                ),
+                Effect.provide(layer)
+              )))
 
           assert.isTrue(live > 0n)
           assert.strictEqual(now, live)
+          assert.strictEqual(unreleased, 0n)
           assert.isTrue(released > live)
           assert.strictEqual(decayed, 0n)
+          assert.deepStrictEqual(taken, [0n, 0n, 0n])
         }),
-      { meta: { cases: ["G14"] } }
+      { meta: { cases: ["G14", "G31"] } }
     )
 
     it.effect(

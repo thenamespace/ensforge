@@ -166,7 +166,7 @@ export const plan = Effect.fnUntraced(function*(
   const quotes = yield* quoteRenewals(reader, contracts, { names, token, length })
   const due = yield* Effect.fromResult(renewalsDue(quotes, { now, until: length.until, context: reader.context }))
   const total = Arr.reduce(due.renewing, BigInt(0), (sum, quote) => sum + quote.amount)
-  // Renewal approvals are exact: the price of a renewal does not drift (L7).
+  // Renewal approvals are exact (L7): a renewal has no premium to move its price.
   const routed = !isAddressEqual(payer, signer)
   const approvals = Arr.flatten(
     yield* Effect.forEach(

@@ -3,13 +3,17 @@ import * as Result from "effect/Result"
 import type * as EnsforgeError from "../../EnsforgeError.ts"
 import * as InputError from "../../InputError.ts"
 
-const day = BigInt(86_400)
+const day = 86_400
+
+// `BigInt` throws on a fraction, so a fractional count is rounded to the nearest second instead.
 
 /** @internal */
-export const days = (n: number | bigint): bigint => BigInt(n) * day
+export const days = (n: number | bigint): bigint =>
+  typeof n === "bigint" ? n * BigInt(day) : BigInt(Math.round(n * day))
 
 /** @internal */
-export const years = (n: number | bigint): bigint => BigInt(n) * BigInt(365) * day
+export const years = (n: number | bigint): bigint =>
+  typeof n === "bigint" ? n * BigInt(365 * day) : BigInt(Math.round(n * 365 * day))
 
 // The ENS app's limit. It also keeps the expiry inside the registrar's `uint64`, which would overflow (and revert after
 // the commitment was paid for) far later (L10).
