@@ -12,6 +12,12 @@
  * @stability stable
  * @since 1.3.0
  */
+export * as Approval from "./Approval.ts"
+
+/**
+ * @stability stable
+ * @since 1.3.0
+ */
 export * as AuthorizationError from "./AuthorizationError.ts"
 
 /**
