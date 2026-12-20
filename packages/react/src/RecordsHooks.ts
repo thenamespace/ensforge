@@ -62,6 +62,20 @@ export const useAvatar = (
 ): ReadResult<string | null, EnsforgeError.EnsforgeError> => useRead(RecordsReads.getAvatar, options, config)
 
 /**
+ * Reads a name's header (ENSIP-18) as an image URL a browser loads, resolved as an avatar is: `null` when it is not
+ * set.
+ *
+ * @see `Records.getHeader`
+ * @stability stable
+ * @category hooks
+ * @since 1.3.0
+ */
+export const useHeader = (
+  options: PromiseRecords.getHeader.Parameters | undefined,
+  config?: ReadConfig | undefined
+): ReadResult<string | null, EnsforgeError.EnsforgeError> => useRead(RecordsReads.getHeader, options, config)
+
+/**
  * Reads a selection of a name's records in one request. The result has exactly the selected fields.
  *
  * **Details**

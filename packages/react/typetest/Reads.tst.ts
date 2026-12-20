@@ -97,6 +97,7 @@ describe("Read definitions", () => {
     expect(RecordsReads.getText).type.toBe<ReadOf<typeof Records.getText>>()
     expect(RecordsReads.getContentHash).type.toBe<ReadOf<typeof Records.getContentHash>>()
     expect(RecordsReads.getAvatar).type.toBe<ReadOf<typeof Records.getAvatar>>()
+    expect(RecordsReads.getHeader).type.toBe<ReadOf<typeof Records.getHeader>>()
     expect(RegistrationReads.isAvailable).type.toBe<ReadOf<typeof Registration.isAvailable>>()
     expect(RegistrationReads.getPrice).type.toBe<ReadOf<typeof Registration.getPrice>>()
     expect(RegistrationReads.getRenewalPrice).type.toBe<ReadOf<typeof Registration.getRenewalPrice>>()

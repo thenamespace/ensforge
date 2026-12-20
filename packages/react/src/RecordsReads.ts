@@ -89,3 +89,18 @@ export const getContentHash: Read.Read<
  */
 export const getAvatar: Read.Read<PromiseRecords.getAvatar.Parameters, string | null, EnsforgeError.EnsforgeError> =
   Read.make({ key: "Records.getAvatar", run: Records.getAvatar })
+
+/**
+ * Reads the header image of a name as a URL a browser loads.
+ *
+ * **Details**
+ *
+ * The `Read` of `Records.getHeader` in `@ensforge/sdk/effect`, keyed by its span name,
+ * `"Records.getHeader"`.
+ *
+ * @stability stable
+ * @category constants
+ * @since 1.3.0
+ */
+export const getHeader: Read.Read<PromiseRecords.getHeader.Parameters, string | null, EnsforgeError.EnsforgeError> =
+  Read.make({ key: "Records.getHeader", run: Records.getHeader })
