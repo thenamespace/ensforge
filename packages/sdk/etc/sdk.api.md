@@ -2419,6 +2419,7 @@ import type { ChainError } from "./ChainError.ts";
 import type { ConfigError } from "./ConfigError.ts";
 import type { DnsError } from "./DnsError.ts";
 import type { GatewayError } from "./GatewayError.ts";
+import type { HcaError } from "./HcaError.ts";
 import type { IndexerError } from "./IndexerError.ts";
 import type { InputError } from "./InputError.ts";
 import type { MigrationError } from "./MigrationError.ts";
@@ -2452,7 +2453,7 @@ export declare const TypeId: "~@ensforge/sdk/EnsforgeError";
  * @category models
  * @since 1.3.0
  */
-export type EnsforgeError = AuthorizationError | ChainError | ConfigError | DnsError | GatewayError | IndexerError | InputError | MigrationError | NameError | PlanError | RegistrationError | ResolverError | WalletError;
+export type EnsforgeError = AuthorizationError | ChainError | ConfigError | DnsError | GatewayError | HcaError | IndexerError | InputError | MigrationError | NameError | PlanError | RegistrationError | ResolverError | WalletError;
 /**
  * The stable code of every reason, such as `"NAME_EXPIRED"`: what logs, analytics and documentation key on.
  *
@@ -2936,6 +2937,2028 @@ export declare class GatewayError extends GatewayError_base<{
  * @since 1.3.0
  */
 export declare const isGatewayError: (u: unknown) => u is GatewayError;
+export {};
+```
+
+## Hca.d.ts
+
+```ts
+import * as Schema from "effect/Schema";
+import { type Address } from "viem";
+import type * as ChainError from "./ChainError.ts";
+import type * as ConfigError from "./ConfigError.ts";
+import type * as Ensforge from "./Ensforge.ts";
+import type * as HcaError from "./HcaError.ts";
+import type * as HcaExecutor from "./HcaExecutor.ts";
+import type * as HcaSession from "./HcaSession.ts";
+import type * as InputError from "./InputError.ts";
+import { type RunOptions } from "./internal/run.ts";
+import type * as Plan from "./Plan.ts";
+import type * as WalletError from "./WalletError.ts";
+import type * as Write from "./Write.ts";
+/**
+ * A check an existing HCA fails, which makes it unsafe to use.
+ *
+ * **Details**
+ *
+ * - `address-mismatch`: the address is not the one the HCA factory derives for the owner.
+ * - `owner-unavailable`: the account reports no owner.
+ * - `owner-mismatch`: the account reports another owner than the one asked about.
+ * - `unknown-account`: its `accountId()` is not the standalone single-owner HCA's.
+ * - `untrusted-implementation`: the HCA's VerifiableFactory does not vouch for it, or it runs an implementation that
+ *   is neither the deployment's nor approved in the upgrade set.
+ * - `not-certified`: the factory does not certify the account's owner.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type Problem = "address-mismatch" | "owner-unavailable" | "owner-mismatch" | "unknown-account" | "untrusted-implementation" | "not-certified";
+declare const Account_base: Schema.Class<Account, Schema.Struct<{
+    readonly address: Schema.refine<`0x${string}`, Schema.String>;
+    /** The owner the account reports, or the owner asked about for an undeployed one. */
+    readonly owner: Schema.NullOr<Schema.refine<`0x${string}`, Schema.String>>;
+    readonly deployed: Schema.Boolean;
+    /** The owner the HCA factory certifies for the account. */
+    readonly authorizedOwner: Schema.NullOr<Schema.refine<`0x${string}`, Schema.String>>;
+    /** The account's `accountId()`. */
+    readonly accountId: Schema.NullOr<Schema.String>;
+    /** The implementation the HCA's VerifiableFactory vouches for. */
+    readonly implementation: Schema.NullOr<Schema.refine<`0x${string}`, Schema.String>>;
+    /** The implementation the deployment's HCAs start with. */
+    readonly initialImplementation: Schema.refine<`0x${string}`, Schema.String>;
+    /** The nonce sessions are signed against; revoking sessions increments it. */
+    readonly sessionNonce: Schema.BigInt;
+    /** The set of implementations HCAs may upgrade to. */
+    readonly upgradeSet: Schema.refine<`0x${string}`, Schema.String>;
+    readonly problems: Schema.$Array<Schema.Literals<readonly ["address-mismatch", "owner-unavailable", "owner-mismatch", "unknown-account", "untrusted-implementation", "not-certified"]>>;
+}>, {}>;
+/**
+ * An HCA, deployed or predicted, and what its checks found.
+ *
+ * **Details**
+ *
+ * A Schema class: apps can store it and send it between processes. An undeployed account has `deployed: false`,
+ * no `implementation`, and a session nonce of `0n`. `problems` is empty for an account that is safe to use.
+ *
+ * **Example** (An undeployed account)
+ *
+ * ```ts import.meta.vitest
+ * import { Hca } from "@ensforge/sdk"
+ *
+ * const account = new Hca.Account({
+ *   address: "0x7694Dd1EE285ac26BbB8610D69b0187810197ad8",
+ *   owner: "0xd4BAA6F3a5DfD5Cb45C7c7238b0aaE2538812539",
+ *   deployed: false,
+ *   authorizedOwner: null,
+ *   accountId: null,
+ *   implementation: null,
+ *   initialImplementation: "0x116F462FA078ec0009e9b25DCd60309E70aaC4F4",
+ *   sessionNonce: 0n,
+ *   upgradeSet: "0x85E115F5b43c72e2BA4419a9A95e325dB18431c2",
+ *   problems: []
+ * })
+ *
+ * account.deployed // => false
+ * ```
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export declare class Account extends Account_base {
+}
+/**
+ * Types of `Hca.get`.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+export declare namespace get {
+    /**
+     * Which HCA to read: by `address`, or `owner`'s. Without either, the client's account's HCA.
+     *
+     * **Details**
+     *
+     * With both, the account at `address` is checked against `owner`.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    type Parameters = Ensforge.Ensforge.BlockOptions & {
+        readonly address?: Address | undefined;
+        readonly owner?: Address | undefined;
+    };
+    /**
+     * What the HCA reads fail with.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    type ErrorType = HcaError.HcaError | InputError.InputError | WalletError.WalletError | ConfigError.ConfigError | ChainError.ChainError;
+}
+/**
+ * Reads an HCA: its owner, implementation, session nonce, and the problems its checks find.
+ *
+ * **Details**
+ *
+ * Reads only: an account with problems is returned with them. Use `Hca.verify` to fail instead. The account's
+ * implementation is the one its VerifiableFactory vouches for, never what the account reports itself.
+ *
+ * **Example** (Reading the signer's HCA)
+ *
+ * ```ts
+ * import { Ensforge, Hca } from "@ensforge/sdk"
+ * import { mainnet } from "viem/chains"
+ *
+ * const ens = Ensforge.make({ chain: mainnet, wallet: walletClient })
+ * const account = await Hca.get(ens)
+ * console.log(account.address, account.deployed, account.problems)
+ * ```
+ *
+ * @stability stable
+ * @category reading
+ * @since 1.3.0
+ */
+export declare const get: (ens: Ensforge.Ensforge, options?: get.Parameters & RunOptions) => Promise<Account>;
+/**
+ * Reads an HCA like `Hca.get`, and fails with `HcaError` (`HcaNotVerified`) when its checks find a problem.
+ *
+ * **Example** (Using an HCA only once it is verified)
+ *
+ * ```ts
+ * import { Ensforge, Hca } from "@ensforge/sdk"
+ * import { mainnet } from "viem/chains"
+ *
+ * const ens = Ensforge.make({ chain: mainnet })
+ * const account = await Hca.verify(ens, { owner: "0xd4BAA6F3a5DfD5Cb45C7c7238b0aaE2538812539" })
+ * ```
+ *
+ * @stability stable
+ * @category reading
+ * @since 1.3.0
+ */
+export declare const verify: (ens: Ensforge.Ensforge, options?: get.Parameters & RunOptions) => Promise<Account>;
+/**
+ * Types of `Hca.predictAddress`.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+export declare namespace predictAddress {
+    /**
+     * Whose HCA: `owner`, or the client's account.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    interface Parameters {
+        readonly owner?: Address | undefined;
+    }
+}
+/**
+ * The address of an owner's HCA, deployed or not.
+ *
+ * **Details**
+ *
+ * Computed without reading the chain: the CREATE2 address of the proxy the HCA factory deploys through its own
+ * VerifiableFactory (`Deployments.V2.verifiableFactories.hcas`), which is not always the deployment's general one.
+ *
+ * **Example** (Predicting an owner's HCA)
+ *
+ * ```ts
+ * import { Ensforge, Hca } from "@ensforge/sdk"
+ * import { mainnet } from "viem/chains"
+ *
+ * const ens = Ensforge.make({ chain: mainnet })
+ * const address = await Hca.predictAddress(ens, { owner: "0xd4BAA6F3a5DfD5Cb45C7c7238b0aaE2538812539" })
+ * ```
+ *
+ * @stability stable
+ * @category reading
+ * @since 1.3.0
+ */
+export declare const predictAddress: (ens: Ensforge.Ensforge, options?: predictAddress.Parameters & RunOptions) => Promise<Address>;
+/**
+ * The HCA's ERC-4337 deposit on the EntryPoint, in wei: what pays for its UserOperations when no paymaster does.
+ *
+ * **Details**
+ *
+ * The EntryPoint holds deposits for any address, so an HCA that is not deployed yet can have one.
+ *
+ * **Example** (Reading the signer's HCA deposit)
+ *
+ * ```ts
+ * import { Ensforge, Hca } from "@ensforge/sdk"
+ * import { mainnet } from "viem/chains"
+ *
+ * const ens = Ensforge.make({ chain: mainnet, wallet: walletClient })
+ * const deposit = await Hca.getDeposit(ens)
+ * ```
+ *
+ * @stability stable
+ * @category reading
+ * @since 1.3.0
+ */
+export declare const getDeposit: (ens: Ensforge.Ensforge, options?: get.Parameters & RunOptions) => Promise<bigint>;
+/**
+ * Types of `Hca.getUpgrade`.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+export declare namespace getUpgrade {
+    /**
+     * The HCA, and the implementation it would upgrade to.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    type Parameters = get.Parameters & {
+        readonly implementation: Address;
+    };
+    /**
+     * Whether the HCA can upgrade.
+     *
+     * **Details**
+     *
+     * `reason` is `"approved"` when it can, `"not-approved"` when the upgrade set does not approve the implementation
+     * or the implementation does not accept the current one, `"same"` when the HCA runs it already, and `null` when the
+     * HCA is not deployed.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    interface Value {
+        readonly allowed: boolean;
+        /** The implementation the HCA runs now. */
+        readonly current: Address | null;
+        readonly reason: "approved" | "not-approved" | "same" | null;
+    }
+}
+/**
+ * Whether an HCA can upgrade to an implementation, as `Hca.upgrade` checks it.
+ *
+ * **Example** (Checking an upgrade)
+ *
+ * ```ts
+ * import { Ensforge, Hca } from "@ensforge/sdk"
+ * import { mainnet } from "viem/chains"
+ *
+ * const ens = Ensforge.make({ chain: mainnet, wallet: walletClient })
+ * const { allowed, reason } = await Hca.getUpgrade(ens, { implementation: "0x116F462FA078ec0009e9b25DCd60309E70aaC4F4" })
+ * ```
+ *
+ * @stability stable
+ * @category reading
+ * @since 1.3.0
+ */
+export declare const getUpgrade: (ens: Ensforge.Ensforge, options: getUpgrade.Parameters & RunOptions) => Promise<getUpgrade.Value>;
+/**
+ * Types of `Hca.route`.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+export declare namespace route {
+    /**
+     * How the route sends a write as the owner's HCA.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    interface Options {
+        /** Tried in order; the first whose capabilities fit the write sends it. `[HcaExecutor.owner()]` by default. */
+        readonly executors?: ReadonlyArray<HcaExecutor.HcaExecutor<any>> | undefined;
+        /** Signs executions with a session key instead of the owner. */
+        readonly session?: HcaSession.Session | undefined;
+        /**
+         * `"auto"` moves what the HCA lacks from the owner first; `"none"` fails when it lacks it. `{ deadline }` is
+         * `"auto"` with the seconds an ERC-2612 permit stays valid (3600 by default). `"auto"` by default.
+         */
+        readonly funding?: "auto" | "none" | {
+            readonly deadline?: number | undefined;
+        } | undefined;
+    }
+}
+/**
+ * A route that sends a write's calls as the signer's HCA: `Write.send(ens, write, { via: Hca.route() })`.
+ *
+ * **Details**
+ *
+ * - Routes are never implicit: a write goes through the HCA only when `via` names this route.
+ * - The first executor whose capabilities fit sends each execution. `HcaExecutor.owner()`, the default, has the owner
+ *   send `executeByOwner` transactions. An undeployed HCA is deployed first.
+ * - With `funding: "auto"`, a write that spends tokens from the HCA asks the owner for an ERC-2612 permit while it
+ *   prepares, so the tokens move with the first execution.
+ * - The route's error type includes the errors of the executors passed.
+ *
+ * **Example** (Setting records as the HCA)
+ *
+ * ```ts
+ * import { Ensforge, Hca, Records, Write } from "@ensforge/sdk"
+ * import { mainnet } from "viem/chains"
+ *
+ * const ens = Ensforge.make({ chain: mainnet, wallet: walletClient })
+ * await Write.send(ens, Records.set({ name: "nick.eth", texts: { url: "https://ens.domains" } }), {
+ *   via: Hca.route()
+ * })
+ * ```
+ *
+ * @stability stable
+ * @category routes
+ * @since 1.3.0
+ */
+export declare function route<E>(options: route.Options & {
+    readonly executors: ReadonlyArray<HcaExecutor.HcaExecutor<E>>;
+}): Write.Write.Via<HcaError.HcaError | E>;
+export declare function route(options?: route.Options): Write.Write.Via<HcaError.HcaError>;
+/**
+ * Types of `Hca.execute`.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+export declare namespace execute {
+    /**
+     * The calls the HCA makes, in order, atomically.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    interface Options {
+        readonly calls: ReadonlyArray<Plan.Call>;
+    }
+}
+/**
+ * Makes arbitrary calls from the HCA, in order and atomically.
+ *
+ * **Details**
+ *
+ * Sent through `Hca.route()` unless the send passes another `via`. The HCA makes plain calls only: it never
+ * delegatecalls.
+ *
+ * **Example** (Sending ETH from the HCA)
+ *
+ * ```ts import.meta.vitest
+ * import { Hca } from "@ensforge/sdk"
+ *
+ * const write = Hca.execute({
+ *   calls: [{ to: "0xd4BAA6F3a5DfD5Cb45C7c7238b0aaE2538812539", data: "0x", value: 1n }]
+ * })
+ *
+ * write.operation // => "Hca.execute"
+ * ```
+ *
+ * @stability stable
+ * @category writing
+ * @since 1.3.0
+ */
+export declare const execute: (options: execute.Options) => Write.Write<void, HcaError.HcaError>;
+/**
+ * Deploys the signer's HCA through the HCA factory, and returns its address.
+ *
+ * **Details**
+ *
+ * The signer sends the factory's `deploy`, which returns the existing HCA when it is deployed already. Routes and
+ * session revocation deploy an undeployed HCA themselves.
+ *
+ * **Example** (Deploying the signer's HCA)
+ *
+ * ```ts import.meta.vitest
+ * import { Hca } from "@ensforge/sdk"
+ *
+ * Hca.deploy().operation // => "Hca.deploy"
+ * ```
+ *
+ * @stability stable
+ * @category writing
+ * @since 1.3.0
+ */
+export declare const deploy: () => Write.Write<{
+    readonly address: Address;
+}, HcaError.HcaError>;
+/**
+ * Types of `Hca.upgrade`.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+export declare namespace upgrade {
+    /**
+     * The implementation to upgrade to.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    interface Options {
+        readonly implementation: Address;
+    }
+}
+/**
+ * Upgrades the signer's HCA to an implementation the upgrade set approves.
+ *
+ * **Details**
+ *
+ * Fails with `HcaError` (`HcaUpgradeNotAllowed`) before anything is sent when `Hca.getUpgrade` refuses it or the
+ * HCA is not deployed.
+ *
+ * **Example** (Upgrading the signer's HCA)
+ *
+ * ```ts import.meta.vitest
+ * import { Hca } from "@ensforge/sdk"
+ *
+ * Hca.upgrade({ implementation: "0x116F462FA078ec0009e9b25DCd60309E70aaC4F4" }).operation // => "Hca.upgrade"
+ * ```
+ *
+ * @stability stable
+ * @category writing
+ * @since 1.3.0
+ */
+export declare const upgrade: (options: upgrade.Options) => Write.Write<void, HcaError.HcaError | InputError.InputError>;
+/**
+ * Types of `Hca.addDeposit`.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+export declare namespace addDeposit {
+    /**
+     * The wei to deposit, and for which HCA: `address`, or the signer's.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    interface Options {
+        readonly amount: bigint;
+        readonly address?: Address | undefined;
+    }
+}
+/**
+ * Adds to an HCA's deposit on the ERC-4337 EntryPoint, from the signer.
+ *
+ * **Details**
+ *
+ * Works for an HCA that is not deployed yet.
+ *
+ * **Example** (Funding the signer's HCA deposit)
+ *
+ * ```ts import.meta.vitest
+ * import { Hca } from "@ensforge/sdk"
+ *
+ * Hca.addDeposit({ amount: 10n ** 16n }).operation // => "Hca.addDeposit"
+ * ```
+ *
+ * @stability stable
+ * @category writing
+ * @since 1.3.0
+ */
+export declare const addDeposit: (options: addDeposit.Options) => Write.Write<void, HcaError.HcaError>;
+/**
+ * Types of `Hca.withdrawDeposit`.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+export declare namespace withdrawDeposit {
+    /**
+     * Where the wei goes, and how much.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    interface Options {
+        readonly to: Address;
+        readonly amount: bigint;
+    }
+}
+/**
+ * Withdraws from the signer's HCA deposit on the ERC-4337 EntryPoint.
+ *
+ * **Details**
+ *
+ * Only the HCA itself can withdraw, so the owner sends it as an `executeByOwner` call. An HCA that is not deployed
+ * yet is deployed first.
+ *
+ * **Example** (Withdrawing the deposit to the owner)
+ *
+ * ```ts import.meta.vitest
+ * import { Hca } from "@ensforge/sdk"
+ *
+ * const write = Hca.withdrawDeposit({ to: "0xd4BAA6F3a5DfD5Cb45C7c7238b0aaE2538812539", amount: 10n ** 16n })
+ *
+ * write.operation // => "Hca.withdrawDeposit"
+ * ```
+ *
+ * @stability stable
+ * @category writing
+ * @since 1.3.0
+ */
+export declare const withdrawDeposit: (options: withdrawDeposit.Options) => Write.Write<void, HcaError.HcaError>;
+export {};
+```
+
+## HcaError.d.ts
+
+```ts
+import type { Address } from "viem";
+import type * as EnsforgeError from "./EnsforgeError.ts";
+import type * as Hca from "./Hca.ts";
+import * as internal from "./internal/errors/ensforgeError.ts";
+import type * as Plan from "./Plan.ts";
+declare const TypeId: "~@ensforge/sdk/HcaError";
+declare const HcaUnavailable_base: new <A extends Record<string, any> = {}>(args: import("effect/Types").VoidIfEmpty<{ readonly [P in keyof A as P extends "_tag" ? never : P]: A[P]; }>) => import("effect/Cause").YieldableError & {
+    readonly _tag: "HcaUnavailable";
+} & Readonly<A>;
+/**
+ * The deployment has no HCA contracts, or the client's chain has no ENS deployment with them.
+ *
+ * **Details**
+ *
+ * Code `HCA_UNAVAILABLE`. Retrying fails the same way. Also raised when the factory refuses to deploy the
+ * deployment's HCA implementation because its governance withdrew the approval.
+ *
+ * @stability stable
+ * @category errors
+ * @since 1.3.0
+ */
+export declare class HcaUnavailable extends HcaUnavailable_base<EnsforgeError.ReasonFields & {
+    readonly chainId: number;
+}> {
+    readonly code = "HCA_UNAVAILABLE";
+    readonly isRetryable: boolean;
+    readonly hint: string;
+    get message(): string;
+}
+declare const HcaNotVerified_base: new <A extends Record<string, any> = {}>(args: import("effect/Types").VoidIfEmpty<{ readonly [P in keyof A as P extends "_tag" ? never : P]: A[P]; }>) => import("effect/Cause").YieldableError & {
+    readonly _tag: "HcaNotVerified";
+} & Readonly<A>;
+/**
+ * The HCA fails the checks that make it safe to use: `problems` lists each.
+ *
+ * **Details**
+ *
+ * Code `HCA_NOT_VERIFIED`. Retrying fails the same way. `Hca.get` reads the same problems without failing. A
+ * deployment the factory cannot initialize (contracts-v2 #508, `VerifiableFactory.InitializationFailed`) fails with it
+ * too, without an address.
+ *
+ * @stability stable
+ * @category errors
+ * @since 1.3.0
+ */
+export declare class HcaNotVerified extends HcaNotVerified_base<EnsforgeError.ReasonFields & {
+    /** The account, unless a deployment failed before it existed. */
+    readonly address?: Address | undefined;
+    readonly problems: ReadonlyArray<Hca.Problem>;
+}> {
+    readonly code = "HCA_NOT_VERIFIED";
+    readonly isRetryable: boolean;
+    readonly hint: string;
+    get message(): string;
+}
+declare const HcaExecutorUnsupported_base: new <A extends Record<string, any> = {}>(args: import("effect/Types").VoidIfEmpty<{ readonly [P in keyof A as P extends "_tag" ? never : P]: A[P]; }>) => import("effect/Cause").YieldableError & {
+    readonly _tag: "HcaExecutorUnsupported";
+} & Readonly<A>;
+/**
+ * None of the route's executors can carry the write: it needs what `needs` lists.
+ *
+ * **Details**
+ *
+ * Code `HCA_EXECUTOR_UNSUPPORTED`. Retrying fails the same way. `executors` lists the ids of the executors tried.
+ *
+ * @stability stable
+ * @category errors
+ * @since 1.3.0
+ */
+export declare class HcaExecutorUnsupported extends HcaExecutorUnsupported_base<EnsforgeError.ReasonFields & {
+    readonly needs: ReadonlyArray<"sessions" | "sponsorship" | "deploys" | "send">;
+    readonly executors: ReadonlyArray<string>;
+}> {
+    readonly code = "HCA_EXECUTOR_UNSUPPORTED";
+    readonly isRetryable: boolean;
+    readonly hint: string;
+    get message(): string;
+}
+declare const HcaActionNotAllowed_base: new <A extends Record<string, any> = {}>(args: import("effect/Types").VoidIfEmpty<{ readonly [P in keyof A as P extends "_tag" ? never : P]: A[P]; }>) => import("effect/Cause").YieldableError & {
+    readonly _tag: "HcaActionNotAllowed";
+} & Readonly<A>;
+/**
+ * The session's policy refuses a call, so the validator would reject the execution.
+ *
+ * **Details**
+ *
+ * Code `HCA_ACTION_NOT_ALLOWED`. Retrying fails the same way. `call` is the refused call, when one is.
+ *
+ * @stability stable
+ * @category errors
+ * @since 1.3.0
+ */
+export declare class HcaActionNotAllowed extends HcaActionNotAllowed_base<EnsforgeError.ReasonFields & {
+    readonly call?: Plan.Call | undefined;
+}> {
+    readonly code = "HCA_ACTION_NOT_ALLOWED";
+    readonly isRetryable: boolean;
+    readonly hint: string;
+    get message(): string;
+}
+declare const HcaSessionInvalid_base: new <A extends Record<string, any> = {}>(args: import("effect/Types").VoidIfEmpty<{ readonly [P in keyof A as P extends "_tag" ? never : P]: A[P]; }>) => import("effect/Cause").YieldableError & {
+    readonly _tag: "HcaSessionInvalid";
+} & Readonly<A>;
+/**
+ * The session cannot be used: `problem` says why.
+ *
+ * **Details**
+ *
+ * Code `HCA_SESSION_INVALID`. Retrying fails the same way.
+ *
+ * - `chain`: it was signed for another chain.
+ * - `expired`: its `validUntil` has passed.
+ * - `revoked`: the HCA's session nonce moved past it.
+ * - `signing-domain`: it was signed under the other EIP-712 domain than the deployment's validator checks.
+ * - `account`: it belongs to another HCA than the route's.
+ *
+ * @stability stable
+ * @category errors
+ * @since 1.3.0
+ */
+export declare class HcaSessionInvalid extends HcaSessionInvalid_base<EnsforgeError.ReasonFields & {
+    readonly problem: "chain" | "expired" | "revoked" | "signing-domain" | "account";
+}> {
+    readonly code = "HCA_SESSION_INVALID";
+    readonly isRetryable: boolean;
+    readonly hint: string;
+    get message(): string;
+}
+declare const HcaBundlerRejected_base: new <A extends Record<string, any> = {}>(args: import("effect/Types").VoidIfEmpty<{ readonly [P in keyof A as P extends "_tag" ? never : P]: A[P]; }>) => import("effect/Cause").YieldableError & {
+    readonly _tag: "HcaBundlerRejected";
+} & Readonly<A>;
+/**
+ * The bundler refused the UserOperation.
+ *
+ * **Details**
+ *
+ * Code `HCA_BUNDLER_REJECTED`. Retrying can succeed once the bundler's conditions (gas prices, nonces) change.
+ *
+ * @stability stable
+ * @category errors
+ * @since 1.3.0
+ */
+export declare class HcaBundlerRejected extends HcaBundlerRejected_base<EnsforgeError.ReasonFields> {
+    readonly code = "HCA_BUNDLER_REJECTED";
+    readonly isRetryable: boolean;
+    readonly hint: string;
+    get message(): string;
+}
+declare const HcaPaymasterRejected_base: new <A extends Record<string, any> = {}>(args: import("effect/Types").VoidIfEmpty<{ readonly [P in keyof A as P extends "_tag" ? never : P]: A[P]; }>) => import("effect/Cause").YieldableError & {
+    readonly _tag: "HcaPaymasterRejected";
+} & Readonly<A>;
+/**
+ * The paymaster refused to sponsor the execution.
+ *
+ * **Details**
+ *
+ * Code `HCA_PAYMASTER_REJECTED`. Retrying fails the same way until the paymaster's policy allows it.
+ *
+ * @stability stable
+ * @category errors
+ * @since 1.3.0
+ */
+export declare class HcaPaymasterRejected extends HcaPaymasterRejected_base<EnsforgeError.ReasonFields> {
+    readonly code = "HCA_PAYMASTER_REJECTED";
+    readonly isRetryable: boolean;
+    readonly hint: string;
+    get message(): string;
+}
+declare const HcaExecutionFailed_base: new <A extends Record<string, any> = {}>(args: import("effect/Types").VoidIfEmpty<{ readonly [P in keyof A as P extends "_tag" ? never : P]: A[P]; }>) => import("effect/Cause").YieldableError & {
+    readonly _tag: "HcaExecutionFailed";
+} & Readonly<A>;
+/**
+ * An execution through `executor` failed: it reverted, or a custom executor rejected with a foreign error.
+ *
+ * **Details**
+ *
+ * Code `HCA_EXECUTION_FAILED`. Retrying fails the same way unless the cause was transient.
+ *
+ * @stability stable
+ * @category errors
+ * @since 1.3.0
+ */
+export declare class HcaExecutionFailed extends HcaExecutionFailed_base<EnsforgeError.ReasonFields & {
+    readonly executor: string;
+}> {
+    readonly code = "HCA_EXECUTION_FAILED";
+    readonly isRetryable: boolean;
+    readonly hint: string;
+    get message(): string;
+}
+declare const HcaExecutionTimeout_base: new <A extends Record<string, any> = {}>(args: import("effect/Types").VoidIfEmpty<{ readonly [P in keyof A as P extends "_tag" ? never : P]: A[P]; }>) => import("effect/Cause").YieldableError & {
+    readonly _tag: "HcaExecutionTimeout";
+} & Readonly<A>;
+/**
+ * An execution through `executor` stayed pending past its timeout. `reference` is the UserOperation hash or intent
+ * id to look it up by.
+ *
+ * **Details**
+ *
+ * Code `HCA_EXECUTION_TIMEOUT`. The execution may still land: check `reference` before sending again.
+ *
+ * @stability stable
+ * @category errors
+ * @since 1.3.0
+ */
+export declare class HcaExecutionTimeout extends HcaExecutionTimeout_base<EnsforgeError.ReasonFields & {
+    readonly executor: string;
+    readonly reference: string;
+}> {
+    readonly code = "HCA_EXECUTION_TIMEOUT";
+    readonly isRetryable: boolean;
+    readonly hint: string;
+    get message(): string;
+}
+declare const HcaUpgradeNotAllowed_base: new <A extends Record<string, any> = {}>(args: import("effect/Types").VoidIfEmpty<{ readonly [P in keyof A as P extends "_tag" ? never : P]: A[P]; }>) => import("effect/Cause").YieldableError & {
+    readonly _tag: "HcaUpgradeNotAllowed";
+} & Readonly<A>;
+/**
+ * The HCA cannot upgrade to `implementation`: the upgrade set does not approve it (or it does not accept the
+ * current implementation), or the HCA runs it already.
+ *
+ * **Details**
+ *
+ * Code `HCA_UPGRADE_NOT_ALLOWED`. Retrying fails the same way. `Hca.getUpgrade` reads the same answer.
+ *
+ * @stability stable
+ * @category errors
+ * @since 1.3.0
+ */
+export declare class HcaUpgradeNotAllowed extends HcaUpgradeNotAllowed_base<EnsforgeError.ReasonFields & {
+    readonly implementation: Address;
+    readonly reason: "not-approved" | "same";
+}> {
+    readonly code = "HCA_UPGRADE_NOT_ALLOWED";
+    readonly isRetryable: boolean;
+    readonly hint: string;
+    get message(): string;
+}
+declare const HcaSdkUnsupported_base: new <A extends Record<string, any> = {}>(args: import("effect/Types").VoidIfEmpty<{ readonly [P in keyof A as P extends "_tag" ? never : P]: A[P]; }>) => import("effect/Cause").YieldableError & {
+    readonly _tag: "HcaSdkUnsupported";
+} & Readonly<A>;
+/**
+ * The Rhinestone SDK the app passed is not the version the executor needs: it derives another account address.
+ *
+ * **Details**
+ *
+ * Code `HCA_SDK_UNSUPPORTED`. Retrying fails the same way. The executor needs `@rhinestone/sdk@1.22.0` with the ENS
+ * app's patch.
+ *
+ * @stability stable
+ * @category errors
+ * @since 1.3.0
+ */
+export declare class HcaSdkUnsupported extends HcaSdkUnsupported_base<EnsforgeError.ReasonFields> {
+    readonly code = "HCA_SDK_UNSUPPORTED";
+    readonly isRetryable: boolean;
+    readonly hint: string;
+    get message(): string;
+}
+declare const HcaRouteRejected_base: new <A extends Record<string, any> = {}>(args: import("effect/Types").VoidIfEmpty<{ readonly [P in keyof A as P extends "_tag" ? never : P]: A[P]; }>) => import("effect/Cause").YieldableError & {
+    readonly _tag: "HcaRouteRejected";
+} & Readonly<A>;
+/**
+ * The orchestrator's route breaks the request or the session's refund caps: `violations` lists each.
+ *
+ * **Details**
+ *
+ * Code `HCA_ROUTE_REJECTED`. Nothing was signed. Retrying asks for a new route, which may comply.
+ *
+ * @stability stable
+ * @category errors
+ * @since 1.3.0
+ */
+export declare class HcaRouteRejected extends HcaRouteRejected_base<EnsforgeError.ReasonFields & {
+    readonly violations: ReadonlyArray<string>;
+}> {
+    readonly code = "HCA_ROUTE_REJECTED";
+    readonly isRetryable: boolean;
+    readonly hint: string;
+    get message(): string;
+}
+/**
+ * The reason behind an `HcaError`.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type Reason = HcaUnavailable | HcaNotVerified | HcaExecutorUnsupported | HcaActionNotAllowed | HcaSessionInvalid | HcaBundlerRejected | HcaPaymasterRejected | HcaExecutionFailed | HcaExecutionTimeout | HcaUpgradeNotAllowed | HcaSdkUnsupported | HcaRouteRejected;
+declare const HcaError_base: new <A extends Record<string, any> = {}>(args: import("effect/Types").VoidIfEmpty<{ readonly [P in keyof A as P extends "_tag" ? never : P]: A[P]; }>) => import("effect/Cause").YieldableError & {
+    readonly _tag: "HcaError";
+} & Readonly<A>;
+/**
+ * A hidden contract account (HCA) could not be read, verified or used, or an execution through it failed.
+ *
+ * **Details**
+ *
+ * `reason` says which failure it is. Narrow on `reason._tag` (or `code`), or use `Effect.catchReason` in the Effect
+ * API. The context fields say where it happened, when known.
+ *
+ * **Example** (An HCA with problems)
+ *
+ * ```ts import.meta.vitest
+ * import { HcaError } from "@ensforge/sdk"
+ *
+ * const error = new HcaError.HcaError({
+ *   reason: new HcaError.HcaNotVerified({
+ *     address: "0x7694Dd1EE285ac26BbB8610D69b0187810197ad8",
+ *     problems: ["owner-mismatch"]
+ *   })
+ * })
+ *
+ * error.code // => "HCA_NOT_VERIFIED"
+ * ```
+ *
+ * @stability stable
+ * @category errors
+ * @since 1.3.0
+ */
+export declare class HcaError extends HcaError_base<{
+    readonly reason: Reason;
+} & EnsforgeError.Context> implements EnsforgeError.Fields {
+    readonly [TypeId]: typeof TypeId;
+    readonly [internal.TypeId]: typeof internal.TypeId;
+    readonly cause: Reason;
+    get code(): Reason["code"];
+    get hint(): string;
+    get isRetryable(): boolean;
+    get shortMessage(): string;
+    get details(): string | undefined;
+    get docsPath(): string;
+    get docsUrl(): string;
+    get metaMessages(): ReadonlyArray<string>;
+    get version(): string;
+    get message(): string;
+}
+/**
+ * Checks whether a value is an `HcaError`, from any copy of the package.
+ *
+ * @stability stable
+ * @category guards
+ * @since 1.3.0
+ */
+export declare const isHcaError: (u: unknown) => u is HcaError;
+export {};
+```
+
+## HcaExecutor.d.ts
+
+```ts
+/**
+ * HCA executors: how `Hca.route` runs the executions of an HCA, from the owner's wallet, through an ERC-4337 bundler,
+ * through Rhinestone, or through an executor of your own.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+import type * as Inspectable from "effect/Inspectable";
+import type * as Pipeable from "effect/Pipeable";
+import type * as Types from "effect/Types";
+import type { Account, Address, Hex, TypedDataDefinition } from "viem";
+import type * as HcaError from "./HcaError.ts";
+import type * as HcaSession from "./HcaSession.ts";
+import type * as Plan from "./Plan.ts";
+import type * as Write from "./Write.ts";
+declare const TypeId: "~@ensforge/sdk/HcaExecutor";
+/**
+ * Runs the executions of an HCA for `Hca.route`, failing with `E`. Pass executors in `Hca.route({ executors })`:
+ * the route uses the first whose capabilities fit the write.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export interface HcaExecutor<out E = never> extends Pipeable.Pipeable, Inspectable.Inspectable {
+    readonly [TypeId]: {
+        readonly _E: Types.Covariant<E>;
+    };
+    /** Names the executor in plans, progress references and errors, such as `"bundler"`. */
+    readonly id: string;
+    readonly capabilities: HcaExecutor.Capabilities;
+}
+/**
+ * Types of `HcaExecutor`.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+export declare namespace HcaExecutor {
+    /**
+     * What an executor can do beyond running the owner's executions.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    interface Capabilities {
+        /** Runs executions a session key signed (`Hca.route({ session })`), without an owner prompt. */
+        readonly sessions: boolean;
+        /** Runs without the owner holding native gas. */
+        readonly sponsorship: boolean;
+        /** Deploys the HCA with its first execution, so the route adds no deployment transaction. */
+        readonly deploys: boolean;
+    }
+    /**
+     * One execution the route asks an executor to run: calls from the HCA, authorized by its owner or by `session`.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    interface Request {
+        readonly chainId: number;
+        readonly hca: Address;
+        readonly owner: Address;
+        /** Whether the HCA has code when the execution runs; the first execution of an undeployed HCA deploys it. */
+        readonly deployed: boolean;
+        /** The calls the HCA makes, in order. Funding calls the route added come first. */
+        readonly calls: ReadonlyArray<Plan.Call>;
+        readonly session?: HcaSession.Session | undefined;
+        /** What the execution does, for a progress display. */
+        readonly description: string;
+        /** Calls that fund the execution, when an executor quotes before the route adds them. */
+        readonly setup?: ReadonlyArray<Plan.Call> | undefined;
+    }
+    /**
+     * The gas refund an executor quotes for an execution: what the HCA pays the relayer, in a token.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    interface QuotedRefund {
+        readonly token: Address;
+        /** Token units per unit of gas, scaled by 1e18. */
+        readonly exchangeRate: bigint;
+        /** Gas added to the measured gas when the refund is computed. */
+        readonly gasOverhead: bigint;
+        /** The most the relayer may take. */
+        readonly amount: bigint;
+    }
+    /**
+     * The failures of executor `X`.
+     *
+     * @stability stable
+     * @category type-level
+     * @since 1.3.0
+     */
+    type Error<X> = X extends HcaExecutor<infer E> ? E : never;
+}
+/**
+ * Checks whether a value is an HCA executor.
+ *
+ * @stability stable
+ * @category guards
+ * @since 1.3.0
+ */
+export declare const isHcaExecutor: (u: unknown) => u is HcaExecutor<unknown>;
+/**
+ * The owner's wallet sends each execution as an `executeByOwner` transaction. The default executor of `Hca.route`.
+ *
+ * **Details**
+ *
+ * - The owner pays gas, and sends the calls' value with them.
+ * - An undeployed HCA is deployed by a factory call in the route's setup step.
+ * - No sessions and no sponsorship.
+ *
+ * **Example** (Explicitly)
+ *
+ * ```ts import.meta.vitest
+ * import { Hca, HcaExecutor } from "@ensforge/sdk"
+ *
+ * const via = Hca.route({ executors: [HcaExecutor.owner()] })
+ *
+ * via.id // => "hca"
+ * HcaExecutor.owner().capabilities.sessions // => false
+ * ```
+ *
+ * @stability stable
+ * @category executors
+ * @since 1.3.0
+ */
+export declare const owner: () => HcaExecutor<never>;
+/**
+ * Runs executions as owner-signed ERC-4337 UserOperations on EntryPoint v0.7 through any bundler, sponsored by an
+ * ERC-7677 paymaster when `paymaster` is set.
+ *
+ * **Details**
+ *
+ * - The owner signs each UserOperation (`personal_sign` over its hash) instead of sending a transaction. Without a
+ *   paymaster the HCA pays gas from its EntryPoint deposit or balance.
+ * - The first operation deploys the HCA through its factory.
+ * - No sessions: a write with `session` needs an executor with sessions.
+ * - A UserOperation pending longer than `timeout` fails with `HcaError` `HcaExecutionTimeout`. The bundler refusing
+ *   it fails with `HcaBundlerRejected`, and the paymaster refusing to sponsor it with `HcaPaymasterRejected`.
+ * - The executor loads `viem/account-abstraction`; apps that never call it never bundle it.
+ *
+ * **Example** (Sponsored by the bundler's paymaster)
+ *
+ * ```ts import.meta.vitest
+ * import { Hca, HcaExecutor } from "@ensforge/sdk"
+ *
+ * const url = "https://bundler.example/rpc"
+ * const executor = HcaExecutor.bundler({ url, paymaster: url })
+ * const via = Hca.route({ executors: [executor] })
+ *
+ * executor.capabilities.sponsorship // => true
+ * via.id // => "hca"
+ * ```
+ *
+ * @stability stable
+ * @category executors
+ * @since 1.3.0
+ */
+export declare const bundler: (options: bundler.Options) => HcaExecutor<never>;
+/**
+ * Types of `HcaExecutor.bundler`.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+export declare namespace bundler {
+    /**
+     * Where `HcaExecutor.bundler` sends UserOperations.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    interface Options {
+        /** The bundler's JSON-RPC URL; it must serve EntryPoint v0.7. */
+        readonly url: string;
+        /** The ERC-7677 paymaster that sponsors the UserOperations, often the bundler's own URL. */
+        readonly paymaster?: string | undefined;
+        /** The paymaster's context, such as a sponsorship policy id. */
+        readonly paymasterContext?: Readonly<Record<string, unknown>> | undefined;
+        /** Names the executor; `"bundler"` by default. */
+        readonly id?: string | undefined;
+        /** Milliseconds a UserOperation may stay pending; 180 000 by default. */
+        readonly timeout?: number | undefined;
+    }
+}
+/**
+ * `HcaExecutor.bundler` on Pimlico's hosted bundler and paymaster, on the write's chain.
+ *
+ * **Details**
+ *
+ * - Gas prices come from Pimlico (`pimlico_getUserOperationGasPrice`).
+ * - `sponsor: true` sends UserOperations through Pimlico's paymaster, under `sponsorshipPolicyId` when set.
+ *
+ * **Example** (Sponsored)
+ *
+ * ```ts import.meta.vitest
+ * import { Hca, HcaExecutor } from "@ensforge/sdk"
+ *
+ * const executor = HcaExecutor.pimlico({ apiKey: "pim_…", sponsor: true })
+ *
+ * executor.id // => "pimlico"
+ * executor.capabilities.sponsorship // => true
+ * ```
+ *
+ * @stability stable
+ * @category executors
+ * @since 1.3.0
+ */
+export declare const pimlico: (options: pimlico.Options) => HcaExecutor<never>;
+/**
+ * Types of `HcaExecutor.pimlico`.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+export declare namespace pimlico {
+    /**
+     * Pimlico's credentials and sponsorship.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    interface Options {
+        readonly apiKey: string;
+        /** Sponsor UserOperations with Pimlico's paymaster; `false` by default. */
+        readonly sponsor?: boolean | undefined;
+        readonly sponsorshipPolicyId?: string | undefined;
+    }
+}
+/**
+ * Runs executions as Rhinestone intents through the app's Rhinestone SDK: owner-signed, or prompt-free with an HCA
+ * session (`Hca.route({ session })`). Fees are paid by the HCA in a token, or sponsored.
+ *
+ * **When to use**
+ *
+ * Use to run prompt-free registrations and record updates with a session (`HcaSession.authorize`), or sponsored and
+ * stablecoin-paid executions.
+ *
+ * **Details**
+ *
+ * - SDK requirement: `@rhinestone/sdk@1.22.0` with the ENS app's patch, which adds the standalone HCA account
+ *   (`ens-standalone-1.1.0`). Apply the patch in the app with pnpm `patchedDependencies`. ensforge does not depend on
+ *   the SDK; pass the instance as `sdk`.
+ * - The SDK must derive the HCA's own address. A stock SDK derives another account and fails with `HcaError`
+ *   `HcaSdkUnsupported`, before anything is signed.
+ * - The owner is `ownerAccount`, else the wallet's account; a browser wallet signs through the wallet.
+ * - Session executions need `sessionSigner`, the session key's account. A session's approval and terms travel with
+ *   each intent, and the HCA's validator checks them on chain.
+ * - The orchestrator's route is checked before signing. An owner-signed intent must run exactly the requested calls
+ *   from the HCA, on this chain, with a refund within `maxRefund`. A session's refund must stay within its caps.
+ *   Otherwise the send fails with `HcaRouteRejected`, listing the violations.
+ * - `sponsored` is `false` by default: the HCA pays each execution's fee in `feeToken` (default: the session's refund
+ *   token, else the deployment's USDC). A session pays only in its refund token (`HcaActionNotAllowed`).
+ * - `quote` prices each execution from its route; `quoteRefund` sizes a session's refund caps
+ *   (`HcaSession.authorize({ executor })`).
+ * - Status follows the intent until its fill transaction is known.
+ *
+ * **Example** (Session executions)
+ *
+ * ```ts import.meta.vitest
+ * import { Hca, HcaExecutor, type HcaSession } from "@ensforge/sdk"
+ * import type { Account } from "viem"
+ *
+ * // `sdk` is the app's `@rhinestone/sdk@1.22.0` instance, with the ENS patch.
+ * const viaSession = (sdk: HcaExecutor.RhinestoneSdk, sessionSigner: Account, session: HcaSession.Session) =>
+ *   Hca.route({ executors: [HcaExecutor.rhinestone({ sdk, sessionSigner })], session })
+ *
+ * typeof viaSession // => "function"
+ * ```
+ *
+ * **Example** (Owner-signed, sponsored)
+ *
+ * ```ts import.meta.vitest
+ * import { Hca, HcaExecutor } from "@ensforge/sdk"
+ *
+ * const viaSponsored = (sdk: HcaExecutor.RhinestoneSdk) =>
+ *   Hca.route({ executors: [HcaExecutor.rhinestone({ sdk, sponsored: true })] })
+ *
+ * typeof viaSponsored // => "function"
+ * ```
+ *
+ * @stability stable
+ * @category executors
+ * @since 1.3.0
+ */
+export declare const rhinestone: (options: rhinestone.Options) => HcaExecutor<never>;
+/**
+ * Types of `HcaExecutor.rhinestone`.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+export declare namespace rhinestone {
+    /**
+     * The SDK, signers and fee terms of `HcaExecutor.rhinestone`.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    interface Options {
+        /** A Rhinestone SDK instance with standalone HCA support, created by the app. */
+        readonly sdk: RhinestoneSdk;
+        /** The session key's signer, for session executions. */
+        readonly sessionSigner?: Account | undefined;
+        /** The HCA owner's signer for owner-signed intents; the wallet's account by default. */
+        readonly ownerAccount?: Account | undefined;
+        /** Ask the orchestrator to sponsor fees; `false` by default. Needs a Rhinestone project that sponsors gas. */
+        readonly sponsored?: boolean | undefined;
+        /** The token the HCA pays fees in; the session's refund token, else the deployment's USDC, by default. */
+        readonly feeToken?: Address | undefined;
+        /**
+         * Ceilings on an owner-signed intent's refund; a route above them is not signed. Sessions use their own caps.
+         * By default the widest a session can have: 20e9 per gas, 100M gas of overhead and 100 USDC.
+         */
+        readonly maxRefund?: {
+            readonly exchangeRate?: bigint | undefined;
+            readonly gasOverhead?: bigint | undefined;
+            readonly amount?: bigint | undefined;
+        } | undefined;
+    }
+}
+/**
+ * The parts of a Rhinestone SDK instance `HcaExecutor.rhinestone` uses, structurally, so ensforge never depends on
+ * the SDK.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export interface RhinestoneSdk {
+    readonly createAccount: (config: unknown) => PromiseLike<RhinestoneAccount>;
+    readonly getIntentStatus: (id: bigint) => PromiseLike<{
+        readonly status: string;
+        readonly fill?: {
+            readonly hash?: Hex | undefined;
+        } | undefined;
+    }>;
+}
+/**
+ * A Rhinestone SDK account, as `RhinestoneSdk.createAccount` returns it.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export interface RhinestoneAccount {
+    readonly getAddress: () => Address;
+    readonly prepareTransaction: (transaction: unknown) => PromiseLike<unknown>;
+    readonly signTransaction: (prepared: unknown) => PromiseLike<unknown>;
+    readonly submitTransaction: (signed: unknown) => PromiseLike<{
+        readonly id: bigint | string;
+    }>;
+    /** The typed data the owner signs for a prepared transaction; checked against the route when present. */
+    readonly getTransactionMessages?: ((prepared: unknown) => {
+        readonly origin: ReadonlyArray<TypedDataDefinition>;
+        readonly destination: TypedDataDefinition;
+    }) | undefined;
+}
+/**
+ * Makes an executor from Promise functions: another bundler SDK, a relayer, or a service of your own.
+ *
+ * **Details**
+ *
+ * - `send` runs one execution and returns a reference; `status` reports where that reference is. Return
+ *   `{ status: "failed" }` without hashes for an execution that never landed: the write can send it again.
+ * - `quote` returns the fees an execution costs, shown on the plan; `quoteRefund` sizes a session's refund caps
+ *   (`HcaSession.authorize({ executor })`).
+ * - Without `send`, the owner's wallet sends the executions, as `HcaExecutor.owner()` does.
+ * - A rejection that is an ensforge error passes through. Anything else becomes `HcaError` `HcaExecutionFailed`,
+ *   with the rejection as its `cause`.
+ *
+ * **Example** (A relayer)
+ *
+ * ```ts import.meta.vitest
+ * import { HcaExecutor } from "@ensforge/sdk"
+ *
+ * const relayer = HcaExecutor.make({
+ *   id: "relayer",
+ *   capabilities: { sessions: false, sponsorship: true, deploys: false },
+ *   send: async (request) => `${request.hca}:${request.calls.length}`,
+ *   status: async () => ({ status: "pending" })
+ * })
+ *
+ * relayer.id // => "relayer"
+ * ```
+ *
+ * @stability stable
+ * @category constructors
+ * @since 1.3.0
+ */
+export declare const make: (options: make.Options) => HcaExecutor<HcaError.HcaError>;
+/**
+ * Types of `HcaExecutor.make`.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+export declare namespace make {
+    /**
+     * The members of an executor made with `HcaExecutor.make`, each returning a Promise.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    interface Options {
+        readonly id: string;
+        readonly capabilities: HcaExecutor.Capabilities;
+        readonly send?: ((request: HcaExecutor.Request, context: Write.Write.Via.Context) => Promise<string>) | undefined;
+        readonly status?: ((reference: string, context: Write.Write.Via.Context) => Promise<Write.Write.Via.Status>) | undefined;
+        readonly quote?: ((request: HcaExecutor.Request, context: Write.Write.Via.Context) => Promise<ReadonlyArray<Plan.Fee>>) | undefined;
+        readonly quoteRefund?: ((request: HcaExecutor.Request, context: Write.Write.Via.Context) => Promise<HcaExecutor.QuotedRefund | undefined>) | undefined;
+    }
+}
+export {};
+```
+
+## HcaGovernance.d.ts
+
+```ts
+/**
+ * Governance of the HCA contracts: which implementations the HCA factory deploys, which the upgrade set lets HCAs
+ * upgrade to, who holds the upgrade set's roles, and who owns the factory.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+import type * as ContractRoles from "@ensforge/contracts/Roles";
+import type { Address } from "viem";
+import type * as AuthorizationError from "./AuthorizationError.ts";
+import type * as ChainError from "./ChainError.ts";
+import type * as ConfigError from "./ConfigError.ts";
+import type * as Ensforge from "./Ensforge.ts";
+import type * as HcaError from "./HcaError.ts";
+import type * as InputError from "./InputError.ts";
+import { type RunOptions } from "./internal/run.ts";
+import type * as WalletError from "./WalletError.ts";
+import type * as Write from "./Write.ts";
+/**
+ * A role of the HCA upgrade set: `approve` adds and removes upgrade targets, `canName` names contracts, and each
+ * `…Admin` role grants and revokes its role.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type Role = ContractRoles.AddressSetRole;
+/**
+ * Upgrade set roles: names, or a bitmap of `Roles.addressSet` from `@ensforge/contracts`.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type Roles = ReadonlyArray<Role> | bigint;
+/**
+ * Types of `HcaGovernance.get`.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+export declare namespace get {
+    /**
+     * An implementation to read the approvals of, besides the factory's owner.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    type Parameters = Ensforge.Ensforge.BlockOptions & {
+        readonly implementation?: Address | undefined;
+    };
+    /**
+     * The factory's owner and the upgrade set, and with `implementation`, whether the factory deploys it and the
+     * upgrade set lets HCAs upgrade to it.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    interface Value {
+        readonly owner: Address;
+        readonly upgradeSet: Address;
+        readonly deploymentApproved?: boolean | undefined;
+        readonly upgradeApproved?: boolean | undefined;
+    }
+    /**
+     * What `HcaGovernance.get` fails with.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    type ErrorType = HcaError.HcaError | InputError.InputError | ConfigError.ConfigError | ChainError.ChainError;
+}
+/**
+ * Reads who governs the HCA contracts, and an implementation's approvals.
+ *
+ * **Example** (Reading an implementation's approvals)
+ *
+ * ```ts
+ * import { Ensforge, HcaGovernance } from "@ensforge/sdk"
+ * import { mainnet } from "viem/chains"
+ *
+ * const ens = Ensforge.make({ chain: mainnet })
+ * const { owner, deploymentApproved, upgradeApproved } = await HcaGovernance.get(ens, {
+ *   implementation: "0x116F462FA078ec0009e9b25DCd60309E70aaC4F4"
+ * })
+ * ```
+ *
+ * @stability stable
+ * @category reading
+ * @since 1.3.0
+ */
+export declare const get: (ens: Ensforge.Ensforge, options?: get.Parameters & RunOptions) => Promise<get.Value>;
+/**
+ * What planning a governance write fails with.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type ErrorType = HcaError.HcaError | AuthorizationError.AuthorizationError | InputError.InputError | WalletError.WalletError;
+/**
+ * Types of `HcaGovernance.setDeploymentApproval`.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+export declare namespace setDeploymentApproval {
+    /**
+     * The implementation, and whether the factory may deploy new HCAs with it.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    interface Options {
+        readonly implementation: Address;
+        readonly approved: boolean;
+    }
+}
+/**
+ * Approves an implementation for new HCAs, or withdraws the approval. Only the factory's owner can.
+ *
+ * **Details**
+ *
+ * Withdrawing it stops new deployments only: deployed HCAs keep running it. Fails with `AuthorizationError`
+ * (`NotOwner`) before anything is sent when the signer does not own the factory.
+ *
+ * **Example** (Approving an implementation)
+ *
+ * ```ts import.meta.vitest
+ * import { HcaGovernance } from "@ensforge/sdk"
+ *
+ * const write = HcaGovernance.setDeploymentApproval({
+ *   implementation: "0x116F462FA078ec0009e9b25DCd60309E70aaC4F4",
+ *   approved: true
+ * })
+ *
+ * write.operation // => "HcaGovernance.setDeploymentApproval"
+ * ```
+ *
+ * @stability stable
+ * @category writing
+ * @since 1.3.0
+ */
+export declare const setDeploymentApproval: (options: setDeploymentApproval.Options) => Write.Write<void, ErrorType>;
+/**
+ * Types of `HcaGovernance.setUpgradeApproval`.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+export declare namespace setUpgradeApproval {
+    /**
+     * The implementation, and whether HCAs may upgrade to it.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    interface Options {
+        readonly implementation: Address;
+        readonly approved: boolean;
+    }
+}
+/**
+ * Adds an implementation to the upgrade set, or removes it. Needs the upgrade set's `approve` role.
+ *
+ * **Details**
+ *
+ * Fails with `AuthorizationError` (`MissingRoles`) without the role, and with `InputError` (`InvalidArgument`) when
+ * the set holds the implementation as asked already.
+ *
+ * **Example** (Approving an upgrade target)
+ *
+ * ```ts import.meta.vitest
+ * import { HcaGovernance } from "@ensforge/sdk"
+ *
+ * const write = HcaGovernance.setUpgradeApproval({
+ *   implementation: "0x116F462FA078ec0009e9b25DCd60309E70aaC4F4",
+ *   approved: true
+ * })
+ *
+ * write.operation // => "HcaGovernance.setUpgradeApproval"
+ * ```
+ *
+ * @stability stable
+ * @category writing
+ * @since 1.3.0
+ */
+export declare const setUpgradeApproval: (options: setUpgradeApproval.Options) => Write.Write<void, ErrorType>;
+/**
+ * Types of `HcaGovernance.grantRoles`.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+export declare namespace grantRoles {
+    /**
+     * The account that gets the roles, and the roles.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    interface Options {
+        readonly grantee: Address;
+        readonly roles: Roles;
+    }
+}
+/**
+ * Grants upgrade set roles. Granting a role needs its admin role.
+ *
+ * **Details**
+ *
+ * Fails with `AuthorizationError` (`CannotGrantRoles`) when the signer lacks an admin role, and with `InputError`
+ * (`InvalidRoles`) for roles the upgrade set does not have.
+ *
+ * **Example** (Letting an account approve upgrade targets)
+ *
+ * ```ts import.meta.vitest
+ * import { HcaGovernance } from "@ensforge/sdk"
+ *
+ * const write = HcaGovernance.grantRoles({
+ *   grantee: "0xd4BAA6F3a5DfD5Cb45C7c7238b0aaE2538812539",
+ *   roles: ["approve"]
+ * })
+ *
+ * write.operation // => "HcaGovernance.grantRoles"
+ * ```
+ *
+ * @stability stable
+ * @category writing
+ * @since 1.3.0
+ */
+export declare const grantRoles: (options: grantRoles.Options) => Write.Write<void, ErrorType>;
+/**
+ * Types of `HcaGovernance.revokeRoles`.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+export declare namespace revokeRoles {
+    /**
+     * The account that loses the roles, and the roles.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    interface Options {
+        readonly holder: Address;
+        readonly roles: Roles;
+    }
+}
+/**
+ * Revokes upgrade set roles. Revoking a role needs its admin role.
+ *
+ * **Details**
+ *
+ * Fails with `AuthorizationError` (`CannotGrantRoles`) when the signer lacks an admin role.
+ *
+ * **Example** (Taking the approve role back)
+ *
+ * ```ts import.meta.vitest
+ * import { HcaGovernance } from "@ensforge/sdk"
+ *
+ * const write = HcaGovernance.revokeRoles({
+ *   holder: "0xd4BAA6F3a5DfD5Cb45C7c7238b0aaE2538812539",
+ *   roles: ["approve"]
+ * })
+ *
+ * write.operation // => "HcaGovernance.revokeRoles"
+ * ```
+ *
+ * @stability stable
+ * @category writing
+ * @since 1.3.0
+ */
+export declare const revokeRoles: (options: revokeRoles.Options) => Write.Write<void, ErrorType>;
+/**
+ * Types of `HcaGovernance.transfer`.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+export declare namespace transfer {
+    /**
+     * The factory's new owner.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    interface Options {
+        readonly newOwner: Address;
+    }
+}
+/**
+ * Transfers the HCA factory to a new owner, who then governs deployments. Only the factory's owner can.
+ *
+ * **Example** (Handing the factory on)
+ *
+ * ```ts import.meta.vitest
+ * import { HcaGovernance } from "@ensforge/sdk"
+ *
+ * const write = HcaGovernance.transfer({ newOwner: "0xd4BAA6F3a5DfD5Cb45C7c7238b0aaE2538812539" })
+ *
+ * write.operation // => "HcaGovernance.transfer"
+ * ```
+ *
+ * @stability stable
+ * @category writing
+ * @since 1.3.0
+ */
+export declare const transfer: (options: transfer.Options) => Write.Write<void, ErrorType>;
+/**
+ * Leaves the HCA factory without an owner: nobody can approve or withdraw implementations again. Only the factory's
+ * owner can.
+ *
+ * **Example** (Renouncing the factory)
+ *
+ * ```ts import.meta.vitest
+ * import { HcaGovernance } from "@ensforge/sdk"
+ *
+ * HcaGovernance.renounce().operation // => "HcaGovernance.renounce"
+ * ```
+ *
+ * @stability stable
+ * @category writing
+ * @since 1.3.0
+ */
+export declare const renounce: () => Write.Write<void, ErrorType>;
+```
+
+## HcaSession.d.ts
+
+```ts
+import * as Schema from "effect/Schema";
+import { type Address } from "viem";
+import type * as ChainError from "./ChainError.ts";
+import type * as ConfigError from "./ConfigError.ts";
+import type * as Ensforge from "./Ensforge.ts";
+import type * as HcaError from "./HcaError.ts";
+import type * as HcaExecutor from "./HcaExecutor.ts";
+import * as InputError from "./InputError.ts";
+import { type RunOptions } from "./internal/run.ts";
+import type * as Plan from "./Plan.ts";
+import type * as WalletError from "./WalletError.ts";
+import type * as Write from "./Write.ts";
+/**
+ * The EIP-712 domain a session approval is signed under, by its deployment capability name.
+ *
+ * **Details**
+ *
+ * - `smart-session`: Rhinestone's `SmartSessionEmissary` domain, used by the contracts-v2 v1.0.1 validator (mainnet).
+ * - `hca`: the `ENS HCA Authorization` domain of the contracts-v2 v2.0.2 validator (Sepolia).
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type SigningDomain = "smart-session" | "hca";
+declare const Terms_base: Schema.Class<Terms, Schema.Struct<{
+    readonly validUntil: Schema.Number;
+    readonly sessionNonce: Schema.BigInt;
+    readonly resolver: Schema.refine<`0x${string}`, Schema.String>;
+    readonly refundToken: Schema.refine<`0x${string}`, Schema.String>;
+    readonly maxRefundExchangeRate: Schema.BigInt;
+    readonly maxRefundGasOverhead: Schema.BigInt;
+    readonly maxRefundAmount: Schema.BigInt;
+}>, {}>;
+/**
+ * The limits a session approval binds besides its key and its account: its expiry, the HCA's session nonce, the one
+ * resolver it may deploy and write, and the gas refund an executor may take.
+ *
+ * **Details**
+ *
+ * - `validUntil` is in Unix seconds, compared with the block timestamp.
+ * - `sessionNonce` is the HCA's when the session was approved. `HcaSession.revokeAll` increments it, which revokes the
+ *   session.
+ * - The refund caps bound what an intent executor charges the HCA: base units of `refundToken` per ETH, gas added to
+ *   the measured gas, and the most per execution.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export declare class Terms extends Terms_base {
+}
+declare const Session_base: Schema.Class<Session, Schema.Struct<{
+    readonly chainId: Schema.Number;
+    readonly hca: Schema.refine<`0x${string}`, Schema.String>;
+    readonly owner: Schema.refine<`0x${string}`, Schema.String>;
+    readonly sessionKey: Schema.refine<`0x${string}`, Schema.String>;
+    readonly terms: typeof Terms;
+    readonly permissionId: Schema.refine<`0x${string}`, Schema.String>;
+    readonly sessionDigest: Schema.refine<`0x${string}`, Schema.String>;
+    readonly chains: Schema.$Array<Schema.Struct<{
+        readonly chainId: Schema.Number;
+        readonly sessionDigest: Schema.refine<`0x${string}`, Schema.String>;
+    }>>;
+    readonly ownerSignature: Schema.refine<`0x${string}`, Schema.String>;
+    readonly signingDomain: Schema.Literals<readonly ["smart-session", "hca"]>;
+}>, {}>;
+/**
+ * A session the HCA owner approved: a key that may send executions of the HCA within the session policy.
+ *
+ * **Details**
+ *
+ * - A Schema class. Store it and send it to the session key holder with `HcaSession.toJson`. It holds no secret: the
+ *   session key itself stays with the app.
+ * - `signingDomain` names the domain `ownerSignature` was signed under. A session signed under another deployment's
+ *   domain is refused there (`HcaSession.getStatus` says `"signing-domain"`).
+ * - `chains` lists every chain and session digest the owner signed, this chain first.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export declare class Session extends Session_base {
+}
+/**
+ * Writes a session as JSON, bigints as decimal strings, for `HcaSession.fromJson` to read back.
+ *
+ * **Example** (Storing a session and reading it back)
+ *
+ * ```ts import.meta.vitest
+ * import { HcaSession } from "@ensforge/sdk"
+ *
+ * const session = new HcaSession.Session({
+ *   chainId: 1,
+ *   hca: "0x7694Dd1EE285ac26BbB8610D69b0187810197ad8",
+ *   owner: "0xd4BAA6F3a5DfD5Cb45C7c7238b0aaE2538812539",
+ *   sessionKey: "0x0000000000000000000000000000000000000001",
+ *   terms: new HcaSession.Terms({
+ *     validUntil: 1_800_000_000,
+ *     sessionNonce: 0n,
+ *     resolver: "0x04B48A429040bD220157E7A4b1CB46579A1F4750",
+ *     refundToken: "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+ *     maxRefundExchangeRate: 20_000_000_000n,
+ *     maxRefundGasOverhead: 500_000n,
+ *     maxRefundAmount: 100_000_000n
+ *   }),
+ *   permissionId: "0x01",
+ *   sessionDigest: "0x02",
+ *   chains: [{ chainId: 1, sessionDigest: "0x02" }],
+ *   ownerSignature: "0x03",
+ *   signingDomain: "smart-session"
+ * })
+ *
+ * const text = HcaSession.toJson(session)
+ * const read = HcaSession.fromJson(text)
+ *
+ * read.terms.maxRefundAmount // => 100_000_000n
+ * read instanceof HcaSession.Session // => true
+ * ```
+ *
+ * @stability stable
+ * @category encoding
+ * @since 1.3.0
+ */
+export declare const toJson: (session: Session) => string;
+/**
+ * Reads a session `HcaSession.toJson` wrote, checking its shape.
+ *
+ * **Details**
+ *
+ * Throws `InputError` (`InvalidArgument`) when the text is not a session.
+ *
+ * @stability stable
+ * @category encoding
+ * @since 1.3.0
+ */
+export declare const fromJson: (text: string) => Session;
+/**
+ * Types of `HcaSession.authorize`.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+export declare namespace authorize {
+    /**
+     * The session to approve.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    interface Options {
+        /** The session key's address. The key itself stays with the app. */
+        readonly sessionKey: Address;
+        /** Unix seconds after which the session is invalid. */
+        readonly validUntil: number;
+        /** The one resolver the session may deploy and write records to. The HCA's shared resolver by default. */
+        readonly resolver?: Address | undefined;
+        /**
+         * The gas refund an executor may take. The token defaults to the executor's quoted one, then the deployment's
+         * USDC. The caps default to the ENS app's: $20k per ETH, 100 USDC per execution, and four times the executor's
+         * quoted gas overhead, between 500k and 100M gas.
+         */
+        readonly refund?: {
+            readonly token?: Address | undefined;
+            readonly maxExchangeRate?: bigint | undefined;
+            readonly maxGasOverhead?: bigint | undefined;
+            readonly maxAmount?: bigint | undefined;
+        } | undefined;
+        /** The executor whose `quoteRefund` sizes the gas overhead cap (M34). */
+        readonly executor?: HcaExecutor.HcaExecutor<any> | undefined;
+        /** The owner who signs: the client's account by default. */
+        readonly account?: Address | undefined;
+    }
+    /**
+     * What `HcaSession.authorize` fails with.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    type ErrorType = HcaError.HcaError | InputError.InputError | WalletError.WalletError | ChainError.ChainError | ConfigError.ConfigError;
+}
+/**
+ * The owner approves a session key for their HCA, and gets the session to store. Sends nothing.
+ *
+ * **Details**
+ *
+ * - The wallet signs one EIP-712 approval, under the session domain of the client's deployment.
+ * - The HCA may be undeployed: the session holds its predicted address and nonce `0`, and the first execution
+ *   deploys it.
+ * - Fails with `InputError` (`InvalidArgument`) when `validUntil` or a refund cap does not fit the validator's 48 or
+ *   96 bits, and when the deployment has no default refund token and none is given.
+ * - With `executor`, a failed `quoteRefund` fails the approval.
+ *
+ * **Example** (Approving a session key for an hour)
+ *
+ * ```ts
+ * import { Ensforge, HcaSession } from "@ensforge/sdk"
+ * import { mainnet } from "viem/chains"
+ *
+ * const ens = Ensforge.make({ chain: mainnet, wallet: walletClient })
+ * const session = await HcaSession.authorize(ens, {
+ *   sessionKey: "0x0000000000000000000000000000000000000001",
+ *   validUntil: Math.floor(Date.now() / 1000) + 3600
+ * })
+ * localStorage.setItem("session", HcaSession.toJson(session))
+ * ```
+ *
+ * @stability stable
+ * @category signing
+ * @since 1.3.0
+ */
+export declare const authorize: (ens: Ensforge.Ensforge, options: authorize.Options & RunOptions) => Promise<Session>;
+/**
+ * Types of `HcaSession.getStatus`.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+export declare namespace getStatus {
+    /**
+     * The session to check.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    interface Parameters {
+        readonly session: Session;
+    }
+    /**
+     * Why a session cannot be used.
+     *
+     * **Details**
+     *
+     * - `chain`: it was approved for another chain.
+     * - `expired`: `validUntil` has passed in chain time.
+     * - `revoked`: the HCA's session nonce moved on (`HcaSession.revokeAll`).
+     * - `signing-domain`: it was signed under the other session domain than this deployment's validator checks.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    type Problem = "chain" | "expired" | "revoked" | "signing-domain";
+    /**
+     * Whether the session can be used, and why not.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    interface Value {
+        readonly valid: boolean;
+        readonly problem: Problem | null;
+    }
+    /**
+     * What `HcaSession.getStatus` fails with.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    type ErrorType = HcaError.HcaError | ChainError.ChainError | ConfigError.ConfigError;
+}
+/**
+ * Reads whether a stored session can still authorize executions of its HCA on the client's chain.
+ *
+ * **Example** (Checking a stored session before using it)
+ *
+ * ```ts
+ * import { Ensforge, HcaSession } from "@ensforge/sdk"
+ * import { mainnet } from "viem/chains"
+ *
+ * const ens = Ensforge.make({ chain: mainnet })
+ * const session = HcaSession.fromJson(localStorage.getItem("session") ?? "")
+ * const { valid, problem } = await HcaSession.getStatus(ens, { session })
+ * ```
+ *
+ * @stability stable
+ * @category reading
+ * @since 1.3.0
+ */
+export declare const getStatus: (ens: Ensforge.Ensforge, options: getStatus.Parameters & RunOptions) => Promise<getStatus.Value>;
+/**
+ * Types of `HcaSession.checkCalls`.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+export declare namespace checkCalls {
+    /**
+     * The session and the calls its HCA would make.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    interface Parameters {
+        readonly session: Session;
+        readonly calls: ReadonlyArray<Plan.Call>;
+    }
+}
+/**
+ * Checks calls against the session policy the HCA validator enforces, before anything is signed.
+ *
+ * **Details**
+ *
+ * The policy allows, with no value: `commit` and `register` on the `.eth` registrar (to the owner, with the session's
+ * resolver and no subregistry), record setters on the session's resolver and its deployment, the owner's primary
+ * name, payment approvals to the registrar, and one pull of the refund token from the owner: a `permit` followed by
+ * a `transferFrom` of the same amount, next to an action. Anything else fails with `HcaError`
+ * (`HcaActionNotAllowed`), naming the call.
+ *
+ * **Example** (Checking a record write)
+ *
+ * ```ts
+ * import { Ensforge, HcaSession } from "@ensforge/sdk"
+ * import { mainnet } from "viem/chains"
+ *
+ * const ens = Ensforge.make({ chain: mainnet })
+ * await HcaSession.checkCalls(ens, { session, calls: plan.calls })
+ * ```
+ *
+ * @stability stable
+ * @category reading
+ * @since 1.3.0
+ */
+export declare const checkCalls: (ens: Ensforge.Ensforge, options: checkCalls.Parameters & RunOptions) => Promise<void>;
+/**
+ * Types of `HcaSession.revokeAll`.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+export declare namespace revokeAll {
+    /**
+     * What planning `HcaSession.revokeAll` fails with.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    type ErrorType = HcaError.HcaError | WalletError.WalletError;
+}
+/**
+ * Revokes every session of the signer's HCA by incrementing its session nonce.
+ *
+ * **Details**
+ *
+ * - The owner sends `revokeSessions()` itself, also when the write is sent through `Hca.route()`.
+ * - An undeployed HCA is deployed first, so sessions approved for its predicted address are revoked too.
+ *
+ * **Example** (Revoking every session)
+ *
+ * ```ts import.meta.vitest
+ * import { HcaSession } from "@ensforge/sdk"
+ *
+ * const write = HcaSession.revokeAll()
+ *
+ * write.operation // => "HcaSession.revokeAll"
+ * ```
+ *
+ * @stability stable
+ * @category writing
+ * @since 1.3.0
+ */
+export declare const revokeAll: () => Write.Write<void, revokeAll.ErrorType>;
 export {};
 ```
 
@@ -8532,12 +10555,14 @@ export interface Warning {
  *   them.
  * - `SUBNAMES_MIGRATE_SEPARATELY`: an emancipated wrapped subname is not recreated: its holder migrates it.
  * - `SUBNAME_EXPIRY_EXTENDED`: a recreated subname's NameWrapper expiry has passed, so it gets none on ENSv2.
+ * - `HCA_FUNDING`: tokens move from the owner's wallet to the HCA to pay for the write.
+ * - `HCA_WRAPPER_APPROVAL`: the HCA becomes the owner's NameWrapper operator, which lasts after the write.
  *
  * @stability stable
  * @category models
  * @since 1.3.0
  */
-export type WarningCode = "RECORDS_MAY_REMAIN" | "DEFAULT_PRIMARY_NAME_ETHEREUM_ONLY" | "PRIMARY_NAME_ROUTED_TO_SIGNER" | "RESOLVER_ROLES_PARTIAL" | "RESOLVER_SHARING_UNCHECKED" | "NAME_NORMALIZED" | "COMMITMENT_RECOMMITTED" | "NAME_ALREADY_RENEWED" | "WRAPPER_TOKEN_STRANDED" | "SUBNAMES_UNCHECKED" | "REGISTRY_PARENT_UNSET" | "REGISTRY_UPGRADE_AVAILABLE" | "ROLES_RETAINED" | "TRANSFER_UNSAFE" | "RECORD_CONTROL_RETAINED" | "ETH_ADDRESS_NOT_SET" | "TOKEN_ID_REGENERATED" | "ROLE_ADMIN_LOCKOUT" | "NOT_ATOMIC" | "RECORDS_AFTER_MIGRATION" | "RECORDS_FROM_CUSTOM_RESOLVER" | "RECORDS_NOT_COPIED" | "RECORDS_MAY_BE_INCOMPLETE" | "RECORDS_READ_ONLY" | "MANAGER_NOT_PRESERVED" | "SUBNAMES_NOT_RECREATED" | "SUBNAMES_MIGRATE_SEPARATELY" | "SUBNAME_EXPIRY_EXTENDED";
+export type WarningCode = "RECORDS_MAY_REMAIN" | "DEFAULT_PRIMARY_NAME_ETHEREUM_ONLY" | "PRIMARY_NAME_ROUTED_TO_SIGNER" | "RESOLVER_ROLES_PARTIAL" | "RESOLVER_SHARING_UNCHECKED" | "NAME_NORMALIZED" | "COMMITMENT_RECOMMITTED" | "NAME_ALREADY_RENEWED" | "WRAPPER_TOKEN_STRANDED" | "SUBNAMES_UNCHECKED" | "REGISTRY_PARENT_UNSET" | "REGISTRY_UPGRADE_AVAILABLE" | "ROLES_RETAINED" | "TRANSFER_UNSAFE" | "RECORD_CONTROL_RETAINED" | "ETH_ADDRESS_NOT_SET" | "TOKEN_ID_REGENERATED" | "ROLE_ADMIN_LOCKOUT" | "NOT_ATOMIC" | "RECORDS_AFTER_MIGRATION" | "RECORDS_FROM_CUSTOM_RESOLVER" | "RECORDS_NOT_COPIED" | "RECORDS_MAY_BE_INCOMPLETE" | "RECORDS_READ_ONLY" | "MANAGER_NOT_PRESERVED" | "SUBNAMES_NOT_RECREATED" | "SUBNAMES_MIGRATE_SEPARATELY" | "SUBNAME_EXPIRY_EXTENDED" | "HCA_FUNDING" | "HCA_WRAPPER_APPROVAL";
 /**
  * A cost of sending the plan, beyond the calls' own values.
  *
@@ -8561,7 +10586,8 @@ export interface Fee {
  * @since 1.3.0
  */
 export interface Deployment {
-    readonly contract: "resolver" | "registry";
+    /** `hca`: the signer's HCA, which `Hca.deploy` and HCA routes deploy. */
+    readonly contract: "resolver" | "registry" | "hca";
     readonly address: Address;
 }
 /**
@@ -14859,6 +16885,495 @@ export declare const decode: (options: Root.decode.Parameters) => Effect.Effect<
 export * from "../GatewayError.ts";
 ```
 
+## effect/Hca.d.ts
+
+```ts
+/**
+ * Hidden contract accounts (HCAs): the smart account ENS gives each owner. Read and verify an account, send any write
+ * as it with `Hca.route`, and deploy, upgrade and fund it. Reads are Effects that read the `Ensforge` service.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+import * as Effect from "effect/Effect";
+import type { Address } from "viem";
+import type * as EnsforgeError from "../EnsforgeError.ts";
+import * as Root from "../Hca.ts";
+import { Ensforge } from "./Ensforge.ts";
+/**
+ * A check an existing HCA fails; see `Hca.Problem` in the Promise API.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type Problem = Root.Problem;
+/**
+ * An HCA, deployed or predicted, and what its checks found; see `Hca.Account` in the Promise API.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export declare const Account: typeof Root.Account;
+/**
+ * An HCA, deployed or predicted, and what its checks found.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type Account = Root.Account;
+/**
+ * Reads an HCA: its owner, implementation, session nonce, and the problems its checks find.
+ *
+ * **Example** (Reading the signer's HCA)
+ *
+ * ```ts
+ * import { Hca } from "@ensforge/sdk/effect"
+ * import * as Effect from "effect/Effect"
+ *
+ * const program = Effect.gen(function*() {
+ *   const account = yield* Hca.get()
+ *   return account.problems
+ * })
+ * ```
+ *
+ * @stability stable
+ * @category reading
+ * @since 1.3.0
+ */
+export declare const get: (options?: Root.get.Parameters) => Effect.Effect<Root.Account, EnsforgeError.EnsforgeError, Ensforge>;
+/**
+ * Reads an HCA, and fails with `HcaError` (`HcaNotVerified`) when its checks find a problem.
+ *
+ * @stability stable
+ * @category reading
+ * @since 1.3.0
+ */
+export declare const verify: (options?: Root.get.Parameters) => Effect.Effect<Root.Account, EnsforgeError.EnsforgeError, Ensforge>;
+/**
+ * The address of an owner's HCA, deployed or not, from the HCA factory's own VerifiableFactory.
+ *
+ * @stability stable
+ * @category reading
+ * @since 1.3.0
+ */
+export declare const predictAddress: (options?: Root.predictAddress.Parameters) => Effect.Effect<Address, EnsforgeError.EnsforgeError, Ensforge>;
+/**
+ * The HCA's ERC-4337 deposit on the EntryPoint, in wei.
+ *
+ * @stability stable
+ * @category reading
+ * @since 1.3.0
+ */
+export declare const getDeposit: (options?: Root.get.Parameters) => Effect.Effect<bigint, EnsforgeError.EnsforgeError, Ensforge>;
+/**
+ * Whether an HCA can upgrade to an implementation, as `Hca.upgrade` checks it.
+ *
+ * @stability stable
+ * @category reading
+ * @since 1.3.0
+ */
+export declare const getUpgrade: (options: Root.getUpgrade.Parameters) => Effect.Effect<Root.getUpgrade.Value, EnsforgeError.EnsforgeError, Ensforge>;
+/**
+ * A route that sends a write's calls as the signer's HCA; see `Hca.route` in the Promise API.
+ *
+ * @stability stable
+ * @category routes
+ * @since 1.3.0
+ */
+export declare const route: typeof Root.route;
+/**
+ * Makes arbitrary calls from the HCA, in order and atomically; see `Hca.execute` in the Promise API.
+ *
+ * @stability stable
+ * @category writing
+ * @since 1.3.0
+ */
+export declare const execute: typeof Root.execute;
+/**
+ * Deploys the signer's HCA; see `Hca.deploy` in the Promise API.
+ *
+ * @stability stable
+ * @category writing
+ * @since 1.3.0
+ */
+export declare const deploy: typeof Root.deploy;
+/**
+ * Upgrades the signer's HCA; see `Hca.upgrade` in the Promise API.
+ *
+ * @stability stable
+ * @category writing
+ * @since 1.3.0
+ */
+export declare const upgrade: typeof Root.upgrade;
+/**
+ * Adds to an HCA's EntryPoint deposit; see `Hca.addDeposit` in the Promise API.
+ *
+ * @stability stable
+ * @category writing
+ * @since 1.3.0
+ */
+export declare const addDeposit: typeof Root.addDeposit;
+/**
+ * Withdraws from the signer's HCA deposit; see `Hca.withdrawDeposit` in the Promise API.
+ *
+ * @stability stable
+ * @category writing
+ * @since 1.3.0
+ */
+export declare const withdrawDeposit: typeof Root.withdrawDeposit;
+```
+
+## effect/HcaError.d.ts
+
+```ts
+/**
+ * Failures of hidden contract accounts (HCAs): a deployment without them, an account that fails its checks, an
+ * executor or session that cannot carry a write, and executions that fail or time out. The same classes and guards
+ * as the Promise API.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+export * from "../HcaError.ts";
+```
+
+## effect/HcaExecutor.d.ts
+
+```ts
+/**
+ * HCA executors: how `Hca.route` runs the executions of an HCA, with custom executors' members as Effects that read
+ * the `Ensforge` service.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+import * as Effect from "effect/Effect";
+import * as Root from "../HcaExecutor.ts";
+import type * as Plan from "../Plan.ts";
+import type * as Write from "../Write.ts";
+import { Ensforge } from "./Ensforge.ts";
+/**
+ * Runs the executions of an HCA for `Hca.route`; see `HcaExecutor.HcaExecutor` in the Promise API.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type HcaExecutor<E = never> = Root.HcaExecutor<E>;
+/**
+ * What an executor can do; see `HcaExecutor.HcaExecutor.Capabilities` in the Promise API.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type Capabilities = Root.HcaExecutor.Capabilities;
+/**
+ * One execution the route asks an executor to run; see `HcaExecutor.HcaExecutor.Request` in the Promise API.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type Request = Root.HcaExecutor.Request;
+/**
+ * The gas refund an executor quotes; see `HcaExecutor.HcaExecutor.QuotedRefund` in the Promise API.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type QuotedRefund = Root.HcaExecutor.QuotedRefund;
+/**
+ * Checks whether a value is an HCA executor.
+ *
+ * @stability stable
+ * @category guards
+ * @since 1.3.0
+ */
+export declare const isHcaExecutor: (u: unknown) => u is Root.HcaExecutor<unknown>;
+/**
+ * The owner's wallet sends each execution; see `HcaExecutor.owner` in the Promise API.
+ *
+ * @stability stable
+ * @category executors
+ * @since 1.3.0
+ */
+export declare const owner: () => Root.HcaExecutor<never>;
+/**
+ * Owner-signed ERC-4337 UserOperations through a bundler; see `HcaExecutor.bundler` in the Promise API.
+ *
+ * @stability stable
+ * @category executors
+ * @since 1.3.0
+ */
+export declare const bundler: (options: Root.bundler.Options) => Root.HcaExecutor<never>;
+/**
+ * Pimlico's hosted bundler and paymaster; see `HcaExecutor.pimlico` in the Promise API.
+ *
+ * @stability stable
+ * @category executors
+ * @since 1.3.0
+ */
+export declare const pimlico: (options: Root.pimlico.Options) => Root.HcaExecutor<never>;
+/**
+ * Rhinestone intents through the app's Rhinestone SDK; see `HcaExecutor.rhinestone` in the Promise API.
+ *
+ * @stability stable
+ * @category executors
+ * @since 1.3.0
+ */
+export declare const rhinestone: (options: Root.rhinestone.Options) => Root.HcaExecutor<never>;
+/**
+ * The members of an executor made with the Effect `HcaExecutor.make`, each an Effect that may read `Ensforge`.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export interface MakeOptions<E> {
+    readonly id: string;
+    readonly capabilities: Root.HcaExecutor.Capabilities;
+    readonly send?: ((request: Root.HcaExecutor.Request, context: Write.Write.Via.Context) => Effect.Effect<string, E, Ensforge>) | undefined;
+    readonly status?: ((reference: string, context: Write.Write.Via.Context) => Effect.Effect<Write.Write.Via.Status, E, Ensforge>) | undefined;
+    readonly quote?: ((request: Root.HcaExecutor.Request, context: Write.Write.Via.Context) => Effect.Effect<ReadonlyArray<Plan.Fee>, E, Ensforge>) | undefined;
+    readonly quoteRefund?: ((request: Root.HcaExecutor.Request, context: Write.Write.Via.Context) => Effect.Effect<Root.HcaExecutor.QuotedRefund | undefined, E, Ensforge>) | undefined;
+}
+/**
+ * Makes an executor whose members are Effects; see `HcaExecutor.make` in the Promise API for the rules executors
+ * follow. Routing through it adds its error type, `E`, to `Hca.route`'s and so to the send's errors.
+ *
+ * **Example** (A relayer with its own error)
+ *
+ * ```ts import.meta.vitest
+ * import { HcaExecutor } from "@ensforge/sdk/effect"
+ * import * as Data from "effect/Data"
+ * import * as Effect from "effect/Effect"
+ *
+ * class RelayerDown extends Data.TaggedError("RelayerDown") {}
+ *
+ * const relayer = HcaExecutor.make({
+ *   id: "relayer",
+ *   capabilities: { sessions: false, sponsorship: true, deploys: false },
+ *   send: () => Effect.fail(new RelayerDown())
+ * })
+ *
+ * relayer.id // => "relayer"
+ * ```
+ *
+ * @stability stable
+ * @category constructors
+ * @since 1.3.0
+ */
+export declare const make: <E = never>(options: MakeOptions<E>) => Root.HcaExecutor<E>;
+```
+
+## effect/HcaGovernance.d.ts
+
+```ts
+/**
+ * Governance of the HCA contracts: which implementations the HCA factory deploys, which the upgrade set lets HCAs
+ * upgrade to, who holds the upgrade set's roles, and who owns the factory. Reads are Effects that read the
+ * `Ensforge` service.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+import * as Effect from "effect/Effect";
+import type * as EnsforgeError from "../EnsforgeError.ts";
+import * as Root from "../HcaGovernance.ts";
+import { Ensforge } from "./Ensforge.ts";
+/**
+ * A role of the HCA upgrade set; see `HcaGovernance.Role` in the Promise API.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type Role = Root.Role;
+/**
+ * Upgrade set roles: names, or a bitmap; see `HcaGovernance.Roles` in the Promise API.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type Roles = Root.Roles;
+/**
+ * What planning a governance write fails with; see `HcaGovernance.ErrorType` in the Promise API.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type ErrorType = Root.ErrorType;
+/**
+ * Reads who governs the HCA contracts, and an implementation's approvals.
+ *
+ * @stability stable
+ * @category reading
+ * @since 1.3.0
+ */
+export declare const get: (options?: Root.get.Parameters) => Effect.Effect<Root.get.Value, EnsforgeError.EnsforgeError, Ensforge>;
+/**
+ * Approves an implementation for new HCAs, or withdraws the approval; see `HcaGovernance.setDeploymentApproval`.
+ *
+ * @stability stable
+ * @category writing
+ * @since 1.3.0
+ */
+export declare const setDeploymentApproval: typeof Root.setDeploymentApproval;
+/**
+ * Adds an implementation to the upgrade set, or removes it; see `HcaGovernance.setUpgradeApproval`.
+ *
+ * @stability stable
+ * @category writing
+ * @since 1.3.0
+ */
+export declare const setUpgradeApproval: typeof Root.setUpgradeApproval;
+/**
+ * Grants upgrade set roles; see `HcaGovernance.grantRoles` in the Promise API.
+ *
+ * @stability stable
+ * @category writing
+ * @since 1.3.0
+ */
+export declare const grantRoles: typeof Root.grantRoles;
+/**
+ * Revokes upgrade set roles; see `HcaGovernance.revokeRoles` in the Promise API.
+ *
+ * @stability stable
+ * @category writing
+ * @since 1.3.0
+ */
+export declare const revokeRoles: typeof Root.revokeRoles;
+/**
+ * Transfers the HCA factory to a new owner; see `HcaGovernance.transfer` in the Promise API.
+ *
+ * @stability stable
+ * @category writing
+ * @since 1.3.0
+ */
+export declare const transfer: typeof Root.transfer;
+/**
+ * Leaves the HCA factory without an owner; see `HcaGovernance.renounce` in the Promise API.
+ *
+ * @stability stable
+ * @category writing
+ * @since 1.3.0
+ */
+export declare const renounce: typeof Root.renounce;
+```
+
+## effect/HcaSession.d.ts
+
+```ts
+/**
+ * HCA sessions: the owner approves a session key once, and the key then sends executions of the HCA within a fixed
+ * policy, without further prompts. Reads and signing are Effects that read the `Ensforge` service.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+import * as Effect from "effect/Effect";
+import type * as EnsforgeError from "../EnsforgeError.ts";
+import * as Root from "../HcaSession.ts";
+import type * as InputError from "../InputError.ts";
+import { Ensforge } from "./Ensforge.ts";
+/**
+ * The EIP-712 domain a session approval is signed under; see `HcaSession.SigningDomain` in the Promise API.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type SigningDomain = Root.SigningDomain;
+/**
+ * The limits a session approval binds; see `HcaSession.Terms` in the Promise API.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export declare const Terms: typeof Root.Terms;
+/**
+ * The limits a session approval binds.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type Terms = Root.Terms;
+/**
+ * A session the HCA owner approved; see `HcaSession.Session` in the Promise API.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export declare const Session: typeof Root.Session;
+/**
+ * A session the HCA owner approved.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type Session = Root.Session;
+/**
+ * Writes a session as JSON; see `HcaSession.toJson` in the Promise API.
+ *
+ * @stability stable
+ * @category encoding
+ * @since 1.3.0
+ */
+export declare const toJson: (session: Root.Session) => string;
+/**
+ * Reads a session `HcaSession.toJson` wrote, failing with `InputError` (`InvalidArgument`) when the text is not one.
+ *
+ * @stability stable
+ * @category encoding
+ * @since 1.3.0
+ */
+export declare const fromJson: (text: string) => Effect.Effect<Root.Session, InputError.InputError>;
+/**
+ * The owner approves a session key for their HCA; see `HcaSession.authorize` in the Promise API.
+ *
+ * @stability stable
+ * @category signing
+ * @since 1.3.0
+ */
+export declare const authorize: (options: Root.authorize.Options) => Effect.Effect<Root.Session, EnsforgeError.EnsforgeError, Ensforge>;
+/**
+ * Reads whether a stored session can still be used; see `HcaSession.getStatus` in the Promise API.
+ *
+ * @stability stable
+ * @category reading
+ * @since 1.3.0
+ */
+export declare const getStatus: (options: Root.getStatus.Parameters) => Effect.Effect<Root.getStatus.Value, EnsforgeError.EnsforgeError, Ensforge>;
+/**
+ * Checks calls against the session policy; see `HcaSession.checkCalls` in the Promise API.
+ *
+ * @stability stable
+ * @category reading
+ * @since 1.3.0
+ */
+export declare const checkCalls: (options: Root.checkCalls.Parameters) => Effect.Effect<void, EnsforgeError.EnsforgeError, Ensforge>;
+/**
+ * Revokes every session of the signer's HCA; see `HcaSession.revokeAll` in the Promise API. The same write as there:
+ * send it with `Write.send`.
+ *
+ * @stability stable
+ * @category writing
+ * @since 1.3.0
+ */
+export declare const revokeAll: typeof Root.revokeAll;
+```
+
 ## effect/Indexer.d.ts
 
 ```ts
@@ -17183,6 +19698,31 @@ export * as GatewayError from "./GatewayError.ts";
  * @stability stable
  * @since 1.3.0
  */
+export * as Hca from "./Hca.ts";
+/**
+ * @stability stable
+ * @since 1.3.0
+ */
+export * as HcaError from "./HcaError.ts";
+/**
+ * @stability stable
+ * @since 1.3.0
+ */
+export * as HcaExecutor from "./HcaExecutor.ts";
+/**
+ * @stability stable
+ * @since 1.3.0
+ */
+export * as HcaGovernance from "./HcaGovernance.ts";
+/**
+ * @stability stable
+ * @since 1.3.0
+ */
+export * as HcaSession from "./HcaSession.ts";
+/**
+ * @stability stable
+ * @since 1.3.0
+ */
 export * as Indexer from "./Indexer.ts";
 /**
  * @stability stable
@@ -17381,6 +19921,31 @@ export * as Event from "./Event.ts";
  * @since 1.3.0
  */
 export * as GatewayError from "./GatewayError.ts";
+/**
+ * @stability stable
+ * @since 1.3.0
+ */
+export * as Hca from "./Hca.ts";
+/**
+ * @stability stable
+ * @since 1.3.0
+ */
+export * as HcaError from "./HcaError.ts";
+/**
+ * @stability stable
+ * @since 1.3.0
+ */
+export * as HcaExecutor from "./HcaExecutor.ts";
+/**
+ * @stability stable
+ * @since 1.3.0
+ */
+export * as HcaGovernance from "./HcaGovernance.ts";
+/**
+ * @stability stable
+ * @since 1.3.0
+ */
+export * as HcaSession from "./HcaSession.ts";
 /**
  * @stability stable
  * @since 1.3.0
