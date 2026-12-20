@@ -1,0 +1,215 @@
+import * as Abis from "@ensforge/contracts/Abis"
+import * as Arr from "effect/Array"
+import * as Effect from "effect/Effect"
+import * as Predicate from "effect/Predicate"
+import {
+  type AbiEvent,
+  type Address,
+  type Hex,
+  isAddressEqual,
+  type Log,
+  numberToHex,
+  pad,
+  toEventSelector
+} from "viem"
+import { namehash } from "viem/ens"
+
+import type * as EnsforgeError from "../../EnsforgeError.ts"
+import { nonZero } from "../address.ts"
+import type { Loaded } from "../name/load.ts"
+import { readContractOrUndefined } from "../rpc/readContract.ts"
+import { type BlockRange, inChainOrder, type LogQuery, scanLogs, type Scanner } from "./scan.ts"
+
+// Topic 0 of every variant of the named events: `NameRegistered`, for one, has four.
+const topics = (...names: ReadonlyArray<string>): Array<Hex> =>
+  Arr.map(
+    Arr.filter(Abis.shared.events as ReadonlyArray<AbiEvent>, (item) => names.includes(item.name)),
+    (item) => toEventSelector(item)
+  )
+
+const nodeKeyedRecordEvents = topics(
+  "AddrChanged",
+  "AddressChanged",
+  "TextChanged",
+  "ContenthashChanged",
+  "ContentChanged",
+  "ABIChanged",
+  "InterfaceChanged",
+  "NameChanged",
+  "PubkeyChanged",
+  "DataChanged",
+  "VersionChanged"
+)
+const recordKeyedRecordEvents = topics(
+  "AddressUpdated",
+  "TextUpdated",
+  "ContenthashUpdated",
+  "ABIUpdated",
+  "InterfaceUpdated",
+  "NameUpdated",
+  "DataUpdated",
+  "Cleared"
+)
+const transferTopics = topics("TransferSingle", "TransferBatch")
+const linkedTopic = topics("Linked")[0]
+
+const word = (value: bigint): Hex => numberToHex(value, { size: 32 })
+
+// ENSv2 token ids keep a version in their low 32 bits, which changes when the token regenerates.
+const canonical = (id: bigint): bigint => id ^ (id & BigInt(0xffffffff))
+
+const set = (addresses: ReadonlyArray<Address | null | undefined>): Array<Address> =>
+  Arr.filter(Arr.map(addresses, nonZero), Predicate.isNotNull)
+
+// ENSv1: the registry, the `.eth` registrar and controllers, the NameWrapper, the resolver and the DNS registrar.
+const v1Queries = (scanner: Scanner, loaded: Loaded): Array<LogQuery> => {
+  const v1 = scanner.reader.ens.deployment.v1?.contracts
+  if (v1 === undefined) return []
+
+  const { parts } = loaded.data
+  const dot = parts.name.indexOf(".")
+  const parent = namehash(dot === -1 ? "" : parts.name.slice(dot + 1))
+  const resolvers = set([loaded.data.v1?.resolver, loaded.state.resolver])
+  const registrars = parts.isEth2ld
+    ? [
+      {
+        address: [v1.baseRegistrar],
+        topics: [topics("NameRegistered", "NameRenewed", "NameMigrated"), parts.labelhash]
+      },
+      { address: [v1.baseRegistrar], topics: [topics("Transfer"), null, null, parts.labelhash] },
+      {
+        address: set([v1.ethRegistrarController, v1.wrappedEthRegistrarController]),
+        topics: [topics("NameRegistered", "NameRenewed"), parts.labelhash]
+      }
+    ]
+    : []
+
+  return [
+    { address: [v1.registry], topics: [topics("Transfer", "NewResolver"), parts.node] },
+    { address: [v1.registry], topics: [topics("NewOwner"), parent, parts.labelhash] },
+    {
+      address: [v1.nameWrapper],
+      topics: [topics("NameWrapped", "NameUnwrapped", "FusesSet", "ExpiryExtended"), parts.node]
+    },
+    { address: [v1.dnsRegistrar], topics: [topics("Claim"), parts.node] },
+    { address: resolvers, topics: [nodeKeyedRecordEvents, parts.node] },
+    ...registrars
+  ]
+}
+
+// ENSv2 registry events are keyed by token id, which changes whenever the token regenerates, so the ids come first:
+// from registrations, then `TokenRegenerated` until no new one appears. Resolver record events are keyed by record
+// id, which comes from `Linked`.
+const v2Logs = Effect.fnUntraced(function*(
+  scanner: Scanner,
+  loaded: Loaded,
+  range: BlockRange
+): Effect.fn.Return<Array<Log>, EnsforgeError.EnsforgeError> {
+  const v2 = scanner.reader.ens.deployment.v2
+  const registry = loaded.data.v2?.registry
+  if (v2 === undefined || registry === undefined) return []
+
+  const { data: { parts }, state } = loaded
+  const scan = (queries: ReadonlyArray<LogQuery>) => scanLogs(scanner, queries, range)
+  const resolver = set([state.resolver])
+
+  const first = yield* scan([
+    { address: [registry], topics: [topics("LabelRegistered", "LabelReserved"), null, parts.labelhash] },
+    { address: resolver, topics: [topics("Linked"), null, parts.node] },
+    { address: resolver, topics: [nodeKeyedRecordEvents, parts.node] },
+    { address: set([state.subregistry]), topics: [topics("ParentUpdated", "RegistryCreated", "Upgraded")] }
+  ])
+
+  const ids = new Set<bigint>([BigInt(parts.labelhash)])
+  if (state.tokenId !== null) ids.add(state.tokenId)
+  const recordIds = new Set<Hex>()
+  for (const log of first) {
+    const [topic0, topic1] = log.topics
+    if (topic1 === undefined) continue
+    if (isAddressEqual(log.address, registry)) ids.add(BigInt(topic1))
+    if (topic0 === linkedTopic) recordIds.add(topic1)
+  }
+
+  // Regenerations form a chain of ids; the bound keeps a misbehaving registry from looping.
+  const regenerated: Array<Log> = []
+  for (let round = 0; round < 8; round += 1) {
+    const before = ids.size
+    const idTopics = Arr.map([...ids], word)
+    const found = yield* scan([
+      { address: [registry], topics: [topics("TokenRegenerated"), idTopics] },
+      { address: [registry], topics: [topics("TokenRegenerated"), null, idTopics] }
+    ])
+    for (const log of found) {
+      for (const topic of log.topics.slice(1)) if (topic !== undefined) ids.add(BigInt(topic))
+    }
+    regenerated.push(...found)
+    if (ids.size === before) break
+  }
+
+  // The record id the resolver uses now, for record events whose `Linked` predates the range.
+  const current = resolver[0] === undefined ? undefined : yield* readContractOrUndefined(scanner.reader, {
+    address: resolver[0],
+    abi: Abis.v2.permissionedResolver,
+    functionName: "getRecordId",
+    args: [parts.node]
+  })
+  if (current !== undefined && current !== BigInt(0)) recordIds.add(word(current))
+
+  const idTopics = Arr.map([...ids], word)
+  // Transfers index no token id. The `.eth` and root registries are busy: past a short range only the transfers to or
+  // from the current owner are scanned.
+  const busy = isAddressEqual(registry, v2.contracts.ethRegistry) || isAddressEqual(registry, v2.contracts.rootRegistry)
+  const owner = state.owner === null ? undefined : pad(state.owner, { size: 32 })
+  const transfers: Array<LogQuery> = !busy || range.toBlock - range.fromBlock <= BigInt(5_000)
+    ? [{ address: [registry], topics: [transferTopics] }]
+    : owner === undefined
+    ? []
+    : [
+      { address: [registry], topics: [transferTopics, null, owner] },
+      { address: [registry], topics: [transferTopics, null, null, owner] }
+    ]
+  const second = yield* scan([
+    {
+      address: [registry],
+      topics: [topics("LabelUnregistered", "ExpiryUpdated", "SubregistryUpdated", "ResolverUpdated"), idTopics]
+    },
+    ...(state.resource === null
+      ? []
+      : [{ address: [registry], topics: [topics("EACRolesChanged"), word(state.resource)] }]),
+    ...(parts.isEth2ld
+      ? [{
+        address: set([v2.contracts.ethRegistrar, v2.migration.ethRenewerV1]),
+        topics: [topics("NameRegistered", "NameRenewed"), idTopics]
+      }]
+      : []),
+    ...(recordIds.size === 0 ? [] : [{ address: resolver, topics: [recordKeyedRecordEvents, [...recordIds]] }]),
+    ...transfers
+  ])
+
+  // Unfiltered transfer scans keep only this name's tokens. TransferSingle data is (id, value); TransferBatch data
+  // holds dynamic arrays, so every word is checked.
+  const canonicalIds = new Set(Arr.map([...ids], canonical))
+  const ours = (log: Log) =>
+    !transferTopics.includes(log.topics[0] ?? "0x")
+    || Arr.some(log.data.slice(2).match(/.{64}/g) ?? [], (part) => canonicalIds.has(canonical(BigInt(`0x${part}`))))
+
+  return [...first, ...regenerated, ...Arr.filter(second, ours)]
+})
+
+/**
+ * Every ENS log about a name in `range`, across ENSv1 and ENSv2. `loaded` is the name as of the range's end: its
+ * resolver and registries then.
+ *
+ * @internal
+ */
+export const nameLogs = (
+  scanner: Scanner,
+  loaded: Loaded,
+  range: BlockRange
+): Effect.Effect<Array<Log>, EnsforgeError.EnsforgeError> =>
+  Effect.map(
+    Effect.all([scanLogs(scanner, v1Queries(scanner, loaded), range), v2Logs(scanner, loaded, range)], {
+      concurrency: "unbounded"
+    }),
+    ([v1, v2]) => inChainOrder([...v1, ...v2])
+  )

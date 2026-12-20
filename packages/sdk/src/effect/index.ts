@@ -66,6 +66,12 @@ export * as EnsforgeError from "./EnsforgeError.ts"
  * @stability stable
  * @since 1.3.0
  */
+export * as Event from "./Event.ts"
+
+/**
+ * @stability stable
+ * @since 1.3.0
+ */
 export * as GatewayError from "./GatewayError.ts"
 
 /**
