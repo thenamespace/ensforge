@@ -21,9 +21,9 @@ Where sources disagree, ensforge documents and tests one meaning:
 
 - **Normalization** (L01–L29) is ens-normalize's behaviour, tested upstream; ensforge calls it and
   does not re-test it.
-- **Zero-address records** (K03, K04): ensforge reports what the resolver returns. An explicit
-  zero address is a value (it blocks the default-EVM fallback), not "unset"; indexers that treat it
-  as missing are documented as differing (I-axis tests in 024).
+- **Zero-address records** (K03, K04): an explicit zero address reads as `null`, because nothing can be
+  sent to it, but it is still set: it blocks the default-EVM fallback, so the read does not return the
+  default address. Indexers that treat it as missing are documented as differing (I-axis tests in 024).
 - **Boundary seconds** (T01–T05), from the contracts: a v1 `.eth` name is expired at its expiry
   second (`expiry > now` to own) and renewable through `expiry + 90 days` inclusive; a wrapped name
   is not expired at its wrapper expiry second; an ENSv2 name is expired at its expiry second
