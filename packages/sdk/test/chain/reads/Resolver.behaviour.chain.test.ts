@@ -25,10 +25,16 @@ DevnetTest.layer(Mainnet)("Resolver and Universal Resolver behaviour on the Main
           Records.getAddress({ name: child, strict: true })
         ]).pipe(Effect.provide(layer))
 
-        assert.deepStrictEqual([state.owner, state.resolver], [null, null])
+        // In no registry, so no expiry: `external`, not `available`, because a parent's resolver serves it.
+        assert.deepStrictEqual([state.owner, state.resolver, state.status, state.expiry], [
+          null,
+          null,
+          "external",
+          null
+        ])
         assert.strictEqual(address, getAddress(String(fixture.facts["wildcardAddress"])))
       }),
-    { meta: { cases: ["H25"] } }
+    { meta: { cases: ["H25", "X15"] } }
   )
 
   it.effect(

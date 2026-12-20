@@ -98,7 +98,7 @@ DevnetTest.layer(Mainnet)("Reads against each resolver behaviour on the Mainnet 
       const error = yield* Effect.flip(Records.getAddress({ name: fixture.name })).pipe(Effect.provide(layer))
 
       assert.strictEqual(error._tag, "GatewayError")
-    }), { meta: { cases: ["M:B12"] } })
+    }), { meta: { cases: ["M:B12", "X05"] } })
 
   it.effect(
     "reads a subname through its parent's extended resolver, and a subname's own resolver before it",

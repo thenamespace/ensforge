@@ -105,4 +105,25 @@ DevnetTest.layer(Mainnet)("Read options on the Mainnet devnet", (it) => {
       }),
     { meta: { cases: ["M:F4", "X13"] } }
   )
+
+  it.effect(
+    "fails with a typed error, not a decoding failure, for reads pinned before ENS was deployed",
+    () =>
+      Effect.gen(function*() {
+        const { l1, layer } = yield* mainnetClient
+        const fixture = yield* l1.fixtures.byId("records.v1")
+
+        const errors = yield* Effect.all([
+          Effect.flip(Records.getText({ name: fixture.name, key: "url", blockNumber: 1n })),
+          Effect.flip(Name.get({ name: fixture.name, blockNumber: 1n }))
+        ]).pipe(Effect.provide(layer))
+
+        // The devnet starts from a state dump and, like a node without archive state, serves no state before it.
+        assert.deepStrictEqual(errors.map((error) => [error._tag, error.reason._tag]), [
+          ["ChainError", "RpcRequestFailed"],
+          ["ChainError", "RpcRequestFailed"]
+        ])
+      }),
+    { meta: { cases: ["T11"] } }
+  )
 })
