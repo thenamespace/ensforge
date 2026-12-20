@@ -1,4 +1,5 @@
 import * as Abis from "@ensforge/contracts/Abis"
+import type * as Deployments from "@ensforge/contracts/Deployments"
 import * as InterfaceIds from "@ensforge/contracts/InterfaceIds"
 import * as Roles from "@ensforge/contracts/Roles"
 import * as Effect from "effect/Effect"
@@ -28,6 +29,26 @@ const optional = <const A extends Abi, F extends ContractFunctionName<A, "pure" 
       () => Effect.undefined
     )
   )
+
+/**
+ * Which build a registry runs: `latest` is its kind's latest implementation, `earlier` and `untrusted` are listed in
+ * `earlier`.
+ *
+ * @internal
+ */
+export const buildOf = (
+  implementation: Address | null,
+  latest: Address | null,
+  earlier: ReadonlyArray<Deployments.EarlierImplementation>
+): Registry.Build | null => {
+  if (implementation === null || latest === null) return null
+  if (isAddressEqual(implementation, latest)) return "latest"
+
+  const listed = earlier.find((build) => isAddressEqual(build.address, implementation))
+  if (listed === undefined) return "unlisted"
+
+  return listed.acceptsAnyUpgrade ? "untrusted" : "earlier"
+}
 
 /**
  * Describes an ENSv2 registry in two batched rounds: its kind, implementation, parent, canonical name, URI and
@@ -133,6 +154,7 @@ export const inspect = Effect.fnUntraced(function*(
     uri: read.uri === undefined || read.uri[0] === "" ? null : read.uri[0],
     renderer: nonZero(read.uri?.[1]),
     emancipated,
+    build: buildOf(implementation, latest, kind === "user" ? v2?.earlierImplementations?.userRegistry ?? [] : []),
     upgrade: { latest, eligible: blocker === null, blocker }
   }
 })

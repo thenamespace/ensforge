@@ -82,6 +82,7 @@ DevnetTest.layer(Mainnet, { isolate: true })(
 
           assert.strictEqual(info.kind, "user")
           assert.strictEqual(info.implementation, getAddress(String(old.facts["implementation"])))
+          assert.strictEqual(info.build, "earlier")
           assert.deepStrictEqual(info.upgrade, {
             latest: getAddress(l1.ensV2.userRegistryImplementation.address),
             eligible: false,
@@ -103,6 +104,7 @@ DevnetTest.layer(Mainnet, { isolate: true })(
           const { value } = yield* Write.send(Registry.deploy()).pipe(Effect.provide(layer))
           const registry = value.registry
 
+          const deployed = yield* Registry.get({ registry, strict: true }).pipe(Effect.provide(layer))
           const current = yield* Effect.flip(Write.prepare(Registry.upgrade({ registry }))).pipe(Effect.provide(layer))
           const unauthorized = yield* Effect.flip(
             Write.prepare(Registry.upgrade({ registry, implementation: next.address }))
@@ -124,6 +126,7 @@ DevnetTest.layer(Mainnet, { isolate: true })(
             })
           )
           assert.strictEqual(info.implementation, getAddress(next.address))
+          assert.deepStrictEqual([deployed.build, info.build], ["latest", "unlisted"])
         }),
       { meta: { cases: ["M:A26"] } }
     )

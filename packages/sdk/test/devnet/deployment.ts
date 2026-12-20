@@ -194,6 +194,11 @@ export const toDeployment = (chain: {
         wrapperRegistry: v2.wrapperRegistryImplementation.address,
         contractNamer: v2.contractNamerImplementation.address
       },
+      earlierImplementations: {
+        userRegistry: v2.previousUserRegistryImplementation === null
+          ? []
+          : [{ address: v2.previousUserRegistryImplementation.address, acceptsAnyUpgrade: false }]
+      },
       migration: {
         ensV1Resolver: v2.ensV1Resolver.address,
         ethRenewerV1: v2.ethRenewerV1.address,

@@ -55,6 +55,25 @@ export type Kind = "root" | "eth" | "user" | "wrapper" | "unknown"
 export type UpgradeBlocker = "up-to-date" | "not-approved" | "unauthorized" | "not-upgradeable"
 
 /**
+ * Which implementation build a registry runs, by the deployment profile.
+ *
+ * **Details**
+ *
+ * - `latest`: the deployment's latest implementation for its kind.
+ * - `earlier`: an implementation ENS deployed before the latest one. It accepts no upgrade back, so a registry that
+ *   ever ran other code would still show it in `implementation`.
+ * - `untrusted`: an earlier implementation that accepts an upgrade from any implementation (contracts-v2 before #487).
+ *   Whoever holds the root `upgrade` role can run other code and upgrade back, so neither the implementation nor the
+ *   registry's state proves what code ran. The ENS Explorer refuses to verify these registries.
+ * - `unlisted`: an implementation the deployment profile does not list, which may be any code.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type Build = "latest" | "earlier" | "untrusted" | "unlisted"
+
+/**
  * An ENSv2 registry.
  *
  * @stability stable
@@ -76,6 +95,8 @@ export interface Info {
   readonly renderer: Address | null
   /** No root role holder can take subnames back: unregister them, repoint them or move their control. */
   readonly emancipated: boolean
+  /** Which build its implementation is; `null` when it is not a user or wrapper registry behind a proxy. */
+  readonly build: Build | null
   readonly upgrade: {
     /** The deployment's latest implementation for this kind of registry. */
     readonly latest: Address | null
@@ -130,7 +151,8 @@ export declare namespace get {
 }
 
 /**
- * Describes an ENSv2 registry: its kind, implementation, parent, canonical name, metadata URI and upgrade status.
+ * Describes an ENSv2 registry: its kind, implementation and build, parent, canonical name, metadata URI and upgrade
+ * status.
  *
  * **Details**
  *
@@ -138,6 +160,7 @@ export declare namespace get {
  *   none, and fails with `NameError` (`RegistryNotFound`) instead with `strict`.
  * - The kind comes from the deployment's addresses and ERC-165: an address that is no registry is `unknown`.
  * - With `account`, `upgrade.blocker` also says whether that account may upgrade it.
+ * - `build` says whether ensforge knows the implementation, and whether it could have run other code and come back.
  *
  * **Example** (Describing a name's subregistry)
  *

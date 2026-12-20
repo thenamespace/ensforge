@@ -31,6 +31,15 @@ export type Kind = Root.Kind
 export type UpgradeBlocker = Root.UpgradeBlocker
 
 /**
+ * Which implementation build a registry runs; see `Registry.Build` in the Promise API.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type Build = Root.Build
+
+/**
  * An ENSv2 registry.
  *
  * @stability stable

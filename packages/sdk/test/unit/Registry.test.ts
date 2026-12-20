@@ -3,6 +3,7 @@ import { Abis, Deployments, Roles, VerifiableProxy } from "@ensforge/contracts"
 import { Ensforge, Registry, Role, Write } from "@ensforge/sdk/effect"
 import { regeneratedTokenId } from "@ensforge/sdk/internal/registry/delegates"
 import { attachCalls, requireNoSubregistry, rootRoles } from "@ensforge/sdk/internal/registry/deploy"
+import { buildOf } from "@ensforge/sdk/internal/registry/inspect"
 import * as Effect from "effect/Effect"
 import * as Result from "effect/Result"
 import * as Schema from "effect/Schema"
@@ -49,6 +50,41 @@ describe("Registry", () => {
     assert.strictEqual(regeneratedTokenId(resource | 5n, 0), resource | 5n)
     assert.strictEqual(regeneratedTokenId(resource | 5n, 2), resource | 7n)
     assert.strictEqual(regeneratedTokenId(resource | 0xffffffffn, 1), resource)
+  })
+
+  // The ENS Explorer's lists (apps-monorepo `untrustedRegistry.ts`, `pendingUpgradeRegistry.ts`).
+  it.each(
+    [
+      ["mainnet's first build", Deployments.mainnet, "0x75FF9AdBcFcE2469B097AC68f6Ae650EaE1351Bb", "untrusted"],
+      [
+        "mainnet's second build, in any case",
+        Deployments.mainnet,
+        "0xfaa23592aca10a6d8875b18ea86954e8eb6d8d72",
+        "untrusted"
+      ],
+      ["a later mainnet build", Deployments.mainnet, "0xC927bCaA77cd7bE283518760896Be0CF3Cfbe08d", "earlier"],
+      ["mainnet's latest build", Deployments.mainnet, "0x3269b830b61b3186Dc6d2f57Cab118E2FBC3E2df", "latest"],
+      [
+        "a Sepolia build before contracts-v2 #487",
+        Deployments.sepolia,
+        "0x9BD8a88719068D09ecee662f36C0E3856708366a",
+        "untrusted"
+      ],
+      [
+        "mainnet's first build on Sepolia",
+        Deployments.sepolia,
+        "0x75FF9AdBcFcE2469B097AC68f6Ae650EaE1351Bb",
+        "unlisted"
+      ],
+      ["no proxy", Deployments.mainnet, null, null]
+    ] as const
+  )("tells the UserRegistry build of %s (A7-12)", (_, profile, implementation, expected) => {
+    const { earlierImplementations, implementations } = profile.v2
+
+    assert.strictEqual(
+      buildOf(implementation, implementations.userRegistry, earlierImplementations.userRegistry),
+      expected
+    )
   })
 
   it("refuses to replace another subregistry unless asked (M20)", () => {
