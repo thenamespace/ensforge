@@ -183,8 +183,9 @@ export const namespaceOf = (options: {
 }
 
 /**
- * The off-chain providers on Ethereum mainnet, by ID, with the status of their gateways on 2026-11-19. A name under
- * one of their resolvers resolves through CCIP-Read; its owner and expiry are not on any chain.
+ * The off-chain providers on Ethereum mainnet, by ID, with their status: their gateways as checked on 2026-11-19 and
+ * their parent names on 2026-12-21. A name under one of their resolvers resolves through CCIP-Read; its owner and
+ * expiry are not on any chain.
  *
  * @stability stable
  * @category constants

@@ -9,6 +9,7 @@
 export * from "./v1/baseRegistrar.ts"
 export * from "./v1/bulkRenewal.ts"
 export * from "./v1/defaultReverseRegistrar.ts"
+export * from "./v1/defaultReverseResolver.ts"
 export * from "./v1/dnsRegistrar.ts"
 export * from "./v1/dnssecOracle.ts"
 export * from "./v1/ensRegistry.ts"

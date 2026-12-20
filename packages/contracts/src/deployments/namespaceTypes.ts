@@ -177,7 +177,8 @@ export interface NamespaceFamily<id extends NamespaceId, deployment> {
 }
 
 /**
- * Whether an off-chain provider's gateway answered when the table was last checked.
+ * Whether an off-chain provider's names resolved when the table was last checked: its gateway answered and its
+ * parent names were registered.
  *
  * @stability stable
  * @category models

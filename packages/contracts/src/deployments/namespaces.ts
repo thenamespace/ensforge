@@ -194,9 +194,9 @@ export const namespace = {
 } as const satisfies NamespaceFamily<"namespace", NamespaceDeployment>
 
 /**
- * Off-chain providers on Ethereum mainnet, by ID, with the status of their gateways on
- * 2026-11-19. A name under one of their resolvers resolves through CCIP-Read; its owner and expiry
- * are not on any chain.
+ * Off-chain providers on Ethereum mainnet, by ID, with their status: their gateways as checked on
+ * 2026-11-19 and their parent names on 2026-12-21. A name under one of their resolvers resolves
+ * through CCIP-Read; its owner and expiry are not on any chain.
  *
  * @stability stable
  * @category constants
@@ -254,7 +254,8 @@ export const offchainProviders = {
     id: "namespace",
     name: "Namespace",
     ensChainId: 1,
-    parents: ["calderans.eth", "offchainsub.eth"],
+    // `offchainsub.eth` expired on 2026-10-22 and has no resolver (read on 2026-12-21).
+    parents: ["calderans.eth"],
     // The hybrid resolvers also serve Namespace L2 names: `configs(node)` tells them apart.
     resolvers: [
       "0xe5A0277018879679d18cCDb66B52BD06f7fE95FD",
@@ -273,7 +274,9 @@ export const offchainProviders = {
     parents: ["clv.eth"],
     resolvers: ["0x96317e8648866012885F56E0562EA1Ae1b66D81e"],
     gateways: ["https://resolver.getclave.io/ccip/resolve/{sender}/{data}.json"],
-    status: "active"
+    // `clv.eth` expired in ENSv1 on 2026-06-25, past its grace period, and is not in ENSv2: no Clave name resolves
+    // (read on 2026-12-21).
+    status: "unavailable"
   },
   namestone: {
     id: "namestone",

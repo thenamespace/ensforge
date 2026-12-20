@@ -129,6 +129,10 @@ export const entries: { readonly [key: string]: Entry } = {
     summary: "The registrar of `default.reverse`: the chain-independent primary name of an address.",
     source: v1("DefaultReverseRegistrar")
   },
+  "v1/defaultReverseResolver": {
+    summary: "The resolver of `reverse`, which answers `default.reverse` names, many at once with `resolveNames`.",
+    source: v1("DefaultReverseResolver")
+  },
   "v1/dnsRegistrar": {
     summary:
       "The DNSSEC registrar that claims DNS names into ENSv1: the build redeployed after ens-contracts #583 and #585, and the v1.7.0 build Sepolia still runs.",
