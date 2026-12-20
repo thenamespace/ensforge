@@ -42,6 +42,7 @@ React or an application runtime.
 | `pnpm test`               | Run every Vitest project once (`test:watch` for watch mode)                         |
 | `pnpm test:types`         | Type tests (`packages/*/typetest/*.tst.ts`) with tstyche                            |
 | `pnpm test:docs`          | Run the `ts import.meta.vitest` examples in TSDoc                                   |
+| `pnpm test:services`      | Run the services lane: bigname in Docker against the devnet (not in `pnpm check`)   |
 | `pnpm docs:check`         | Check TSDoc against the documentation rules                                         |
 | `pnpm circular`           | Fail on import cycles between modules                                               |
 | `pnpm coverage:ledger`    | Check the case ids tests and fixtures declare against the edge-case catalog         |
@@ -194,6 +195,12 @@ races, and test file names (`*.test.ts`, fixtures `*.fixture.ts`, helpers `*.tes
   `V1Live` and `Sepolia` for names ending in `.v1.chain.test.ts` and `.sepolia.chain.test.ts`, and `Captured` (committed
   mainnet and Sepolia state, with recorded gateway answers served by MSW) for `.captured.chain.test.ts`. They need anvil
   1.10.1. Run them from the repository root, so the plugin and `devnet state build` share `.devnet/cache`.
+- The services lane (`pnpm test:services`, project `@ensforge/sdk/services` in `vitest.services.ts`) runs
+  `packages/sdk/test/services/**/*.services.test.ts` against bigname in Docker, indexing the `Indexed` devnet
+  (`Mainnet` on chain id 1, the only chain id bigname maps to Ethereum mainnet). It needs Docker and anvil 1.10.1.
+  Each file starts its own stack with `Bigname.layer`. Indexers cannot follow `evm_revert`, so nothing reverts. The
+  first run builds bigname from the pinned source (`bigname/image.ts`, a few minutes on a laptop, up to 30 on CI);
+  later runs reuse the image. Differences from the chain by design go in `differences.ts`, a list that only shrinks.
 - A test that covers a catalog case declares it in its options, `{ meta: { cases: ["O08"] } }`, as a literal.
   `pnpm coverage:ledger` fails on unknown ids and on n/a cases that are tagged or seeded.
 - Chain tests read seeded name states from the fixtures (`packages/sdk/test/devnet/fixtures/`), selected with

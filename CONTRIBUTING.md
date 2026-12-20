@@ -12,6 +12,7 @@ agents alike.
 - pnpm 12, pinned in `package.json` (`packageManager`). Run `corepack enable` to use it.
 - anvil 1.10.1 for the chain tests: `foundryup --install v1.10.1`. `pnpm --filter @ensforge/sdk exec devnet doctor`
   checks it.
+- Docker for the services lane (`pnpm test:services`) only.
 
 ## Setup
 
@@ -93,6 +94,10 @@ private packages need no changeset.
   keep their committed code unless `ENSFORGE_MAINNET_RPC_URL` is set.
 - Every test has 10 seconds. A test that needs longer belongs in smaller tests or a hook.
 - Type tests live in `typetest/` (`*.tst.ts`, tstyche). TSDoc examples run with `pnpm test:docs`.
+- `pnpm test:services` runs the services lane: the bigname indexer in Docker, indexing the devnet, compared with the
+  chain through ensforge (`packages/sdk/test/services/`). It needs Docker. The first run builds bigname's image
+  from source, which takes several minutes. It is not part of `pnpm check`; CI runs it weekly and on pull requests
+  that change the lane or the devnet.
 
 ## API stability
 

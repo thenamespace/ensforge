@@ -34,6 +34,7 @@
     "release:build": "node scripts/bin.ts release strip-internal && pnpm clean && pnpm build && pnpm check:dist",
     "test": "vitest run",
     "test:docs": "vitest run --config vitest.docs.ts",
+    "test:services": "DEVNET_CACHE=off vitest run --config vitest.services.ts",
     "test:types": "tstyche",
     "test:watch": "vitest",
     "typecheck": "effect-tsgo tsrs -b tsconfig.json",

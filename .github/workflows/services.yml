@@ -1,0 +1,69 @@
+# The services lane (`pnpm test:services`): bigname in Docker, indexing the ENS devnet, compared with the chain
+# through ensforge. It is not part of `pnpm check`: it runs by hand, weekly, and on pull requests that change the
+# lane or the devnet it indexes.
+name: Services
+
+on:
+  pull_request:
+    paths:
+      - packages/sdk/test/services/**
+      - packages/sdk/test/devnet/**
+      - vitest.services.ts
+      - .github/workflows/services.yml
+  schedule:
+    # Mondays at 06:00 UTC, after the weekly network watch.
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  FOUNDRY_VERSION: v1.10.1
+
+concurrency:
+  group: services-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  bigname:
+    name: bigname
+    if: github.event_name != 'pull_request' || github.event.pull_request.user.login != 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: ${{ env.FOUNDRY_VERSION }}
+      - uses: ./.github/actions/setup
+        with:
+          cache: pnpm
+      # The image is tagged by its recipe, the bigname pin and the devnet's addresses; the key covers what decides
+      # them, so a hit is the image the lane asks for, and a miss builds it (about 30 minutes cold).
+      - id: image
+        uses: actions/cache/restore@v6.1.0
+        with:
+          path: .cache/bigname-image
+          key: >-
+            bigname-image-${{ hashFiles('packages/sdk/test/services/bigname/**', 'packages/sdk/test/devnet/**',
+            'packages/contracts/src/**', 'pnpm-lock.yaml') }}
+      - if: steps.image.outputs.cache-hit == 'true'
+        run: docker load --input .cache/bigname-image/image.tar
+      - run: pnpm test:services
+      # A build that finished is kept even when a test failed, so the rerun does not compile bigname again.
+      - id: save
+        if: ${{ !cancelled() && steps.image.outputs.cache-hit != 'true' }}
+        run: |
+          mapfile -t tags < <(docker image ls ensforge-bigname --format '{{.Repository}}:{{.Tag}}')
+          if [ "${#tags[@]}" -eq 0 ] || [ -z "${tags[0]}" ]; then echo "no image was built"; exit 0; fi
+          mkdir -p .cache/bigname-image
+          docker save --output .cache/bigname-image/image.tar "${tags[@]}"
+          echo "saved=true" >> "$GITHUB_OUTPUT"
+      - if: ${{ !cancelled() && steps.save.outputs.saved == 'true' }}
+        uses: actions/cache/save@v6.1.0
+        with:
+          path: .cache/bigname-image
+          key: ${{ steps.image.outputs.cache-primary-key }}
