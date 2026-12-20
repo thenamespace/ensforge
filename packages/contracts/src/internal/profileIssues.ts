@@ -45,7 +45,7 @@ const v1ContractKeys = {
     "dnssecOracle",
     "offchainDnsResolver"
   ],
-  optional: ["wrappedEthRegistrarController"]
+  optional: ["wrappedEthRegistrarController", "defaultReverseResolver"]
 } as const satisfies Keys<V1Contracts>
 
 const v2GroupKeys = {
@@ -205,7 +205,7 @@ export const profileIssues = (profile: Profile): ReadonlyArray<string> => {
       ...identityIssues("v1", v1, chainId, "v1"),
       ...groupIssues("v1.contracts", v1.contracts, v1ContractKeys)
     )
-    for (const key of ["legacyPublicResolvers", "frozenPublicResolvers"] as const) {
+    for (const key of ["legacyPublicResolvers", "frozenPublicResolvers", "extendedDnsResolvers"] as const) {
       const addresses: unknown = v1[key]
       if (addresses !== undefined && !(Array.isArray(addresses) && addresses.every(isAddressValue))) {
         issues.push(`v1.${key} must be an array of 0x-prefixed 20-byte addresses`)
@@ -219,6 +219,21 @@ export const profileIssues = (profile: Profile): ReadonlyArray<string> => {
       const value: unknown = Reflect.get(v2, group)
       if (value !== undefined || !optionalV2Groups.includes(group)) {
         issues.push(...groupIssues(`v2.${group}`, value, keys))
+      }
+    }
+
+    const earlier: unknown = v2.earlierImplementations
+    if (earlier !== undefined) {
+      const builds: unknown = typeof earlier === "object" && earlier !== null
+        ? Reflect.get(earlier, "userRegistry")
+        : undefined
+      const valid = Array.isArray(builds) &&
+        builds.every((build: unknown) =>
+          typeof build === "object" && build !== null && isAddressValue(Reflect.get(build, "address"))
+          && typeof Reflect.get(build, "acceptsAnyUpgrade") === "boolean"
+        )
+      if (!valid) {
+        issues.push("v2.earlierImplementations.userRegistry must be an array of { address, acceptsAnyUpgrade }")
       }
     }
 

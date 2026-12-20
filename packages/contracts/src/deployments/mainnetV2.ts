@@ -33,11 +33,28 @@ export const mainnetV2 = {
     universalResolverV1: "0x804bf0D289C8353a0BaFdAAF9069Ab14C92B2099",
     permissionedResolver: "0x565b0F456a04Ac9b48758190e90030623Cff57C5",
     // Redeployed on 2026-11-17 (block 26,437,652, `mainnet-adhoc`): root-only `renew` (#505) and no
-    // nested upgrades (#506). Registries created before run 0x86013382F943C6214E1433d1e64936F4000925CB;
-    // its `canUpgradeFrom` lists none, so they stay.
+    // nested upgrades (#506). Registries created before run one of the six `earlierImplementations.userRegistry`.
     userRegistry: "0x3269b830b61b3186Dc6d2f57Cab118E2FBC3E2df",
     wrapperRegistry: "0xe86A4ef4d7A210aAA1d6A9594fC7Add7cD2Cf888",
     contractNamer: "0x87d7CDffAfBe9826D978FBdBE3Ad45E7A4BF3D1C"
+  },
+  // contracts-v2's replaced records, newest first. `canUpgradeFrom` of the latest implementation rejects all six, and
+  // the two oldest accept an upgrade from any implementation (read on 2026-12-21).
+  earlierImplementations: {
+    userRegistry: [
+      // mainnet-adhoc-redeploy-20261117
+      { address: "0x86013382F943C6214E1433d1e64936F4000925CB", acceptsAnyUpgrade: false },
+      // mainnet-adhoc-redeploy-20261111-r2
+      { address: "0x43d937F91eC7597c096A1e2e6B7cbd2ddcAEb23D", acceptsAnyUpgrade: false },
+      // mainnet-adhoc-redeploy-20261109
+      { address: "0x664814F5bD5E6E617742029fA781bbee6c230Dc0", acceptsAnyUpgrade: false },
+      // mainnet-adhoc-redeploy-20261111
+      { address: "0xC927bCaA77cd7bE283518760896Be0CF3Cfbe08d", acceptsAnyUpgrade: false },
+      // mainnet: built before contracts-v2 #487.
+      { address: "0xFAA23592ACA10A6d8875b18eA86954e8EB6d8d72", acceptsAnyUpgrade: true },
+      // mainnet-redeploy-20261026: built before contracts-v2 #487.
+      { address: "0x75FF9AdBcFcE2469B097AC68f6Ae650EaE1351Bb", acceptsAnyUpgrade: true }
+    ]
   },
   migration: {
     ensV1Resolver: "0x394D8EB4a4fDF599384DeAb25F31d111d755c398",

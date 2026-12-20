@@ -36,6 +36,27 @@ export const sepoliaV2 = {
     wrapperRegistry: "0x5e3F47539C2f3792a8eBF71E420F957dDf07f5DC",
     contractNamer: "0x4F4b7776329d683F8b38C11f387eC24Ffe1E904e"
   },
+  // contracts-v2's replaced records, newest first, then two the ENS Explorer lists that contracts-v2 does not record.
+  // `canUpgradeFrom` of the latest implementation rejects all eight; the builds before contracts-v2 #487 accept an
+  // upgrade from any implementation, and 0xEa93…F702 has no `canUpgradeFrom` (read on 2026-12-21).
+  earlierImplementations: {
+    userRegistry: [
+      // sepolia-20261001-r1-adhoc
+      { address: "0x0822d199699f0a9D378617817a1439663234a126", acceptsAnyUpgrade: false },
+      // sepolia-20261001-r1
+      { address: "0x9BD8a88719068D09ecee662f36C0E3856708366a", acceptsAnyUpgrade: true },
+      // sepolia-20260915-r1
+      { address: "0xA80338aAA8D23831cEa25E858D1774534aBb0263", acceptsAnyUpgrade: true },
+      // sepolia-20260730-r1
+      { address: "0x624a25d67B59D587752EbEc8DdeD8827dAe52050", acceptsAnyUpgrade: true },
+      // sepolia-20260629-r1
+      { address: "0x840Fa461059862Ea466A711E8C98c8dE732061C0", acceptsAnyUpgrade: true },
+      // sepolia-official-v1-20260525-r2
+      { address: "0x0F99e7Ea74903AfCB7224d0354fD7428A6f92917", acceptsAnyUpgrade: true },
+      { address: "0xb146A81b83Ac63065aeAFA16F25971f70176143E", acceptsAnyUpgrade: true },
+      { address: "0xEa93AFf7375E8176053ab6ab36B57cab53CbF702", acceptsAnyUpgrade: false }
+    ]
+  },
   migration: {
     ensV1Resolver: "0x551480F1492C616526BaDad2C84AE3E13524C9f6",
     ethRenewerV1: "0x1dEB5C9fBaeEAF507A812c955C62f456f439561C",

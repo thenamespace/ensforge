@@ -70,6 +70,11 @@ export interface V1Contracts {
   readonly reverseRegistrar: Address
   /** Reverse registrar for `default.reverse`. */
   readonly defaultReverseRegistrar: Address
+  /**
+   * Resolver of `reverse`, which answers `default.reverse` names: one address with `name`, many at once with
+   * `resolveNames`.
+   */
+  readonly defaultReverseResolver?: Address
   /** DNSSEC registrar for DNS names. */
   readonly dnsRegistrar: Address
   /** DNSSEC oracle. */
@@ -102,6 +107,11 @@ export interface V1 {
    * but no longer changed; the oldest store raw `content` instead of `contenthash`.
    */
   readonly frozenPublicResolvers?: ReadonlyArray<Address>
+  /**
+   * ENS's ExtendedDNSResolver builds, which a gasless DNS name names in its `ENS1` TXT record. The first is the one
+   * ENS publishes as `dnsname.ens.eth` and its apps tell names to use.
+   */
+  readonly extendedDnsResolvers?: ReadonlyArray<Address>
   readonly provenance?: Provenance
 }
 
@@ -164,6 +174,35 @@ export interface V2Implementations {
   readonly wrapperRegistry: Address
   /** ContractNamer implementation. */
   readonly contractNamer: Address
+}
+
+/**
+ * An implementation ENS deployed before the one `V2Implementations` names. Registries created on it still run it:
+ * the latest implementation accepts no upgrade from it.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export interface EarlierImplementation {
+  readonly address: Address
+  /**
+   * Its `canUpgradeFrom` accepts every previous implementation (contracts-v2 before #487). A registry on it can run
+   * other code and upgrade back, so the implementation it runs proves nothing about what it ran. The ENS Explorer
+   * refuses to verify such registries.
+   */
+  readonly acceptsAnyUpgrade: boolean
+}
+
+/**
+ * Implementations ENS deployed before the ones `V2Implementations` names.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export interface V2EarlierImplementations {
+  readonly userRegistry: ReadonlyArray<EarlierImplementation>
 }
 
 /**
@@ -379,6 +418,7 @@ export interface V2 {
   readonly status: Status
   readonly contracts: V2Contracts
   readonly implementations: V2Implementations
+  readonly earlierImplementations?: V2EarlierImplementations
   readonly migration: V2Migration
   readonly infrastructure: V2Infrastructure
   readonly dns?: V2Dns

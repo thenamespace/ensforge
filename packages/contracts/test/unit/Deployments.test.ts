@@ -81,6 +81,14 @@ describe("Deployments.issues", () => {
     ["malformed legacy resolvers", { ...valid, v1: { ...devV1, legacyPublicResolvers: ["nope"] } }, [
       "v1.legacyPublicResolvers must be an array of 0x-prefixed 20-byte addresses"
     ]],
+    ["malformed extended DNS resolvers", { ...valid, v1: { ...devV1, extendedDnsResolvers: "0x1234" } }, [
+      "v1.extendedDnsResolvers must be an array of 0x-prefixed 20-byte addresses"
+    ]],
+    [
+      "an earlier implementation without its verdict",
+      { ...valid, v2: { ...devV2, earlierImplementations: { userRegistry: [{ address: v2.contracts.labelStore }] } } },
+      ["v2.earlierImplementations.userRegistry must be an array of { address, acceptsAnyUpgrade }"]
+    ],
     [
       "a factory without its proxy logic",
       {
