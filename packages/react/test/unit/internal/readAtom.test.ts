@@ -1,4 +1,4 @@
-import { assert, describe, it } from "@effect/vitest"
+import { assert, describe, it, vi } from "@effect/vitest"
 import { Read } from "@ensforge/react"
 import { pagesAtom } from "@ensforge/react/internal/pagesAtom"
 import { readAtom } from "@ensforge/react/internal/readAtom"
@@ -35,12 +35,16 @@ const counted = <O, A, E = never>(key: string, answer: (options: O, call: number
   return { read, calls }
 }
 
-// A registry whose scheduled work (removing unmounted atoms) runs when the test flushes it.
+// A registry whose scheduled work (removing unmounted atoms) runs when the test flushes it, including the work that
+// work schedules: removing an atom schedules the removal of the atoms it read.
 const flushedRegistry = () => {
   const tasks: Array<() => void> = []
   const registry = AtomRegistry.make({ scheduleTask: (task) => (tasks.push(task), () => undefined) })
+  const flush = () => {
+    while (tasks.length > 0) Arr.forEach(tasks.splice(0), (task) => task())
+  }
 
-  return { registry, flush: () => Arr.forEach(tasks.splice(0), (task) => task()) }
+  return { registry, flush }
 }
 
 describe("readAtom", () => {
@@ -205,6 +209,34 @@ describe("failed reads", () => {
 
       assert.strictEqual(value, "ok")
       assert.strictEqual(calls.length, 2)
+    }))
+})
+
+describe("unused reads", () => {
+  it.effect("are kept forever with an infinite idle TTL, and read again after a finite one", () =>
+    Effect.gen(function*() {
+      const { read, calls } = counted("test.idle", (options: { name: string }) => Effect.succeed(options.name))
+      const { registry, flush } = flushedRegistry()
+      const kept = readAtom(client(), read, { name: "kept.eth" }, { idleTTL: Duration.infinity })
+      const evicted = readAtom(client(), read, { name: "evicted.eth" }, { idleTTL: "1 minute" })
+      const unmountKept = registry.mount(kept)
+      const unmountEvicted = registry.mount(evicted)
+      yield* AtomRegistry.getResult(registry, kept)
+      yield* AtomRegistry.getResult(registry, evicted)
+
+      // The registry evicts idle atoms on `setTimeout` and `Date.now`: fake timers move them a year on.
+      vi.useFakeTimers()
+      unmountKept()
+      unmountEvicted()
+      flush()
+      vi.advanceTimersByTime(Duration.toMillis(Duration.days(365)))
+      flush()
+      vi.useRealTimers()
+      registry.mount(kept)
+      registry.mount(evicted)
+      yield* AtomRegistry.getResult(registry, evicted)
+
+      assert.deepStrictEqual(Arr.map(calls, (call) => call.name), ["kept.eth", "evicted.eth", "evicted.eth"])
     }))
 })
 

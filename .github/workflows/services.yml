@@ -7,6 +7,7 @@ on:
   pull_request:
     paths:
       - packages/sdk/test/services/**
+      - packages/react/test/services/**
       - packages/sdk/test/devnet/**
       - vitest.services.ts
       - .github/workflows/services.yml

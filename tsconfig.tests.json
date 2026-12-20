@@ -48,6 +48,8 @@
       // The ENS devnet declarations, for chain tests outside the sdk.
       "@ensforge/sdk/test/devnet": ["./packages/sdk/test/devnet/index.ts"],
       "@ensforge/sdk/test/devnet/*": ["./packages/sdk/test/devnet/*.ts"],
+      // The services lane's devnet and bigname stack, for services tests outside the sdk.
+      "@ensforge/sdk/test/services/*": ["./packages/sdk/test/services/*.ts"],
       "@ensforge/react": ["./packages/react/src/index.ts"],
       "@ensforge/react/*": ["./packages/react/src/*.ts"]
     },
