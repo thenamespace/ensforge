@@ -176,7 +176,7 @@ export class InsufficientAllowance extends Data.TaggedError("InsufficientAllowan
 }
 
 /**
- * The wallet lacks EIP-5792 atomic batches, which `mode: "batch"` needs.
+ * The wallet lacks EIP-5792 atomic batches, which `mode: "batch"` and a plan step that must land as one batch need.
  *
  * **Details**
  *
@@ -189,7 +189,8 @@ export class InsufficientAllowance extends Data.TaggedError("InsufficientAllowan
 export class WalletBatchUnsupported extends Data.TaggedError("WalletBatchUnsupported")<EnsforgeError.ReasonFields> {
   readonly code = "WALLET_BATCH_UNSUPPORTED"
   readonly isRetryable: boolean = false
-  readonly hint: string = "Use `mode: \"auto\"` or `mode: \"sequential\"`."
+  readonly hint: string =
+    "Use `mode: \"auto\"` or `mode: \"sequential\"`; a step that must land as one batch needs a wallet with atomic batches, or a route."
   override get message(): string {
     return internal.withDetail("The wallet cannot send calls as one batch", this.detail)
   }

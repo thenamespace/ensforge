@@ -1,4 +1,4 @@
-import type * as Effect from "effect/Effect"
+import * as Effect from "effect/Effect"
 import * as Inspectable from "effect/Inspectable"
 import * as Pipeable from "effect/Pipeable"
 import * as Predicate from "effect/Predicate"
@@ -99,6 +99,41 @@ export const make = <A, E extends EnsforgeError.EnsforgeError>(definition: Defin
   definitions.set(self, definition as unknown as Definition<unknown, EnsforgeError.EnsforgeError>)
 
   return self
+}
+
+/**
+ * A write whose definition loads on its first plan, so building it pulls in none of its planner: an app that never
+ * sends it never downloads it. The engine reads every other field of a definition only after `plan`.
+ * @internal
+ */
+export const lazy = <A, E extends EnsforgeError.EnsforgeError>(
+  operation: string,
+  load: () => Promise<Write.Write<A, E>>
+): Write.Write<A, E> => {
+  let loaded: Definition<A, E> | undefined
+
+  return make<A, E>({
+    operation,
+    plan: (context) =>
+      Effect.flatMap(Effect.promise(load), (write) => {
+        loaded = definitionOf(write) as unknown as Definition<A, E>
+
+        return loaded.plan(context)
+      }),
+    value: (plan) => (loaded as Definition<A, E>).value(plan),
+    get confirmed() {
+      return loaded?.confirmed
+    },
+    get explain() {
+      return loaded?.explain
+    },
+    get contractKind() {
+      return loaded?.contractKind
+    },
+    get routesOnOtherChains() {
+      return loaded?.routesOnOtherChains
+    }
+  })
 }
 
 /**

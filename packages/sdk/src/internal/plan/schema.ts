@@ -22,6 +22,7 @@ const Step = Schema.Struct({
   waitFor: Schema.optional(Schema.Struct({ seconds: Schema.BigInt, since: Schema.optional(Schema.BigInt) })),
   from: Schema.optional(Schema.Literal("signer")),
   gas: Schema.optional(Schema.BigInt),
+  atomic: Schema.optional(Schema.Literal(true)),
   offchain: Schema.optional(Schema.Struct({
     url: Schema.String,
     domain: Schema.Struct({
@@ -31,7 +32,10 @@ const Step = Schema.Struct({
       verifyingContract: Address
     }),
     message: Schema.Struct({ data: Hex, sender: Address, expirationTimestamp: Schema.BigInt })
-  }))
+  })),
+  preconditions: Schema.optional(
+    Schema.Array(Schema.Struct({ description: Schema.String, to: Address, data: Hex, result: Hex }))
+  )
 })
 
 // Codes a later version adds fail to decode here, as any other unknown shape does.
@@ -43,7 +47,15 @@ const warningCodes = [
   "RESOLVER_SHARING_UNCHECKED",
   "NAME_NORMALIZED",
   "COMMITMENT_RECOMMITTED",
-  "NAME_ALREADY_RENEWED"
+  "NAME_ALREADY_RENEWED",
+  "WRAPPER_TOKEN_STRANDED",
+  "SUBNAMES_UNCHECKED",
+  "REGISTRY_PARENT_UNSET",
+  "REGISTRY_UPGRADE_AVAILABLE",
+  "ROLES_RETAINED",
+  "TRANSFER_UNSAFE",
+  "RECORD_CONTROL_RETAINED",
+  "ETH_ADDRESS_NOT_SET"
 ] as const satisfies ReadonlyArray<Plan.WarningCode>
 
 const Requirement = Schema.Union([

@@ -37,9 +37,17 @@ describe("Plan", () => {
       assert.deepInclude(account.reason, { _tag: "PlanAccountMismatch", expected: owner, actual: undefined })
     }))
 
-  it("round-trips a plan and its progress through JSON, bigints included", () => {
+  it("round-trips a plan and its progress through JSON, bigints and preconditions included", () => {
     const progress: Plan.Progress = {
-      plan: plan({ steps: [{ id: "wait", description: "Wait", calls: [], waitFor: { seconds: 60n } }] }),
+      plan: plan({
+        steps: [{
+          id: "wait",
+          description: "Wait",
+          calls: [],
+          waitFor: { seconds: 60n },
+          preconditions: [{ description: "unchanged", to: owner, data: "0x12", result: "0x00" }]
+        }]
+      }),
       status: "pending",
       submitted: { wait: ["0x1234"] },
       bundles: {},

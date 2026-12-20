@@ -96,8 +96,37 @@ export interface Step {
   readonly from?: "signer" | undefined
   /** A gas limit for the step's transaction, when the planner knows better than an estimate. */
   readonly gas?: bigint | undefined
+  /**
+   * `true` when the step's calls must land together, because the state between them must never be mined alone: it
+   * is sent as one atomic EIP-5792 bundle, or through a route. A wallet without atomic bundles fails before sending.
+   */
+  readonly atomic?: true | undefined
   /** A write the resolver's gateway takes instead of a transaction (ERC-7884). Such a step has no calls. */
   readonly offchain?: OffchainWrite | undefined
+  /** Reads the step was planned against. Sending checks them right before the step, and fails if one changed. */
+  readonly preconditions?: ReadonlyArray<Precondition> | undefined
+}
+
+/**
+ * A read a step was planned against: `data` called on `to`, on the plan's chain, returned `result`.
+ *
+ * **Details**
+ *
+ * Sending runs the read right before the step and fails with `PlanError` (`PlanStale`) when it returns something
+ * else, such as a subregistry another account attached after the plan was prepared. A step submitted before a resume
+ * is not checked again.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export interface Precondition {
+  /** What the read checks, for the `PlanStale` error. */
+  readonly description: string
+  readonly to: Address
+  readonly data: Hex
+  /** The return data the step needs. */
+  readonly result: Hex
 }
 
 /**
@@ -173,6 +202,17 @@ export interface Warning {
  * - `NAME_NORMALIZED`: normalization changed a name, and the plan writes the normalized one.
  * - `COMMITMENT_RECOMMITTED`: a registration's earlier commitment expired, so the plan commits again.
  * - `NAME_ALREADY_RENEWED`: a name already expires at or after the renewal's `until`, so it is not renewed.
+ * - `WRAPPER_TOKEN_STRANDED`: the parent rewrites a wrapped subname in the registry, so its NameWrapper token stays
+ *   with its holder and controls nothing.
+ * - `SUBNAMES_UNCHECKED`: no indexer is configured, so ensforge could not check the name for subnames.
+ * - `REGISTRY_PARENT_UNSET`: the registry is attached without `setParent`, because the name's label is unknown.
+ * - `REGISTRY_UPGRADE_AVAILABLE`: the registry runs an older implementation than the deployment's latest.
+ * - `ROLES_RETAINED`: other accounts keep roles on a transferred ENSv2 name.
+ * - `TRANSFER_UNSAFE`: an ENSv2 transfer uses `unsafeTransfer`, because the registry refuses a safe one; the message
+ *   says why.
+ * - `RECORD_CONTROL_RETAINED`: the sender keeps its roles on a transferred name's resolver.
+ * - `ETH_ADDRESS_NOT_SET`: a transfer with `setEthAddress` cannot write the recipient's ETH address; the message says
+ *   why.
  *
  * @stability stable
  * @category models
@@ -187,6 +227,14 @@ export type WarningCode =
   | "NAME_NORMALIZED"
   | "COMMITMENT_RECOMMITTED"
   | "NAME_ALREADY_RENEWED"
+  | "WRAPPER_TOKEN_STRANDED"
+  | "SUBNAMES_UNCHECKED"
+  | "REGISTRY_PARENT_UNSET"
+  | "REGISTRY_UPGRADE_AVAILABLE"
+  | "ROLES_RETAINED"
+  | "TRANSFER_UNSAFE"
+  | "RECORD_CONTROL_RETAINED"
+  | "ETH_ADDRESS_NOT_SET"
 
 /**
  * A cost of sending the plan, beyond the calls' own values.

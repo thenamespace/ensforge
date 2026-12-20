@@ -1,6 +1,7 @@
 import * as Arr from "effect/Array"
 import * as Clock from "effect/Clock"
 import * as Effect from "effect/Effect"
+import * as Option from "effect/Option"
 import type { Hex, TransactionReceipt } from "viem"
 import { getTransaction } from "viem/actions"
 
@@ -13,6 +14,7 @@ import * as PlanError from "../../PlanError.ts"
 import * as WalletError from "../../WalletError.ts"
 import type * as Write from "../../Write.ts"
 import { forgetLocations } from "../name/location.ts"
+import { checkPreconditions } from "../plan/precondition.ts"
 import type { Reader } from "../rpc/reader.ts"
 import { group } from "./bundle.ts"
 import { sendOffchainWrite } from "./erc7884.ts"
@@ -69,6 +71,7 @@ export interface Sent {
  *   each step itself, except `from: "signer"` steps.
  * - Each group waits for the previous one's receipts, so it can depend on them. A step's `waitFor` counts chain time
  *   from the block that confirmed the previous step, or from its `since`.
+ * - A step's preconditions are read right before it is sent; one that changed since planning fails `PlanStale`.
  * - Off-chain steps (ERC-7884) are signed and POSTed to the resolver's gateway; they have no transactions.
  * - Resuming (`resumed`), a step submitted before is confirmed instead of sent again, unless its transactions
  *   vanished, its bundle failed, or its route reports it failed before landing.
@@ -129,6 +132,15 @@ export const sendPlan = Effect.fnUntraced(
       return yield* new WalletError.WalletError({ reason: new WalletError.WalletBatchUnsupported({}), ...context })
     }
     const bundled = capabilities.atomic || options.paymaster !== undefined
+    const atomic = Arr.findFirst(plan.steps, (step) => step.atomic === true && step.calls.length > 1)
+    if (route === undefined && !bundled && Option.isSome(atomic)) {
+      return yield* new WalletError.WalletError({
+        reason: new WalletError.WalletBatchUnsupported({
+          detail: `step "${atomic.value.id}" must land as one batch, and the wallet sends no atomic EIP-5792 bundles`
+        }),
+        ...context
+      })
+    }
     // A bundle of one call is a bundle only when asked for: otherwise a plain transaction is one prompt too.
     const asBundle = (calls: number) =>
       bundled && (calls > 1 || options.mode === "batch" || options.paymaster !== undefined)
@@ -231,6 +243,7 @@ export const sendPlan = Effect.fnUntraced(
           yield* waitFor(target.client, first.waitFor, confirmed?.blockNumber, context)
         }
 
+        yield* checkPreconditions(reader, members, context)
         const calls = Arr.flatMap(members, (step) => step.calls)
         if (options.simulate && plan.steps.indexOf(first) >= simulatedUpFront && calls.length > 0) {
           const error = yield* simulateStep(target, { ...first, calls })
