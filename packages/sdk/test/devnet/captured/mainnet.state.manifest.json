@@ -14,17 +14,17 @@
   "fork": null,
   "head": {
     "number": "0",
-    "timestamp": "1797713879",
+    "timestamp": "1797769559",
     "baseFeePerGas": "0"
   },
   "accounts": 36,
-  "sha256": "268747b64c8b818f01a79020b40f3615d151e5cbe35f1b0e4528835fe5c7078d",
+  "sha256": "e538e5069f22b71c574a5b4edcb6e70cafb74c8b9f7a343580c930ce5d7e58d5",
   "bytes": 339297,
   "modules": {
     "layer": {
       "format": 1,
-      "staticKey": "4abc91bbdedd01b9a938fea74b347a94e4d77cc8119e02423396c9865b6a0f5e",
-      "resolvedKey": "95ee884374539eb286643ae7f303a6e8d69910068090f26129a291c1b47a3dd6",
+      "staticKey": "8cf236497dcbd2ea8cd0093eef25f7684894d33151d59d31a097643086956a3e",
+      "resolvedKey": "759d250fb67c63d5da209ff82d95655d5788565bcdc37aba3d0342167903cb19",
       "module": "mainnetState",
       "chain": "mainnet",
       "entry": {
@@ -32,7 +32,7 @@
           "source": {
             "chainId": 1,
             "blockNumber": {
-              "$bigint": "26666952"
+              "$bigint": "26671579"
             }
           },
           "accounts": 25,
