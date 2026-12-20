@@ -514,6 +514,10 @@ export const entries: { readonly [key: string]: Entry } = {
     summary: "The off-chain DNSSEC gateway interface (`IDNSGateway`, ENSIP-17), which returns signed record sets.",
     source: carried("ens-contracts v1.7.0 `IDNSGateway`")
   },
+  "shared/entryPoint": {
+    summary: "The deposits of the ERC-4337 EntryPoint 0.7: what an account holds there to pay for its UserOperations.",
+    source: carried("eth-infinitism account-abstraction v0.7.0 `IStakeManager`")
+  },
   "shared/erc1155": { summary: "The ERC-1155 multi-token standard.", source: carried("viem `erc1155Abi`") },
   "shared/erc1155Receiver": {
     summary: "The ERC-1155 receiver hooks a contract implements to accept ERC-1155 tokens.",

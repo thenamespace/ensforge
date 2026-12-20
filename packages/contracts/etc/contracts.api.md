@@ -1531,6 +1531,29 @@ export declare const resolver: {
  */
 export type ResolverRole = keyof typeof resolver;
 /**
+ * The roles of contracts-v2 v2.0.2 `PermissionedAddressSet`, such as the HCA upgrade set: `approve` adds and removes
+ * addresses, `canName` names contracts through the ContractNamer. Both are checked on the root resource.
+ *
+ * @see https://github.com/ensdomains/contracts-v2/blob/567be9ef11cb2820364ef9e07b11487d709e5962/contracts/src/utils/interfaces/IPermissionedAddressSet.sol
+ * @stability stable
+ * @category constants
+ * @since 1.3.0
+ */
+export declare const addressSet: {
+    readonly approve: bigint;
+    readonly approveAdmin: bigint;
+    readonly canName: bigint;
+    readonly canNameAdmin: bigint;
+};
+/**
+ * The name of a PermissionedAddressSet role: a key of {@link addressSet}.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type AddressSetRole = keyof typeof addressSet;
+/**
  * The PermissionedResolver resource a record argument maps to. A setter checks its role on this resource or on the
  * root resource.
  *
