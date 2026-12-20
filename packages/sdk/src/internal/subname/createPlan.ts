@@ -1,22 +1,22 @@
 import * as Roles from "@ensforge/contracts/Roles"
 import * as Effect from "effect/Effect"
-import { type Address, isAddressEqual, maxUint256, maxUint64, zeroAddress } from "viem"
+import { type Address, isAddressEqual, maxUint64, zeroAddress } from "viem"
 
 import type * as EnsforgeError from "../../EnsforgeError.ts"
 import * as InputError from "../../InputError.ts"
 import * as NameError from "../../NameError.ts"
 import type * as Plan from "../../Plan.ts"
-import * as Role from "../../Role.ts"
 import type * as Subname from "../../Subname.ts"
 import * as WalletError from "../../WalletError.ts"
-import * as Wrapper from "../../Wrapper.ts"
 import type * as Write from "../../Write.ts"
 import { nonZero, requireAddress } from "../address.ts"
 import { awaitsMigration } from "../name/state.ts"
 import { requireRegistered } from "../name/write.ts"
 import { permissionExplainer } from "../permission/explainer.ts"
 import { make as makePlan } from "../plan/plan.ts"
+import { roleBitmapOf } from "../role/bitmap.ts"
 import type { Reader } from "../rpc/reader.ts"
+import * as Fuses from "../wrapper/fuses.ts"
 import { make as makeWrite } from "../write/write.ts"
 import { load, type Subject, subnameReader, v1Facts } from "./load.ts"
 import { chooseResolver, recordsCall } from "./resolverChoice.ts"
@@ -26,19 +26,6 @@ import { updateRoute } from "./v1Update.ts"
 import { v2CreateSteps } from "./v2Create.ts"
 
 const operation = "Subname.create"
-
-const roleBitmapOf = (reader: Reader, roles: Subname.create.Options["roles"]) => {
-  if (roles === undefined) return Effect.succeed(Roles.registryBitmaps.registration)
-  if (typeof roles !== "bigint") return Effect.fromResult(Role.from(roles, "registry"))
-  if (roles >= BigInt(0) && roles <= maxUint256) return Effect.succeed(roles)
-
-  return Effect.fail(
-    new InputError.InputError({
-      reason: new InputError.InvalidRoles({ input: roles, detail: "a role bitmap is a uint256" }),
-      ...reader.context
-    })
-  )
-}
 
 // D9.5: a migrated parent's WrapperRegistry refuses a subname it counts as migratable (`NameRequiresMigration`).
 const requireMigratable = (reader: Reader, { child }: Subject) => {
@@ -82,7 +69,7 @@ const upsertSteps = Effect.fnUntraced(function*(
   const changedResolver = options.resolver === undefined || nonZero(resolver.address) === child.state.resolver
     ? undefined
     : resolver.address
-  const fuses = options.fuses === undefined ? undefined : yield* Effect.fromResult(Wrapper.encodeFuses(options.fuses))
+  const fuses = options.fuses === undefined ? undefined : yield* Effect.fromResult(Fuses.encode(options.fuses))
   const changes = { owner, resolver: changedResolver, expiry: options.expiry, fuses }
   const records = options.records === undefined
     ? []
@@ -205,7 +192,7 @@ export const create = (options: Subname.create.Options): Write.Write<void, Ensfo
           ...reader.context
         })
       }
-      const fuses = yield* Effect.fromResult(Wrapper.encodeFuses(options.fuses ?? []))
+      const fuses = yield* Effect.fromResult(Fuses.encode(options.fuses ?? []))
       const resolver = yield* chooseResolver(reader, subject, options, { owner, sender, signer, exists: false })
 
       if (parent.state.protocol === "v2") {
@@ -221,7 +208,9 @@ export const create = (options: Subname.create.Options): Write.Write<void, Ensfo
           sender,
           resolver,
           records: options.records,
-          roleBitmap: yield* roleBitmapOf(reader, options.roles),
+          roleBitmap: yield* (options.roles === undefined
+            ? Effect.succeed(Roles.registryBitmaps.registration)
+            : Effect.fromResult(roleBitmapOf(options.roles, "registry", reader.context))),
           expiry: options.expiry ?? maxUint64,
           emancipate: options.emancipate === true
         })

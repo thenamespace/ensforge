@@ -21,9 +21,11 @@ export const subnames: ReadonlyArray<Fixture> = [
     tags: { kind: "v2-migrated", from: "v1-locked", sub: "abandoned-emancipated" },
     v2: true,
     launched: true,
+    // Sepolia runs contracts-v2 v2.0.2's WrapperRegistry (`b3f3a9c`), mainnet the build before it.
+    sepolia: true,
     // Its emancipated child's holder unwrapped it and cleared its registry owner, so it looks free, but the
     // NameWrapper still records it as emancipated until its expiry, 60 days after the build's clock jump. A
-    // contracts-v2 v2.0.2 WrapperRegistry refuses it until then (`b3f3a9c`).
+    // contracts-v2 v2.0.2 WrapperRegistry refuses it until then; mainnet's earlier build registers it.
     prelaunch: Effect.fnUntraced(function*(c) {
       const parent = yield* registerAndReserve(c, {
         label: "s-locked",

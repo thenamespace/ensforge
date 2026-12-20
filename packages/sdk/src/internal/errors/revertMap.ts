@@ -10,8 +10,8 @@ import * as InputError from "../../InputError.ts"
 import * as NameError from "../../NameError.ts"
 import * as RegistrationError from "../../RegistrationError.ts"
 import * as ResolverError from "../../ResolverError.ts"
-import * as Role from "../../Role.ts"
 import * as WalletError from "../../WalletError.ts"
+import { namesOf } from "../role/table.ts"
 
 /**
  * The kind of contract a call went to: registry and resolver roles share bit positions, so naming missing roles
@@ -77,7 +77,7 @@ const hexAt = (args: ReadonlyArray<unknown>, index: number): Hex | undefined => 
 }
 
 const roleNames = (bitmap: bigint, kind: ContractKind | undefined): ReadonlyArray<string> =>
-  kind === "registry" || kind === "resolver" ? Role.toNames(bitmap, kind) : []
+  kind === "registry" || kind === "resolver" ? namesOf(bitmap, kind) : []
 
 const missingRoles: Mapper = (args, where) => {
   const roles = bigintAt(args, 1) ?? BigInt(0)
@@ -253,6 +253,24 @@ export const revertMap: { readonly [errorName: string]: Mapper } = {
   NameIsLocked: (_, where) => name(new NameError.NameLocked({ cause: where.cause })),
   // The NameWrapper no longer holds the node: never wrapped, or an emancipated child that lapsed.
   NameIsNotWrapped: (_, where) => name(new NameError.NameNotWrapped({ cause: where.cause })),
+  // NameWrapper unwraps: a `.eth` second-level name unwraps through `unwrapETH2LD`, and never to the NameWrapper or
+  // (outside `.eth`) the zero address.
+  IncompatibleParent: (_, where) =>
+    name(
+      new NameError.UnsupportedProtocol({
+        operation: "NameWrapper.wrap or unwrap",
+        detail: "a .eth second-level name is wrapped through the registrar and unwrapped with unwrapETH2LD",
+        cause: where.cause
+      })
+    ),
+  IncorrectTargetOwner: (args, where) =>
+    input(
+      new InputError.InvalidAddress({
+        input: args[0],
+        detail: "an unwrapped name's owner is neither the zero address nor the NameWrapper",
+        cause: where.cause
+      })
+    ),
   NameRequiresMigration: (_, where) => name(new NameError.NameRequiresMigration({ cause: where.cause })),
   ParentNotMigrated: (_, where) => name(new NameError.ParentNotMigrated({ cause: where.cause })),
   NameNotLocked: (_, where) => name(new NameError.NameNotLocked({ cause: where.cause })),

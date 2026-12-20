@@ -9,16 +9,13 @@ import * as InputError from "../../InputError.ts"
 import * as NameError from "../../NameError.ts"
 import type * as Plan from "../../Plan.ts"
 import type * as Records from "../../Records.ts"
-import * as Wrapper from "../../Wrapper.ts"
 import * as V1Calls from "../name/v1Calls.ts"
 import { authorize } from "../permission/check.ts"
 import { parentReach } from "../permission/evaluate.ts"
 import type { Reader } from "../rpc/reader.ts"
+import * as Fuses from "../wrapper/fuses.ts"
 import type { Subject } from "./load.ts"
 import { recordsCall, type ResolverChoice } from "./resolverChoice.ts"
-
-// Fuses the subname's holder controls; the NameWrapper burns them only on an emancipated subname.
-const ownerControlled = 0xffff
 
 /**
  * The steps that create an ENSv1 subname (table 1c, C1 to C3): one `setSubnodeRecord` on the registry or the
@@ -58,16 +55,16 @@ export const v1CreateSteps = Effect.fnUntraced(function*(reader: Reader, { child
   if (!wrapped && input.expiry !== undefined) {
     return yield* unsupported("expiry", "a subname of an unwrapped ENSv1 name has no expiry")
   }
-  if (Wrapper.hasFuse(input.fuses, "parentCannotControl") && !Wrapper.hasFuse(parentFuses, "cannotUnwrap")) {
+  if (Fuses.has(input.fuses, "parentCannotControl") && !Fuses.has(parentFuses, "cannotUnwrap")) {
     return yield* new NameError.NameError({
       reason: new NameError.NameNotLocked({ detail: "emancipating a subname needs its parent's cannotUnwrap burned" }),
       ...reader.context
     })
   }
-  if ((input.fuses & ownerControlled) !== 0 && !Wrapper.hasFuse(input.fuses, "parentCannotControl")) {
+  if ((input.fuses & Fuses.ownerControlled) !== 0 && !Fuses.has(input.fuses, "parentCannotControl")) {
     return yield* new InputError.InputError({
       reason: new InputError.InvalidFuses({
-        input: Wrapper.decodeFuses(input.fuses),
+        input: Fuses.decode(input.fuses),
         detail: "the subname's own fuses burn only with parentCannotControl"
       }),
       ...reader.context

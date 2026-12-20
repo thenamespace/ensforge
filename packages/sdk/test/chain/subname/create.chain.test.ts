@@ -237,7 +237,7 @@ DevnetTest.layer(Mainnet)("Subname.create on the Mainnet devnet", (it) => {
     )
 
     it.effect(
-      "creates an abandoned emancipated subname afresh where the parent's WrapperRegistry allows it",
+      "creates an abandoned emancipated subname afresh under mainnet's WrapperRegistry, from before v2.0.2",
       () =>
         Effect.gen(function*() {
           const { l1, layer } = yield* subnameSigner(accounts.alice)
@@ -245,8 +245,8 @@ DevnetTest.layer(Mainnet)("Subname.create on the Mainnet devnet", (it) => {
           const name = String(facts["child"])
 
           // The devnet runs mainnet's WrapperRegistry, from before contracts-v2 v2.0.2 (`b3f3a9c`): it counts only
-          // emancipated children with a registry owner as migratable. A v2.0.2 one answers the ENSv1 bridge as the
-          // child's resolver until its NameWrapper expiry, which ensforge reads as not available.
+          // emancipated children with a registry owner as migratable. The Sepolia devnet runs v2.0.2's
+          // (`create.sepolia.chain.test.ts`).
           const before = yield* Name.get({ name }).pipe(Effect.provide(layer))
           yield* Write.send(Subname.create({ name, owner: accounts.carol.address, resolver: null }))
             .pipe(Effect.provide(layer))
