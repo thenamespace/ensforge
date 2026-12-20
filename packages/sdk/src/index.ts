@@ -42,6 +42,12 @@ export * as ContentHash from "./ContentHash.ts"
  * @stability stable
  * @since 1.3.0
  */
+export * as Dns from "./Dns.ts"
+
+/**
+ * @stability stable
+ * @since 1.3.0
+ */
 export * as DnsError from "./DnsError.ts"
 
 /**
