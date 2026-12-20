@@ -15,12 +15,14 @@ import { fixtures } from "../devnet/modules/seededFixtures.ts"
 
 /**
  * `Mainnet` answering as Ethereum mainnet (chain id 1), for bigname: it indexes only the chains it knows, and checks
- * each RPC's chain id. The modules are `Mainnet`'s, in its order.
+ * each RPC's chain id. The modules are `Mainnet`'s, in its order. `slotsInAnEpoch: 0` makes the `safe` and `finalized`
+ * tags name the latest block: the loaded state keeps only recent blocks, anvil answers older tags with `null`, and
+ * bigname refuses a chain without both heads.
  *
  * @internal
  */
 export class Indexed extends Devnet.make("ens-indexed").add({
-  l1: Chain.ethereum({ chainId: 1, anvil: { mining: { mode: "auto" } } })
+  l1: Chain.ethereum({ chainId: 1, anvil: { chain: { slotsInAnEpoch: 0 }, mining: { mode: "auto" } } })
 }).enable(
   canonical({ chains: ["l1"], include: ["multicall3", "permit2"] }),
   aa({ chains: ["l1"], entryPoints: ["0.7"], accounts: ["simple"] }),
