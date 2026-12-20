@@ -35,9 +35,11 @@ DevnetTest.layer(Mainnet)("Name reads of unusual labels on the Mainnet devnet", 
     () =>
       Effect.gen(function*() {
         const { l1, layer } = yield* mainnetClient
-        // A label with a dot, one that is not UTF-8, one that does not normalize, and one never revealed.
+        // A label with a dot, one that reads like an encoded label, one that is not UTF-8, one that does not
+        // normalize, and one never revealed.
         const fixtures = yield* Effect.forEach([
           "hierarchy.label-with-dot",
+          "hierarchy.label-literal-hex",
           "hierarchy.label-invalid-utf8",
           "hierarchy.label-unnormalized",
           "hierarchy.label-unknown"
@@ -58,7 +60,7 @@ DevnetTest.layer(Mainnet)("Name reads of unusual labels on the Mainnet devnet", 
           ])
         }
       }),
-    { meta: { cases: ["H04", "H06", "H10", "L32", "M:C8"] } }
+    { meta: { cases: ["H04", "H05", "H06", "H10", "L32", "M:C8"] } }
   )
 
   it.effect(
