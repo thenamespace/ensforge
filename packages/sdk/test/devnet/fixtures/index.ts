@@ -5,6 +5,9 @@ import { dns } from "./dns.ts"
 import type { Fixture, L2Fixture } from "./Fixture.ts"
 import { hierarchy } from "./hierarchy.ts"
 import { migration } from "./migration.ts"
+import { migrationRecords } from "./migrationRecords.ts"
+import { migrationRuns } from "./migrationRuns.ts"
+import { migrationSubnames } from "./migrationSubnames.ts"
 import { namespaceNames } from "./namespaceNames.ts"
 import { namespaceParents } from "./namespaceParents.ts"
 import { namespaceRegistries } from "./namespaceRegistries.ts"
@@ -46,6 +49,9 @@ export const allFixtures: ReadonlyArray<Fixture> = [
   ...dns,
   ...registration,
   ...migration,
+  ...migrationRuns,
+  ...migrationRecords,
+  ...migrationSubnames,
   ...subnames,
   ...accounts,
   ...permissions,
