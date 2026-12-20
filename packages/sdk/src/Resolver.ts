@@ -40,7 +40,8 @@ export type Kind =
 
 /**
  * Who may change records on a resolver: the name's `owner` with its operators and delegates, accounts holding
- * `roles`, nobody (`none`), or `unknown`.
+ * `roles`, nobody (`none`), or `unknown`. ENSv2's PublicResolver authorizes through the NameWrapper, so for a name
+ * the NameWrapper does not know it is `none`.
  *
  * @stability stable
  * @category models

@@ -118,6 +118,10 @@ export const describe = Effect.fnUntraced(function*(
   // The deployment's resolvers live on its own chain; on another, such as an L2, only ERC-165 tells.
   const onEnsChain = reader.chainId === deployment.chainId
   const publicResolverSet = onEnsChain ? deployment.v2?.migration.publicResolverSet : undefined
+  const known = onEnsChain ? knownKind(reader, resolver) : undefined
+  // PublicResolverV2 authorizes writes through the NameWrapper's owner of the name, so it takes none for a name the
+  // NameWrapper never saw.
+  const nameWrapper = known === "public-resolver-v2" ? deployment.v1?.contracts.nameWrapper : undefined
 
   const supports = (interfaceId: Hex, gas: bigint | undefined) =>
     fromResolver((bound) =>
@@ -144,6 +148,14 @@ export const describe = Effect.fnUntraced(function*(
         extended: supports(profileIds.extended, gas)
       }, { concurrency: "unbounded" }),
       permissioned: supports(InterfaceIds.resolver.permissionedResolver, gas),
+      unknownToWrapper: nameWrapper === undefined
+        ? Effect.succeed(false)
+        : readContractOrUndefined(reader, {
+          address: nameWrapper,
+          abi: Abis.v1.nameWrapper,
+          functionName: "names",
+          args: [node]
+        }).pipe(Effect.map((name) => name === undefined || name === "0x")),
       listed: publicResolverSet === undefined
         ? Effect.succeed(false)
         : readContractOrUndefined(reader, {
@@ -165,10 +177,10 @@ export const describe = Effect.fnUntraced(function*(
   // One batched round has no per-call gas bound, so a resolver that burns gas or returns huge data fails it at the
   // RPC. Read one by one within the 30,000 gas EIP-165 allows `supportsInterface`: such a resolver just does not
   // answer.
-  const { profiles, permissioned, listed, version } = yield* round(undefined).pipe(
+  const { profiles, permissioned, unknownToWrapper, listed, version } = yield* round(undefined).pipe(
     Effect.catchTag("ChainError", () => round(BigInt(30_000)))
   )
-  const kind: Resolver.Kind = (onEnsChain ? knownKind(reader, resolver) : undefined)
+  const kind: Resolver.Kind = known
     ?? (permissioned ? "permissioned-resolver" : listed ? "public-resolver" : profiles.extended ? "extended" : "custom")
   // Resolvers bound to the registry ENS replaced in 2020 can no longer be written.
   const frozen = onEnsChain
@@ -176,7 +188,7 @@ export const describe = Effect.fnUntraced(function*(
 
   return {
     kind,
-    authorization: frozen ? "none" : authorizationOf[kind],
+    authorization: frozen || unknownToWrapper ? "none" : authorizationOf[kind],
     profiles: kind === "permissioned-resolver" ? permissionedProfiles : profiles,
     version: version ?? null
   }

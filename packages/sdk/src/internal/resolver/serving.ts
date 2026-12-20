@@ -4,7 +4,7 @@ import { type Address, isAddressEqual } from "viem"
 import { namehash } from "viem/ens"
 
 import type * as EnsforgeError from "../../EnsforgeError.ts"
-import { nonZero } from "../address.ts"
+import { isOneOf, nonZero } from "../address.ts"
 import { levelsOf } from "../name/parts.ts"
 import { readContract } from "../rpc/readContract.ts"
 import type { Reader } from "../rpc/reader.ts"
@@ -19,6 +19,18 @@ export const isEnsV1Bridge = (reader: Reader, resolver: Address): boolean => {
   const bridge = reader.ens.deployment.v2?.migration.ensV1Resolver
 
   return bridge !== undefined && isAddressEqual(resolver, bridge)
+}
+
+/**
+ * Whether ENSv2 resolution ending at `resolver` reads ENSv1: the ENSv1 bridge, or a DNS TLD resolver, which reads the
+ * ENSv1 registry for DNS names imported there.
+ *
+ * @internal
+ */
+export const readsEnsV1 = (reader: Reader, resolver: Address): boolean => {
+  const v2 = reader.ens.deployment.v2
+
+  return isOneOf(resolver, [v2?.migration.ensV1Resolver, v2?.dns?.tldResolver, v2?.dns?.legacyTldResolver])
 }
 
 /**

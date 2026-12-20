@@ -1,6 +1,6 @@
 import * as Abis from "@ensforge/contracts/Abis"
 import * as Effect from "effect/Effect"
-import { type Address, hexToBigInt, maxUint64 } from "viem"
+import { type Address, hexToBigInt, labelhash, maxUint64 } from "viem"
 
 import type * as EnsforgeError from "../../EnsforgeError.ts"
 import type * as Name from "../../Name.ts"
@@ -84,8 +84,8 @@ const recordIn = (reader: Reader, registry: Address, parts: Parts) =>
  * Reads a name's owner, expiry and status on its L2 (`reader` is on that chain) in one batched round, at the L2's
  * block time:
  *
- * - Basenames: the BaseRegistrar holds second-level names, with a 90-day grace. Subnames are registry records without
- *   an expiry.
+ * - Basenames: the BaseRegistrar holds second-level names, with a 90-day grace. Subnames are registry records that
+ *   expire with their second-level name.
  * - Linea Names: every name is wrapped. Second-level names expire with the registrar (90-day grace), subnames with the
  *   NameWrapper.
  * - Celonames: the registry's `ownerOf`, zero once expired, and `expiries`. No grace.
@@ -113,6 +113,8 @@ export const readL2State = Effect.fnUntraced(function*(
       const { registry, baseRegistrar } = basenames.contracts
       const grace = BigInt(basenames.gracePeriod)
       const label = hexToBigInt(parts.labelhash)
+      // A subname lives as long as the second-level name above it, whose registration the BaseRegistrar holds.
+      const secondLevelLabel = parts.name.slice(0, -(location.parent.length + 1)).split(".").at(-1) ?? parts.label
       const [manager, [resolver, ttl], expiry, holder] = yield* Effect.all([
         readContract(reader, {
           address: registry,
@@ -122,15 +124,13 @@ export const readL2State = Effect.fnUntraced(function*(
           contractKind: "registry"
         }),
         recordIn(reader, registry, parts),
-        secondLevel
-          ? readContract(reader, {
-            address: baseRegistrar,
-            abi: Abis.basenames.interfaces.baseRegistrar,
-            functionName: "nameExpires",
-            args: [label],
-            contractKind: "registrar"
-          })
-          : Effect.succeed(BigInt(0)),
+        readContract(reader, {
+          address: baseRegistrar,
+          abi: Abis.basenames.interfaces.baseRegistrar,
+          functionName: "nameExpires",
+          args: [secondLevel ? label : hexToBigInt(labelhash(secondLevelLabel))],
+          contractKind: "registrar"
+        }),
         // `ownerOf` reverts once the name expires.
         secondLevel
           ? readContractOrUndefined(reader, {
@@ -152,7 +152,7 @@ export const readL2State = Effect.fnUntraced(function*(
           registry,
           resolver,
           ttl,
-          expiry: null,
+          expiry: expiry === BigInt(0) ? null : expiry,
           tokenId: null
         })
       }

@@ -16,7 +16,7 @@ import { readContract, readContractOrUndefined } from "../rpc/readContract.ts"
 import * as Reader from "../rpc/reader.ts"
 import { findResolver, resolve as resolveThroughUniversalResolver } from "../rpc/universalResolver.ts"
 import { describe } from "./describe.ts"
-import { isEnsV1Bridge, servingResolver } from "./serving.ts"
+import { readsEnsV1, servingResolver } from "./serving.ts"
 
 const resolverNotFound = (strict: boolean | undefined, reader: Reader.Reader, ensName: string) =>
   strict === true
@@ -73,8 +73,9 @@ export const get = Effect.fn("Resolver.get")(function*(
     return yield* resolverNotFound(options.strict, reader, parts.name)
   }
 
-  // ENSv2 sends premigrated ENSv1 names to the ENSv1 bridge, which reads the ENSv1 resolver described here.
-  const serving = own === null || (found !== null && (isEnsV1Bridge(reader, found.address)
+  // ENSv2 sends premigrated ENSv1 names to the ENSv1 bridge, and DNS names to a DNS TLD resolver: both read the
+  // ENSv1 resolver described here.
+  const serving = own === null || (found !== null && (readsEnsV1(reader, found.address)
     || isAddressEqual(found.address, own)))
 
   return { address, chainId: reader.chainId, inherited: own === null, serving, ...description }

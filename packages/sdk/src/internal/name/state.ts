@@ -169,7 +169,8 @@ const fromV1 = (data: NameData, v1: V1Data, wrapped: boolean, v1Registers: boole
   }
 }
 
-const unregistered = (data: NameData): Fields => ({
+// A registry row whose owner was cleared still exists and keeps its resolver: ENSv1 serves its records.
+const unregistered = (data: NameData, migrated: boolean): Fields => ({
   protocol: data.v2 !== undefined || data.v1 === undefined ? "v2" : "v1",
   status: "available",
   owner: null,
@@ -177,7 +178,7 @@ const unregistered = (data: NameData): Fields => ({
   registrant: null,
   registry: data.v2?.registry ?? data.v1?.registry ?? null,
   subregistry: null,
-  resolver: null,
+  resolver: migrated || data.v1 === undefined ? null : nonZero(data.v1.resolver),
   expiry: null,
   gracePeriodEnd: null,
   tokenId: null,
@@ -207,7 +208,7 @@ export const toRegistryState = (data: NameData, kind: Name.Kind, deployment: Dep
     ? fromV2(data, data.v2, kind)
     : onV1 && data.v1 !== undefined
     ? fromV1(data, data.v1, kind === "v1-wrapped", v1Registers)
-    : unregistered(data)
+    : unregistered(data, isMigrated(data.v1, deployment))
 
   return { name: data.parts.name, kind, ...fields, reachable }
 }
