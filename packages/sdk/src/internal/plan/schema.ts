@@ -21,8 +21,27 @@ const Step = Schema.Struct({
   calls: Schema.Array(Call),
   waitFor: Schema.optional(Schema.Struct({ seconds: Schema.BigInt, since: Schema.optional(Schema.BigInt) })),
   from: Schema.optional(Schema.Literal("signer")),
-  gas: Schema.optional(Schema.BigInt)
+  gas: Schema.optional(Schema.BigInt),
+  offchain: Schema.optional(Schema.Struct({
+    url: Schema.String,
+    domain: Schema.Struct({
+      name: Schema.String,
+      version: Schema.String,
+      chainId: Schema.BigInt,
+      verifyingContract: Address
+    }),
+    message: Schema.Struct({ data: Hex, sender: Address, expirationTimestamp: Schema.BigInt })
+  }))
 })
+
+// Codes a later version adds fail to decode here, as any other unknown shape does.
+const warningCodes = [
+  "RECORDS_MAY_REMAIN",
+  "DEFAULT_PRIMARY_NAME_ETHEREUM_ONLY",
+  "PRIMARY_NAME_ROUTED_TO_SIGNER",
+  "RESOLVER_ROLES_PARTIAL",
+  "RESOLVER_SHARING_UNCHECKED"
+] as const satisfies ReadonlyArray<Plan.WarningCode>
 
 const Requirement = Schema.Union([
   Schema.Struct({
@@ -42,7 +61,7 @@ const PlanSchema = Schema.Struct({
   steps: Schema.Array(Step),
   calls: Schema.Array(Call),
   requirements: Schema.Array(Requirement),
-  warnings: Schema.Array(Schema.Struct({ code: Schema.String, message: Schema.String })),
+  warnings: Schema.Array(Schema.Struct({ code: Schema.Literals(warningCodes), message: Schema.String })),
   deploys: Schema.Array(Schema.Struct({ contract: Schema.Literals(["resolver", "registry"]), address: Address })),
   fees: Schema.optional(
     Schema.Array(
@@ -54,7 +73,9 @@ const PlanSchema = Schema.Struct({
         sponsored: Schema.Boolean
       })
     )
-  )
+  ),
+  // Optional, so plans written before planners filled it still decode.
+  touches: Schema.optional(Schema.Struct({ names: Schema.Array(Schema.String), addresses: Schema.Array(Address) }))
 })
 
 const ProgressSchema = Schema.Struct({

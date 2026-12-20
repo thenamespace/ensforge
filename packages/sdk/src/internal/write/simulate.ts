@@ -4,7 +4,6 @@ import * as Option from "effect/Option"
 import type { Address, Hex } from "viem"
 import { call, estimateGas, getBlock, simulateBlocks, simulateCalls } from "viem/actions"
 
-import * as ChainError from "../../ChainError.ts"
 import type * as Ensforge from "../../Ensforge.ts"
 import type * as EnsforgeError from "../../EnsforgeError.ts"
 import type * as Plan from "../../Plan.ts"
@@ -50,8 +49,8 @@ export const simulatableSteps = (plan: Plan.Plan): ReadonlyArray<Plan.Step> => {
   return firstWait === -1 ? plan.steps : plan.steps.slice(0, firstWait)
 }
 
-// A failed call is a revert. Its data decodes against every ENS error; without data viem would call it "zero data",
-// which reads as a missing contract.
+// A failed call is a revert, with or without data. Its data decodes against every ENS error; without data viem would
+// call it "zero data", which reads as a missing contract.
 const outcomeOf = (
   result: {
     readonly status: "success" | "failure"
@@ -63,11 +62,8 @@ const outcomeOf = (
   to: Address
 ): Outcome => ({
   gas: result.gasUsed,
-  error: result.status === "success" ? undefined : result.data === "0x"
-    ? new ChainError.ChainError({
-      reason: new ChainError.ContractReverted({ data: "0x", cause: result.error }),
-      ...contextOf(target, to)
-    })
+  error: result.status === "success"
+    ? undefined
     : fromRevert({ data: result.data }, { contract: to, cause: result.error }, contextOf(target, to))
 })
 

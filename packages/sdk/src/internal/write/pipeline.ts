@@ -1,4 +1,5 @@
 import * as Effect from "effect/Effect"
+import * as Result from "effect/Result"
 import { type Account, type Address, isAddressEqual } from "viem"
 
 import type * as Ensforge from "../../Ensforge.ts"
@@ -8,86 +9,90 @@ import * as PlanError from "../../PlanError.ts"
 import type * as Write from "../../Write.ts"
 import { clientOf } from "../ensforge/ensforge.ts"
 import { addressOf } from "../ensforge/wallet.ts"
-import { merge } from "../plan/plan.ts"
-import { isPlan } from "../plan/schema.ts"
+import { make as makeReader, on } from "../rpc/reader.ts"
+import { explain } from "./explain.ts"
+import { getProgress } from "./progress.ts"
+import { context as routeContext, routeOf } from "./route.ts"
 import { sendPlan } from "./send.ts"
 import { resolveSigner } from "./signer.ts"
 import { estimatePlan, simulatePlan, type Target } from "./simulate.ts"
-import { definitionOf } from "./write.ts"
+import { type Input, planInput, type Prepared } from "./tuple.ts"
+
+export type { Input } from "./tuple.ts"
 
 /**
- * What the pipeline takes: a write, writes to send as one plan, or a plan prepared before.
+ * The options every pipeline function takes.
  *
  * @internal
  */
-export type Input = Write.Write.Any | Plan.Plan | ReadonlyArray<Write.Write.Any>
-
-interface Prepared {
-  readonly plan: Plan.Plan
-  readonly value: unknown
-}
-
-const prepared = (
-  ens: Ensforge.Ensforge,
-  input: Input,
-  account: Address | undefined
-): Effect.Effect<Prepared, EnsforgeError.EnsforgeError> => {
-  if (isPlan(input)) return Effect.succeed({ plan: input, value: undefined })
-
-  const writes: ReadonlyArray<Write.Write.Any> = Array.isArray(input) ? input : [input]
-
-  return Effect.gen(function*() {
-    const definitions = writes.map(definitionOf)
-    const plans = yield* Effect.forEach(definitions, (definition) => definition.plan({ ens, account }))
-    const [first, ...rest] = plans
-    if (first === undefined) {
-      return yield* new PlanError.PlanError({
-        reason: new PlanError.PlanInvalid({ detail: "there are no writes to send" }),
-        operation: "Write.send"
-      })
-    }
-
-    const plan = rest.length === 0 && !Array.isArray(input) ? first : yield* Effect.fromResult(merge([first, ...rest]))
-    const values = definitions.map((definition, index) => definition.value(plans[index] ?? first))
-
-    return { plan, value: Array.isArray(input) ? values : values[0] }
-  })
+export interface PlanOptions {
+  readonly account?: Account | Address | undefined
+  readonly via?: Write.Write.Via<unknown> | undefined
 }
 
 /**
- * The plan of a write or of writes merged in order.
+ * How `send` and `resume` send.
+ *
+ * @internal
+ */
+export interface SendOptions extends PlanOptions {
+  readonly simulate?: boolean | undefined
+  readonly confirmations?: number | undefined
+  readonly timeout?: number | undefined
+  readonly onStep?: ((event: Write.Write.Event) => void) | undefined
+  readonly mode?: Write.Write.Mode | undefined
+  readonly maxBundleCalls?: number | undefined
+  readonly paymaster?: Write.Write.Paymaster | undefined
+}
+
+const accountOf = (ens: Ensforge.Ensforge, options: PlanOptions) => addressOf(options.account) ?? ens.account
+
+const targetOf = (ens: Ensforge.Ensforge, plan: Plan.Plan, account: Address | undefined) =>
+  Effect.fromResult(
+    Result.all({
+      client: clientOf(ens, plan.chainId),
+      reader: Result.flatMap(makeReader(ens, {}, { operation: plan.operation, account }), (reader) =>
+        on(reader, plan.chainId))
+    })
+  ).pipe(
+    Effect.map(({ client, reader }) => ({
+      reader,
+      target: { client, chainId: plan.chainId, account, operation: plan.operation } satisfies Target
+    }))
+  )
+
+/**
+ * The plan of a write or of writes merged in order, as the route (`via`) rewrites it.
  *
  * @internal
  */
 export const prepare = (
   ens: Ensforge.Ensforge,
   input: Input,
-  options: { readonly account?: Account | Address | undefined }
+  options: PlanOptions
 ): Effect.Effect<Plan.Plan, EnsforgeError.EnsforgeError> =>
-  Effect.map(prepared(ens, input, addressOf(options.account) ?? ens.account), ({ plan }) => plan)
-
-const targetOf = (ens: Ensforge.Ensforge, plan: Plan.Plan, account: Address | undefined) =>
-  Effect.map(Effect.fromResult(clientOf(ens, plan.chainId)), (client): Target => ({
-    client,
-    chainId: plan.chainId,
-    account,
-    operation: plan.operation
-  }))
+  Effect.map(planInput(ens, input, accountOf(ens, options), options.via), ({ plan }) => plan)
 
 /**
- * Simulates a write or a plan without sending it.
+ * Simulates a write or a plan without sending it. A failing step's error is explained as a send's would be.
  *
  * @internal
  */
 export const simulate = Effect.fnUntraced(function*(
   ens: Ensforge.Ensforge,
   input: Input,
-  options: { readonly account?: Account | Address | undefined }
+  options: PlanOptions
 ): Effect.fn.Return<Plan.Simulation, EnsforgeError.EnsforgeError> {
-  const account = addressOf(options.account) ?? ens.account
-  const { plan } = yield* prepared(ens, input, account)
+  const account = accountOf(ens, options)
+  const { explanation, plan } = yield* planInput(ens, input, account, options.via)
+  const { reader, target } = yield* targetOf(ens, plan, account ?? plan.account)
+  const simulation = yield* simulatePlan(target, plan)
+  const steps = yield* Effect.forEach(simulation.steps, (step) =>
+    step.error === undefined
+      ? Effect.succeed(step)
+      : Effect.map(explain(step.error, plan, reader, explanation), (error) => ({ ...step, error })))
 
-  return yield* simulatePlan(yield* targetOf(ens, plan, account ?? plan.account), plan)
+  return { ...simulation, steps }
 })
 
 /**
@@ -98,37 +103,27 @@ export const simulate = Effect.fnUntraced(function*(
 export const estimateGas = Effect.fnUntraced(function*(
   ens: Ensforge.Ensforge,
   input: Input,
-  options: { readonly account?: Account | Address | undefined }
+  options: PlanOptions
 ): Effect.fn.Return<Plan.Estimate, EnsforgeError.EnsforgeError> {
-  const account = addressOf(options.account) ?? ens.account
-  const { plan } = yield* prepared(ens, input, account)
+  const account = accountOf(ens, options)
+  const { explanation, plan } = yield* planInput(ens, input, account, options.via)
+  const { reader, target } = yield* targetOf(ens, plan, account ?? plan.account)
 
-  return yield* estimatePlan(yield* targetOf(ens, plan, account ?? plan.account), plan)
+  return yield* estimatePlan(target, plan).pipe(
+    Effect.catch((error) => Effect.flatMap(explain(error, plan, reader, explanation), Effect.fail))
+  )
 })
-
-/**
- * How `send` and `resume` send.
- *
- * @internal
- */
-export interface SendOptions {
-  readonly account?: Account | Address | undefined
-  readonly simulate?: boolean | undefined
-  readonly confirmations?: number | undefined
-  readonly timeout?: number | undefined
-  readonly onStep?: ((event: Write.Write.Event) => void) | undefined
-}
 
 const sendPrepared = Effect.fnUntraced(function*(
   ens: Ensforge.Ensforge,
-  { plan, value }: Prepared,
+  { explanation, plan, value }: Prepared,
   options: SendOptions,
   resumed?: Plan.Progress
 ): Effect.fn.Return<Write.Write.Result<unknown>, EnsforgeError.EnsforgeError> {
   const context = { operation: plan.operation, chainId: plan.chainId, planId: plan.id }
-  if (plan.calls.length === 0) {
+  if (plan.calls.length === 0 && plan.steps.every((step) => step.offchain === undefined)) {
     return yield* new PlanError.PlanError({
-      reason: new PlanError.PlanInvalid({ detail: "the plan has no calls" }),
+      reason: new PlanError.PlanInvalid({ detail: "the plan has nothing to send" }),
       ...context
     })
   }
@@ -141,21 +136,35 @@ const sendPrepared = Effect.fnUntraced(function*(
     })
   }
 
-  const target = yield* targetOf(ens, plan, signer.address)
-  const sent = yield* sendPlan(ens, target, signer, plan, {
+  const { reader, target } = yield* targetOf(ens, plan, signer.address)
+  const send = options.via === undefined ? undefined : routeOf(options.via).send
+  const route = options.via === undefined || send === undefined ? undefined : {
+    via: options.via,
+    context: yield* routeContext(ens, plan.chainId, signer.address),
+    send
+  }
+  const sent = yield* sendPlan(ens, target, reader, signer, plan, {
     simulate: options.simulate ?? ens.config.simulate,
     confirmations: options.confirmations ?? 1,
     timeout: options.timeout,
-    onStep: options.onStep
-  }, resumed)
+    onStep: options.onStep,
+    mode: options.mode ?? "auto",
+    // MetaMask's limit; other wallets take more, which `maxBundleCalls` allows.
+    maxBundleCalls: options.maxBundleCalls ?? 10,
+    paymaster: options.paymaster,
+    route
+  }, resumed).pipe(
+    Effect.catch((error) => Effect.flatMap(explain(error, plan, reader, explanation), Effect.fail))
+  )
 
   return {
     value,
     plan,
-    // A plan with calls submits at least one transaction, or fails.
+    // An off-chain step has no transaction; a plan of only those has no hash.
     hash: sent.hashes.at(-1) ?? "0x",
     hashes: sent.hashes,
-    receipts: sent.receipts
+    receipts: sent.receipts,
+    bundleId: sent.bundleId
   }
 })
 
@@ -170,12 +179,13 @@ export const send = (
   options: SendOptions
 ): Effect.Effect<Write.Write.Result<unknown>, EnsforgeError.EnsforgeError> =>
   Effect.flatMap(
-    prepared(ens, input, addressOf(options.account) ?? ens.account),
-    (ready) => sendPrepared(ens, ready, options)
+    planInput(ens, input, accountOf(ens, options), options.via),
+    (prepared) => sendPrepared(ens, prepared, options)
   )
 
 /**
- * Continues a plan sent before from its saved progress: confirms the steps it submitted and sends the rest.
+ * Continues a plan sent before from its saved progress: confirms the steps it submitted and sends the rest. Steps a
+ * route sent need the same route (`via`), or it fails with `PlanRouteRequired`.
  *
  * @internal
  */
@@ -184,24 +194,13 @@ export const resume = Effect.fnUntraced(function*(
   target: { readonly id: string } | Plan.Progress,
   options: SendOptions
 ): Effect.fn.Return<Write.Write.Result<void>, EnsforgeError.EnsforgeError> {
-  const progress = "plan" in target ? target : yield* Effect.tryPromise({
-    try: () => ens.config.storage.get(target.id),
-    catch: (cause) =>
-      new PlanError.PlanError({
-        reason: new PlanError.PlanNotFound({ id: target.id, detail: "the plan storage failed", cause }),
-        operation: "Write.resume"
-      })
-  }).pipe(
-    Effect.flatMap((saved) =>
-      saved === undefined
-        ? Effect.fail(
-          new PlanError.PlanError({ reason: new PlanError.PlanNotFound({ id: target.id }), operation: "Write.resume" })
-        )
-        : Effect.succeed(saved)
-    )
+  const progress = "plan" in target ? target : yield* getProgress(ens, target.id, "Write.resume")
+  const result = yield* sendPrepared(
+    ens,
+    { plan: progress.plan, value: undefined, explanation: { explainers: [], contractKind: undefined } },
+    options,
+    progress
   )
-
-  const result = yield* sendPrepared(ens, { plan: progress.plan, value: undefined }, options, progress)
 
   return { ...result, value: undefined }
 })

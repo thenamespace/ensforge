@@ -5,7 +5,7 @@ import * as Pipeable from "effect/Pipeable"
 import * as Predicate from "effect/Predicate"
 import type * as RequestResolver from "effect/RequestResolver"
 import * as Result from "effect/Result"
-import { type Account, type Address, createClient, custom } from "viem"
+import { type Account, type Address, type Chain, createClient, custom } from "viem"
 
 import * as ConfigError from "../../ConfigError.ts"
 import type * as Ensforge from "../../Ensforge.ts"
@@ -26,8 +26,12 @@ const TypeId = "~@ensforge/sdk/Ensforge" as const
 export interface State {
   /** The read client of a chain, built on first use; `undefined` when ensforge cannot reach the chain. */
   readonly clientOf: (chainId: number) => Ensforge.ViemClient | undefined
-  /** The wallet that signs on a chain, switched to it; `undefined` without one. */
+  /** The wallet that signs on a chain, on whatever chain it is; `undefined` without one. */
   readonly walletOn: (chainId: number) => Effect.Effect<WalletClient | undefined, EnsforgeError.EnsforgeError>
+  /** The definition of a chain ensforge knows: the client's own, or an L2 it has a public RPC for. */
+  readonly chainOf: (chainId: number) => Chain | undefined
+  /** Whether writes ask the wallet to switch chains (`switchChain`). */
+  readonly switchChain: boolean
   /** The configured signer: a local account, an address, or `undefined` for the wallet's own. */
   readonly signer: Account | Address | undefined
   /** The multicall batcher of a chain, built with its read client; `undefined` with batching off. */
@@ -132,7 +136,15 @@ export const make = (options: Ensforge.Ensforge.Options): Result.Result<Ensforge
   self.deployment = deployment
   self.account = addressOf(signer)
   self.config = resolved
-  states.set(self, { clientOf, walletOn: walletOn(options, reach), signer, batcherOf, memo: new Map() })
+  states.set(self, {
+    clientOf,
+    walletOn: walletOn(options, reach),
+    chainOf: reach.chainOf,
+    switchChain: options.switchChain !== false,
+    signer,
+    batcherOf,
+    memo: new Map()
+  })
 
   return Result.succeed(self)
 }

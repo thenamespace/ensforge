@@ -18,6 +18,7 @@ export const make = (options: {
   readonly requirements?: ReadonlyArray<Plan.Requirement> | undefined
   readonly warnings?: ReadonlyArray<Plan.Warning> | undefined
   readonly deploys?: ReadonlyArray<Plan.Deployment> | undefined
+  readonly touches?: Plan.Touches | undefined
 }): Plan.Plan => ({
   id: globalThis.crypto.randomUUID(),
   operation: options.operation,
@@ -27,7 +28,8 @@ export const make = (options: {
   calls: Arr.flatMap(options.steps, (step) => step.calls),
   requirements: options.requirements ?? [],
   warnings: options.warnings ?? [],
-  deploys: options.deploys ?? []
+  deploys: options.deploys ?? [],
+  ...(options.touches === undefined ? {} : { touches: options.touches })
 })
 
 /**
@@ -68,6 +70,15 @@ export const merge = (
     steps: Arr.flatMap(plans, (plan, index) => Arr.map(plan.steps, (step) => ({ ...step, id: `${index}.${step.id}` }))),
     requirements: Arr.flatMap(plans, (plan) => plan.requirements),
     warnings: Arr.flatMap(plans, (plan) => plan.warnings),
-    deploys: Arr.flatMap(plans, (plan) => plan.deploys)
+    deploys: Arr.dedupeWith(
+      Arr.flatMap(plans, (plan) => plan.deploys),
+      (a, b) => a.contract === b.contract && isAddressEqual(a.address, b.address)
+    ),
+    touches: plans.some((plan) => plan.touches !== undefined)
+      ? {
+        names: Arr.dedupe(Arr.flatMap(plans, (plan) => plan.touches?.names ?? [])),
+        addresses: Arr.dedupeWith(Arr.flatMap(plans, (plan) => plan.touches?.addresses ?? []), isAddressEqual)
+      }
+      : undefined
   }))
 }

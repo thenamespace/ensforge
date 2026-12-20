@@ -1,18 +1,26 @@
+import * as Arr from "effect/Array"
 import * as Clock from "effect/Clock"
-import * as Duration from "effect/Duration"
 import * as Effect from "effect/Effect"
 import type { Hex, TransactionReceipt } from "viem"
-import { estimateGas, getBlock, getTransaction, sendTransaction, waitForTransactionReceipt } from "viem/actions"
+import { getTransaction } from "viem/actions"
 
 import * as ChainError from "../../ChainError.ts"
+import * as ConfigError from "../../ConfigError.ts"
 import type * as Ensforge from "../../Ensforge.ts"
 import type * as EnsforgeError from "../../EnsforgeError.ts"
 import type * as Plan from "../../Plan.ts"
 import * as PlanError from "../../PlanError.ts"
+import * as WalletError from "../../WalletError.ts"
 import type * as Write from "../../Write.ts"
-import { fromViem } from "../errors/fromViem.ts"
+import { forgetLocations } from "../name/location.ts"
+import type { Reader } from "../rpc/reader.ts"
+import { group } from "./bundle.ts"
+import { sendOffchainWrite } from "./erc7884.ts"
+import { follow, type Route } from "./route.ts"
 import type { Signer } from "./signer.ts"
-import { simulatableSteps, simulatePlan, simulateStep, type Target, withHeadroom } from "./simulate.ts"
+import { simulatableSteps, simulatePlan, simulateStep, type Target } from "./simulate.ts"
+import { capabilitiesOf, followBundle, receiptsOf, sendBundle, sendSequential, type Transport } from "./transport.ts"
+import { waitFor } from "./wait.ts"
 
 /**
  * How a plan is sent.
@@ -24,6 +32,17 @@ export interface SendOptions {
   readonly confirmations: number
   readonly timeout?: number | undefined
   readonly onStep?: ((event: Write.Write.Event) => void) | undefined
+  readonly mode: Write.Write.Mode
+  readonly maxBundleCalls: number
+  readonly paymaster?: Write.Write.Paymaster | undefined
+  /** The route that sends the steps (one with `send`), and what it sees of the write. */
+  readonly route?:
+    | {
+      readonly via: Write.Write.Via<unknown>
+      readonly context: Write.Write.Via.Context
+      readonly send: NonNullable<Route<EnsforgeError.EnsforgeError>["send"]>
+    }
+    | undefined
 }
 
 /**
@@ -34,6 +53,8 @@ export interface SendOptions {
 export interface Sent {
   readonly hashes: ReadonlyArray<Hex>
   readonly receipts: ReadonlyArray<TransactionReceipt>
+  /** The last EIP-5792 bundle's id, when steps went as bundles. */
+  readonly bundleId: string | undefined
 }
 
 /**
@@ -43,188 +64,250 @@ export interface Sent {
  *
  * - Every step is simulated before the wallet prompt unless `simulate` is off: the steps before the first wait up
  *   front, each later one right before it is sent.
- * - Each step waits for the previous one's receipts, so it can depend on them. A step's `waitFor` counts chain time
+ * - Steps are sent in the groups `bundle.ts` forms: an EIP-5792 bundle when the wallet sends atomic bundles (`auto`),
+ *   when `mode` is `"batch"`, or through a paymaster; otherwise one transaction per call. A route that sends sends
+ *   each step itself, except `from: "signer"` steps.
+ * - Each group waits for the previous one's receipts, so it can depend on them. A step's `waitFor` counts chain time
  *   from the block that confirmed the previous step, or from its `since`.
- * - Resuming (`resumed`), a step already submitted is confirmed instead of sent again, unless its transactions
- *   vanished from the chain.
+ * - Off-chain steps (ERC-7884) are signed and POSTed to the resolver's gateway; they have no transactions.
+ * - Resuming (`resumed`), a step submitted before is confirmed instead of sent again, unless its transactions
+ *   vanished, its bundle failed, or its route reports it failed before landing.
  * - Saving progress is best effort: storage that is unavailable must not stop a write.
+ * - Afterwards, sent or not, the client forgets where the names the plan touches live.
  *
  * @internal
  */
-export const sendPlan = Effect.fnUntraced(function*(
-  ens: Ensforge.Ensforge,
-  target: Target,
-  signer: Signer,
-  plan: Plan.Plan,
-  options: SendOptions,
-  resumed?: Plan.Progress
-): Effect.fn.Return<Sent, EnsforgeError.EnsforgeError> {
-  const context = { operation: plan.operation, chainId: plan.chainId, account: signer.address, planId: plan.id }
-  const emit = (event: Omit<Write.Write.Event, "planId">) =>
-    Effect.sync(() => options.onStep?.({ planId: plan.id, ...event }))
-  const tryRpc = <A>(f: () => Promise<A>, extra?: Partial<EnsforgeError.Context>) =>
-    Effect.tryPromise({ try: f, catch: (error) => fromViem(error, { ...context, ...extra }) })
-  const receiptsOf = Effect.fnUntraced(function*(hashes: ReadonlyArray<Hex>) {
-    const receipts: Array<TransactionReceipt> = []
-    for (const hash of hashes) {
-      const receipt = yield* tryRpc(() =>
-        waitForTransactionReceipt(target.client, {
-          hash,
-          confirmations: Math.max(1, options.confirmations),
-          ...(options.timeout === undefined ? {} : { timeout: options.timeout })
-        })
-      )
-      if (receipt.status === "reverted") {
-        return yield* new ChainError.ChainError({ reason: new ChainError.TransactionReverted({ hash }), ...context })
-      }
-      receipts.push(receipt)
+export const sendPlan = Effect.fnUntraced(
+  function*(
+    ens: Ensforge.Ensforge,
+    target: Target,
+    reader: Reader,
+    signer: Signer,
+    plan: Plan.Plan,
+    options: SendOptions,
+    resumed?: Plan.Progress
+  ): Effect.fn.Return<Sent, EnsforgeError.EnsforgeError> {
+    const context = { operation: plan.operation, chainId: plan.chainId, account: signer.address, planId: plan.id }
+    const transport: Transport = {
+      client: target.client,
+      signer,
+      chainId: plan.chainId,
+      context,
+      timeout: options.timeout
+    }
+    const { route } = options
+    const emit = (event: Omit<Write.Write.Event, "planId">) =>
+      Effect.sync(() => options.onStep?.({ planId: plan.id, ...event }))
+
+    // Steps sent through a route are known only to that route; sending them from the wallet would run them twice.
+    if (route === undefined && resumed !== undefined && Object.keys(resumed.references).length > 0) {
+      return yield* new PlanError.PlanError({ reason: new PlanError.PlanRouteRequired({}), ...context })
     }
 
-    return receipts
-  })
-  // Chain time can run ahead of wall time (devnets, forks), so check again every polling interval instead of
-  // sleeping the whole difference.
-  const waitForChainTime = Effect.fnUntraced(function*(timestamp: bigint) {
-    for (;;) {
-      const block = yield* tryRpc(() => getBlock(target.client, { blockTag: "latest" }))
-      if (block.timestamp >= timestamp) return
-
-      const remaining = Duration.seconds(Math.max(1, Number(timestamp - block.timestamp)))
-      yield* Effect.sleep(Duration.min(remaining, Duration.millis(target.client.pollingInterval)))
+    if (options.paymaster !== undefined && (options.mode === "sequential" || route !== undefined)) {
+      return yield* new ConfigError.ConfigError({
+        reason: new ConfigError.InvalidOption({
+          option: "paymaster",
+          detail: "a paymaster pays for bundles, which `mode: \"sequential\"` and routes never send"
+        }),
+        ...context
+      })
     }
-  })
+    const capabilities = route === undefined && options.mode !== "sequential"
+      ? yield* capabilitiesOf(transport)
+      : { atomic: false, paymaster: false }
+    if (options.paymaster !== undefined && !capabilities.paymaster) {
+      return yield* new ConfigError.ConfigError({
+        reason: new ConfigError.UnsupportedOnDeployment({
+          feature: "Paying through a paymaster (ERC-7677)",
+          detail: "the wallet does not report `paymasterService` on this chain"
+        }),
+        ...context
+      })
+    }
+    if (options.mode === "batch" && !capabilities.atomic) {
+      return yield* new WalletError.WalletError({ reason: new WalletError.WalletBatchUnsupported({}), ...context })
+    }
+    const bundled = capabilities.atomic || options.paymaster !== undefined
+    // A bundle of one call is a bundle only when asked for: otherwise a plain transaction is one prompt too.
+    const asBundle = (calls: number) =>
+      bundled && (calls > 1 || options.mode === "batch" || options.paymaster !== undefined)
 
-  // Steps sent through a route are known only to that route; sending them from the wallet would run them twice.
-  if (resumed !== undefined && Object.keys({ ...resumed.references, ...resumed.bundles }).length > 0) {
-    return yield* new PlanError.PlanError({ reason: new PlanError.PlanRouteRequired({}), ...context })
-  }
+    let progress: Plan.Progress = resumed ?? {
+      plan,
+      status: "pending",
+      submitted: {},
+      bundles: {},
+      references: {},
+      updatedAt: yield* Clock.currentTimeMillis
+    }
+    const save = (update: Partial<Plan.Progress>) =>
+      Effect.flatMap(Clock.currentTimeMillis, (updatedAt) => {
+        progress = { ...progress, ...update, updatedAt }
+        const saved = progress
 
-  let progress: Plan.Progress = resumed ?? {
-    plan,
-    status: "pending",
-    submitted: {},
-    bundles: {},
-    references: {},
-    updatedAt: yield* Clock.currentTimeMillis
-  }
-  const save = (update: Partial<Plan.Progress>) =>
-    Effect.flatMap(Clock.currentTimeMillis, (updatedAt) => {
-      progress = { ...progress, ...update, updatedAt }
-      const saved = progress
+        return Effect.ignore(Effect.tryPromise(() => ens.config.storage.set(saved)))
+      })
+    const saveSubmitted = (steps: ReadonlyArray<Plan.Step>, hashes: ReadonlyArray<Hex>) =>
+      save({ submitted: { ...progress.submitted, ...Object.fromEntries(steps.map((step) => [step.id, hashes])) } })
 
-      return Effect.ignore(Effect.tryPromise(() => ens.config.storage.set(saved)))
-    })
+    // A resumed plan is simulated step by step: its earlier steps already changed the state.
+    if (options.simulate && resumed === undefined) {
+      const simulation = yield* simulatePlan(target, plan)
+      const failed = simulation.steps.find((step) => !step.ok)
+      if (failed?.error !== undefined) return yield* Effect.fail(failed.error)
+    }
+    const simulatedUpFront = resumed === undefined && options.simulate ? simulatableSteps(plan).length : 0
+    yield* save({ status: "pending" })
 
-  // A resumed plan is simulated step by step: its earlier steps already changed the state.
-  if (options.simulate && resumed === undefined) {
-    const simulation = yield* simulatePlan(target, plan)
-    const failed = simulation.steps.find((step) => !step.ok)
-    if (failed?.error !== undefined) return yield* Effect.fail(failed.error)
-  }
-  const simulatedUpFront = resumed === undefined && options.simulate ? simulatableSteps(plan).length : 0
-  yield* save({ status: "pending" })
-
-  const hashes: Array<Hex> = []
-  const receipts: Array<TransactionReceipt> = []
-  let previous: { readonly step: Plan.Step; readonly hashes: ReadonlyArray<Hex> } | undefined
-  let index = 0
-  const confirmPrevious = Effect.gen(function*() {
-    if (previous === undefined || previous.hashes.length === 0) return undefined
-
-    const confirmed = yield* receiptsOf(previous.hashes)
-    receipts.push(...confirmed)
-    yield* emit({ step: previous.step, status: "confirmed", hashes: previous.hashes })
-
-    return confirmed.at(-1)
-  })
-
-  const run = Effect.gen(function*() {
-    for (; index < plan.steps.length; index++) {
-      const step = plan.steps[index]
-      if (step === undefined) break
-
-      // Resuming: a step submitted before is confirmed, unless its transactions vanished.
-      const recorded = progress.submitted[step.id]
-      if (recorded !== undefined && recorded.length > 0) {
+    // What a step submitted before became: its transactions, or `undefined` when it has to be sent again.
+    const resumedHashes = Effect.fnUntraced(function*(step: Plan.Step) {
+      const submitted = progress.submitted[step.id]
+      if (submitted !== undefined && (submitted.length > 0 || step.offchain !== undefined)) {
         const known = yield* Effect.forEach(
-          recorded,
+          submitted,
           (hash) =>
-            tryRpc(() => getTransaction(target.client, { hash })).pipe(
+            Effect.tryPromise(() => getTransaction(target.client, { hash })).pipe(
               Effect.as(true),
               Effect.orElseSucceed(() => false)
             )
         )
-        if (known.every(Boolean)) {
-          yield* confirmPrevious
-          hashes.push(...recorded)
-          previous = { step, hashes: recorded }
-          continue
-        }
+
+        return known.every(Boolean) ? submitted : undefined
       }
 
-      const confirmed = yield* confirmPrevious
+      const reference = progress.references[step.id]
+      if (reference !== undefined && route !== undefined) return yield* follow(route.via, route.context, ens, reference)
+
+      const bundle = progress.bundles[step.id]
+
+      return bundle === undefined ? undefined : yield* followBundle(transport, bundle)
+    })
+    const recorded = (step: Plan.Step) =>
+      progress.submitted[step.id] !== undefined || progress.bundles[step.id] !== undefined
+      || progress.references[step.id] !== undefined
+
+    const hashes: Array<Hex> = []
+    const receipts: Array<TransactionReceipt> = []
+    let bundleId: string | undefined
+    let previous: { readonly steps: ReadonlyArray<Plan.Step>; readonly hashes: ReadonlyArray<Hex> } | undefined
+    let current: ReadonlyArray<Plan.Step> = []
+    const confirmPrevious = Effect.fnUntraced(function*(confirmations: number) {
+      if (previous === undefined || previous.hashes.length === 0) return undefined
+
+      const { steps, hashes: last } = previous
+      const confirmed = yield* receiptsOf(transport, last, confirmations)
+      receipts.push(...confirmed)
+      for (const step of steps) yield* emit({ step, status: "confirmed", hashes: last })
       previous = undefined
-      if (step.waitFor !== undefined) {
-        yield* emit({ step, status: "waiting" })
-        const since = step.waitFor.since ?? (confirmed === undefined
-          ? undefined
-          : (yield* tryRpc(() => getBlock(target.client, { blockNumber: confirmed.blockNumber }))).timestamp)
-        if (since !== undefined) yield* waitForChainTime(since + step.waitFor.seconds)
-      }
 
-      if (options.simulate && index >= simulatedUpFront) {
-        const error = yield* simulateStep(target, step)
-        if (error !== undefined) return yield* Effect.fail(error)
-      }
-
-      // One transaction per call, each after the previous one's receipt: a call may depend on the one before (a
-      // payment after its approval), and wallets estimate gas against mined state.
-      const sent: Array<Hex> = []
-      for (const { to, data, value } of step.calls) {
-        const last = sent.at(-1)
-        if (last !== undefined) receipts.push(...(yield* receiptsOf([last])))
-
-        const gas = step.gas ?? withHeadroom(
-          yield* tryRpc(() => estimateGas(target.client, { account: signer.address, to, data, value }), {
-            contract: to
-          })
-        )
-        sent.push(
-          yield* tryRpc(
-            () =>
-              sendTransaction(signer.wallet, {
-                account: signer.account,
-                chain: signer.wallet.chain ?? null,
-                to,
-                data,
-                value,
-                gas
-              }),
-            { contract: to }
-          )
-        )
-        yield* save({ submitted: { ...progress.submitted, [step.id]: [...sent] } })
-      }
-
-      yield* emit({ step, status: "submitted", hashes: sent })
+      return confirmed.at(-1)
+    })
+    const landed = (steps: ReadonlyArray<Plan.Step>, sent: ReadonlyArray<Hex>) => {
       hashes.push(...sent)
-      previous = { step, hashes: sent.slice(-1) }
+      // Only the last transaction needs a receipt: the ones before it were mined first.
+      previous = { steps, hashes: sent.slice(-1) }
     }
 
-    if (options.confirmations > 0) yield* confirmPrevious
-  })
+    const run = Effect.gen(function*() {
+      for (const members of group(plan.steps, { maxCalls: options.maxBundleCalls, bundled, alone: recorded })) {
+        current = members
+        const [first] = members
+        if (first === undefined) continue
 
-  yield* run.pipe(
-    Effect.tapError((error) => {
-      const step = plan.steps[index]
+        if (recorded(first)) {
+          const before = yield* resumedHashes(first)
+          if (before !== undefined) {
+            yield* confirmPrevious(1)
+            yield* saveSubmitted(members, before)
+            landed(members, before)
+            continue
+          }
+        }
 
-      return Effect.andThen(
-        step === undefined ? Effect.void : emit({ step, status: "failed", error }),
-        save({ status: "failed", error: error.shortMessage })
-      )
+        const confirmed = yield* confirmPrevious(1)
+        if (first.waitFor !== undefined) {
+          yield* emit({ step: first, status: "waiting" })
+          yield* waitFor(target.client, first.waitFor, confirmed?.blockNumber, context)
+        }
+
+        const calls = Arr.flatMap(members, (step) => step.calls)
+        if (options.simulate && plan.steps.indexOf(first) >= simulatedUpFront && calls.length > 0) {
+          const error = yield* simulateStep(target, { ...first, calls })
+          if (error !== undefined) return yield* Effect.fail(error)
+        }
+
+        if (first.offchain !== undefined) {
+          yield* sendOffchainWrite(reader, signer, first, first.offchain)
+          yield* saveSubmitted(members, [])
+          yield* emit({ step: first, status: "submitted", hashes: [] })
+          yield* emit({ step: first, status: "confirmed", hashes: [] })
+          continue
+        }
+
+        if (route !== undefined && first.from !== "signer") {
+          const reference = yield* route.send(first, route.context, ens)
+          yield* save({ references: { ...progress.references, [first.id]: reference } })
+          yield* emit({ step: first, status: "submitted", reference })
+          const routed = yield* follow(route.via, route.context, ens, reference)
+          if (routed === undefined) {
+            return yield* new PlanError.PlanError({
+              reason: new PlanError.RouteFailed({ via: route.via.id, detail: "the step failed before it landed" }),
+              ...context,
+              step: first.id
+            })
+          }
+
+          yield* saveSubmitted(members, routed)
+          landed(members, routed)
+          continue
+        }
+
+        if (asBundle(calls.length)) {
+          const id = yield* sendBundle(transport, calls, options.paymaster)
+          bundleId = id
+          yield* save({ bundles: { ...progress.bundles, ...Object.fromEntries(members.map((step) => [step.id, id])) } })
+          const bundle = yield* followBundle(transport, id)
+          if (bundle === undefined) {
+            return yield* new ChainError.ChainError({
+              reason: new ChainError.ContractReverted({ detail: `bundle ${id} failed before any transaction landed` }),
+              ...context,
+              step: first.id
+            })
+          }
+
+          yield* saveSubmitted(members, bundle)
+          for (const step of members) yield* emit({ step, status: "submitted", hashes: bundle, bundleId: id })
+          landed(members, bundle)
+          continue
+        }
+
+        const sent = yield* sendSequential(
+          transport,
+          calls,
+          members.length === 1 ? first.gas : undefined,
+          (submitted) => saveSubmitted(members, submitted)
+        )
+        receipts.push(...sent.receipts)
+        for (const step of members) yield* emit({ step, status: "submitted", hashes: sent.hashes })
+        landed(members, sent.hashes)
+      }
+
+      if (options.confirmations > 0) yield* confirmPrevious(options.confirmations)
     })
-  )
-  yield* save({ status: "completed", error: undefined })
 
-  return { hashes, receipts }
-})
+    yield* run.pipe(
+      Effect.tapError((error) =>
+        Effect.andThen(
+          Effect.forEach(current, (step) => emit({ step, status: "failed", error }), { discard: true }),
+          save({ status: "failed", error: error.shortMessage })
+        )
+      )
+    )
+    yield* save({ status: "completed", error: undefined })
+
+    return { hashes, receipts, bundleId }
+  },
+  // A write may move a name (a new resolver, owner or registry): later reads locate it again.
+  (effect, ens, _target, _reader, _signer, plan) => Effect.ensuring(effect, forgetLocations(ens, plan.touches?.names))
+)

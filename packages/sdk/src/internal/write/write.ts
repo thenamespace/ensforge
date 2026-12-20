@@ -8,6 +8,9 @@ import type * as Ensforge from "../../Ensforge.ts"
 import type * as EnsforgeError from "../../EnsforgeError.ts"
 import type * as Plan from "../../Plan.ts"
 import type * as Write from "../../Write.ts"
+import type { ContractKind } from "../errors/revertMap.ts"
+import type { Reader } from "../rpc/reader.ts"
+import type { Explainer } from "./explain.ts"
 
 // The public interface declares the same key (`Write.ts`).
 const TypeId = "~@ensforge/sdk/Write" as const
@@ -19,8 +22,17 @@ const TypeId = "~@ensforge/sdk/Write" as const
  */
 export interface PlanContext {
   readonly ens: Ensforge.Ensforge
-  /** The account the plan is prepared for, when one is known. */
+  /** The signer the plan is prepared for, when one is known. */
   readonly account: Address | undefined
+  /**
+   * The account the plan's calls run as (`msg.sender`): the route's (`Write.via` with `sender`), else `account`. Read
+   * only when a planner asks, and once per send.
+   */
+  readonly sender: Effect.Effect<Address | undefined, EnsforgeError.EnsforgeError>
+  /** Whether a route sends the plan's steps: steps the signer must send itself need `from: "signer"`. */
+  readonly routed: boolean
+  /** Reads on the ENS chain at its latest block, with the write's operation as context. `on(reader, id)` for others. */
+  readonly reader: Reader
 }
 
 /**
@@ -33,6 +45,15 @@ export interface Definition<A, E extends EnsforgeError.EnsforgeError> {
   readonly plan: (context: PlanContext) => Effect.Effect<Plan.Plan, E>
   /** What the write returns beyond hashes, read from its own plan. */
   readonly value: (plan: Plan.Plan) => A
+  /**
+   * Explains a revert of the write's plan, in simulation or when sent, before the generic explanations: tried in
+   * order, the first `Some` wins (`internal/write/explain.ts`).
+   */
+  readonly explain?: ReadonlyArray<Explainer<E>> | undefined
+  /** The kind of contract the plan's calls go to: names missing roles, and refuses resolvers that write off-chain. */
+  readonly contractKind?: ContractKind | undefined
+  /** Lets a route (`via`) send the plan on another chain than the client's (L2 primary names). */
+  readonly routesOnOtherChains?: boolean | undefined
 }
 
 const definitions = new WeakMap<Write.Write.Any, Definition<unknown, EnsforgeError.EnsforgeError>>()

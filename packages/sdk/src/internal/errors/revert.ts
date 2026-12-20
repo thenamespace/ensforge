@@ -1,7 +1,7 @@
 import * as Abis from "@ensforge/contracts/Abis"
 import * as Predicate from "effect/Predicate"
 import * as Str from "effect/String"
-import { type Abi, decodeErrorResult, type Hex, isHex } from "viem"
+import { type Abi, type Address, decodeErrorResult, type Hex, isHex } from "viem"
 
 import * as AuthorizationError from "../../AuthorizationError.ts"
 import * as ChainError from "../../ChainError.ts"
@@ -46,8 +46,41 @@ const rejectedAnswer = (error: EnsforgeError.EnsforgeError, context: EnsforgeErr
     : error
 
 /**
+ * A decoded revert and the contract that raised it, kept beside the error it was translated into.
+ *
+ * @internal
+ */
+export interface Reverted extends Revert {
+  readonly contract?: Address | undefined
+}
+
+// Beside the error, not on it: errors are public values, and a write explains its reverts from the raw data.
+const reverts = new WeakMap<EnsforgeError.EnsforgeError, Reverted>()
+
+/**
+ * The revert an error was translated from, when it came from one: what a write's explainers read.
+ *
+ * @internal
+ */
+export const revertOf = (error: EnsforgeError.EnsforgeError): Reverted | undefined => reverts.get(error)
+
+const decode = (revert: Revert): Revert => {
+  if (revert.errorName !== undefined || revert.data === undefined) return revert
+
+  try {
+    const result = decodeErrorResult({ abi: errorsAbi, data: revert.data })
+
+    return { errorName: result.errorName, args: result.args, data: revert.data }
+  } catch {
+    // Data no ENS contract declares stays raw: `ContractReverted` keeps it for the caller to decode.
+    return revert
+  }
+}
+
+/**
  * Translates a contract revert into an ensforge error. `ResolverError(bytes)`, `ResolutionError(address,bytes)` and
- * `WrappedError::` messages are unwrapped, so the innermost error decides the family.
+ * `WrappedError::` messages are unwrapped, so the innermost error decides the family. The error remembers the
+ * innermost revert (`revertOf`).
  *
  * @internal
  */
@@ -57,15 +90,19 @@ export const fromRevert = (
   context: EnsforgeError.Context,
   depth = 0
 ): EnsforgeError.EnsforgeError => {
-  let decoded = revert
-  if (revert.errorName === undefined && revert.data !== undefined) {
-    try {
-      const result = decodeErrorResult({ abi: errorsAbi, data: revert.data })
-      decoded = { errorName: result.errorName, args: result.args, data: revert.data }
-    } catch {
-      // Data no ENS contract declares stays raw: `ContractReverted` keeps it for the caller to decode.
-    }
-  }
+  const decoded = decode(revert)
+  const error = translate(decoded, where, context, depth)
+  if (!reverts.has(error)) reverts.set(error, { ...decoded, contract: where.contract })
+
+  return error
+}
+
+const translate = (
+  decoded: Revert,
+  where: Where,
+  context: EnsforgeError.Context,
+  depth: number
+): EnsforgeError.EnsforgeError => {
   const { errorName, args = [], data } = decoded
   const inner = args[0]
 

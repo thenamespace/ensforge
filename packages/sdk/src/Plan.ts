@@ -43,6 +43,20 @@ export interface Plan {
   /** Contracts the plan deploys, at the addresses they get. */
   readonly deploys: ReadonlyArray<Deployment>
   readonly fees?: ReadonlyArray<Fee> | undefined
+  /** What sending the plan changes: names whose records, resolver or owner change, and addresses whose primary name does. */
+  readonly touches?: Touches | undefined
+}
+
+/**
+ * What a plan changes, so caches of those names and addresses can be dropped once it is sent.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export interface Touches {
+  readonly names: ReadonlyArray<string>
+  readonly addresses: ReadonlyArray<Address>
 }
 
 /**
@@ -82,6 +96,38 @@ export interface Step {
   readonly from?: "signer" | undefined
   /** A gas limit for the step's transaction, when the planner knows better than an estimate. */
   readonly gas?: bigint | undefined
+  /** A write the resolver's gateway takes instead of a transaction (ERC-7884). Such a step has no calls. */
+  readonly offchain?: OffchainWrite | undefined
+}
+
+/**
+ * A record write an ERC-7884 resolver hands to its gateway: the signer signs `message` over `domain` (EIP-712), and
+ * the step POSTs it to `url`.
+ *
+ * **Details**
+ *
+ * `domain` and `message` are what the resolver reverted with (`OperationHandledOffchain`) when the plan was
+ * prepared. Sending asks the resolver again, so the signed message never expires before it is sent.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export interface OffchainWrite {
+  /** The gateway the write is POSTed to: the resolver's URL without its `/{sender}/{data}.json` suffix. */
+  readonly url: string
+  readonly domain: {
+    readonly name: string
+    readonly version: string
+    readonly chainId: bigint
+    readonly verifyingContract: Address
+  }
+  readonly message: {
+    /** The resolver call the gateway applies, such as `setText`. */
+    readonly data: Hex
+    readonly sender: Address
+    readonly expirationTimestamp: bigint
+  }
 }
 
 /**
@@ -110,9 +156,31 @@ export type Requirement =
  * @since 1.3.0
  */
 export interface Warning {
-  readonly code: string
+  readonly code: WarningCode
   readonly message: string
 }
+
+/**
+ * The codes of `Plan.Warning`.
+ *
+ * **Details**
+ *
+ * - `RECORDS_MAY_REMAIN`: the resolver cannot clear every record, so some may stay.
+ * - `DEFAULT_PRIMARY_NAME_ETHEREUM_ONLY`: the default primary name applies on Ethereum only on this deployment.
+ * - `PRIMARY_NAME_ROUTED_TO_SIGNER`: a route cannot set this primary name, so the signer sends that step.
+ * - `RESOLVER_ROLES_PARTIAL`: the account holds only some of the resolver's roles.
+ * - `RESOLVER_SHARING_UNCHECKED`: ensforge could not check whether other names share the resolver.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type WarningCode =
+  | "RECORDS_MAY_REMAIN"
+  | "DEFAULT_PRIMARY_NAME_ETHEREUM_ONLY"
+  | "PRIMARY_NAME_ROUTED_TO_SIGNER"
+  | "RESOLVER_ROLES_PARTIAL"
+  | "RESOLVER_SHARING_UNCHECKED"
 
 /**
  * A cost of sending the plan, beyond the calls' own values.
@@ -152,11 +220,11 @@ export interface Deployment {
 export interface Progress {
   readonly plan: Plan
   readonly status: "pending" | "completed" | "failed"
-  /** Transaction hashes by step id. */
+  /** Transaction hashes by step id; none for an off-chain step the gateway took. */
   readonly submitted: Readonly<Record<string, ReadonlyArray<Hex>>>
   /** Wallet batch ids (EIP-5792) by step id. */
   readonly bundles: Readonly<Record<string, string>>
-  /** Off-chain write references (ERC-7884) by step id. */
+  /** What a route (`Write.via`) returned for each step it sent, by step id. */
   readonly references: Readonly<Record<string, string>>
   /** The failure's message, when `status` is `"failed"`. */
   readonly error?: string | undefined

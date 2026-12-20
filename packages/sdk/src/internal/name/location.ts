@@ -4,6 +4,7 @@ import * as Effect from "effect/Effect"
 import * as Result from "effect/Result"
 
 import type * as ConfigError from "../../ConfigError.ts"
+import type * as Ensforge from "../../Ensforge.ts"
 import type * as EnsforgeError from "../../EnsforgeError.ts"
 import type * as Name from "../../Name.ts"
 import { stateOf } from "../ensforge/ensforge.ts"
@@ -40,6 +41,27 @@ export const remember = <A, E>(reader: Reader, key: string, compute: Effect.Effe
     return value
   })
 }
+
+/**
+ * Forgets where `names` and their descendants live, after a write that may have moved them (a new resolver, owner or
+ * registry). Without `names` (a write that does not say what it changes) it forgets every location.
+ *
+ * @internal
+ */
+export const forgetLocations = (
+  ens: Ensforge.Ensforge,
+  names: ReadonlyArray<string> | undefined
+): Effect.Effect<void> =>
+  Effect.sync(() => {
+    const memo = stateOf(ens).memo
+    if (names === undefined) return memo.clear()
+
+    // Keys are `<kind>:<name>` or `<kind>:<name>@<resolver>` (`remember`'s callers below).
+    for (const key of memo.keys()) {
+      const name = key.slice(key.indexOf(":") + 1).split("@")[0] ?? ""
+      if (names.some((touched) => name === touched || name.endsWith(`.${touched}`))) memo.delete(key)
+    }
+  })
 
 /**
  * How a name no registry holds is served, and where it lives.

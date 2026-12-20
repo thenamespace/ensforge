@@ -1,11 +1,9 @@
 import * as Effect from "effect/Effect"
 import * as Predicate from "effect/Predicate"
-import { type Account, type Address, type Chain, type Client, createClient, custom, type Transport } from "viem"
-import { getChainId, switchChain } from "viem/actions"
+import { type Account, type Address, type Chain, type Client, createClient, type Transport } from "viem"
 
 import type * as Ensforge from "../../Ensforge.ts"
 import type * as EnsforgeError from "../../EnsforgeError.ts"
-import * as WalletError from "../../WalletError.ts"
 import { fromViem } from "../errors/fromViem.ts"
 import type { Routes } from "./chains.ts"
 
@@ -44,7 +42,9 @@ export function addressOf(account: Account | Address | undefined): Address | und
 }
 
 /**
- * The wallet that signs on `chainId`: switched to it, or built for a local account. `undefined` when there is none.
+ * The wallet that signs on `chainId`, on whatever chain it is: the configured wallet (or what its getter returns), or
+ * a client for a local account. `undefined` when there is none. Writes switch it to the chain
+ * (`internal/write/chainSwitch.ts`).
  *
  * @internal
  */
@@ -52,49 +52,21 @@ export const walletOn = (
   options: Ensforge.Ensforge.Options,
   { chainOf, transportOf }: Routes
 ) =>
-(chainId: number): Effect.Effect<WalletClient | undefined, EnsforgeError.EnsforgeError> =>
-  Effect.gen(function*() {
-    const { account, wallet } = options
-    const context = { chainId }
+(chainId: number): Effect.Effect<WalletClient | undefined, EnsforgeError.EnsforgeError> => {
+  const { account, wallet } = options
 
-    // A local account signs on any chain itself, through that chain's transport.
-    if (isLocalAccount(account) && wallet === undefined) {
-      const transport = transportOf(chainId)
+  // A local account signs on any chain itself, through that chain's transport.
+  if (isLocalAccount(account) && wallet === undefined) {
+    const transport = transportOf(chainId)
 
-      return transport === undefined ? undefined : createClient({ account, chain: chainOf(chainId), transport })
-    }
-
-    const current = typeof wallet === "function"
-      ? yield* Effect.tryPromise({ try: async () => wallet(chainId), catch: (error) => fromViem(error, context) })
-      : wallet
-    if (current === undefined) return undefined
-
-    const connected = asClient(current)
-    const onChain = connected.chain?.id ?? (yield* Effect.tryPromise({
-      try: () => getChainId(connected),
-      catch: (error) => fromViem(error, context)
-    }))
-    if (onChain === chainId || options.switchChain === false) return connected
-
-    const switched = yield* Effect.tryPromise({
-      try: () => switchChain(connected, { id: chainId }),
-      catch: (error) => fromViem(error, context)
-    }).pipe(
-      Effect.as(true),
-      // The user refusing the switch is their answer. Any other failure (a wallet that cannot switch) leaves the
-      // wallet where it is, and the write reports the mismatch.
-      Effect.catch((error) =>
-        WalletError.isWalletError(error) && error.reason._tag === "UserRejected"
-          ? Effect.fail(error)
-          : Effect.succeed(false)
-      )
+    return Effect.succeed(
+      transport === undefined ? undefined : createClient({ account, chain: chainOf(chainId), transport })
     )
-    if (!switched) return connected
+  }
+  if (typeof wallet !== "function") return Effect.succeed(wallet === undefined ? undefined : asClient(wallet))
 
-    // The wallet's client keeps the chain it was made on; sign through it on the new chain.
-    return createClient({
-      account: connected.account,
-      chain: chainOf(chainId),
-      transport: custom({ request: connected.request })
-    })
-  })
+  return Effect.tryPromise({
+    try: async () => wallet(chainId),
+    catch: (error) => fromViem(error, { chainId })
+  }).pipe(Effect.map((current) => current === undefined ? undefined : asClient(current)))
+}

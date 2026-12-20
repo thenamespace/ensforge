@@ -181,6 +181,33 @@ export class ResolverOffchain extends Data.TaggedError("ResolverOffchain")<
 }
 
 /**
+ * The gateway of an ERC-7884 resolver refused a signed off-chain write.
+ *
+ * **Details**
+ *
+ * Code `OFFCHAIN_WRITE_FAILED`. Retryable when the gateway failed (a 5xx status or no answer), not when it refused
+ * the write. `detail` carries the gateway's message.
+ *
+ * @stability stable
+ * @category errors
+ * @since 1.3.0
+ */
+export class OffchainWriteFailed extends Data.TaggedError("OffchainWriteFailed")<
+  EnsforgeError.ReasonFields & { readonly url: string; readonly status?: number | undefined }
+> {
+  readonly code = "OFFCHAIN_WRITE_FAILED"
+  get isRetryable(): boolean {
+    return this.status === undefined || this.status >= 500
+  }
+  readonly hint: string = "Check that the signer owns the name, then send the write again."
+  override get message(): string {
+    const status = this.status === undefined ? "" : ` (HTTP ${this.status})`
+
+    return internal.withDetail(`The resolver's gateway refused the write${status}`, this.detail)
+  }
+}
+
+/**
  * The reason behind a `ResolverError`.
  *
  * @stability stable
@@ -195,6 +222,7 @@ export type Reason =
   | PrimaryNameMismatch
   | ResolverProfileUnsupported
   | ResolverOffchain
+  | OffchainWriteFailed
 
 /**
  * The name's resolver cannot serve the call. Set a resolver, set the record, or point the name at a resolver that supports it.

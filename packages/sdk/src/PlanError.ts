@@ -118,6 +118,28 @@ export class PlanRouteRequired extends Data.TaggedError("PlanRouteRequired")<Ens
 }
 
 /**
+ * A custom route (`Write.via`) failed with an error that is not an ensforge error.
+ *
+ * **Details**
+ *
+ * Code `ROUTE_FAILED`. Whether retrying helps depends on the route; `cause` keeps what it failed with.
+ *
+ * @stability stable
+ * @category errors
+ * @since 1.3.0
+ */
+export class RouteFailed
+  extends Data.TaggedError("RouteFailed")<EnsforgeError.ReasonFields & { readonly via: string }>
+{
+  readonly code = "ROUTE_FAILED"
+  readonly isRetryable: boolean = false
+  readonly hint: string = "Read `cause` for the route's own error."
+  override get message(): string {
+    return internal.withDetail(`The ${JSON.stringify(this.via)} route failed`, this.detail)
+  }
+}
+
+/**
  * No saved progress has the id.
  *
  * **Details**
@@ -172,6 +194,7 @@ export type Reason =
   | PlanAccountMismatch
   | PlanInvalid
   | PlanRouteRequired
+  | RouteFailed
   | PlanNotFound
   | VerificationFailed
 

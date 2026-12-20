@@ -558,6 +558,10 @@ export const entries: { readonly [key: string]: Entry } = {
       "`Ownable.owner()`: the account that controls a contract, which reverse registrars check before naming it.",
     source: carried("OpenZeppelin `Ownable`")
   },
+  "shared/operationRouter": {
+    summary: "The ERC-7884 operation router: where a resolver takes a write, on another chain or through a gateway.",
+    source: carried("ERC-7884 `OperationRouter`")
+  },
   "shared/pubkeyResolver": { summary: "The SECP256k1 public key resolver profile.", source: carried("ENSIP-1") },
   "shared/textResolver": { summary: "The ENSIP-5 text record resolver profile.", source: carried("ENSIP-5") },
   "shared/universalResolverFindResolver": {

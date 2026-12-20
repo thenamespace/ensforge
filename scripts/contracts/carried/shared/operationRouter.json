@@ -1,0 +1,14 @@
+[
+  {
+    "type": "function",
+    "name": "getOperationHandler",
+    "stateMutability": "view",
+    "inputs": [
+      {
+        "name": "encodedFunction",
+        "type": "bytes"
+      }
+    ],
+    "outputs": []
+  }
+]
