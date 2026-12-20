@@ -1,5 +1,5 @@
 import * as Effect from "effect/Effect"
-import { type Hex, isAddressEqual, keccak256, labelhash, namehash } from "viem"
+import { type Hex, isAddressEqual, keccak256, labelhash, namehash, stringToBytes } from "viem"
 
 import { accounts } from "../accounts.ts"
 import { hashedSubname, registerV1, v1Subname } from "./builders/v1.ts"
@@ -74,11 +74,12 @@ export const hierarchy: ReadonlyArray<Fixture> = [
   })),
   // A mainnet-style name registered as one label containing a dot, such as `8436.eth` as one label.
   hashed("hierarchy.label-with-dot", ["H04"], { label: "contains-dot" }, labelhash("8436.x"), "8436.x"),
+  // The hash of the label's text: viem's `labelhash` would read the text as an encoded label and return `0xabab…`.
   hashed(
     "hierarchy.label-literal-hex",
     ["H05"],
     { label: "literal-encoded" },
-    labelhash(`[${"ab".repeat(32)}]`),
+    keccak256(stringToBytes(`[${"ab".repeat(32)}]`)),
     `[${"ab".repeat(32)}]`
   ),
   hashed("hierarchy.label-invalid-utf8", ["H06"], { label: "invalid-utf8" }, keccak256("0xff"), "0xff"),

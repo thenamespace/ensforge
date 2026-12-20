@@ -6,7 +6,7 @@ import * as NetAddress from "effect/net/NetAddress"
 import * as Ref from "effect/Ref"
 import * as Schema from "effect/Schema"
 import { createServer } from "node:http"
-import type { Hex } from "viem"
+import { bytesToHex, type Hex, hexToBytes } from "viem"
 
 import { GatewayError } from "./GatewayError.ts"
 import { Lookup } from "./lookups.ts"
@@ -76,11 +76,18 @@ const SetOverride = Schema.Struct({ route: Route, override: Schema.NullOr(Overri
 
 const json = (status: number, body: unknown) => HttpServerResponse.jsonUnsafe(body, { status })
 
-// The last byte flipped: a signed answer's signature no longer covers it.
-const tamper = (data: Hex): Hex =>
-  data.length <= 2
-    ? "0x00"
-    : `${data.slice(0, -2)}${(Number.parseInt(data.slice(-2), 16) ^ 0xff).toString(16).padStart(2, "0")}` as Hex
+// The last non-zero byte flipped. ABI padding trails most answers, and nothing reads it: flipping a padding byte would
+// leave a signed answer valid.
+const tamper = (data: Hex): Hex => {
+  const bytes = hexToBytes(data)
+  let last = bytes.length - 1
+  while (last >= 0 && bytes[last] === 0) last--
+  if (last === -1) return "0x01"
+
+  bytes[last] = bytes[last]! ^ 0xff
+
+  return bytesToHex(bytes)
+}
 
 /**
  * Serves `handlers` on 127.0.0.1 for the enclosing scope, under `/<route>`, and `POST /control/override`, which sets or
@@ -92,7 +99,12 @@ export const serve = Effect.fnUntraced(function*(
   handlers: { readonly [route in Route]: Handler },
   state: Ref.Ref<State>
 ) {
-  const server = yield* NodeHttpServer.make(() => createServer(), { port: 0, host: "127.0.0.1" }).pipe(Effect.orDie)
+  // A hanging route never answers, so shutdown interrupts its requests at once instead of waiting for them.
+  const server = yield* NodeHttpServer.make(() => createServer(), {
+    port: 0,
+    host: "127.0.0.1",
+    disablePreemptiveShutdown: true
+  }).pipe(Effect.orDie)
 
   const app = Effect.gen(function*() {
     const request = yield* HttpServerRequest.HttpServerRequest
@@ -116,7 +128,7 @@ export const serve = Effect.fnUntraced(function*(
     if (route === undefined) return json(404, { message: `no route ${first}` })
 
     const override = (yield* Ref.get(state)).overrides[route]
-    if (override === "hang") return yield* Effect.never
+    if (override === "hang") return yield* Effect.interruptible(Effect.never)
     if (override === "fail") return json(500, { message: `${route} fails (override)` })
 
     return yield* handlers[route]({ method: request.method, path, body }).pipe(

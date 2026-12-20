@@ -105,7 +105,7 @@ export const ownershipV2: ReadonlyArray<Fixture> = [
     cases: ["M:A24", "M:D7", "W27"],
     tags: { kind: "v2-native", state: "registered", roles: "delegated" },
     v2: true,
-    // Roles outside the regeneration set: the token keeps its ID.
+    // The roles a `.eth` owner can grant are all in the regeneration set: granting one gives the token a new ID.
     postlaunch: Effect.fnUntraced(function*(c) {
       const v2 = yield* c.v2
 
@@ -115,7 +115,7 @@ export const ownershipV2: ReadonlyArray<Fixture> = [
       })
       const tokenId = yield* c.read(v2.ethRegistry, "findTokenId", ["v2-delegated"])
 
-      return { ...name, tokenId, delegate: accounts.carol.address }
+      return { ...name, originalTokenId: name.tokenId, tokenId, delegate: accounts.carol.address }
     }),
     check: Effect.fnUntraced(function*(c, facts) {
       const v2 = yield* c.v2
@@ -127,6 +127,7 @@ export const ownershipV2: ReadonlyArray<Fixture> = [
       ])
 
       yield* c.expect("carol can set the resolver", has, true)
+      yield* c.expect("regenerated", facts["tokenId"] !== facts["originalTokenId"], true)
     })
   },
   {

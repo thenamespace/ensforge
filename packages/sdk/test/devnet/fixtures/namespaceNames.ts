@@ -1,6 +1,6 @@
 import { Abis } from "@ensforge/contracts"
 import * as Effect from "effect/Effect"
-import { type Address, hexToBigInt, labelhash, namehash } from "viem"
+import { type Address, hexToBigInt, labelhash, namehash, zeroAddress } from "viem"
 
 import { accounts } from "../accounts.ts"
 import { l2Name, registerBasename, registerLineaName, setL2Records } from "./builders/l2.ts"
@@ -69,6 +69,8 @@ const lineaName = (options: {
   readonly state: string
   readonly duration: bigint
   readonly fuses?: number
+  /** Past grace the NameWrapper reports no holder for an expired `.eth`-style name. */
+  readonly expired?: true
 }): L2Fixture =>
   l2Name({
     id: options.id,
@@ -90,7 +92,8 @@ const lineaName = (options: {
 
       return { name, owner: owner.address, resolver: linea.resolver.address, expiry }
     }),
-    owner: lineaOwner
+    owner: lineaOwner,
+    expectedOwner: options.expired === true ? () => zeroAddress : undefined
   })
 
 /**
@@ -179,6 +182,14 @@ export const namespaceNames: ReadonlyArray<L2Fixture> = [
     cases: ["N07"],
     state: "grace",
     duration: durations.v1Grace
+  }),
+  lineaName({
+    id: "namespaces.linea.expired",
+    label: "expired",
+    cases: ["N07"],
+    state: "expired",
+    duration: durations.expired,
+    expired: true
   }),
   l2Name({
     id: "namespaces.linea.subname",

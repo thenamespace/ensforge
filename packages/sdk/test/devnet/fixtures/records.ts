@@ -111,6 +111,14 @@ export const records: ReadonlyArray<Fixture> = [
     { records: "btc-taproot" },
     () => ({ addresses: [[coins.btc, addresses.btcTaproot.bytes]] })
   ),
+  // ABI records whose payloads do not decode: zlib (2) that is not a deflate stream, and truncated CBOR (4).
+  v1WithRecords(
+    "records.abi-malformed",
+    "records-bad-abi",
+    ["K27"],
+    { records: "malformed-abi" },
+    () => ({ texts: { url: texts.url }, abis: [[2n, "0x00ff"], [4n, "0xa1"]] })
+  ),
   ...Object.entries(contenthashes).map(([codec, contenthash]) =>
     v1WithRecords(
       `records.contenthash.${codec}`,
