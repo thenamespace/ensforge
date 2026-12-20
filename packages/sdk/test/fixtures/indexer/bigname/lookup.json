@@ -1,0 +1,1086 @@
+{
+  "data": [
+    {
+      "input": {
+        "name": "nick.eth"
+      },
+      "kind": "name",
+      "status": "ok",
+      "record": {
+        "name": "nick.eth",
+        "display_name": "nick.eth",
+        "namespace": "ens",
+        "namehash": "0x05a67c0ee82964c4f7394cdd47fee7f4d9503a23c09c38341779ea012afe6e00",
+        "registration_id": "0cf467d0-e851-5285-bf04-bcab99cab4da",
+        "token_id": "42219085255511335250589442208301538195142221433306354426240614732610656010240",
+        "owner": "0xb8c2c29ee19d8307cb7255e1cd9cbde883a267d5",
+        "manager": "0xb8c2c29ee19d8307cb7255e1cd9cbde883a267d5",
+        "registered_at": "1600896646",
+        "created_at": "1571924851",
+        "expires_at": "2051983306",
+        "grace_ends_at": "2054402506",
+        "status": "active",
+        "resolver": {
+          "chain_id": 1,
+          "address": "0xf4f1007ea430848f2fad60e405a54fc100fec341"
+        },
+        "subregistry": {
+          "chain_id": 1,
+          "address": "0x02ca46f62f6c9f655364bf9fd4f11fb8f01c5753"
+        },
+        "records": {
+          "seen_addresses": [
+            "60"
+          ],
+          "addresses": {
+            "60": "0xb8c2c29ee19d8307cb7255e1cd9cbde883a267d5"
+          },
+          "seen_texts": [
+            "avatar",
+            "com.discord",
+            "com.github",
+            "com.reddit",
+            "com.twitter",
+            "description",
+            "email",
+            "eth.ens.delegate",
+            "org.telegram",
+            "snapshot",
+            "url"
+          ],
+          "texts": {
+            "avatar": "https://euc.li/nick.eth",
+            "com.discord": "nickjohnson",
+            "com.github": "arachnid",
+            "com.reddit": "nickjohnson",
+            "com.twitter": "nicksdjohnson",
+            "description": "Lead developer of ENS & Ethereum Foundation alum. Certified rat tickler. he/him.",
+            "email": "arachnid@notdot.net",
+            "eth.ens.delegate": "https://discuss.ens.domains/t/ens-dao-delegate-applications/815/716",
+            "org.telegram": "nicksdjohnson",
+            "snapshot": "ipns://storage.snapshot.page/registry/0xb8c2C29ee19D8307cb7255e1Cd9CbDE883A267d5/nick.eth",
+            "url": "https://ens.domains/"
+          },
+          "seen_abis": [],
+          "abis": {},
+          "seen_singletons": [
+            "contenthash"
+          ],
+          "contenthash": "0xe5010172002408011220066e20f72cc583d769bc8df5fedff24942b3b8941e827f023d306bdc7aecf5ac",
+          "name": null
+        },
+        "primary_address": "0xb8c2c29ee19d8307cb7255e1cd9cbde883a267d5",
+        "chain_id": 1,
+        "network": "ethereum",
+        "authority": "ens_v2",
+        "migrated_at": "1793114183",
+        "read_status": "ok"
+      }
+    },
+    {
+      "input": {
+        "address": "0xb8c2c29ee19d8307cb7255e1cd9cbde883a267d5",
+        "coin_type": 60
+      },
+      "kind": "address",
+      "status": "ok",
+      "records": [
+        {
+          "name": "08h01.eth",
+          "display_name": "08h01.eth",
+          "namespace": "ens",
+          "namehash": "0x539dc38a5db0eaaa64b6aa6ef4aa375be8ed655a0885f47bf4706e6d91c0f1d5",
+          "registration_id": "5ccc6c2e-e28d-5e1e-a3e4-a36378c28156",
+          "token_id": "87610375576251205514410355045417173582951036615710430763306435910295909040129",
+          "owner": "0xb8c2c29ee19d8307cb7255e1cd9cbde883a267d5",
+          "manager": "0xb8c2c29ee19d8307cb7255e1cd9cbde883a267d5",
+          "registered_at": "1651883023",
+          "created_at": "1651883023",
+          "expires_at": "1846476775",
+          "grace_ends_at": "1848895975",
+          "status": "active",
+          "resolver": {
+            "chain_id": 1,
+            "address": "0x8055859671e5042df3f5ecc2ac1c767ba7713dad"
+          },
+          "records": {
+            "seen_addresses": [
+              "60"
+            ],
+            "addresses": {
+              "60": "0x43145baab7dd04f7d7b986c297780fbcf01149d2"
+            },
+            "seen_texts": [],
+            "texts": {},
+            "seen_abis": [],
+            "abis": {},
+            "seen_singletons": [],
+            "contenthash": null,
+            "name": null
+          },
+          "primary_address": "0x43145baab7dd04f7d7b986c297780fbcf01149d2",
+          "chain_id": 1,
+          "network": "ethereum",
+          "is_primary": false,
+          "relations": [
+            "owner",
+            "manager"
+          ],
+          "authority": "ens_v2",
+          "migrated_at": "1793114183",
+          "read_status": "ok"
+        },
+        {
+          "name": "abreakdown.eth",
+          "display_name": "abreakdown.eth",
+          "namespace": "ens",
+          "namehash": "0x5b5e81fbdbdca5ac06b69d46d048dc238928e686a82965953d9aa95bd732c73c",
+          "registration_id": "73a1a184-0941-56ea-b0d2-6f65d383fbb6",
+          "token_id": "41687045180221139957373536831713099155380977421006408578447001651126275670017",
+          "owner": "0xb8c2c29ee19d8307cb7255e1cd9cbde883a267d5",
+          "manager": "0xb8c2c29ee19d8307cb7255e1cd9cbde883a267d5",
+          "registered_at": "1639975637",
+          "created_at": "1639975637",
+          "expires_at": "1803117197",
+          "grace_ends_at": "1805536397",
+          "status": "active",
+          "resolver": {
+            "chain_id": 1,
+            "address": "0x3ada794b67c4d107e8114857362f05d21a7fcc3a"
+          },
+          "records": {
+            "seen_addresses": [
+              "60"
+            ],
+            "addresses": {
+              "60": "0xf606f01acf66305c40791627b2d2d649a12944a3"
+            },
+            "seen_texts": [],
+            "texts": {},
+            "seen_abis": [],
+            "abis": {},
+            "seen_singletons": [],
+            "contenthash": null,
+            "name": null
+          },
+          "primary_address": "0xf606f01acf66305c40791627b2d2d649a12944a3",
+          "chain_id": 1,
+          "network": "ethereum",
+          "is_primary": false,
+          "relations": [
+            "owner",
+            "manager"
+          ],
+          "authority": "ens_v2",
+          "migrated_at": "1793114183",
+          "read_status": "ok"
+        },
+        {
+          "name": "arachnid.takoyaki.eth",
+          "display_name": "arachnid.takoyaki.eth",
+          "namespace": "ens",
+          "namehash": "0xf9d6992fb2b3217d48e6f727f308dfbbd3e80d2663a08ef858a125305a962ac0",
+          "registration_id": "8905c920-fbc4-5aba-b6d4-739cf0c490a7",
+          "owner": "0xb8c2c29ee19d8307cb7255e1cd9cbde883a267d5",
+          "manager": "0xb8c2c29ee19d8307cb7255e1cd9cbde883a267d5",
+          "created_at": "1577326107",
+          "status": "active",
+          "resolution_unsupported_reason": "ens_v2_path_not_projected",
+          "chain_id": 1,
+          "network": "ethereum",
+          "is_primary": false,
+          "relations": [
+            "owner",
+            "manager"
+          ],
+          "authority": "ens_v0",
+          "ens_v1": {
+            "expires_at": null,
+            "resolver": {
+              "chain_id": 1,
+              "address": "0xd3ddccdd3b25a8a7423b5bee360a42146eb4baf3"
+            },
+            "wrapper_state": "unwrapped"
+          },
+          "read_status": "ok",
+          "unsupported_fields": [
+            "primary_address"
+          ]
+        },
+        {
+          "name": "durin.eth",
+          "display_name": "durin.eth",
+          "namespace": "ens",
+          "namehash": "0xd36cf9a202521544c0205856521558189680515a0e725a93e809f2c47c9728e5",
+          "registration_id": "8fb2fac2-e8be-503f-ad0e-af153de1de45",
+          "token_id": "16570261415842776291269157763851686659502342635859858883725406850965814902784",
+          "owner": "0xb8c2c29ee19d8307cb7255e1cd9cbde883a267d5",
+          "manager": "0xb8c2c29ee19d8307cb7255e1cd9cbde883a267d5",
+          "registered_at": "1627354714",
+          "created_at": "1627354714",
+          "expires_at": "1821990370",
+          "grace_ends_at": "1824409570",
+          "status": "active",
+          "resolver": {
+            "chain_id": 1,
+            "address": "0xf4f1007ea430848f2fad60e405a54fc100fec341"
+          },
+          "records": {
+            "seen_addresses": [
+              "60"
+            ],
+            "addresses": {
+              "60": "0xb8c2c29ee19d8307cb7255e1cd9cbde883a267d5"
+            },
+            "seen_texts": [],
+            "texts": {},
+            "seen_abis": [],
+            "abis": {},
+            "seen_singletons": [],
+            "contenthash": null,
+            "name": null
+          },
+          "primary_address": "0xb8c2c29ee19d8307cb7255e1cd9cbde883a267d5",
+          "chain_id": 1,
+          "network": "ethereum",
+          "is_primary": false,
+          "relations": [
+            "owner",
+            "manager"
+          ],
+          "authority": "ens_v2",
+          "migrated_at": "1793114183",
+          "read_status": "ok"
+        },
+        {
+          "name": "ens.domains",
+          "display_name": "ens.domains",
+          "namespace": "ens",
+          "namehash": "0x112d0bf0cd670f47953dd461a2ffa608c55916f224fde155c88dc84c7a178876",
+          "registration_id": "797082d4-c17b-5f11-b317-5196ee9dbe62",
+          "owner": "0xb8c2c29ee19d8307cb7255e1cd9cbde883a267d5",
+          "manager": "0xb8c2c29ee19d8307cb7255e1cd9cbde883a267d5",
+          "created_at": "1652991460",
+          "status": "active",
+          "chain_id": 1,
+          "network": "ethereum",
+          "is_primary": false,
+          "relations": [
+            "owner",
+            "manager"
+          ],
+          "authority": "ens_v1",
+          "ens_v1": {
+            "expires_at": null,
+            "resolver": null,
+            "wrapper_state": "unwrapped"
+          },
+          "read_status": "ok",
+          "unsupported_fields": [
+            "primary_address"
+          ]
+        },
+        {
+          "name": "fae.eth",
+          "display_name": "fae.eth",
+          "namespace": "ens",
+          "namehash": "0xc296a589e96f91b6aa0a9cce410cc39a7a674f6f69ef57296137432cd81cd9cb",
+          "registration_id": "8dab95e0-62db-522e-abf7-964f78ced463",
+          "token_id": "86749141034104492232695165370006672402236468541986857932337866216947226509312",
+          "owner": "0xb8c2c29ee19d8307cb7255e1cd9cbde883a267d5",
+          "manager": "0xb8c2c29ee19d8307cb7255e1cd9cbde883a267d5",
+          "registered_at": "1793114183",
+          "created_at": "1632318579",
+          "expires_at": "2036640349",
+          "grace_ends_at": "2039059549",
+          "status": "active",
+          "resolver": {
+            "chain_id": 1,
+            "address": "0xf4f1007ea430848f2fad60e405a54fc100fec341"
+          },
+          "records": {
+            "seen_addresses": [
+              "60"
+            ],
+            "addresses": {
+              "60": "0x0ae0137ddeb93069072b7bd1f97c589aa9ad9177"
+            },
+            "seen_texts": [],
+            "texts": {},
+            "seen_abis": [],
+            "abis": {},
+            "seen_singletons": [],
+            "contenthash": null,
+            "name": null
+          },
+          "primary_address": "0x0ae0137ddeb93069072b7bd1f97c589aa9ad9177",
+          "chain_id": 1,
+          "network": "ethereum",
+          "is_primary": false,
+          "relations": [
+            "owner",
+            "manager"
+          ],
+          "authority": "ens_v2",
+          "read_status": "ok"
+        },
+        {
+          "name": "fey.eth",
+          "display_name": "fey.eth",
+          "namespace": "ens",
+          "namehash": "0x9cde4d07d4b4f8bce9a2b5a8e1c6e318807442a0e8a25e966c2f364ef1b04c96",
+          "registration_id": "108022e6-0e43-5199-93c7-69b97276a223",
+          "token_id": "92978726822072545985123706528961515932146994332463471427586526269930664361985",
+          "owner": "0xb8c2c29ee19d8307cb7255e1cd9cbde883a267d5",
+          "manager": "0xb8c2c29ee19d8307cb7255e1cd9cbde883a267d5",
+          "registered_at": "1636542536",
+          "created_at": "1636542536",
+          "expires_at": "2304595328",
+          "grace_ends_at": "2307014528",
+          "status": "active",
+          "resolver": {
+            "chain_id": 1,
+            "address": "0x9139b5495d4fd72418960ab51f72b1e2aad59bba"
+          },
+          "records": {
+            "seen_addresses": [
+              "60"
+            ],
+            "addresses": {
+              "60": "0x74f306bf8b559c1fbb25151b7a4642a70a4e86e2"
+            },
+            "seen_texts": [],
+            "texts": {},
+            "seen_abis": [],
+            "abis": {},
+            "seen_singletons": [],
+            "contenthash": null,
+            "name": null
+          },
+          "primary_address": "0x74f306bf8b559c1fbb25151b7a4642a70a4e86e2",
+          "chain_id": 1,
+          "network": "ethereum",
+          "is_primary": false,
+          "relations": [
+            "owner",
+            "manager"
+          ],
+          "authority": "ens_v2",
+          "migrated_at": "1793114183",
+          "read_status": "ok"
+        },
+        {
+          "name": "nick.criptotwitter.eth",
+          "display_name": "nick.criptotwitter.eth",
+          "namespace": "ens",
+          "namehash": "0x62636e9b79f8290684a9ace8d839fce4a94cc9a0988130cb0eb0625a61216d3c",
+          "registration_id": "9018b338-0c16-5ee4-8ae3-8e38fdc14de6",
+          "owner": "0xb8c2c29ee19d8307cb7255e1cd9cbde883a267d5",
+          "manager": "0xb8c2c29ee19d8307cb7255e1cd9cbde883a267d5",
+          "created_at": "1687381223",
+          "expires_at": "1851623831",
+          "grace_ends_at": "1851623831",
+          "status": "active",
+          "resolver": {
+            "chain_id": 1,
+            "address": "0x231b0ee14048e9dccd1d247744d114a4eb5e8e63"
+          },
+          "records": {
+            "seen_addresses": [],
+            "addresses": {},
+            "seen_texts": [],
+            "texts": {},
+            "seen_abis": [],
+            "abis": {},
+            "seen_singletons": [],
+            "contenthash": null,
+            "name": null
+          },
+          "chain_id": 1,
+          "network": "ethereum",
+          "is_primary": false,
+          "relations": [
+            "owner",
+            "manager"
+          ],
+          "authority": "ens_v1",
+          "ens_v1": {
+            "expires_at": null,
+            "resolver": {
+              "chain_id": 1,
+              "address": "0x231b0ee14048e9dccd1d247744d114a4eb5e8e63"
+            },
+            "wrapper_state": "wrapped",
+            "wrapper_fuses": {
+              "fuses": 0,
+              "cannot_unwrap": false,
+              "cannot_burn_fuses": false,
+              "cannot_transfer": false,
+              "cannot_set_resolver": false,
+              "cannot_set_ttl": false,
+              "cannot_create_subdomain": false,
+              "cannot_approve": false,
+              "parent_cannot_control": false,
+              "is_dot_eth": false,
+              "can_extend_expiry": false
+            },
+            "wrapper_expires_at": "1851623831"
+          },
+          "read_status": "ok"
+        },
+        {
+          "name": "nick.email.eth",
+          "display_name": "nick.email.eth",
+          "namespace": "ens",
+          "namehash": "0x73da2141a05cbda7c1f6a2484865840da6fe5df32a4f9aa0ec4e2c519723a21f",
+          "registration_id": "caaa67bb-fd23-57bc-8f46-9a66023997ae",
+          "owner": "0xb8c2c29ee19d8307cb7255e1cd9cbde883a267d5",
+          "manager": "0xb8c2c29ee19d8307cb7255e1cd9cbde883a267d5",
+          "created_at": "1663133456",
+          "expires_at": "2178646768",
+          "grace_ends_at": "2178646768",
+          "status": "active",
+          "resolver": {
+            "chain_id": 1,
+            "address": "0x231b0ee14048e9dccd1d247744d114a4eb5e8e63"
+          },
+          "records": {
+            "seen_addresses": [],
+            "addresses": {},
+            "seen_texts": [],
+            "texts": {},
+            "seen_abis": [],
+            "abis": {},
+            "seen_singletons": [],
+            "contenthash": null,
+            "name": null
+          },
+          "chain_id": 1,
+          "network": "ethereum",
+          "is_primary": false,
+          "relations": [
+            "owner",
+            "manager"
+          ],
+          "authority": "ens_v1",
+          "ens_v1": {
+            "expires_at": null,
+            "resolver": {
+              "chain_id": 1,
+              "address": "0x231b0ee14048e9dccd1d247744d114a4eb5e8e63"
+            },
+            "wrapper_state": "wrapped",
+            "wrapper_fuses": {
+              "fuses": 0,
+              "cannot_unwrap": false,
+              "cannot_burn_fuses": false,
+              "cannot_transfer": false,
+              "cannot_set_resolver": false,
+              "cannot_set_ttl": false,
+              "cannot_create_subdomain": false,
+              "cannot_approve": false,
+              "parent_cannot_control": false,
+              "is_dot_eth": false,
+              "can_extend_expiry": false
+            },
+            "wrapper_expires_at": "2178646768"
+          },
+          "read_status": "ok"
+        },
+        {
+          "name": "nick.eth",
+          "display_name": "nick.eth",
+          "namespace": "ens",
+          "namehash": "0x05a67c0ee82964c4f7394cdd47fee7f4d9503a23c09c38341779ea012afe6e00",
+          "registration_id": "0cf467d0-e851-5285-bf04-bcab99cab4da",
+          "token_id": "42219085255511335250589442208301538195142221433306354426240614732610656010240",
+          "owner": "0xb8c2c29ee19d8307cb7255e1cd9cbde883a267d5",
+          "manager": "0xb8c2c29ee19d8307cb7255e1cd9cbde883a267d5",
+          "registered_at": "1600896646",
+          "created_at": "1571924851",
+          "expires_at": "2051983306",
+          "grace_ends_at": "2054402506",
+          "status": "active",
+          "resolver": {
+            "chain_id": 1,
+            "address": "0xf4f1007ea430848f2fad60e405a54fc100fec341"
+          },
+          "records": {
+            "seen_addresses": [
+              "60"
+            ],
+            "addresses": {
+              "60": "0xb8c2c29ee19d8307cb7255e1cd9cbde883a267d5"
+            },
+            "seen_texts": [
+              "avatar",
+              "com.discord",
+              "com.github",
+              "com.reddit",
+              "com.twitter",
+              "description",
+              "email",
+              "eth.ens.delegate",
+              "org.telegram",
+              "snapshot",
+              "url"
+            ],
+            "texts": {
+              "avatar": "https://euc.li/nick.eth",
+              "com.discord": "nickjohnson",
+              "com.github": "arachnid",
+              "com.reddit": "nickjohnson",
+              "com.twitter": "nicksdjohnson",
+              "description": "Lead developer of ENS & Ethereum Foundation alum. Certified rat tickler. he/him.",
+              "email": "arachnid@notdot.net",
+              "eth.ens.delegate": "https://discuss.ens.domains/t/ens-dao-delegate-applications/815/716",
+              "org.telegram": "nicksdjohnson",
+              "snapshot": "ipns://storage.snapshot.page/registry/0xb8c2C29ee19D8307cb7255e1Cd9CbDE883A267d5/nick.eth",
+              "url": "https://ens.domains/"
+            },
+            "seen_abis": [],
+            "abis": {},
+            "seen_singletons": [
+              "contenthash"
+            ],
+            "contenthash": "0xe5010172002408011220066e20f72cc583d769bc8df5fedff24942b3b8941e827f023d306bdc7aecf5ac",
+            "name": null
+          },
+          "primary_address": "0xb8c2c29ee19d8307cb7255e1cd9cbde883a267d5",
+          "chain_id": 1,
+          "network": "ethereum",
+          "is_primary": false,
+          "relations": [
+            "owner",
+            "manager"
+          ],
+          "authority": "ens_v2",
+          "migrated_at": "1793114183",
+          "read_status": "ok"
+        },
+        {
+          "name": "nick.screen-name.eth",
+          "display_name": "nick.screen-name.eth",
+          "namespace": "ens",
+          "namehash": "0xc9fa726d13bb1422be8ba2e0438d7a44d9c71bab903210fefeca40fe2017e031",
+          "registration_id": "999fee62-d777-5531-8efc-7c895575d4d8",
+          "owner": "0xb8c2c29ee19d8307cb7255e1cd9cbde883a267d5",
+          "manager": "0xb8c2c29ee19d8307cb7255e1cd9cbde883a267d5",
+          "created_at": "1691275247",
+          "expires_at": "2012794595",
+          "grace_ends_at": "2012794595",
+          "status": "active",
+          "resolver": {
+            "chain_id": 1,
+            "address": "0x231b0ee14048e9dccd1d247744d114a4eb5e8e63"
+          },
+          "records": {
+            "seen_addresses": [],
+            "addresses": {},
+            "seen_texts": [],
+            "texts": {},
+            "seen_abis": [],
+            "abis": {},
+            "seen_singletons": [],
+            "contenthash": null,
+            "name": null
+          },
+          "chain_id": 1,
+          "network": "ethereum",
+          "is_primary": false,
+          "relations": [
+            "owner",
+            "manager"
+          ],
+          "authority": "ens_v1",
+          "ens_v1": {
+            "expires_at": null,
+            "resolver": {
+              "chain_id": 1,
+              "address": "0x231b0ee14048e9dccd1d247744d114a4eb5e8e63"
+            },
+            "wrapper_state": "emancipated",
+            "wrapper_fuses": {
+              "fuses": 327680,
+              "cannot_unwrap": false,
+              "cannot_burn_fuses": false,
+              "cannot_transfer": false,
+              "cannot_set_resolver": false,
+              "cannot_set_ttl": false,
+              "cannot_create_subdomain": false,
+              "cannot_approve": false,
+              "parent_cannot_control": true,
+              "is_dot_eth": false,
+              "can_extend_expiry": true
+            },
+            "wrapper_expires_at": "2012794595"
+          },
+          "read_status": "ok"
+        },
+        {
+          "name": "nick.simpleid.eth",
+          "display_name": "nick.simpleid.eth",
+          "namespace": "ens",
+          "namehash": "0x4f9017ab16f62b2c4f4791a7cd983b26818a3753c0c47ce0af37c0a2616ba0c2",
+          "registration_id": "b716d9fa-e70e-5494-9020-63ce7b598801",
+          "owner": "0xb8c2c29ee19d8307cb7255e1cd9cbde883a267d5",
+          "manager": "0xb8c2c29ee19d8307cb7255e1cd9cbde883a267d5",
+          "created_at": "1723245059",
+          "expires_at": "2032163687",
+          "grace_ends_at": "2032163687",
+          "status": "active",
+          "resolver": {
+            "chain_id": 1,
+            "address": "0x231b0ee14048e9dccd1d247744d114a4eb5e8e63"
+          },
+          "records": {
+            "seen_addresses": [],
+            "addresses": {},
+            "seen_texts": [],
+            "texts": {},
+            "seen_abis": [],
+            "abis": {},
+            "seen_singletons": [],
+            "contenthash": null,
+            "name": null
+          },
+          "chain_id": 1,
+          "network": "ethereum",
+          "is_primary": false,
+          "relations": [
+            "owner",
+            "manager"
+          ],
+          "authority": "ens_v1",
+          "ens_v1": {
+            "expires_at": null,
+            "resolver": {
+              "chain_id": 1,
+              "address": "0x231b0ee14048e9dccd1d247744d114a4eb5e8e63"
+            },
+            "wrapper_state": "emancipated",
+            "wrapper_fuses": {
+              "fuses": 327680,
+              "cannot_unwrap": false,
+              "cannot_burn_fuses": false,
+              "cannot_transfer": false,
+              "cannot_set_resolver": false,
+              "cannot_set_ttl": false,
+              "cannot_create_subdomain": false,
+              "cannot_approve": false,
+              "parent_cannot_control": true,
+              "is_dot_eth": false,
+              "can_extend_expiry": true
+            },
+            "wrapper_expires_at": "2032163687"
+          },
+          "read_status": "ok"
+        },
+        {
+          "name": "nick.takoyaki.eth",
+          "display_name": "nick.takoyaki.eth",
+          "namespace": "ens",
+          "namehash": "0xc5d453b376749bd48176d16350bcd34b01f336544db2c5b98df286d6144f1148",
+          "registration_id": "d518e625-c988-57e4-a1d0-7814ff7e5530",
+          "owner": "0xb8c2c29ee19d8307cb7255e1cd9cbde883a267d5",
+          "manager": "0xb8c2c29ee19d8307cb7255e1cd9cbde883a267d5",
+          "created_at": "1577326107",
+          "status": "active",
+          "resolution_unsupported_reason": "ens_v2_path_not_projected",
+          "chain_id": 1,
+          "network": "ethereum",
+          "is_primary": false,
+          "relations": [
+            "owner",
+            "manager"
+          ],
+          "authority": "ens_v0",
+          "ens_v1": {
+            "expires_at": null,
+            "resolver": {
+              "chain_id": 1,
+              "address": "0xd3ddccdd3b25a8a7423b5bee360a42146eb4baf3"
+            },
+            "wrapper_state": "unwrapped"
+          },
+          "read_status": "ok",
+          "unsupported_fields": [
+            "primary_address"
+          ]
+        },
+        {
+          "name": "nickgpt.eth",
+          "display_name": "nickgpt.eth",
+          "namespace": "ens",
+          "namehash": "0x7ab610e62af256c9acef51dd69e39785bd6deb1d964bed20241a465aeb653691",
+          "registration_id": "ebef46ec-bc42-59d3-bcc2-57588da98aaa",
+          "token_id": "96675842997926350056202196728333883326188963593233313422670541361994675519488",
+          "owner": "0xb8c2c29ee19d8307cb7255e1cd9cbde883a267d5",
+          "manager": "0xb8c2c29ee19d8307cb7255e1cd9cbde883a267d5",
+          "registered_at": "1685624603",
+          "created_at": "1685624603",
+          "expires_at": "1911733403",
+          "grace_ends_at": "1914152603",
+          "status": "active",
+          "resolver": {
+            "chain_id": 1,
+            "address": "0xf4f1007ea430848f2fad60e405a54fc100fec341"
+          },
+          "records": {
+            "seen_addresses": [
+              "60"
+            ],
+            "addresses": {
+              "60": "0xb8c2c29ee19d8307cb7255e1cd9cbde883a267d5"
+            },
+            "seen_texts": [],
+            "texts": {},
+            "seen_abis": [],
+            "abis": {},
+            "seen_singletons": [],
+            "contenthash": null,
+            "name": null
+          },
+          "primary_address": "0xb8c2c29ee19d8307cb7255e1cd9cbde883a267d5",
+          "chain_id": 1,
+          "network": "ethereum",
+          "is_primary": false,
+          "relations": [
+            "owner",
+            "manager"
+          ],
+          "authority": "ens_v2",
+          "migrated_at": "1793114183",
+          "read_status": "ok"
+        },
+        {
+          "name": "nicksdjohnson.eth",
+          "display_name": "nicksdjohnson.eth",
+          "namespace": "ens",
+          "namehash": "0xd258942e323be4bdf3436591bc5a55fb0557df731e3dd04d7c6535af47e627c9",
+          "registration_id": "5c9d5341-ac50-5d49-b000-ac987e8e0d03",
+          "token_id": "104509139177954347528170848229326342568554261408630513329123443609012451409920",
+          "owner": "0xb8c2c29ee19d8307cb7255e1cd9cbde883a267d5",
+          "manager": "0xb8c2c29ee19d8307cb7255e1cd9cbde883a267d5",
+          "registered_at": "1678010711",
+          "created_at": "1526439681",
+          "expires_at": "1904119511",
+          "grace_ends_at": "1906538711",
+          "status": "active",
+          "resolver": {
+            "chain_id": 1,
+            "address": "0xf4f1007ea430848f2fad60e405a54fc100fec341"
+          },
+          "records": {
+            "seen_addresses": [
+              "60"
+            ],
+            "addresses": {
+              "60": "0xb8c2c29ee19d8307cb7255e1cd9cbde883a267d5"
+            },
+            "seen_texts": [
+              "avatar"
+            ],
+            "texts": {
+              "avatar": "https://rainbow.mypinata.cloud/ipfs/QmNjHwKaE3PWHzHbdMMwpN4dGqZjdptGR2r2Aw7kMJf8Du"
+            },
+            "seen_abis": [],
+            "abis": {},
+            "seen_singletons": [],
+            "contenthash": null,
+            "name": null
+          },
+          "primary_address": "0xb8c2c29ee19d8307cb7255e1cd9cbde883a267d5",
+          "chain_id": 1,
+          "network": "ethereum",
+          "is_primary": false,
+          "relations": [
+            "owner",
+            "manager"
+          ],
+          "authority": "ens_v2",
+          "migrated_at": "1793114183",
+          "read_status": "ok"
+        },
+        {
+          "name": "rilxxlir2.eth",
+          "display_name": "rilxxlir2.eth",
+          "namespace": "ens",
+          "namehash": "0x42048833a85f92e66a50d730f45c82b37924bcd7d8c2b69946560c3ab37acefa",
+          "registration_id": "8c28d2b5-be12-5e68-b16d-a8920a798ba6",
+          "token_id": "19938458358870488633575477823189088755259922923637662684260692065641669066753",
+          "owner": "0xb8c2c29ee19d8307cb7255e1cd9cbde883a267d5",
+          "manager": "0xb8c2c29ee19d8307cb7255e1cd9cbde883a267d5",
+          "registered_at": "1652019809",
+          "created_at": "1652019809",
+          "expires_at": "1846613561",
+          "grace_ends_at": "1849032761",
+          "status": "active",
+          "resolver": {
+            "chain_id": 1,
+            "address": "0xe1c08ac085126ea2d2a9cf400a6193b53b14bea4"
+          },
+          "records": {
+            "seen_addresses": [
+              "60"
+            ],
+            "addresses": {
+              "60": "0xa0c4721b682977d72c28bfa4780f85c6475d3710"
+            },
+            "seen_texts": [],
+            "texts": {},
+            "seen_abis": [],
+            "abis": {},
+            "seen_singletons": [],
+            "contenthash": null,
+            "name": null
+          },
+          "primary_address": "0xa0c4721b682977d72c28bfa4780f85c6475d3710",
+          "chain_id": 1,
+          "network": "ethereum",
+          "is_primary": false,
+          "relations": [
+            "owner",
+            "manager"
+          ],
+          "authority": "ens_v2",
+          "migrated_at": "1793114183",
+          "read_status": "ok"
+        },
+        {
+          "name": "securitycouncil.nick.eth",
+          "display_name": "securitycouncil.nick.eth",
+          "namespace": "ens",
+          "namehash": "0x509b9b9bccf1a7be9a24be20815acd6d5d8b3a5947bcf3f7ebb977494d128034",
+          "registration_id": "16cf38f3-dc50-583e-93f9-4b80fba5d5a6",
+          "token_id": "71250217542914309652270822390536548823043932515803189167045486643124967047168",
+          "owner": "0xb8c2c29ee19d8307cb7255e1cd9cbde883a267d5",
+          "manager": "0xb8c2c29ee19d8307cb7255e1cd9cbde883a267d5",
+          "registered_at": "1793114183",
+          "created_at": "1719932495",
+          "expires_at": "18446744073709551615",
+          "grace_ends_at": "18446744073709551615",
+          "status": "active",
+          "resolver": {
+            "chain_id": 1,
+            "address": "0x231b0ee14048e9dccd1d247744d114a4eb5e8e63"
+          },
+          "records": {
+            "seen_addresses": [
+              "60"
+            ],
+            "addresses": {
+              "60": "0xb34730f47bfefb22f98377a96a3760f6f4d8aeb0"
+            },
+            "seen_texts": [],
+            "texts": {},
+            "seen_abis": [],
+            "abis": {},
+            "seen_singletons": [],
+            "contenthash": null,
+            "name": null
+          },
+          "primary_address": "0xb34730f47bfefb22f98377a96a3760f6f4d8aeb0",
+          "chain_id": 1,
+          "network": "ethereum",
+          "is_primary": false,
+          "relations": [
+            "owner",
+            "manager"
+          ],
+          "authority": "ens_v2",
+          "read_status": "ok"
+        },
+        {
+          "name": "steward.nick.eth",
+          "display_name": "steward.nick.eth",
+          "namespace": "ens",
+          "namehash": "0x0f73543349853304b2eb58b306225963bc1eb40647b4189a17db378402d76691",
+          "registration_id": "93e5c265-d945-5c74-9e43-3a902145920e",
+          "token_id": "37143000863351138163327401942797288190423200051856156419887091924231698513920",
+          "owner": "0xb8c2c29ee19d8307cb7255e1cd9cbde883a267d5",
+          "manager": "0xb8c2c29ee19d8307cb7255e1cd9cbde883a267d5",
+          "registered_at": "1793114183",
+          "created_at": "1646687395",
+          "expires_at": "18446744073709551615",
+          "grace_ends_at": "18446744073709551615",
+          "status": "active",
+          "resolver": {
+            "chain_id": 1,
+            "address": "0x4976fb03c32e5b8cfe2b6ccb31c09ba78ebaba41"
+          },
+          "records": {
+            "seen_addresses": [
+              "60"
+            ],
+            "addresses": {
+              "60": "0xb8c2c29ee19d8307cb7255e1cd9cbde883a267d5"
+            },
+            "seen_texts": [],
+            "texts": {},
+            "seen_abis": [],
+            "abis": {},
+            "seen_singletons": [],
+            "contenthash": null,
+            "name": null
+          },
+          "primary_address": "0xb8c2c29ee19d8307cb7255e1cd9cbde883a267d5",
+          "chain_id": 1,
+          "network": "ethereum",
+          "is_primary": false,
+          "relations": [
+            "owner",
+            "manager"
+          ],
+          "authority": "ens_v2",
+          "read_status": "ok"
+        },
+        {
+          "name": "thetoken.eth",
+          "display_name": "thetoken.eth",
+          "namespace": "ens",
+          "namehash": "0x637f12e7cd6bed65eeceee34d35868279778fc56c3e5e951f46b801fb78a2d26",
+          "registration_id": "bdabb015-5ce3-5e94-bbf6-825508da8132",
+          "token_id": "81126057772575680165807144517134786037295753020354490977805380890753459952844",
+          "owner": "0xb8c2c29ee19d8307cb7255e1cd9cbde883a267d5",
+          "manager": "0xb8c2c29ee19d8307cb7255e1cd9cbde883a267d5",
+          "registered_at": "1590012498",
+          "created_at": "1498231915",
+          "expires_at": "1940949864",
+          "grace_ends_at": "1943369064",
+          "status": "active",
+          "chain_id": 1,
+          "network": "ethereum",
+          "is_primary": false,
+          "relations": [
+            "owner",
+            "manager"
+          ],
+          "authority": "ens_v1",
+          "ens_v1": {
+            "expires_at": "1935593064",
+            "resolver": null,
+            "wrapper_state": "unwrapped"
+          },
+          "read_status": "ok",
+          "unsupported_fields": [
+            "primary_address"
+          ]
+        },
+        {
+          "name": "unicodeforgeeks.eth",
+          "display_name": "unicodeforgeeks.eth",
+          "namespace": "ens",
+          "namehash": "0xc1a93d65646d83ac8993bd15558f97024bf55405ff72f06da5a68b9377c4acb2",
+          "registration_id": "28a96794-38aa-54a5-98eb-dfbb83dd65e7",
+          "token_id": "32847150826314403340900896644480543119991231351596495835519926675131468873728",
+          "owner": "0xb8c2c29ee19d8307cb7255e1cd9cbde883a267d5",
+          "manager": "0xb8c2c29ee19d8307cb7255e1cd9cbde883a267d5",
+          "registered_at": "1631753826",
+          "created_at": "1631753826",
+          "expires_at": "1799074163",
+          "grace_ends_at": "1801493363",
+          "status": "active",
+          "resolver": {
+            "chain_id": 1,
+            "address": "0xf4f1007ea430848f2fad60e405a54fc100fec341"
+          },
+          "records": {
+            "seen_addresses": [
+              "60"
+            ],
+            "addresses": {
+              "60": "0xb8c2c29ee19d8307cb7255e1cd9cbde883a267d5"
+            },
+            "seen_texts": [
+              "snapshot"
+            ],
+            "texts": {
+              "snapshot": "ipns://storage.snapshot.page/registry/0xb8c2C29ee19D8307cb7255e1Cd9CbDE883A267d5/unicodeforgeeks.eth"
+            },
+            "seen_abis": [],
+            "abis": {},
+            "seen_singletons": [],
+            "contenthash": null,
+            "name": null
+          },
+          "primary_address": "0xb8c2c29ee19d8307cb7255e1cd9cbde883a267d5",
+          "chain_id": 1,
+          "network": "ethereum",
+          "is_primary": false,
+          "relations": [
+            "owner",
+            "manager"
+          ],
+          "authority": "ens_v2",
+          "migrated_at": "1793114183",
+          "read_status": "ok"
+        },
+        {
+          "name": "wekabot.eth",
+          "display_name": "wekabot.eth",
+          "namespace": "ens",
+          "namehash": "0x335e3e7365a136b86420cc1128d82d74e8e1f70974c118d5f956159b87b6727f",
+          "registration_id": "3e85ae8a-fc66-51ad-846a-453994c62b22",
+          "token_id": "33829478605688423345679212750089523286904182595737215034882634451455917948928",
+          "owner": "0xb8c2c29ee19d8307cb7255e1cd9cbde883a267d5",
+          "manager": "0xb8c2c29ee19d8307cb7255e1cd9cbde883a267d5",
+          "registered_at": "1596279173",
+          "created_at": "1596279173",
+          "expires_at": "1853986829",
+          "grace_ends_at": "1856406029",
+          "status": "active",
+          "resolver": {
+            "chain_id": 1,
+            "address": "0xf4f1007ea430848f2fad60e405a54fc100fec341"
+          },
+          "records": {
+            "seen_addresses": [
+              "60"
+            ],
+            "addresses": {
+              "60": "0xb8c2c29ee19d8307cb7255e1cd9cbde883a267d5"
+            },
+            "seen_texts": [],
+            "texts": {},
+            "seen_abis": [],
+            "abis": {},
+            "seen_singletons": [
+              "contenthash"
+            ],
+            "contenthash": "0xe5010172002408011220066e20f72cc583d769bc8df5fedff24942b3b8941e827f023d306bdc7aecf5ac",
+            "name": null
+          },
+          "primary_address": "0xb8c2c29ee19d8307cb7255e1cd9cbde883a267d5",
+          "chain_id": 1,
+          "network": "ethereum",
+          "is_primary": false,
+          "relations": [
+            "owner",
+            "manager"
+          ],
+          "authority": "ens_v2",
+          "migrated_at": "1793114183",
+          "read_status": "ok"
+        }
+      ],
+      "page": {
+        "cursor": null,
+        "next_cursor": null,
+        "page_size": 50,
+        "total_count": 21,
+        "has_more": false
+      }
+    }
+  ],
+  "meta": {
+    "as_of": {
+      "1": {
+        "block_number": 26670520,
+        "block_hash": "0x66e4d64e51392c28fa8722f003ed3e4aeaaa756cb28f8b750234a865c23b4df6",
+        "timestamp": "1797756803"
+      }
+    },
+    "as_of_token": "7b22657468657265756d223a7b22626c6f636b5f68617368223a22307836366534643634653531333932633238666138373232663030336564336534616561616137353663623238663862373530323334613836356332336234646636222c22626c6f636b5f6e756d626572223a32363637303532302c22636861696e5f6964223a22657468657265756d2d6d61696e6e6574222c2274696d657374616d70223a22323032362d31322d32305430383a35333a32335a227d7d"
+  }
+}

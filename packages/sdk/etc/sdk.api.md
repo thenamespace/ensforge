@@ -933,6 +933,26 @@ export declare class InvalidOption extends InvalidOption_base<EnsforgeError.Reas
     readonly hint: string;
     get message(): string;
 }
+declare const IndexerNotConfigured_base: new <A extends Record<string, any> = {}>(args: import("effect/Types").VoidIfEmpty<{ readonly [P in keyof A as P extends "_tag" ? never : P]: A[P]; }>) => import("effect/Cause").YieldableError & {
+    readonly _tag: "IndexerNotConfigured";
+} & Readonly<A>;
+/**
+ * An indexer read was called on a client made without `indexer`.
+ *
+ * **Details**
+ *
+ * Code `INDEXER_NOT_CONFIGURED`. Retrying fails the same way.
+ *
+ * @stability stable
+ * @category errors
+ * @since 1.3.0
+ */
+export declare class IndexerNotConfigured extends IndexerNotConfigured_base<EnsforgeError.ReasonFields> {
+    readonly code = "INDEXER_NOT_CONFIGURED";
+    readonly isRetryable: boolean;
+    readonly hint: string;
+    get message(): string;
+}
 /**
  * The reason behind a `ConfigError`.
  *
@@ -940,7 +960,7 @@ export declare class InvalidOption extends InvalidOption_base<EnsforgeError.Reas
  * @category models
  * @since 1.3.0
  */
-export type Reason = UnknownChain | InvalidDeployment | ChainNotConfigured | ContractNotDeployed | CcipReadDisabled | UnsupportedOnDeployment | InvalidOption;
+export type Reason = UnknownChain | InvalidDeployment | ChainNotConfigured | ContractNotDeployed | CcipReadDisabled | UnsupportedOnDeployment | InvalidOption | IndexerNotConfigured;
 declare const ConfigError_base: new <A extends Record<string, any> = {}>(args: import("effect/Types").VoidIfEmpty<{ readonly [P in keyof A as P extends "_tag" ? never : P]: A[P]; }>) => import("effect/Cause").YieldableError & {
     readonly _tag: "ConfigError";
 } & Readonly<A>;
@@ -1159,6 +1179,311 @@ export declare const decodeUnsafe: (data: Hex) => Decoded | null;
 export declare const toGatewayUrl: (uri: string, gateways?: Ensforge.Ensforge.Gateways | undefined) => string;
 ```
 
+## Dns.d.ts
+
+```ts
+/**
+ * DNS names in ENS: their DNSSEC proofs, whether they are imported, the gasless `ENS1` records they publish, and the
+ * DNS records a resolver stores.
+ *
+ * **Gotchas**
+ *
+ * - DNSSEC proofs come from ENSIP-17 gateways. Only `Dns.getStatus` verifies them on-chain.
+ * - Since the root zone's key rollover (October 2026), the root signs with a key the DNSSEC oracles on mainnet and
+ *   Sepolia do not anchor, so no proof verifies there until ENS adds it. `Dns.getStatus` reports
+ *   `action: "proof-invalid"`.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+import type { Address, Hex } from "viem";
+import type * as Ensforge from "./Ensforge.ts";
+/**
+ * One signed RRSet of a DNSSEC proof, as DNSSEC gateways return it and `DNSRegistrar` takes it: the RRSIG data
+ * followed by the records it signs, and the signature.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export interface SignedRRSet {
+    readonly rrset: Hex;
+    readonly sig: Hex;
+}
+/**
+ * A DNSSEC proof of a DNS name's TXT records, from the root zone's keys down to the records.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export interface Proof {
+    /** The DNS name the proof is for, such as `_ens.example.com`. */
+    readonly name: string;
+    /** The signed RRSets, root first. */
+    readonly rrsets: ReadonlyArray<SignedRRSet>;
+    /** When the proven records were signed, in Unix seconds; `0` when they do not exist. */
+    readonly inception: number;
+    /** When their signature expires, in Unix seconds; `0` when they do not exist. */
+    readonly expiration: number;
+    /** The TXT records, each joined from the character-strings DNS splits it into; empty when there are none. */
+    readonly txt: ReadonlyArray<string>;
+}
+/**
+ * The next step for a DNS name to be usable in ENS.
+ *
+ * **Details**
+ *
+ * - `none`: it is imported and owned by the address in its `_ens` TXT record.
+ * - `claim`: import it, or import it again to move it to the address in its TXT record.
+ * - `set-txt-record`: add a TXT record `_ens.<name>` with the value `a=<address>` to the DNS zone.
+ * - `proof-invalid`: the TXT record exists, but its DNSSEC proof does not verify on-chain.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type ImportAction = "none" | "claim" | "set-txt-record" | "proof-invalid";
+/**
+ * Whether a DNS name is imported into ENS, and what it needs to be.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export interface Status {
+    /** The normalized name. */
+    readonly name: string;
+    /** Whether the name has an owner in the ENSv1 registry. */
+    readonly imported: boolean;
+    /** The name's ENSv1 registry owner, or `null` when it is not imported. */
+    readonly owner: Address | null;
+    /** The address in the `_ens` TXT record (`a=0x…`), or `null` when there is none. */
+    readonly dnsOwner: Address | null;
+    /** Whether the proof of the `_ens` TXT record verifies against the deployment's DNSSEC oracle. */
+    readonly proofValid: boolean;
+    /** When the proof last imported was signed, in Unix seconds, or `null` when none was imported. */
+    readonly importedInception: number | null;
+    /** When the current proof was signed, in Unix seconds; `0` when the TXT record does not exist. */
+    readonly proofInception: number;
+    readonly action: ImportAction;
+}
+/**
+ * A gasless DNS name's resolver, from an `ENS1 <resolver> [context]` TXT record on the name itself (ENSIP-17).
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export interface OffchainResolver {
+    /** The resolver: a checksummed address, or an ENS name whose ETH address is the resolver. */
+    readonly resolver: string;
+    /** The text after the resolver, which the resolver reads its records from, or `null`. */
+    readonly context: string | null;
+}
+/**
+ * One DNS record set a resolver stores for a name.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export interface RecordSet {
+    /** The DNS owner name, as queried. */
+    readonly name: string;
+    /** The DNS record type: `1` for A, `16` for TXT, and so on. */
+    readonly type: number;
+    /** The records in DNS wire format (RFC 1035), or `null` when the resolver has none. */
+    readonly data: Hex | null;
+}
+/**
+ * What the DNSSEC reads take: the DNS name, and the gateways to fetch its proof from.
+ *
+ * **Details**
+ *
+ * The proof is fetched now and verified at the latest block: these reads take no block.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export interface GatewayParameters {
+    /** The DNS name, such as `example.com`. Normalized automatically. */
+    readonly name: string;
+    /** The DNSSEC gateways (ENSIP-17), tried in order, instead of those the deployment lists. */
+    readonly gatewayUrls?: ReadonlyArray<string> | undefined;
+}
+/**
+ * Options of the DNSSEC reads in the Promise API.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export interface GatewayOptions extends GatewayParameters {
+    /** Aborts the read: it rejects with `signal.reason` and stops its requests. */
+    readonly signal?: AbortSignal | undefined;
+}
+/**
+ * Reads whether a DNS name is imported into ENS, and what it needs to be.
+ *
+ * **Details**
+ *
+ * - It compares the name's ENSv1 registry owner with the address in its `_ens` TXT record, and verifies the record's
+ *   DNSSEC proof against the deployment's DNSSEC oracle. `action` is the next step.
+ * - A proof that does not verify is `action: "proof-invalid"`, not an error.
+ * - Gasless DNS names (`ENS1` TXT records) resolve without importing; see `Dns.getOffchainResolver`.
+ * - Fails with `InputError` (`InvalidName`) for a name outside DNS, such as a `.eth` name, and with `ConfigError`
+ *   (`UnsupportedOnDeployment`) without a DNSSEC gateway, before any request. Fails with `GatewayError` when no
+ *   gateway answers.
+ *
+ * **Example** (Checking a DNS name)
+ *
+ * ```ts
+ * import { Dns, Ensforge } from "@ensforge/sdk"
+ * import { mainnet } from "viem/chains"
+ *
+ * const ens = Ensforge.make({ chain: mainnet })
+ * const status = await Dns.getStatus(ens, { name: "example.com" })
+ * if (status.action === "set-txt-record") console.log("Add a TXT record _ens.example.com")
+ * ```
+ *
+ * @stability stable
+ * @category reading
+ * @since 1.3.0
+ */
+export declare const getStatus: (ens: Ensforge.Ensforge, options: GatewayOptions) => Promise<Status>;
+/**
+ * Fetches the DNSSEC proof of a DNS name's `_ens` TXT record.
+ *
+ * **Details**
+ *
+ * - The proof comes from the deployment's DNSSEC gateways (ENSIP-17), or from `gatewayUrls`.
+ * - It is not verified; `Dns.getStatus` verifies it on-chain.
+ * - A name without the record gets a proof with no TXT records and `inception: 0`.
+ * - Fails as `Dns.getStatus` does.
+ *
+ * **Example** (Fetching a proof)
+ *
+ * ```ts
+ * import { Dns, Ensforge } from "@ensforge/sdk"
+ * import { mainnet } from "viem/chains"
+ *
+ * const ens = Ensforge.make({ chain: mainnet })
+ * const proof = await Dns.getProof(ens, { name: "example.com" })
+ * console.log(proof.txt)
+ * ```
+ *
+ * @stability stable
+ * @category reading
+ * @since 1.3.0
+ */
+export declare const getProof: (ens: Ensforge.Ensforge, options: GatewayOptions) => Promise<Proof>;
+/**
+ * Reads the resolver a gasless DNS name names in an `ENS1` TXT record on the name itself (ENSIP-17).
+ *
+ * **Details**
+ *
+ * - Like the DNS TLD resolver, the first `ENS1` record whose resolver can answer wins: an address, or an ENS name
+ *   whose ETH address is set. Others are skipped.
+ * - It returns `null` when no record names a usable resolver.
+ * - The TXT records are fetched from the DNSSEC gateways and not verified.
+ * - Fails as `Dns.getStatus` does.
+ *
+ * **Example** (Finding a gasless DNS name's resolver)
+ *
+ * ```ts
+ * import { Dns, Ensforge } from "@ensforge/sdk"
+ * import { mainnet } from "viem/chains"
+ *
+ * const ens = Ensforge.make({ chain: mainnet })
+ * const offchain = await Dns.getOffchainResolver(ens, { name: "example.com" })
+ * console.log(offchain?.resolver, offchain?.context)
+ * ```
+ *
+ * @stability stable
+ * @category reading
+ * @since 1.3.0
+ */
+export declare const getOffchainResolver: (ens: Ensforge.Ensforge, options: GatewayOptions) => Promise<OffchainResolver | null>;
+/**
+ * Types of `Dns.getRecords`.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+export declare namespace getRecords {
+    /**
+     * What `Dns.getRecords` reads: the name, the record sets, and the block to read them at.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    type Parameters = Ensforge.Ensforge.BlockOptions & {
+        /** The ENS name whose resolver holds the records. Normalized automatically. */
+        readonly name: string;
+        /** The record sets to read, by DNS owner name and record type. */
+        readonly records?: ReadonlyArray<{
+            readonly name: string;
+            readonly type: number;
+        }> | undefined;
+    };
+    /**
+     * Options for `Dns.getRecords`.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    type Options = Parameters & {
+        /** Aborts the read: it rejects with `signal.reason` and stops its RPC requests. */
+        readonly signal?: AbortSignal | undefined;
+    };
+    /**
+     * The name's resolver, its zonehash, and each record set queried.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    interface Result {
+        /** The resolver set on the name, or `null` when it has none. */
+        readonly resolver: Address | null;
+        /** The zonehash (EIP-1185), or `null` when it is not set. */
+        readonly zonehash: Hex | null;
+        /** The record sets, in the order queried. */
+        readonly records: ReadonlyArray<RecordSet>;
+    }
+}
+/**
+ * Reads the DNS records and the zonehash a name stores on its resolver.
+ *
+ * **Details**
+ *
+ * - It reads any ENS name, not only DNS names, from the resolver set on the name itself.
+ * - Each query reads one record set by DNS owner name and type, in DNS wire format. Owner names are matched in
+ *   lowercase, as DNS compares them.
+ * - Missing records, and resolvers without the DNS profiles, read as `null`.
+ *
+ * **Example** (Reading a TXT record set)
+ *
+ * ```ts
+ * import { Dns, Ensforge } from "@ensforge/sdk"
+ * import { mainnet } from "viem/chains"
+ *
+ * const ens = Ensforge.make({ chain: mainnet })
+ * const dns = await Dns.getRecords(ens, { name: "nick.eth", records: [{ name: "nick.eth", type: 16 }] })
+ * console.log(dns.records[0]?.data)
+ * ```
+ *
+ * @stability stable
+ * @category reading
+ * @since 1.3.0
+ */
+export declare const getRecords: (ens: Ensforge.Ensforge, options: getRecords.Options) => Promise<getRecords.Result>;
+```
+
 ## DnsError.d.ts
 
 ```ts
@@ -1321,6 +1646,7 @@ import type * as Inspectable from "effect/Inspectable";
 import type * as Pipeable from "effect/Pipeable";
 import type { Account, Address, BlockTag, Chain, Client as ViemBaseClient, EIP1193RequestFn, Transport } from "viem";
 import type * as ConfigError from "./ConfigError.ts";
+import type * as Indexer from "./Indexer.ts";
 import type * as Plan from "./Plan.ts";
 declare const TypeId: "~@ensforge/sdk/Ensforge";
 /**
@@ -1463,6 +1789,12 @@ export declare namespace Ensforge {
          * @default https://ipfs.io, https://arweave.net and https://api.gateway.ethswarm.org
          */
         readonly gateways?: Gateways | undefined;
+        /**
+         * The indexer `Indexer` reads go through, such as `IndexerBigname.make()`.
+         *
+         * @default none: `Indexer` reads fail with `ConfigError` (`IndexerNotConfigured`)
+         */
+        readonly indexer?: Indexer.Indexer | undefined;
     }
     /**
      * The settings a client was made with, defaults filled in.
@@ -1488,6 +1820,8 @@ export declare namespace Ensforge {
         readonly gateways: {
             readonly [Protocol in keyof Gateways]-?: string;
         };
+        /** The indexer `Indexer` reads go through. */
+        readonly indexer: Indexer.Indexer | undefined;
     }
     /**
      * HTTP gateways that turn decentralized-storage URIs (avatars, content hashes) into URLs a browser loads. Each is an
@@ -1778,6 +2112,7 @@ import type { ChainError } from "./ChainError.ts";
 import type { ConfigError } from "./ConfigError.ts";
 import type { DnsError } from "./DnsError.ts";
 import type { GatewayError } from "./GatewayError.ts";
+import type { IndexerError } from "./IndexerError.ts";
 import type { InputError } from "./InputError.ts";
 import type { NameError } from "./NameError.ts";
 import type { PlanError } from "./PlanError.ts";
@@ -1809,7 +2144,7 @@ export declare const TypeId: "~@ensforge/sdk/EnsforgeError";
  * @category models
  * @since 1.3.0
  */
-export type EnsforgeError = AuthorizationError | ChainError | ConfigError | DnsError | GatewayError | InputError | NameError | PlanError | RegistrationError | ResolverError | WalletError;
+export type EnsforgeError = AuthorizationError | ChainError | ConfigError | DnsError | GatewayError | IndexerError | InputError | NameError | PlanError | RegistrationError | ResolverError | WalletError;
 /**
  * The stable code of every reason, such as `"NAME_EXPIRED"`: what logs, analytics and documentation key on.
  *
@@ -1907,6 +2242,257 @@ export interface ReasonFields {
  * @since 1.3.0
  */
 export declare const isEnsforgeError: (u: unknown) => u is EnsforgeError;
+```
+
+## Event.d.ts
+
+```ts
+import type { Address, Hex, Log, TransactionReceipt } from "viem";
+import type * as Ensforge from "./Ensforge.ts";
+import type * as EnsforgeError from "./EnsforgeError.ts";
+/**
+ * The kind of an event, as the bigname indexer names it.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type Type = "registration" | "renewal" | "release" | "expiry" | "transfer" | "authority" | "resolver" | "record" | "primary_name" | "permission" | "subregistry" | "migration" | "reservation" | "token" | "contract";
+/**
+ * What an event did, as the bigname indexer names it.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type Action = "registration_granted" | "registration_renewed" | "registration_released" | "registration_reserved" | "expiry_changed" | "token_transferred" | "token_regenerated" | "authority_changed" | "resolver_changed" | "record_changed" | "record_version_changed" | "resolver_record_linked" | "primary_name_recorded" | "reverse_claimed" | "permission_changed" | "operator_approval_changed" | "subregistry_changed" | "migration_applied" | "name_wrapped" | "name_unwrapped" | "registry_created" | "registry_parent_changed" | "contract_upgraded";
+/**
+ * One ENS event, in the same shape for ENSv1 and ENSv2.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export interface Event {
+    readonly type: Type;
+    readonly action: Action;
+    /** The Solidity event's name, such as `LabelRegistered`. */
+    readonly event: string;
+    /** The protocol of the emitting contract; `null` for a contract the deployment does not list, such as a resolver. */
+    readonly protocol: "v1" | "v2" | null;
+    /** The emitting contract. */
+    readonly contract: Address;
+    /** The name the event is about, when the event spells it or the read was for one name. */
+    readonly name: string | null;
+    /** The ENS node of a node-keyed event. */
+    readonly node: Hex | null;
+    /** The decoded event arguments, by parameter name. */
+    readonly args: Readonly<Record<string, unknown>>;
+    readonly blockNumber: bigint;
+    readonly transactionHash: Hex;
+    readonly logIndex: number;
+}
+/**
+ * Reads the ENS events of a name over a block range, across ENSv1 and ENSv2, in chain order.
+ *
+ * **Details**
+ *
+ * - It reads the contracts that hold the name at `toBlock`: the ENSv1 registry, `.eth` registrar and controllers,
+ *   NameWrapper, DNS registrar and resolver, and the ENSv2 registry (following token regenerations), `.eth` registrar,
+ *   resolver and subregistry.
+ * - Ranges the RPC provider rejects are split in half. Past `maxRequests` `eth_getLogs` requests it fails with
+ *   `ChainError` (`LogRangeTooLarge`) instead of sending more.
+ * - Fails with `InputError` (`InvalidName`) for an invalid name, and with `InputError` (`InvalidArgument`) when
+ *   `fromBlock` is after `toBlock`. A numeric `toBlock` is checked before any request.
+ * - A name's whole history, or an address's, needs an indexer: public RPCs limit log ranges.
+ *
+ * **Example** (Reading a name's recent events)
+ *
+ * ```ts
+ * import { Ensforge, Event } from "@ensforge/sdk"
+ * import { mainnet } from "viem/chains"
+ *
+ * const ens = Ensforge.make({ chain: mainnet })
+ * const events = await Event.get(ens, { name: "nick.eth", fromBlock: 24_000_000n, types: ["record"] })
+ * ```
+ *
+ * @see watch
+ * @stability stable
+ * @category reading
+ * @since 1.3.0
+ */
+export declare const get: (ens: Ensforge.Ensforge, options: get.Options) => Promise<ReadonlyArray<Event>>;
+/**
+ * Types of `Event.get`.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+export declare namespace get {
+    /**
+     * What `Event.get` reads: the name, the block range, and the request budget.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    interface Parameters {
+        readonly name: string;
+        /** The first block, included. */
+        readonly fromBlock: bigint;
+        /**
+         * The last block, included.
+         *
+         * @default "latest"
+         */
+        readonly toBlock?: bigint | "latest" | undefined;
+        /** Only events of these types. */
+        readonly types?: ReadonlyArray<Type> | undefined;
+        /**
+         * The most `eth_getLogs` requests to send.
+         *
+         * @default 500
+         */
+        readonly maxRequests?: number | undefined;
+    }
+    /**
+     * Options for `Event.get`.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    interface Options extends Parameters {
+        /** Aborts the read: it rejects with `signal.reason` and stops its RPC requests. */
+        readonly signal?: AbortSignal | undefined;
+    }
+}
+/**
+ * Calls `onEvents` with a name's new ENS events as blocks arrive, and returns the function that stops watching.
+ *
+ * **Details**
+ *
+ * - It polls the latest block every `pollingInterval` and reads the blocks after the last poll as `Event.get` does,
+ *   so a resolver or registry change while watching is followed from the next block. Polls never overlap.
+ * - The watch starts at the latest block when it is called: earlier events are not reported.
+ * - A failed poll goes to `onError`, and the same blocks are read again at the next poll. An invalid name, or an
+ *   error `onEvents` throws, stops the watch and goes to `onError`.
+ *
+ * **Example** (Watching a name's records)
+ *
+ * ```ts
+ * import { Ensforge, Event } from "@ensforge/sdk"
+ * import { mainnet } from "viem/chains"
+ *
+ * const ens = Ensforge.make({ chain: mainnet })
+ * const unwatch = Event.watch(ens, {
+ *   name: "nick.eth",
+ *   types: ["record"],
+ *   onEvents: (events) => console.log(events),
+ *   onError: (error) => console.error(error.message)
+ * })
+ * unwatch()
+ * ```
+ *
+ * @see get
+ * @stability stable
+ * @category reading
+ * @since 1.3.0
+ */
+export declare const watch: (ens: Ensforge.Ensforge, options: watch.Options) => () => void;
+/**
+ * Types of `Event.watch`.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+export declare namespace watch {
+    /**
+     * Options for `Event.watch`.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    interface Options {
+        readonly name: string;
+        /** Only events of these types. */
+        readonly types?: ReadonlyArray<Type> | undefined;
+        /**
+         * Milliseconds between polls.
+         *
+         * @default the client's `pollingInterval`
+         */
+        readonly pollingInterval?: number | undefined;
+        /** Called with the new events of each poll that found any, in chain order. */
+        readonly onEvents: (events: ReadonlyArray<Event>) => void;
+        /** Called with each failure. Without it, failures are dropped. */
+        readonly onError?: ((error: EnsforgeError.EnsforgeError) => void) | undefined;
+    }
+}
+/**
+ * Picks the ENS events out of logs or transaction receipts, without any request.
+ *
+ * **Details**
+ *
+ * - Each event carries the indexer's `type` and `action`, the Solidity event name, the protocol, the emitter, the
+ *   decoded arguments, and the name when the event spells it.
+ * - Logs that are not ENS events, that do not decode, or that are still pending are skipped.
+ *
+ * **Example** (Decoding a text record change)
+ *
+ * ```ts import.meta.vitest
+ * import { Ensforge, Event } from "@ensforge/sdk"
+ * import { mainnet } from "viem/chains"
+ *
+ * const ens = Ensforge.make({ chain: mainnet })
+ * const [event] = Event.decode(ens, {
+ *   logs: [{
+ *     address: "0xF29100983E058B709F3D539b0c765937B804AC15",
+ *     topics: [
+ *       "0x448bc014f1536726cf8d54ff3d6481ed3cbc683c2591ca204274009afa09b1a1",
+ *       "0x05a67c0ee82964c4f7394cdd47fee7f4d9503a23c09c38341779ea012afe6e00",
+ *       "0xb68b5f5089998f2978a1dcc681e8ef27962b90d5c26c4c0b9c1945814ffa5ef0"
+ *     ],
+ *     data: "0x00000000000000000000000000000000000000000000000000000000000000400000000000000000000000000000000000000000000000000000000000000080000000000000000000000000000000000000000000000000000000000000000375726c0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001368747470733a2f2f656e732e646f6d61696e7300000000000000000000000000",
+ *     blockNumber: 24_000_000n,
+ *     blockHash: "0x0000000000000000000000000000000000000000000000000000000000000001",
+ *     transactionHash: "0x0000000000000000000000000000000000000000000000000000000000000002",
+ *     transactionIndex: 0,
+ *     logIndex: 0,
+ *     removed: false
+ *   }]
+ * })
+ *
+ * event?.type // => "record"
+ * event?.protocol // => "v1"
+ * event?.args.value // => "https://ens.domains"
+ * ```
+ *
+ * @stability stable
+ * @category decoding
+ * @since 1.3.0
+ */
+export declare const decode: (ens: Ensforge.Ensforge, options: decode.Parameters) => ReadonlyArray<Event>;
+/**
+ * Types of `Event.decode`.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+export declare namespace decode {
+    /**
+     * What `Event.decode` reads: logs, the logs of receipts, or both, logs first.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    interface Parameters {
+        readonly logs?: ReadonlyArray<Log> | undefined;
+        readonly receipts?: ReadonlyArray<TransactionReceipt> | undefined;
+    }
+}
 ```
 
 ## GatewayError.d.ts
@@ -2043,6 +2629,2581 @@ export declare class GatewayError extends GatewayError_base<{
  */
 export declare const isGatewayError: (u: unknown) => u is GatewayError;
 export {};
+```
+
+## Indexer.d.ts
+
+```ts
+/**
+ * Indexer reads: names, subnames, an address's names, history, records, permissions, registries and resolvers, as an
+ * indexer serves them, with the chain state each answer was read at.
+ *
+ * **Details**
+ *
+ * - The client reads through the indexer it was made with (`Ensforge.make({ indexer })`): `IndexerBigname.make()`,
+ *   `IndexerGoldsky.make()`, `IndexerFallback.make([...])`, or your own with `Indexer.make` or `Indexer.fromPromise`.
+ * - Every answer reports the indexer that gave it (`indexer`), its snapshot (`asOf`) and how complete it is.
+ * - Indexers disagree on some fields and lag the chain. For the current on-chain state, read with `Name.get` and
+ *   `Records.get`.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+import type * as Effect from "effect/Effect";
+import type * as Inspectable from "effect/Inspectable";
+import type * as Pipeable from "effect/Pipeable";
+import type { Address } from "viem";
+import type * as CoinType from "./CoinType.ts";
+import type * as Ensforge from "./Ensforge.ts";
+import type * as EnsforgeError from "./EnsforgeError.ts";
+import type * as Event from "./Event.ts";
+import type * as IndexerModel from "./IndexerModel.ts";
+declare const TypeId: "~@ensforge/sdk/Indexer";
+/**
+ * An indexer the client reads through. Pass it to `Ensforge.make({ indexer })`.
+ *
+ * **Details**
+ *
+ * An immutable value. Make one with `IndexerBigname.make`, `IndexerGoldsky.make`, `IndexerFallback.make`,
+ * `Indexer.make` or `Indexer.fromPromise`.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export interface Indexer extends Pipeable.Pipeable, Inspectable.Inspectable {
+    readonly [TypeId]: typeof TypeId;
+    /** The adapter's id, reported as `indexer` on every answer. */
+    readonly id: string;
+    /**
+     * The adapter and where it reads from, such as `bigname:https://api.bigname.sh`. Two indexers with the same key
+     * answer alike, so caches can share their answers.
+     */
+    readonly key: string;
+}
+/**
+ * Types of `Indexer.Indexer`: its methods, their queries and answers, and the adapters `make` and `fromPromise` take.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+export declare namespace Indexer {
+    /**
+     * The query of each method, as adapters receive it.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    interface Queries {
+        readonly getName: Query.GetName;
+        readonly getNamesForAddress: Query.GetNamesForAddress;
+        readonly getSubnames: Query.GetSubnames;
+        readonly getHistory: Query.GetHistory;
+        readonly getEvents: Query.GetEvents;
+        readonly search: Query.Search;
+        readonly lookup: Query.Lookup;
+        readonly getNamesByExpiry: Query.GetNamesByExpiry;
+        readonly getPrimaryName: Query.GetPrimaryName;
+        readonly getRecords: Query.GetRecords;
+        readonly getPermissions: Query.GetPermissions;
+        readonly getRegistry: Query.GetRegistry;
+        readonly getRegistryLabels: Query.GetRegistryLabels;
+        readonly getResolver: Query.GetResolver;
+        readonly getResolverLinks: Query.GetResolverLinks;
+        readonly getResolverRoles: Query.GetResolverRoles;
+        readonly getResolvers: Query.GetResolvers;
+        readonly getNamespace: Query.GetNamespace;
+        readonly getStatus: Query.GetStatus;
+    }
+    /**
+     * The answer of each method. `null` means the indexer does not know the resource.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    interface Answers {
+        readonly getName: IndexerModel.Result<IndexerModel.IndexedNameDetail> | null;
+        readonly getNamesForAddress: IndexerModel.Page<IndexerModel.AddressName>;
+        readonly getSubnames: IndexerModel.Page<IndexerModel.Subname>;
+        readonly getHistory: IndexerModel.Page<IndexerModel.IndexedEvent>;
+        readonly getEvents: IndexerModel.Page<IndexerModel.IndexedEvent>;
+        readonly search: IndexerModel.Page<IndexerModel.IndexedName>;
+        readonly lookup: IndexerModel.Result<{
+            readonly results: ReadonlyArray<IndexerModel.LookupResult>;
+        }>;
+        readonly getNamesByExpiry: IndexerModel.Page<IndexerModel.ExpiringName>;
+        readonly getPrimaryName: IndexerModel.Result<IndexerModel.IndexedPrimaryName>;
+        readonly getRecords: IndexerModel.Result<IndexerModel.IndexedRecords> | null;
+        readonly getPermissions: IndexerModel.Page<IndexerModel.PermissionRow>;
+        readonly getRegistry: IndexerModel.Result<IndexerModel.IndexedRegistry> | null;
+        readonly getRegistryLabels: IndexerModel.Page<IndexerModel.RegistryLabel>;
+        readonly getResolver: IndexerModel.Result<IndexerModel.IndexedResolver> | null;
+        readonly getResolverLinks: IndexerModel.Page<IndexerModel.ResolverLink>;
+        readonly getResolverRoles: IndexerModel.Page<IndexerModel.ResolverRole>;
+        readonly getResolvers: IndexerModel.Page<IndexerModel.RoleHolderResolver>;
+        readonly getNamespace: IndexerModel.Result<IndexerModel.NamespaceInfo> | null;
+        readonly getStatus: IndexerModel.IndexerStatus;
+    }
+    /**
+     * The name of an indexer method.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    type Method = keyof Answers;
+    /**
+     * What an adapter answers for an answer type: the answer with every `Meta` field optional. ensforge fills in the
+     * missing ones (`completeness: "full"`, no snapshot) and sets `indexer` to the adapter's id.
+     *
+     * @stability stable
+     * @category type-level
+     * @since 1.3.0
+     */
+    type Draft<A> = A extends null ? null : Omit<A, keyof IndexerModel.Meta> & Partial<IndexerModel.Meta>;
+    /**
+     * What an adapter knows about the call besides its query.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    interface Context {
+        /** The client's chain, such as 1 for mainnet. */
+        readonly chainId: number;
+    }
+    /**
+     * An adapter whose methods return Effects, for `Indexer.make`.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    type Adapter = {
+        /** Reported as `indexer` on every answer. */
+        readonly id: string;
+        /** What sets this indexer apart from others with the same id (see `Indexer.key`); the id when unset. */
+        readonly key?: string | undefined;
+    } & {
+        readonly [M in Method]?: (query: Queries[M], context: Context) => Effect.Effect<Draft<Answers[M]>, EnsforgeError.EnsforgeError>;
+    };
+    /**
+     * An adapter whose methods return Promises, for `Indexer.fromPromise`. `signal` aborts when the read is cancelled.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    type PromiseAdapter = {
+        /** Reported as `indexer` on every answer. */
+        readonly id: string;
+        /** What sets this indexer apart from others with the same id (see `Indexer.key`); the id when unset. */
+        readonly key?: string | undefined;
+    } & {
+        readonly [M in Method]?: (query: Queries[M], context: Context & {
+            readonly signal: AbortSignal;
+        }) => Promise<Draft<Answers[M]>>;
+    };
+}
+/**
+ * The queries adapters receive. The reads check and normalize their options first: names are normalized, addresses
+ * checksummed and the namespace resolved.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+export declare namespace Query {
+    /**
+     * The snapshot a read of one resource reads at.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    interface Snapshot {
+        /** Read at a snapshot: an earlier answer's `asOfToken`, or a time (Unix seconds or a date). */
+        readonly at?: {
+            readonly token: string;
+        } | {
+            readonly timestamp: bigint | Date;
+        } | undefined;
+        /**
+         * How settled the data must be.
+         *
+         * @default "latest"
+         */
+        readonly finality?: "latest" | "safe" | "finalized" | undefined;
+    }
+    /**
+     * Paging, on list reads.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    interface List {
+        /**
+         * Rows per page, 1 to 200.
+         *
+         * @default 50
+         */
+        readonly limit?: number | undefined;
+        /** The previous page's `cursor`. */
+        readonly cursor?: string | undefined;
+        /** Count every row (`totalCount`), which is slower. */
+        readonly includeTotal?: boolean | undefined;
+    }
+    /**
+     * The query of `getName`.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    interface GetName extends Snapshot {
+        readonly name: string;
+        readonly namespace: IndexerModel.Namespace;
+        /**
+         * `verified` has the indexer read the answer on-chain.
+         *
+         * @default "indexed"
+         */
+        readonly source?: "indexed" | "verified" | undefined;
+    }
+    /**
+     * The query of `getNamesForAddress`.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    interface GetNamesForAddress extends List {
+        readonly address: Address;
+        /** Every namespace the indexer serves when unset. */
+        readonly namespace?: IndexerModel.Namespace | undefined;
+        /**
+         * The relations to list. `any` is owner, manager and role holder; `resolvesTo` and `formerOwner` stand alone.
+         *
+         * @default "any"
+         */
+        readonly relation?: IndexerModel.Relation | "any" | ReadonlyArray<IndexerModel.Relation> | undefined;
+        /**
+         * The coin type for `resolvesTo`, or `evm` for every EVM chain.
+         *
+         * @default 60n
+         */
+        readonly coinType?: bigint | "evm" | undefined;
+        /** Only direct children of this name. */
+        readonly parent?: string | undefined;
+        readonly authority?: IndexerModel.Authority | ReadonlyArray<IndexerModel.Authority> | undefined;
+        /** Only names migrated to ENSv2, or only names not migrated. */
+        readonly migrated?: boolean | undefined;
+        /** Expiry bounds (Unix seconds or dates), with `formerOwner` only. */
+        readonly expiresAfter?: bigint | Date | undefined;
+        readonly expiresBefore?: bigint | Date | undefined;
+        readonly search?: string | undefined;
+        /**
+         * Whether `search` matches from the start of a label (`prefix`) or anywhere (`contains`).
+         *
+         * @default "prefix"
+         */
+        readonly match?: "prefix" | "contains" | undefined;
+        readonly sort?: "name" | "expiry" | "registered" | "created" | undefined;
+        readonly order?: "asc" | "desc" | undefined;
+        /**
+         * One row per name, or one per registration.
+         *
+         * @default "name"
+         */
+        readonly dedupe?: "name" | "registration" | undefined;
+    }
+    /**
+     * The query of `getSubnames`.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    interface GetSubnames extends List {
+        readonly name: string;
+        readonly namespace: IndexerModel.Namespace;
+        readonly search?: string | undefined;
+        /** Whether `search` matches from the start of a label (`prefix`) or anywhere (`contains`). */
+        readonly match?: "prefix" | "contains" | undefined;
+        /**
+         * How rows are ordered.
+         *
+         * @default "name"
+         */
+        readonly sort?: "name" | "expiry" | "registered" | undefined;
+        readonly order?: "asc" | "desc" | undefined;
+        /**
+         * Include expired and released subnames.
+         *
+         * @default true
+         */
+        readonly includeExpired?: boolean | undefined;
+    }
+    /**
+     * The filters `getHistory` and `getEvents` share.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    interface HistoryFilters extends List {
+        readonly types?: ReadonlyArray<Event.Type> | undefined;
+        readonly excludeTypes?: ReadonlyArray<Event.Type> | undefined;
+        /** A record key, such as `avatar`, `text:url` or `addr:60`. */
+        readonly recordKey?: string | undefined;
+        /** Inclusive time bounds (Unix seconds or dates). */
+        readonly from?: bigint | Date | undefined;
+        readonly to?: bigint | Date | undefined;
+        /**
+         * The order, newest first by default.
+         *
+         * @default "desc"
+         */
+        readonly order?: "asc" | "desc" | undefined;
+        /**
+         * Include each event's details (`data`, `action`).
+         *
+         * @default true
+         */
+        readonly includeData?: boolean | undefined;
+    }
+    /**
+     * The query of `getHistory`: a name's history, or an address's.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    type GetHistory = HistoryFilters & {
+        /**
+         * The name's events, its registrations' events, or both.
+         *
+         * @default "both"
+         */
+        readonly scope?: "name" | "registration" | "both" | undefined;
+    } & ({
+        readonly name: string;
+        readonly namespace: IndexerModel.Namespace;
+        readonly address?: undefined;
+        /** Also the registrations of its children. */
+        readonly includeChildRegistrations?: boolean | undefined;
+        readonly relation?: undefined;
+    } | {
+        readonly address: Address;
+        /** Every namespace the indexer serves when unset. */
+        readonly namespace?: IndexerModel.Namespace | undefined;
+        readonly name?: undefined;
+        readonly includeChildRegistrations?: undefined;
+        /**
+         * The relations whose names count.
+         *
+         * @default ["owner", "manager", "roleHolder"]
+         */
+        readonly relation?: ReadonlyArray<"owner" | "manager" | "roleHolder"> | undefined;
+    });
+    /**
+     * The query of `getEvents`.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    interface GetEvents extends HistoryFilters {
+        /** Every namespace the indexer serves when unset. */
+        readonly namespace?: IndexerModel.Namespace | undefined;
+        readonly name?: string | undefined;
+        readonly address?: Address | undefined;
+        readonly resolver?: IndexerModel.ContractRef | undefined;
+        /** The contract that emitted the events. */
+        readonly contract?: Address | undefined;
+        readonly registrationId?: string | undefined;
+        readonly fromBlock?: bigint | undefined;
+        readonly toBlock?: bigint | undefined;
+    }
+    /**
+     * The query of `search`.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    interface Search extends List {
+        readonly query: string;
+        /** Every namespace the indexer serves when unset. */
+        readonly namespace?: IndexerModel.Namespace | undefined;
+        /**
+         * Whether `query` matches from the start of a label (`prefix`) or anywhere (`contains`).
+         *
+         * @default "prefix"
+         */
+        readonly match?: "prefix" | "contains" | undefined;
+    }
+    /**
+     * The query of `lookup`.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    interface Lookup {
+        /** Names and addresses, 1 to 1,000. */
+        readonly inputs: ReadonlyArray<string>;
+        /** Every namespace the indexer serves when unset. */
+        readonly namespace?: IndexerModel.Namespace | undefined;
+        /**
+         * `detail` adds records and resolution.
+         *
+         * @default "feed"
+         */
+        readonly profile?: "feed" | "detail" | undefined;
+    }
+    /**
+     * A half-open window `[after, before)` of Unix seconds or dates.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    interface Window {
+        readonly after: bigint | Date;
+        readonly before: bigint | Date;
+    }
+    /**
+     * The query of `getNamesByExpiry`.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    interface GetNamesByExpiry extends List {
+        readonly namespace: IndexerModel.Namespace;
+        readonly expiresAfter?: bigint | Date | undefined;
+        readonly expiresBefore?: bigint | Date | undefined;
+        /** Up to 32 disjoint expiry windows; each row reports the `windowIndex` it matched. */
+        readonly windows?: ReadonlyArray<Window> | undefined;
+        readonly graceEndsAfter?: bigint | Date | undefined;
+        readonly graceEndsBefore?: bigint | Date | undefined;
+        readonly graceWindows?: ReadonlyArray<Window> | undefined;
+        readonly authority?: IndexerModel.Authority | ReadonlyArray<IndexerModel.Authority> | undefined;
+        readonly parent?: string | undefined;
+        readonly sort?: "expiry" | "graceEnd" | undefined;
+        readonly order?: "asc" | "desc" | undefined;
+    }
+    /**
+     * The query of `getPrimaryName`.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    interface GetPrimaryName {
+        readonly address: Address;
+        /**
+         * The coin type of the primary name.
+         *
+         * @default 60n
+         */
+        readonly coinType?: bigint | undefined;
+        /** Every namespace the indexer serves when unset. */
+        readonly namespace?: IndexerModel.Namespace | undefined;
+        /** Both, the verified one first, when unset. */
+        readonly source?: "indexed" | "verified" | undefined;
+    }
+    /**
+     * The query of `getRecords`.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    interface GetRecords extends Snapshot {
+        readonly name: string;
+        readonly namespace: IndexerModel.Namespace;
+        /** Record keys (`avatar`, `text:url`, `addr:60`, `contenthash`); the inventory's keys when unset. */
+        readonly keys?: ReadonlyArray<string> | undefined;
+        /**
+         * `false` answers only the inventory, without values.
+         *
+         * @default true
+         */
+        readonly values?: boolean | undefined;
+        /**
+         * Read from the index, or have the indexer read the chain.
+         *
+         * @default "indexed"
+         */
+        readonly source?: "indexed" | "verified" | "auto" | undefined;
+        /** Read the records the name has on this resolver instead of its current one. */
+        readonly resolver?: IndexerModel.ContractRef | undefined;
+    }
+    /**
+     * The query of `getPermissions`: the permissions over one name, registration, address or registry.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    type GetPermissions = List & {
+        /** Every namespace the indexer serves when unset. */
+        readonly namespace?: IndexerModel.Namespace | undefined;
+        /** Include how each grant was obtained. */
+        readonly includeLineage?: boolean | undefined;
+    } & ({
+        readonly name: string;
+        readonly registrationId?: undefined;
+        readonly address?: undefined;
+        readonly registry?: undefined;
+    } | {
+        readonly registrationId: string;
+        readonly name?: undefined;
+        readonly address?: undefined;
+        readonly registry?: undefined;
+    } | {
+        readonly address: Address;
+        readonly name?: undefined;
+        readonly registrationId?: undefined;
+        readonly registry?: undefined;
+    } | {
+        readonly registry: IndexerModel.ContractRef;
+        readonly name?: undefined;
+        readonly registrationId?: undefined;
+        readonly address?: undefined;
+    });
+    /**
+     * The query of `getRegistry`.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    interface GetRegistry extends Snapshot, IndexerModel.ContractRef {
+        readonly includeCounts?: boolean | undefined;
+    }
+    /**
+     * The query of `getRegistryLabels`.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    interface GetRegistryLabels extends List, IndexerModel.ContractRef {
+        readonly owner?: Address | undefined;
+        readonly excludeOwner?: Address | undefined;
+    }
+    /**
+     * The query of `getResolver`, `getResolverLinks` and `getResolverRoles`.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    interface GetResolver extends Snapshot, List, IndexerModel.ContractRef {
+    }
+    /**
+     * The query of `getResolvers`.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    interface GetResolvers extends List {
+        readonly roleHolder: Address;
+        /** Only resolvers on this chain. */
+        readonly chainId?: number | undefined;
+    }
+    /**
+     * The query of `getNamespace`.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    interface GetNamespace {
+        readonly namespace: IndexerModel.Namespace;
+    }
+    /**
+     * The query of `getStatus`.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    interface GetStatus {
+    }
+    /**
+     * The query of `getResolverLinks`.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    type GetResolverLinks = GetResolver;
+    /**
+     * The query of `getResolverRoles`.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    type GetResolverRoles = GetResolver;
+}
+/**
+ * Checks whether a value is an indexer.
+ *
+ * @stability stable
+ * @category guards
+ * @since 1.3.0
+ */
+export declare const isIndexer: (u: unknown) => u is Indexer;
+/**
+ * Makes an indexer from Effect functions: an in-house API, a cache in front of another indexer, or a test indexer.
+ *
+ * **Details**
+ *
+ * - Implement only the methods you serve; the others fail with `IndexerError` (`IndexerUnsupported`), so
+ *   `IndexerFallback` moves on to the next indexer.
+ * - Queries arrive checked: names normalized, addresses checksummed, the namespace resolved.
+ * - Answer `null` from reads of one resource (`getName`, `getRecords`, …) when it does not exist.
+ * - Missing `Meta` fields get their defaults, and `indexer` is always the adapter's id. An answer that is not an
+ *   object, or a page without `items`, fails with `IndexerError` (`IndexerResponseInvalid`).
+ * - Fail with an `IndexerError` to say how a failure counts, so `IndexerFallback` knows whether to move on.
+ *
+ * **Example** (An in-memory indexer)
+ *
+ * ```ts import.meta.vitest
+ * import { Effect } from "effect"
+ * import { Ensforge, Indexer } from "@ensforge/sdk"
+ * import { mainnet } from "viem/chains"
+ *
+ * const indexer = Indexer.make({
+ *   id: "in-memory",
+ *   getStatus: () => Effect.succeed({ status: "ready", chains: {} })
+ * })
+ * const ens = Ensforge.make({ chain: mainnet, indexer })
+ *
+ * const status = await Indexer.getStatus(ens)
+ * status.indexer // => "in-memory"
+ * ```
+ *
+ * @see fromPromise
+ * @stability stable
+ * @category constructors
+ * @since 1.3.0
+ */
+export declare const make: (adapter: Indexer.Adapter) => Indexer;
+/**
+ * Makes an indexer from Promise functions, as `Indexer.make` does from Effect functions.
+ *
+ * **Details**
+ *
+ * - Each method receives the query and `{ chainId, signal }`; `signal` aborts when the read is cancelled.
+ * - A rejection with an ensforge error keeps it. Any other rejection fails with `IndexerError`
+ *   (`IndexerUnavailable`), its `cause` the rejection, so `IndexerFallback` moves on.
+ *
+ * **Example** (An in-house API)
+ *
+ * ```ts
+ * import { Indexer } from "@ensforge/sdk"
+ *
+ * const inHouse = Indexer.fromPromise({
+ *   id: "in-house",
+ *   getSubnames: async ({ name, cursor }, { signal }) => {
+ *     const page = await api.subnames(name, cursor, { signal })
+ *     return { items: page.items, cursor: page.next, hasMore: page.next !== null, totalCount: null }
+ *   }
+ * })
+ * ```
+ *
+ * @see make
+ * @stability stable
+ * @category constructors
+ * @since 1.3.0
+ */
+export declare const fromPromise: (adapter: Indexer.PromiseAdapter) => Indexer;
+/**
+ * Iterates over every page of an indexer list, following `cursor` until the last page.
+ *
+ * **Details**
+ *
+ * Pages load one at a time, each after the previous one is consumed. `break` stops the requests.
+ *
+ * **Example** (Every subname of a name)
+ *
+ * ```ts
+ * import { Ensforge, Indexer, IndexerBigname } from "@ensforge/sdk"
+ * import { mainnet } from "viem/chains"
+ *
+ * const ens = Ensforge.make({ chain: mainnet, indexer: IndexerBigname.make() })
+ * const pages = Indexer.paginate((options) => Indexer.getSubnames(ens, options), { name: "ens.eth", limit: 200 })
+ * for await (const page of pages) {
+ *   console.log(page.items.map((subname) => subname.name))
+ * }
+ * ```
+ *
+ * @stability stable
+ * @category combinators
+ * @since 1.3.0
+ */
+export declare const paginate: <O extends object, A>(load: (options: NoInfer<O> & {
+    readonly cursor?: string | undefined;
+}) => Promise<IndexerModel.Page<A>>, options: O & {
+    readonly cursor?: string | undefined;
+}) => AsyncIterable<IndexerModel.Page<A>>;
+/**
+ * Options every indexer read takes besides its parameters.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export interface SignalOption {
+    /** Aborts the read: it rejects with `signal.reason` and stops its requests. */
+    readonly signal?: AbortSignal | undefined;
+}
+/**
+ * A strict read fails instead of answering `null`.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export interface StrictOption {
+    /** Fail with `IndexerError` (`IndexerNotFound`) instead of answering `null` when the indexer does not know it. */
+    readonly strict?: boolean | undefined;
+}
+/**
+ * A contract as reads take it: an address, on the client's chain unless `chainId` says otherwise.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export interface ContractInput {
+    readonly address: string;
+    /**
+     * The chain the contract is on.
+     *
+     * @default the client's chain
+     */
+    readonly chainId?: number | undefined;
+}
+/**
+ * Types of `Indexer.getName`.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+export declare namespace getName {
+    /**
+     * What `Indexer.getName` reads.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    interface Parameters extends Omit<Query.GetName, "namespace">, StrictOption {
+        /**
+         * The namespace of the name.
+         *
+         * @default "basenames" for `*.base.eth`, otherwise "ens"
+         */
+        readonly namespace?: IndexerModel.Namespace | undefined;
+    }
+}
+/**
+ * Reads one name in full: owner, expiry, resolver, registry and the records the indexer has seen.
+ *
+ * **Details**
+ *
+ * - The namespace follows the name: `*.base.eth` is Basenames, everything else ENS.
+ * - It answers `null` when the indexer does not know the name, and fails with `IndexerError` (`IndexerNotFound`)
+ *   instead with `strict`.
+ * - Names of Linea Names and Celonames fail with `IndexerError` (`IndexerUnsupported`): no indexer serves them.
+ * - Fails with `InputError` (`InvalidName`) for an invalid name or the root.
+ *
+ * **Example** (Reading a name)
+ *
+ * ```ts
+ * import { Ensforge, Indexer, IndexerBigname } from "@ensforge/sdk"
+ * import { mainnet } from "viem/chains"
+ *
+ * const ens = Ensforge.make({ chain: mainnet, indexer: IndexerBigname.make() })
+ * const name = await Indexer.getName(ens, { name: "nick.eth" })
+ * console.log(name?.owner, name?.expiresAt, name?.asOf?.blockNumber)
+ * ```
+ *
+ * @see Name.get for the name's state read on-chain
+ * @stability stable
+ * @category reading
+ * @since 1.3.0
+ */
+export declare function getName(ens: Ensforge.Ensforge, options: getName.Parameters & SignalOption & {
+    readonly strict: true;
+}): Promise<IndexerModel.Result<IndexerModel.IndexedNameDetail>>;
+export declare function getName(ens: Ensforge.Ensforge, options: getName.Parameters & SignalOption): Promise<IndexerModel.Result<IndexerModel.IndexedNameDetail> | null>;
+/**
+ * Types of `Indexer.getNamesForAddress`.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+export declare namespace getNamesForAddress {
+    /**
+     * What `Indexer.getNamesForAddress` reads.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    interface Parameters extends Omit<Query.GetNamesForAddress, "address" | "coinType" | "parent"> {
+        readonly address: string;
+        /**
+         * The coin for `resolvesTo`, or `evm` for every EVM chain.
+         *
+         * @default "eth"
+         */
+        readonly coin?: CoinType.Input | "evm" | undefined;
+        /** Only direct children of this name. */
+        readonly parent?: string | undefined;
+    }
+}
+/**
+ * Lists the names an address owns, manages, holds roles on, resolves to or used to own.
+ *
+ * **Details**
+ *
+ * Fails with `InputError` (`InvalidAddress`, `InvalidCoinType`, `InvalidName`) for invalid input.
+ *
+ * **Example** (Names an address owns)
+ *
+ * ```ts
+ * import { Ensforge, Indexer, IndexerBigname } from "@ensforge/sdk"
+ * import { mainnet } from "viem/chains"
+ *
+ * const ens = Ensforge.make({ chain: mainnet, indexer: IndexerBigname.make() })
+ * const page = await Indexer.getNamesForAddress(ens, { address: "0xb8c2C29ee19D8307cb7255e1Cd9CbDE883A267d5", relation: "owner" })
+ * ```
+ *
+ * @stability stable
+ * @category reading
+ * @since 1.3.0
+ */
+export declare const getNamesForAddress: (ens: Ensforge.Ensforge, options: getNamesForAddress.Parameters & SignalOption) => Promise<IndexerModel.Page<IndexerModel.AddressName>>;
+/**
+ * Types of `Indexer.getSubnames`.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+export declare namespace getSubnames {
+    /**
+     * What `Indexer.getSubnames` reads.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    interface Parameters extends Omit<Query.GetSubnames, "namespace"> {
+        /**
+         * The namespace of the name.
+         *
+         * @default "basenames" for `base.eth` and its subnames, otherwise "ens"
+         */
+        readonly namespace?: IndexerModel.Namespace | undefined;
+    }
+}
+/**
+ * Lists the direct children of a name.
+ *
+ * **Details**
+ *
+ * - Fails with `IndexerError` (`IndexerNotFound`) when the indexer does not know the name.
+ * - Rows can move or repeat between pages when subnames change while you page.
+ * - Fails with `InputError` (`InvalidName`) for an invalid name or the root.
+ *
+ * **Example** (The first page of subnames)
+ *
+ * ```ts
+ * import { Ensforge, Indexer, IndexerBigname } from "@ensforge/sdk"
+ * import { mainnet } from "viem/chains"
+ *
+ * const ens = Ensforge.make({ chain: mainnet, indexer: IndexerBigname.make() })
+ * const page = await Indexer.getSubnames(ens, { name: "ens.eth", limit: 100 })
+ * ```
+ *
+ * @see paginate
+ * @stability stable
+ * @category reading
+ * @since 1.3.0
+ */
+export declare const getSubnames: (ens: Ensforge.Ensforge, options: getSubnames.Parameters & SignalOption) => Promise<IndexerModel.Page<IndexerModel.Subname>>;
+/**
+ * Types of `Indexer.getHistory`.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+export declare namespace getHistory {
+    /**
+     * What `Indexer.getHistory` reads: a name's history, or an address's.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    type Parameters = Query.HistoryFilters & {
+        readonly namespace?: IndexerModel.Namespace | undefined;
+        /**
+         * The name's events, its registrations' events, or both.
+         *
+         * @default "both"
+         */
+        readonly scope?: "name" | "registration" | "both" | undefined;
+    } & ({
+        readonly name: string;
+        readonly address?: undefined;
+        /** Also the registrations of its children. */
+        readonly includeChildRegistrations?: boolean | undefined;
+        readonly relation?: undefined;
+    } | {
+        readonly address: string;
+        readonly name?: undefined;
+        readonly includeChildRegistrations?: undefined;
+        /**
+         * The relations whose names count.
+         *
+         * @default ["owner", "manager", "roleHolder"]
+         */
+        readonly relation?: ReadonlyArray<"owner" | "manager" | "roleHolder"> | undefined;
+    });
+}
+/**
+ * Lists the events of a name, or of the names an address relates to, newest first.
+ *
+ * **Details**
+ *
+ * Fails with `IndexerError` (`IndexerNotFound`) when the indexer does not know the name, and with `InputError`
+ * (`InvalidName`, `InvalidAddress`) for invalid input.
+ *
+ * **Example** (A name's record changes)
+ *
+ * ```ts
+ * import { Ensforge, Indexer, IndexerBigname } from "@ensforge/sdk"
+ * import { mainnet } from "viem/chains"
+ *
+ * const ens = Ensforge.make({ chain: mainnet, indexer: IndexerBigname.make() })
+ * const page = await Indexer.getHistory(ens, { name: "nick.eth", types: ["record"] })
+ * ```
+ *
+ * @see Event.get for history read from the chain
+ * @stability stable
+ * @category reading
+ * @since 1.3.0
+ */
+export declare const getHistory: (ens: Ensforge.Ensforge, options: getHistory.Parameters & SignalOption) => Promise<IndexerModel.Page<IndexerModel.IndexedEvent>>;
+/**
+ * Types of `Indexer.getEvents`.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+export declare namespace getEvents {
+    /**
+     * What `Indexer.getEvents` reads.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    interface Parameters extends Omit<Query.GetEvents, "name" | "address" | "resolver" | "contract"> {
+        readonly name?: string | undefined;
+        readonly address?: string | undefined;
+        readonly resolver?: ContractInput | undefined;
+        /** The contract that emitted the events. */
+        readonly contract?: string | undefined;
+    }
+}
+/**
+ * Lists events across names, filtered by name, address, resolver, contract, registration or block range.
+ *
+ * **Details**
+ *
+ * Fails with `InputError` (`InvalidName`, `InvalidAddress`) for invalid input.
+ *
+ * **Example** (Registrations in a block range)
+ *
+ * ```ts
+ * import { Ensforge, Indexer, IndexerBigname } from "@ensforge/sdk"
+ * import { mainnet } from "viem/chains"
+ *
+ * const ens = Ensforge.make({ chain: mainnet, indexer: IndexerBigname.make() })
+ * const page = await Indexer.getEvents(ens, { types: ["registration"], fromBlock: 21000000n, toBlock: 21001000n })
+ * ```
+ *
+ * @stability stable
+ * @category reading
+ * @since 1.3.0
+ */
+export declare const getEvents: (ens: Ensforge.Ensforge, options: getEvents.Parameters & SignalOption) => Promise<IndexerModel.Page<IndexerModel.IndexedEvent>>;
+/**
+ * Searches names by label.
+ *
+ * **Details**
+ *
+ * The query is trimmed and lowercased. A blank query fails with `InputError` (`InvalidArgument`).
+ *
+ * **Example** (Names starting with a label)
+ *
+ * ```ts
+ * import { Ensforge, Indexer, IndexerBigname } from "@ensforge/sdk"
+ * import { mainnet } from "viem/chains"
+ *
+ * const ens = Ensforge.make({ chain: mainnet, indexer: IndexerBigname.make() })
+ * const page = await Indexer.search(ens, { query: "nick" })
+ * ```
+ *
+ * @stability stable
+ * @category reading
+ * @since 1.3.0
+ */
+export declare const search: (ens: Ensforge.Ensforge, options: Query.Search & SignalOption) => Promise<IndexerModel.Page<IndexerModel.IndexedName>>;
+/**
+ * Looks up to 1,000 names and addresses in one request: each name's details, each address's names.
+ *
+ * **Details**
+ *
+ * Each input has its own `status`. Fails with `InputError` (`InvalidArgument`) for no inputs or more than 1,000.
+ *
+ * **Example** (A feed of names and addresses)
+ *
+ * ```ts
+ * import { Ensforge, Indexer, IndexerBigname } from "@ensforge/sdk"
+ * import { mainnet } from "viem/chains"
+ *
+ * const ens = Ensforge.make({ chain: mainnet, indexer: IndexerBigname.make() })
+ * const { results } = await Indexer.lookup(ens, { inputs: ["nick.eth", "0xb8c2C29ee19D8307cb7255e1Cd9CbDE883A267d5"] })
+ * ```
+ *
+ * @stability stable
+ * @category reading
+ * @since 1.3.0
+ */
+export declare const lookup: (ens: Ensforge.Ensforge, options: Query.Lookup & SignalOption) => Promise<IndexerModel.Result<{
+    readonly results: ReadonlyArray<IndexerModel.LookupResult>;
+}>>;
+/**
+ * Types of `Indexer.getNamesByExpiry`.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+export declare namespace getNamesByExpiry {
+    /**
+     * What `Indexer.getNamesByExpiry` reads.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    interface Parameters extends Omit<Query.GetNamesByExpiry, "namespace"> {
+        /**
+         * The namespace to read.
+         *
+         * @default "ens"
+         */
+        readonly namespace?: IndexerModel.Namespace | undefined;
+    }
+}
+/**
+ * Lists names by when they expire or leave their grace period, in windows or between bounds.
+ *
+ * **Details**
+ *
+ * Fails with `InputError` (`InvalidName`) for an invalid `parent`.
+ *
+ * **Example** (Names expiring this week)
+ *
+ * ```ts
+ * import { Ensforge, Indexer, IndexerBigname } from "@ensforge/sdk"
+ * import { mainnet } from "viem/chains"
+ *
+ * const ens = Ensforge.make({ chain: mainnet, indexer: IndexerBigname.make() })
+ * const now = new Date()
+ * const page = await Indexer.getNamesByExpiry(ens, {
+ *   expiresAfter: now,
+ *   expiresBefore: new Date(now.getTime() + 7 * 86_400_000)
+ * })
+ * ```
+ *
+ * @stability stable
+ * @category reading
+ * @since 1.3.0
+ */
+export declare const getNamesByExpiry: (ens: Ensforge.Ensforge, options: getNamesByExpiry.Parameters & SignalOption) => Promise<IndexerModel.Page<IndexerModel.ExpiringName>>;
+/**
+ * Types of `Indexer.getPrimaryName`.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+export declare namespace getPrimaryName {
+    /**
+     * What `Indexer.getPrimaryName` reads.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    interface Parameters extends Omit<Query.GetPrimaryName, "address" | "coinType"> {
+        readonly address: string;
+        /**
+         * The coin of the primary name.
+         *
+         * @default "eth"
+         */
+        readonly coin?: CoinType.Input | undefined;
+    }
+}
+/**
+ * Reads an address's primary name as the indexer knows it, and as it verified it on-chain.
+ *
+ * **Details**
+ *
+ * `name` is the verified answer when there is one, the indexed one otherwise; `answers` has both. Fails with
+ * `InputError` (`InvalidAddress`, `InvalidCoinType`) for invalid input.
+ *
+ * **Example** (An address's primary name)
+ *
+ * ```ts
+ * import { Ensforge, Indexer, IndexerBigname } from "@ensforge/sdk"
+ * import { mainnet } from "viem/chains"
+ *
+ * const ens = Ensforge.make({ chain: mainnet, indexer: IndexerBigname.make() })
+ * const primary = await Indexer.getPrimaryName(ens, { address: "0xb8c2C29ee19D8307cb7255e1Cd9CbDE883A267d5" })
+ * ```
+ *
+ * @see PrimaryName.get for the primary name read and verified on-chain
+ * @stability stable
+ * @category reading
+ * @since 1.3.0
+ */
+export declare const getPrimaryName: (ens: Ensforge.Ensforge, options: getPrimaryName.Parameters & SignalOption) => Promise<IndexerModel.Result<IndexerModel.IndexedPrimaryName>>;
+/**
+ * Types of `Indexer.getRecords`.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+export declare namespace getRecords {
+    /**
+     * What `Indexer.getRecords` reads.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    interface Parameters extends Omit<Query.GetRecords, "namespace" | "resolver">, StrictOption {
+        /**
+         * The namespace of the name.
+         *
+         * @default "basenames" for `*.base.eth`, otherwise "ens"
+         */
+        readonly namespace?: IndexerModel.Namespace | undefined;
+        /** Read the records the name has on this resolver instead of its current one. */
+        readonly resolver?: ContractInput | undefined;
+    }
+}
+/**
+ * Reads a name's records and the inventory of record keys its resolver has seen.
+ *
+ * **Details**
+ *
+ * - Bare keys are text records: `avatar` reads `text:avatar`.
+ * - It answers `null` when the indexer does not know the name, and fails with `IndexerError` (`IndexerNotFound`)
+ *   instead with `strict`.
+ * - Fails with `InputError` (`InvalidName`, `InvalidAddress`) for invalid input.
+ *
+ * **Example** (Two text records)
+ *
+ * ```ts
+ * import { Ensforge, Indexer, IndexerBigname } from "@ensforge/sdk"
+ * import { mainnet } from "viem/chains"
+ *
+ * const ens = Ensforge.make({ chain: mainnet, indexer: IndexerBigname.make() })
+ * const records = await Indexer.getRecords(ens, { name: "nick.eth", keys: ["avatar", "url"] })
+ * ```
+ *
+ * @see Records.get for records read on-chain
+ * @stability stable
+ * @category reading
+ * @since 1.3.0
+ */
+export declare function getRecords(ens: Ensforge.Ensforge, options: getRecords.Parameters & SignalOption & {
+    readonly strict: true;
+}): Promise<IndexerModel.Result<IndexerModel.IndexedRecords>>;
+export declare function getRecords(ens: Ensforge.Ensforge, options: getRecords.Parameters & SignalOption): Promise<IndexerModel.Result<IndexerModel.IndexedRecords> | null>;
+/**
+ * Types of `Indexer.getPermissions`.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+export declare namespace getPermissions {
+    /**
+     * What `Indexer.getPermissions` reads: the permissions over one name, registration, address or registry.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    type Parameters = Query.List & {
+        readonly namespace?: IndexerModel.Namespace | undefined;
+        /** Include how each grant was obtained. */
+        readonly includeLineage?: boolean | undefined;
+    } & ({
+        readonly name: string;
+        readonly registrationId?: undefined;
+        readonly address?: undefined;
+        readonly registry?: undefined;
+    } | {
+        readonly registrationId: string;
+        readonly name?: undefined;
+        readonly address?: undefined;
+        readonly registry?: undefined;
+    } | {
+        readonly address: string;
+        readonly name?: undefined;
+        readonly registrationId?: undefined;
+        readonly registry?: undefined;
+    } | {
+        readonly registry: ContractInput;
+        readonly name?: undefined;
+        readonly registrationId?: undefined;
+        readonly address?: undefined;
+    });
+}
+/**
+ * Lists who holds which powers over a name, a registration, an address's grants or a registry.
+ *
+ * **Details**
+ *
+ * Fails with `InputError` (`InvalidArgument`) unless exactly one of `name`, `registrationId`, `address` and `registry`
+ * is set, and with `InputError` (`InvalidName`, `InvalidAddress`) for invalid input.
+ *
+ * **Example** (The permissions over a name)
+ *
+ * ```ts
+ * import { Ensforge, Indexer, IndexerBigname } from "@ensforge/sdk"
+ * import { mainnet } from "viem/chains"
+ *
+ * const ens = Ensforge.make({ chain: mainnet, indexer: IndexerBigname.make() })
+ * const page = await Indexer.getPermissions(ens, { name: "nick.eth" })
+ * ```
+ *
+ * @stability stable
+ * @category reading
+ * @since 1.3.0
+ */
+export declare const getPermissions: (ens: Ensforge.Ensforge, options: getPermissions.Parameters & SignalOption) => Promise<IndexerModel.Page<IndexerModel.PermissionRow>>;
+/**
+ * Types of `Indexer.getRegistry`.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+export declare namespace getRegistry {
+    /**
+     * What `Indexer.getRegistry` reads.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    interface Parameters extends Query.Snapshot, ContractInput, StrictOption {
+        /** Count its labels, roles and events. */
+        readonly includeCounts?: boolean | undefined;
+    }
+}
+/**
+ * Reads an ENSv2 registry: the name whose children it holds, its parent registry and the names pointing at it.
+ *
+ * **Details**
+ *
+ * It answers `null` when the indexer does not know the registry, and fails with `IndexerError` (`IndexerNotFound`)
+ * instead with `strict`. Fails with `InputError` (`InvalidAddress`) for an invalid address.
+ *
+ * **Example** (A registry with its counts)
+ *
+ * ```ts
+ * import { Ensforge, Indexer, IndexerBigname } from "@ensforge/sdk"
+ * import { mainnet } from "viem/chains"
+ *
+ * const ens = Ensforge.make({ chain: mainnet, indexer: IndexerBigname.make() })
+ * const registry = await Indexer.getRegistry(ens, { address: registryAddress, includeCounts: true })
+ * ```
+ *
+ * @stability stable
+ * @category reading
+ * @since 1.3.0
+ */
+export declare function getRegistry(ens: Ensforge.Ensforge, options: getRegistry.Parameters & SignalOption & {
+    readonly strict: true;
+}): Promise<IndexerModel.Result<IndexerModel.IndexedRegistry>>;
+export declare function getRegistry(ens: Ensforge.Ensforge, options: getRegistry.Parameters & SignalOption): Promise<IndexerModel.Result<IndexerModel.IndexedRegistry> | null>;
+/**
+ * Types of `Indexer.getRegistryLabels`.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+export declare namespace getRegistryLabels {
+    /**
+     * What `Indexer.getRegistryLabels` reads.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    interface Parameters extends Query.List, ContractInput {
+        /** Only labels this address holds. */
+        readonly owner?: string | undefined;
+        /** Only labels this address does not hold. */
+        readonly excludeOwner?: string | undefined;
+    }
+}
+/**
+ * Lists the labels of an ENSv2 registry.
+ *
+ * **Details**
+ *
+ * Fails with `IndexerError` (`IndexerNotFound`) when the indexer does not know the registry, and with `InputError`
+ * (`InvalidAddress`) for an invalid address.
+ *
+ * **Example** (The labels of a registry)
+ *
+ * ```ts
+ * import { Ensforge, Indexer, IndexerBigname } from "@ensforge/sdk"
+ * import { mainnet } from "viem/chains"
+ *
+ * const ens = Ensforge.make({ chain: mainnet, indexer: IndexerBigname.make() })
+ * const page = await Indexer.getRegistryLabels(ens, { address: registryAddress })
+ * ```
+ *
+ * @stability stable
+ * @category reading
+ * @since 1.3.0
+ */
+export declare const getRegistryLabels: (ens: Ensforge.Ensforge, options: getRegistryLabels.Parameters & SignalOption) => Promise<IndexerModel.Page<IndexerModel.RegistryLabel>>;
+/**
+ * Types of `Indexer.getResolver`, `Indexer.getResolverLinks` and `Indexer.getResolverRoles`.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+export declare namespace getResolver {
+    /**
+     * What `Indexer.getResolver`, `Indexer.getResolverLinks` and `Indexer.getResolverRoles` read.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    interface Parameters extends Query.Snapshot, Query.List, ContractInput {
+    }
+}
+/**
+ * Reads a resolver: one page of the names bound to it, and the ENSv1 registry it mirrors.
+ *
+ * **Details**
+ *
+ * It answers `null` when the indexer does not know the resolver, and fails with `IndexerError` (`IndexerNotFound`)
+ * instead with `strict`. Fails with `InputError` (`InvalidAddress`) for an invalid address.
+ *
+ * **Example** (The names on a resolver)
+ *
+ * ```ts
+ * import { Ensforge, Indexer, IndexerBigname } from "@ensforge/sdk"
+ * import { mainnet } from "viem/chains"
+ *
+ * const ens = Ensforge.make({ chain: mainnet, indexer: IndexerBigname.make() })
+ * const resolver = await Indexer.getResolver(ens, { address: resolverAddress })
+ * ```
+ *
+ * @see Resolver.get for the resolver read on-chain
+ * @stability stable
+ * @category reading
+ * @since 1.3.0
+ */
+export declare function getResolver(ens: Ensforge.Ensforge, options: getResolver.Parameters & StrictOption & SignalOption & {
+    readonly strict: true;
+}): Promise<IndexerModel.Result<IndexerModel.IndexedResolver>>;
+export declare function getResolver(ens: Ensforge.Ensforge, options: getResolver.Parameters & StrictOption & SignalOption): Promise<IndexerModel.Result<IndexerModel.IndexedResolver> | null>;
+/**
+ * Lists the names linked to record sets of an ENSv2 resolver.
+ *
+ * **Details**
+ *
+ * Fails with `InputError` (`InvalidAddress`) for an invalid address.
+ *
+ * **Example** (A resolver's links)
+ *
+ * ```ts
+ * import { Ensforge, Indexer, IndexerBigname } from "@ensforge/sdk"
+ * import { mainnet } from "viem/chains"
+ *
+ * const ens = Ensforge.make({ chain: mainnet, indexer: IndexerBigname.make() })
+ * const page = await Indexer.getResolverLinks(ens, { address: resolverAddress })
+ * ```
+ *
+ * @stability stable
+ * @category reading
+ * @since 1.3.0
+ */
+export declare const getResolverLinks: (ens: Ensforge.Ensforge, options: getResolver.Parameters & SignalOption) => Promise<IndexerModel.Page<IndexerModel.ResolverLink>>;
+/**
+ * Lists the role grants on an ENSv2 resolver.
+ *
+ * **Details**
+ *
+ * Fails with `InputError` (`InvalidAddress`) for an invalid address.
+ *
+ * **Example** (A resolver's roles)
+ *
+ * ```ts
+ * import { Ensforge, Indexer, IndexerBigname } from "@ensforge/sdk"
+ * import { mainnet } from "viem/chains"
+ *
+ * const ens = Ensforge.make({ chain: mainnet, indexer: IndexerBigname.make() })
+ * const page = await Indexer.getResolverRoles(ens, { address: resolverAddress })
+ * ```
+ *
+ * @stability stable
+ * @category reading
+ * @since 1.3.0
+ */
+export declare const getResolverRoles: (ens: Ensforge.Ensforge, options: getResolver.Parameters & SignalOption) => Promise<IndexerModel.Page<IndexerModel.ResolverRole>>;
+/**
+ * Types of `Indexer.getResolvers`.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+export declare namespace getResolvers {
+    /**
+     * What `Indexer.getResolvers` reads.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    interface Parameters extends Omit<Query.GetResolvers, "roleHolder"> {
+        readonly roleHolder: string;
+    }
+}
+/**
+ * Lists the resolvers on which an address holds roles.
+ *
+ * **Details**
+ *
+ * Goldsky does not serve it, nor bigname before v0.14: both fail with `IndexerError` (`IndexerUnsupported`). Fails
+ * with `InputError` (`InvalidAddress`) for an invalid address.
+ *
+ * **Example** (An address's resolvers)
+ *
+ * ```ts
+ * import { Ensforge, Indexer, IndexerBigname } from "@ensforge/sdk"
+ * import { mainnet } from "viem/chains"
+ *
+ * const ens = Ensforge.make({ chain: mainnet, indexer: IndexerBigname.make() })
+ * const page = await Indexer.getResolvers(ens, { roleHolder: "0xb8c2C29ee19D8307cb7255e1Cd9CbDE883A267d5" })
+ * ```
+ *
+ * @stability stable
+ * @category reading
+ * @since 1.3.0
+ */
+export declare const getResolvers: (ens: Ensforge.Ensforge, options: getResolvers.Parameters & SignalOption) => Promise<IndexerModel.Page<IndexerModel.RoleHolderResolver>>;
+/**
+ * Types of `Indexer.getNamespace`.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+export declare namespace getNamespace {
+    /**
+     * What `Indexer.getNamespace` reads.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    interface Parameters extends StrictOption {
+        /**
+         * The namespace to read.
+         *
+         * @default "ens"
+         */
+        readonly namespace?: IndexerModel.Namespace | undefined;
+    }
+}
+/**
+ * Reads what the indexer serves for a namespace: each feature's completeness, and the networks it reads.
+ *
+ * **Details**
+ *
+ * It answers `null` when the indexer does not know the namespace, and fails with `IndexerError` (`IndexerNotFound`)
+ * instead with `strict`.
+ *
+ * **Example** (What the indexer serves for Basenames)
+ *
+ * ```ts
+ * import { Ensforge, Indexer, IndexerBigname } from "@ensforge/sdk"
+ * import { mainnet } from "viem/chains"
+ *
+ * const ens = Ensforge.make({ chain: mainnet, indexer: IndexerBigname.make() })
+ * const info = await Indexer.getNamespace(ens, { namespace: "basenames" })
+ * ```
+ *
+ * @stability stable
+ * @category reading
+ * @since 1.3.0
+ */
+export declare function getNamespace(ens: Ensforge.Ensforge, options: getNamespace.Parameters & SignalOption & {
+    readonly strict: true;
+}): Promise<IndexerModel.Result<IndexerModel.NamespaceInfo>>;
+export declare function getNamespace(ens: Ensforge.Ensforge, options?: getNamespace.Parameters & SignalOption): Promise<IndexerModel.Result<IndexerModel.NamespaceInfo> | null>;
+/**
+ * Reads the indexer's health: how far each chain is indexed, and how far behind the chain it is.
+ *
+ * **Example** (How far behind the indexer is)
+ *
+ * ```ts
+ * import { Ensforge, Indexer, IndexerBigname } from "@ensforge/sdk"
+ * import { mainnet } from "viem/chains"
+ *
+ * const ens = Ensforge.make({ chain: mainnet, indexer: IndexerBigname.make() })
+ * const status = await Indexer.getStatus(ens)
+ * console.log(status.chains[1]?.lagBlocks)
+ * ```
+ *
+ * @stability stable
+ * @category reading
+ * @since 1.3.0
+ */
+export declare const getStatus: (ens: Ensforge.Ensforge, options?: SignalOption) => Promise<IndexerModel.IndexerStatus>;
+export {};
+```
+
+## IndexerBigname.d.ts
+
+```ts
+/**
+ * The bigname indexer (`api.bigname.sh`), the indexer the ENS app reads: ENSv1 and ENSv2 names, records, subnames,
+ * history, permissions, registries and resolvers, and answers verified on-chain.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+import type * as Indexer from "./Indexer.ts";
+/**
+ * Options for `IndexerBigname.make`, which `IndexerGoldsky.make` shares except `cache`.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export interface Options {
+    /**
+     * The base URL of a server with the same API: self-hosted, or a proxy. `/v1` is added unless the URL ends with a
+     * version path.
+     *
+     * @default the public host of the client's chain
+     */
+    readonly url?: string | undefined;
+    /** Headers sent with every request, such as an API key. */
+    readonly headers?: Readonly<Record<string, string>> | undefined;
+    /**
+     * The `fetch` requests are sent with.
+     *
+     * @default globalThis.fetch
+     */
+    readonly fetch?: typeof globalThis.fetch | undefined;
+    /**
+     * Milliseconds per request before it is retried or fails.
+     *
+     * @default 15_000
+     */
+    readonly timeout?: number | undefined;
+    /**
+     * Retries of unavailable, rate-limited and timed-out requests. `Retry-After` is honoured.
+     *
+     * @default 2
+     */
+    readonly retryCount?: number | undefined;
+    /**
+     * Revalidate repeated reads with ETags: an unchanged answer comes back as `304` and is read from memory.
+     *
+     * @default false
+     */
+    readonly cache?: boolean | undefined;
+}
+/**
+ * Makes a bigname indexer.
+ *
+ * **Details**
+ *
+ * - The public hosts are `https://api.bigname.sh` for mainnet and `https://sepolia.api.bigname.sh` for Sepolia.
+ *   Other chains need `url`.
+ * - Answers can be read at a snapshot (`at`), and at `safe` or `finalized` finality.
+ * - What it serves is read from its `/status` and `/namespaces` routes on first use, and cached: five minutes for
+ *   `/status`, an hour for a namespace. A client on another chain, or a namespace it does not index yet (Basenames,
+ *   at the time of writing), fails with `IndexerError` (`IndexerUnsupported`), so `IndexerFallback` moves on.
+ * - The caches belong to the indexer value: clients made with the same value share them.
+ *
+ * **Example** (Reading through bigname)
+ *
+ * ```ts
+ * import { Ensforge, Indexer, IndexerBigname } from "@ensforge/sdk"
+ * import { mainnet } from "viem/chains"
+ *
+ * const ens = Ensforge.make({ chain: mainnet, indexer: IndexerBigname.make() })
+ * const name = await Indexer.getName(ens, { name: "nick.eth" })
+ * ```
+ *
+ * **Example** (A self-hosted bigname)
+ *
+ * ```ts
+ * import { IndexerBigname } from "@ensforge/sdk"
+ *
+ * const indexer = IndexerBigname.make({ url: "https://bigname.internal", headers: { authorization: token } })
+ * ```
+ *
+ * @stability stable
+ * @category constructors
+ * @since 1.3.0
+ */
+export declare const make: (options?: Options) => Indexer.Indexer;
+```
+
+## IndexerError.d.ts
+
+```ts
+import type * as EnsforgeError from "./EnsforgeError.ts";
+import * as internal from "./internal/errors/ensforgeError.ts";
+declare const TypeId: "~@ensforge/sdk/IndexerError";
+/**
+ * Where an indexer failure happened: the indexer, the route and the HTTP status, as far as they are known.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export interface Origin {
+    /** The id of the indexer that failed, such as `"bigname"`. */
+    readonly indexer?: string | undefined;
+    /** The route of the request, such as `"/names/{name}"`. */
+    readonly route?: string | undefined;
+    /** The HTTP status of the answer, when there was one. */
+    readonly status?: number | undefined;
+}
+declare const IndexerUnsupported_base: new <A extends Record<string, any> = {}>(args: import("effect/Types").VoidIfEmpty<{ readonly [P in keyof A as P extends "_tag" ? never : P]: A[P]; }>) => import("effect/Cause").YieldableError & {
+    readonly _tag: "IndexerUnsupported";
+} & Readonly<A>;
+/**
+ * The indexer does not serve the query: the method, the namespace, the client's chain, a snapshot or a finality.
+ *
+ * **Details**
+ *
+ * Code `INDEXER_UNSUPPORTED`. Retrying fails the same way. `IndexerFallback` moves on to the next indexer.
+ *
+ * @stability stable
+ * @category errors
+ * @since 1.3.0
+ */
+export declare class IndexerUnsupported extends IndexerUnsupported_base<EnsforgeError.ReasonFields & Origin> {
+    readonly code = "INDEXER_UNSUPPORTED";
+    readonly isRetryable: boolean;
+    readonly hint: string;
+    get message(): string;
+}
+declare const IndexerUnavailable_base: new <A extends Record<string, any> = {}>(args: import("effect/Types").VoidIfEmpty<{ readonly [P in keyof A as P extends "_tag" ? never : P]: A[P]; }>) => import("effect/Cause").YieldableError & {
+    readonly _tag: "IndexerUnavailable";
+} & Readonly<A>;
+/**
+ * The indexer did not answer: a network failure, a timeout or a server error.
+ *
+ * **Details**
+ *
+ * Code `INDEXER_UNAVAILABLE`. Retrying can succeed.
+ *
+ * @stability stable
+ * @category errors
+ * @since 1.3.0
+ */
+export declare class IndexerUnavailable extends IndexerUnavailable_base<EnsforgeError.ReasonFields & Origin> {
+    readonly code = "INDEXER_UNAVAILABLE";
+    readonly isRetryable: boolean;
+    readonly hint: string;
+    get message(): string;
+}
+declare const IndexerRateLimited_base: new <A extends Record<string, any> = {}>(args: import("effect/Types").VoidIfEmpty<{ readonly [P in keyof A as P extends "_tag" ? never : P]: A[P]; }>) => import("effect/Cause").YieldableError & {
+    readonly _tag: "IndexerRateLimited";
+} & Readonly<A>;
+/**
+ * The indexer is rate limiting the client.
+ *
+ * **Details**
+ *
+ * Code `INDEXER_RATE_LIMITED`. Retrying can succeed.
+ *
+ * @stability stable
+ * @category errors
+ * @since 1.3.0
+ */
+export declare class IndexerRateLimited extends IndexerRateLimited_base<EnsforgeError.ReasonFields & Origin> {
+    readonly code = "INDEXER_RATE_LIMITED";
+    readonly isRetryable: boolean;
+    readonly hint: string;
+    get message(): string;
+}
+declare const IndexerBehind_base: new <A extends Record<string, any> = {}>(args: import("effect/Types").VoidIfEmpty<{ readonly [P in keyof A as P extends "_tag" ? never : P]: A[P]; }>) => import("effect/Cause").YieldableError & {
+    readonly _tag: "IndexerBehind";
+} & Readonly<A>;
+/**
+ * The indexer has not caught up with the chain, so it cannot answer at the state the query asks for.
+ *
+ * **Details**
+ *
+ * Code `INDEXER_BEHIND`. Retrying can succeed.
+ *
+ * @stability stable
+ * @category errors
+ * @since 1.3.0
+ */
+export declare class IndexerBehind extends IndexerBehind_base<EnsforgeError.ReasonFields & Origin> {
+    readonly code = "INDEXER_BEHIND";
+    readonly isRetryable: boolean;
+    readonly hint: string;
+    get message(): string;
+}
+declare const IndexerRequestRejected_base: new <A extends Record<string, any> = {}>(args: import("effect/Types").VoidIfEmpty<{ readonly [P in keyof A as P extends "_tag" ? never : P]: A[P]; }>) => import("effect/Cause").YieldableError & {
+    readonly _tag: "IndexerRequestRejected";
+} & Readonly<A>;
+/**
+ * The indexer rejected the request, such as an option value it does not accept.
+ *
+ * **Details**
+ *
+ * Code `INDEXER_REQUEST_REJECTED`. Retrying fails the same way.
+ *
+ * @stability stable
+ * @category errors
+ * @since 1.3.0
+ */
+export declare class IndexerRequestRejected extends IndexerRequestRejected_base<EnsforgeError.ReasonFields & Origin> {
+    readonly code = "INDEXER_REQUEST_REJECTED";
+    readonly isRetryable: boolean;
+    readonly hint: string;
+    get message(): string;
+}
+declare const IndexerResponseInvalid_base: new <A extends Record<string, any> = {}>(args: import("effect/Types").VoidIfEmpty<{ readonly [P in keyof A as P extends "_tag" ? never : P]: A[P]; }>) => import("effect/Cause").YieldableError & {
+    readonly _tag: "IndexerResponseInvalid";
+} & Readonly<A>;
+/**
+ * The indexer's answer is not valid JSON, or does not have the shape of its API.
+ *
+ * **Details**
+ *
+ * Code `INDEXER_RESPONSE_INVALID`. Retrying fails the same way.
+ *
+ * @stability stable
+ * @category errors
+ * @since 1.3.0
+ */
+export declare class IndexerResponseInvalid extends IndexerResponseInvalid_base<EnsforgeError.ReasonFields & Origin> {
+    readonly code = "INDEXER_RESPONSE_INVALID";
+    readonly isRetryable: boolean;
+    readonly hint: string;
+    get message(): string;
+}
+declare const IndexerNotFound_base: new <A extends Record<string, any> = {}>(args: import("effect/Types").VoidIfEmpty<{ readonly [P in keyof A as P extends "_tag" ? never : P]: A[P]; }>) => import("effect/Cause").YieldableError & {
+    readonly _tag: "IndexerNotFound";
+} & Readonly<A>;
+/**
+ * The indexer does not know the name, address or contract the query is about.
+ *
+ * **Details**
+ *
+ * Code `INDEXER_NOT_FOUND`. Retrying fails the same way. Reads of one resource answer `null` instead, unless they are
+ * `strict`.
+ *
+ * @stability stable
+ * @category errors
+ * @since 1.3.0
+ */
+export declare class IndexerNotFound extends IndexerNotFound_base<EnsforgeError.ReasonFields & Origin & {
+    readonly resource?: string | undefined;
+}> {
+    readonly code = "INDEXER_NOT_FOUND";
+    readonly isRetryable: boolean;
+    readonly hint: string;
+    get message(): string;
+}
+/**
+ * The reason behind an `IndexerError`.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type Reason = IndexerUnsupported | IndexerUnavailable | IndexerRateLimited | IndexerBehind | IndexerRequestRejected | IndexerResponseInvalid | IndexerNotFound;
+declare const IndexerError_base: new <A extends Record<string, any> = {}>(args: import("effect/Types").VoidIfEmpty<{ readonly [P in keyof A as P extends "_tag" ? never : P]: A[P]; }>) => import("effect/Cause").YieldableError & {
+    readonly _tag: "IndexerError";
+} & Readonly<A>;
+/**
+ * An indexer could not answer a read. Some failures are worth retrying; `isRetryable` says which.
+ *
+ * **Details**
+ *
+ * `reason` says which failure it is and carries the indexer's id, the route and the HTTP status when known. Narrow on
+ * `reason._tag` (or `code`), or use `Effect.catchReason` in the Effect API. The context fields say where it happened.
+ *
+ * **Example** (Reading an indexer failure)
+ *
+ * ```ts import.meta.vitest
+ * import { IndexerError } from "@ensforge/sdk"
+ *
+ * const error = new IndexerError.IndexerError({
+ *   reason: new IndexerError.IndexerRateLimited({ indexer: "bigname", status: 429 })
+ * })
+ *
+ * error.shortMessage // => "bigname is rate limiting requests (HTTP 429)"
+ * error.isRetryable // => true
+ * ```
+ *
+ * @stability stable
+ * @category errors
+ * @since 1.3.0
+ */
+export declare class IndexerError extends IndexerError_base<{
+    readonly reason: Reason;
+} & EnsforgeError.Context> implements EnsforgeError.Fields {
+    readonly [TypeId]: typeof TypeId;
+    readonly [internal.TypeId]: typeof internal.TypeId;
+    readonly cause: Reason;
+    get code(): Reason["code"];
+    get hint(): string;
+    get isRetryable(): boolean;
+    get shortMessage(): string;
+    get details(): string | undefined;
+    get docsPath(): string;
+    get docsUrl(): string;
+    get metaMessages(): ReadonlyArray<string>;
+    get version(): string;
+    get message(): string;
+}
+/**
+ * Checks whether a value is an `IndexerError`, from any copy of the package.
+ *
+ * @stability stable
+ * @category guards
+ * @since 1.3.0
+ */
+export declare const isIndexerError: (u: unknown) => u is IndexerError;
+export {};
+```
+
+## IndexerFallback.d.ts
+
+```ts
+/**
+ * Several indexers as one: each read goes to the first indexer that can answer it.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+import type * as Arr from "effect/Array";
+import type * as Indexer from "./Indexer.ts";
+/**
+ * The failures after which `IndexerFallback` asks the next indexer: `IndexerUnavailable`, `IndexerRateLimited`,
+ * `IndexerUnsupported` and `IndexerBehind`.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type Reason = "unavailable" | "rateLimited" | "unsupported" | "behind";
+/**
+ * Options for `IndexerFallback.make`.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export interface Options {
+    /**
+     * The failures after which the next indexer is asked.
+     *
+     * @default ["unavailable", "rateLimited", "unsupported", "behind"]
+     */
+    readonly on?: ReadonlyArray<Reason> | undefined;
+}
+/**
+ * Makes an indexer that asks several indexers in order.
+ *
+ * **Details**
+ *
+ * - The next indexer is asked when one is unavailable, rate limiting, behind, or does not serve the read or its
+ *   namespace; `on` narrows this. Not found is an answer, and is not asked again.
+ * - Every answer reports the indexer that gave it (`indexer`).
+ * - Cursors and `asOfToken`s are tagged with the indexer that issued them, so the next page and snapshot reads go
+ *   back to that indexer only.
+ * - When every indexer fails, the read fails with the last failure that was not `IndexerUnsupported`.
+ * - Throws `TypeError` for an indexer ensforge did not make.
+ *
+ * **Example** (A custom indexer first, then a public one)
+ *
+ * ```ts import.meta.vitest
+ * import { Effect } from "effect"
+ * import { Ensforge, Indexer, IndexerFallback } from "@ensforge/sdk"
+ * import { mainnet } from "viem/chains"
+ *
+ * const down = Indexer.fromPromise({
+ *   id: "down",
+ *   getStatus: () => Promise.reject(new Error("connection refused"))
+ * })
+ * const up = Indexer.make({ id: "up", getStatus: () => Effect.succeed({ status: "ready", chains: {} }) })
+ * const ens = Ensforge.make({ chain: mainnet, indexer: IndexerFallback.make([down, up]) })
+ *
+ * const status = await Indexer.getStatus(ens)
+ * status.indexer // => "up"
+ * ```
+ *
+ * @stability stable
+ * @category constructors
+ * @since 1.3.0
+ */
+export declare const make: (indexers: Arr.NonEmptyReadonlyArray<Indexer.Indexer>, options?: Options) => Indexer.Indexer;
+```
+
+## IndexerGoldsky.d.ts
+
+```ts
+/**
+ * The Goldsky-hosted ENS indexer (`ens-api.goldsky.com`), which serves bigname's REST API with fewer fields, and
+ * Basenames.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+import type * as Indexer from "./Indexer.ts";
+import type * as IndexerBigname from "./IndexerBigname.ts";
+/**
+ * Options for `IndexerGoldsky.make`.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type Options = Omit<IndexerBigname.Options, "cache">;
+/**
+ * Makes a Goldsky indexer.
+ *
+ * **Details**
+ *
+ * - The public host is `https://ens-api.goldsky.com`, for mainnet. Other chains need `url`.
+ * - It reads only the latest state: `at` and `finality` other than `latest` fail with `IndexerError`
+ *   (`IndexerUnsupported`), and so does `Indexer.getResolvers`.
+ * - Some fields bigname fills come back `null`; `unsupportedFields` lists them when Goldsky says so.
+ *
+ * **Example** (bigname first, Goldsky for what bigname does not serve)
+ *
+ * ```ts
+ * import { Ensforge, IndexerBigname, IndexerFallback, IndexerGoldsky } from "@ensforge/sdk"
+ * import { mainnet } from "viem/chains"
+ *
+ * const indexer = IndexerFallback.make([IndexerBigname.make(), IndexerGoldsky.make()])
+ * const ens = Ensforge.make({ chain: mainnet, indexer })
+ * ```
+ *
+ * @stability stable
+ * @category constructors
+ * @since 1.3.0
+ */
+export declare const make: (options?: Options) => Indexer.Indexer;
+```
+
+## IndexerModel.d.ts
+
+```ts
+/**
+ * What indexer reads answer: names, events, records, permissions, registries, resolvers and the indexer's health,
+ * each with the chain state it was read at.
+ *
+ * **Details**
+ *
+ * Types only. Every answer is the same whichever indexer gave it; `indexer` says which one did. Fields an indexer
+ * does not serve are `null`.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+import type { Address, Hex } from "viem";
+import type * as Event from "./Event.ts";
+/**
+ * A naming system an indexer serves: ENS, or Basenames (`*.base.eth`, on Base).
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type Namespace = "ens" | "basenames";
+/**
+ * Which ENS protocol holds a name: `ensV0` is the pre-2020 registry, `ensV1` the ENSv1 registry, `ensV2` an ENSv2
+ * registry.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type Authority = "ensV0" | "ensV1" | "ensV2";
+/**
+ * How much of an answer the indexer could give. A `partial` or `unsupported` answer says why in `unsupportedReason`.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type Completeness = "full" | "partial" | "unsupported";
+/**
+ * A name's registration lifecycle.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type NameStatus = "active" | "expired" | "released" | "unregistered";
+/**
+ * The outcome of one answer inside a result: a record, a primary name, a lookup input.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type AnswerStatus = "ok" | "notFound" | "invalidName" | "mismatch" | "unsupported" | "stale" | "failed";
+/**
+ * How an address relates to a name.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type Relation = "owner" | "manager" | "roleHolder" | "resolvesTo" | "formerOwner";
+/**
+ * A contract on a chain.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export interface ContractRef {
+    readonly chainId: number;
+    readonly address: Address;
+}
+/**
+ * The chain state an answer was read at.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export interface Snapshot {
+    readonly chainId: number;
+    readonly blockNumber: bigint;
+    readonly blockHash: Hex;
+    /** Unix seconds. */
+    readonly timestamp: bigint;
+}
+/**
+ * What every indexer answer carries besides its data.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export interface Meta {
+    /** The snapshot of the answer's main chain, or `null` when the indexer reports none. */
+    readonly asOf: Snapshot | null;
+    /** Every chain the answer read, by chain id. */
+    readonly snapshots: {
+        readonly [chainId: number]: Snapshot;
+    };
+    /** Pass it back as `at: { token }` to read the same snapshot again; `null` when the indexer has no snapshots. */
+    readonly asOfToken: string | null;
+    readonly completeness: Completeness;
+    /** Why the answer is partial or unsupported. */
+    readonly unsupportedReason: string | null;
+    /** Fields the indexer could not fill. */
+    readonly unsupportedFields: ReadonlyArray<string>;
+    /** Whether the indexer answered from its index or by reading the chain. */
+    readonly origin: "indexed" | "verified" | null;
+    /** The id of the indexer that answered, such as `"bigname"`. */
+    readonly indexer: string;
+}
+/**
+ * One answer with its `Meta`.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type Result<A> = A & Meta;
+/**
+ * One page of a list, with its `Meta`.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export interface Page<A> extends Meta {
+    readonly items: ReadonlyArray<A>;
+    /** Pass it as `cursor` for the next page; `null` on the last page. */
+    readonly cursor: string | null;
+    readonly hasMore: boolean;
+    /** The total across pages, when asked for with `includeTotal` and the indexer can count. */
+    readonly totalCount: number | null;
+}
+/**
+ * A name's ENSv1 facts: its ENSv1 resolver and NameWrapper state.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export interface EnsV1Facts {
+    readonly resolver: ContractRef | null;
+    readonly expiresAt: bigint | null;
+    readonly wrapperState: "wrapped" | "emancipated" | "locked" | "lapsed" | "unwrapped" | "unknown" | null;
+    readonly wrapperExpiresAt: bigint | null;
+    /** The NameWrapper fuses, as a bitmap. */
+    readonly wrapperFuses: number | null;
+}
+/**
+ * A name as lists answer it.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export interface IndexedName {
+    /** The normalized name; unknown labels appear as `[labelhash]`. */
+    readonly name: string;
+    readonly displayName: string;
+    readonly namespace: string;
+    readonly node: Hex;
+    readonly status: NameStatus | null;
+    readonly authority: Authority | null;
+    /** The token holder (ENSv2) or registrant; `null` when unowned or not reported. */
+    readonly owner: Address | null;
+    /** The ENSv1 registry owner (controller). */
+    readonly manager: Address | null;
+    /** Unix seconds of the current registration. Indexers count registrations differently. */
+    readonly registeredAt: bigint | null;
+    /** Unix seconds the name first appeared. */
+    readonly createdAt: bigint | null;
+    /** Unix seconds, exact above 2^53; `null` with `expiryReason` saying why. */
+    readonly expiresAt: bigint | null;
+    readonly graceEndsAt: bigint | null;
+    /** Why `expiresAt` is `null`: the name never expires, its parent never set an expiry, or it was released. */
+    readonly expiryReason: "noExpiry" | "notSet" | "released" | null;
+    readonly ensV1: EnsV1Facts | null;
+}
+/**
+ * A name's records as the indexer has seen them, as `getName` and `lookup` answer them.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export interface IndexedProfile {
+    readonly texts: {
+        readonly [key: string]: string;
+    };
+    /** Addresses by decimal coin type, encoded as the chain writes them. */
+    readonly addresses: {
+        readonly [coinType: string]: string;
+    };
+    readonly contentHash: Hex | null;
+    /** The `name` record (ENSIP-3) of reverse names. */
+    readonly name: string | null;
+    /** Every text key ever set, cleared ones included. */
+    readonly textKeys: ReadonlyArray<string>;
+    /** Every coin type ever set, cleared ones included. */
+    readonly coinTypes: ReadonlyArray<string>;
+}
+/**
+ * One name in full.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export interface IndexedNameDetail extends IndexedName {
+    readonly chainId: number | null;
+    /** The indexer's handle for the current registration: opaque, and different between indexers. */
+    readonly registrationId: string | null;
+    readonly tokenId: bigint | null;
+    readonly resolver: ContractRef | null;
+    /** The ENSv2 registry of the name's children. */
+    readonly subregistry: ContractRef | null;
+    /** The ETH address the name resolves to. */
+    readonly primaryAddress: Address | null;
+    readonly migratedAt: bigint | null;
+    /** The name an alias path reaches, when the query named an alias. */
+    readonly canonicalName: string | null;
+    /** Why the name does not resolve, such as `no_live_ens_v2_entry`. */
+    readonly unresolvableReason: string | null;
+    readonly records: IndexedProfile | null;
+    readonly recordCount: number | null;
+    readonly subnameCount: number | null;
+}
+/**
+ * A name an address is related to.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export interface AddressName extends IndexedName {
+    readonly relations: ReadonlyArray<Relation>;
+    /** Whether it is the address's primary name. */
+    readonly isPrimary: boolean;
+    readonly migratedAt: bigint | null;
+    readonly recordCount: number | null;
+    readonly subnameCount: number | null;
+}
+/**
+ * A direct child of a name.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export interface Subname extends IndexedName {
+    readonly labelhash: Hex | null;
+    readonly subnameCount: number | null;
+    readonly subregistry: ContractRef | null;
+}
+/**
+ * A name from `getNamesByExpiry`, with the window it matched.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export interface ExpiringName extends IndexedName {
+    /** The index into `windows` (or `graceWindows`) that matched. */
+    readonly windowIndex: number | null;
+}
+/**
+ * One event of an indexer's history, in the vocabulary of `Event`.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export interface IndexedEvent {
+    readonly id: string;
+    readonly type: Event.Type;
+    /** What happened; present when the event data was asked for (`includeData`). */
+    readonly action: Event.Action | null;
+    /** The indexer's event kind, such as `NameRegistered`. */
+    readonly kind: string | null;
+    /** The name the event is about; `null` when the indexer does not say. */
+    readonly name: string | null;
+    readonly namespace: string;
+    /** Whether the event is about the name or one of its children. */
+    readonly subject: "name" | "child" | null;
+    readonly registrationId: string | null;
+    readonly contract: Address | null;
+    readonly blockNumber: bigint | null;
+    readonly timestamp: bigint | null;
+    readonly transactionHash: Hex | null;
+    readonly logIndex: number | null;
+    /** The event's details with camelCase keys, when asked for with `includeData`. */
+    readonly data: {
+        readonly [key: string]: unknown;
+    } | null;
+}
+/**
+ * One record answer of `getRecords`.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export interface RecordAnswer {
+    readonly status: AnswerStatus;
+    readonly value: string | null;
+    readonly reason: string | null;
+}
+/**
+ * A name's records from `getRecords`.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export interface IndexedRecords {
+    readonly namespace: string;
+    readonly resolver: ContractRef | null;
+    readonly texts: {
+        readonly [key: string]: string;
+    };
+    /** Addresses by decimal coin type. */
+    readonly addresses: {
+        readonly [coinType: string]: string;
+    };
+    readonly contentHash: Hex | null;
+    /** Every answer by record key (`text:avatar`, `addr:60`, `contenthash`), failures included. */
+    readonly answers: {
+        readonly [key: string]: RecordAnswer;
+    };
+    /**
+     * Every record key the resolver has seen for the name: `keys` are set, `unsetKeys` were cleared, and
+     * `unsupportedKeys` cannot be read through the indexer.
+     */
+    readonly inventory: {
+        readonly keys: ReadonlyArray<string>;
+        readonly unsetKeys: ReadonlyArray<string>;
+        readonly unsupportedKeys: ReadonlyArray<string>;
+    } | null;
+}
+/**
+ * One primary name answer.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export interface PrimaryNameAnswer {
+    readonly source: "indexed" | "verified";
+    readonly status: AnswerStatus;
+    readonly name: string | null;
+    readonly reason: string | null;
+}
+/**
+ * An address's primary name from `getPrimaryName`.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export interface IndexedPrimaryName {
+    readonly address: Address;
+    readonly coinType: bigint;
+    readonly namespace: string;
+    /** The primary name: the verified one when the indexer verified it, otherwise the indexed one. */
+    readonly name: string | null;
+    /** Which answer `name` came from. */
+    readonly source: "indexed" | "verified" | null;
+    readonly answers: ReadonlyArray<PrimaryNameAnswer>;
+}
+/**
+ * One input's answer from `lookup`.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export interface LookupResult {
+    readonly input: string;
+    readonly kind: "name" | "address";
+    readonly status: AnswerStatus;
+    /** The name of a name input, or an address's primary name. */
+    readonly name: (IndexedNameDetail & {
+        readonly isPrimary: boolean | null;
+    }) | null;
+    /** The names of an address input. */
+    readonly names: ReadonlyArray<IndexedNameDetail & {
+        readonly isPrimary: boolean | null;
+    }>;
+    readonly reason: string | null;
+}
+/**
+ * A permission one address holds over a name, registry or resolver.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export interface PermissionRow {
+    readonly address: Address;
+    readonly name: string | null;
+    readonly registrationId: string;
+    /** Powers in the indexer's vocabulary, such as `set_resolver` or `admin_renew`. */
+    readonly powers: ReadonlyArray<string>;
+    /** Where the grant applies: `registry`, `registration`, `resolver`, … */
+    readonly scope: string;
+    readonly relation: "operator" | "holder" | null;
+    /** The NameWrapper state the permission depends on. */
+    readonly wrapperState: "wrapped" | "emancipated" | "locked" | null;
+    readonly lineage: {
+        readonly [key: string]: unknown;
+    } | null;
+}
+/**
+ * An ENSv2 registry.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export interface IndexedRegistry {
+    readonly chainId: number;
+    readonly address: Address;
+    /** The name whose children it holds, when known. */
+    readonly name: string | null;
+    readonly parent: ContractRef | null;
+    readonly createdAt: bigint | null;
+    readonly createdBlockNumber: bigint | null;
+    readonly createdTransactionHash: Hex | null;
+    readonly counts: {
+        readonly labels: number | null;
+        readonly roles: number | null;
+        readonly events: number | null;
+    } | null;
+    /** The names whose subregistry is this registry. */
+    readonly referencedBy: ReadonlyArray<string>;
+}
+/**
+ * A label in an ENSv2 registry.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export interface RegistryLabel extends Subname {
+    readonly roleHolderCount: number | null;
+}
+/**
+ * A resolver and the names bound to it.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export interface IndexedResolver {
+    readonly chainId: number;
+    readonly address: Address;
+    /** One page of the names using this resolver. */
+    readonly names: ReadonlyArray<string>;
+    readonly cursor: string | null;
+    readonly hasMore: boolean;
+    /** The ENSv1 registry this resolver mirrors, for ENSv1 compatibility resolvers. */
+    readonly mirrors: ContractRef | null;
+}
+/**
+ * A name linked to a record set of an ENSv2 resolver.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export interface ResolverLink {
+    /** The name; `""` when the indexer does not know its labels. */
+    readonly name: string;
+    readonly node: Hex;
+    readonly recordId: string;
+    /** Whether it is the resolver's default record set. */
+    readonly isDefault: boolean;
+    readonly blockNumber: bigint | null;
+    readonly transactionHash: Hex | null;
+}
+/**
+ * A role grant on an ENSv2 resolver.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export interface ResolverRole {
+    readonly address: Address;
+    readonly name: string | null;
+    readonly registrationId: string;
+    readonly powers: ReadonlyArray<string>;
+    readonly blockNumber: bigint | null;
+}
+/**
+ * A resolver on which an address holds roles.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export interface RoleHolderResolver extends ContractRef {
+    readonly grantCount: number;
+    readonly powers: ReadonlyArray<string>;
+}
+/**
+ * What an indexer serves for one namespace.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export interface NamespaceInfo {
+    readonly namespace: string;
+    /** How completely each feature (such as `subnames` or `verified_records`) is served. */
+    readonly capabilities: {
+        readonly [feature: string]: Completeness;
+    };
+    readonly networks: ReadonlyArray<{
+        readonly network: string;
+        readonly chainId: number | null;
+        /** The ENS protocol names resolve with on that network, and since which block. */
+        readonly protocol: "ensV1" | "ensV2" | null;
+        readonly sinceBlock: bigint | null;
+    }>;
+}
+/**
+ * The indexing progress of one chain.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export interface ChainStatus {
+    readonly status: "ready" | "degraded" | "stale";
+    readonly indexed: bigint | null;
+    readonly latest: bigint | null;
+    readonly safe: bigint | null;
+    readonly finalized: bigint | null;
+    readonly lagBlocks: number | null;
+    readonly lagSeconds: number | null;
+}
+/**
+ * An indexer's health.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export interface IndexerStatus {
+    readonly status: "ready" | "degraded" | "stale";
+    readonly chains: {
+        readonly [chainId: number]: ChainStatus;
+    };
+    /** The id of the indexer that answered. */
+    readonly indexer: string;
+}
 ```
 
 ## InputError.d.ts
@@ -4178,6 +7339,124 @@ export declare const isPlanError: (u: unknown) => u is PlanError;
 export {};
 ```
 
+## PrimaryName.d.ts
+
+```ts
+/**
+ * Primary names: the name an address chose to be shown as (ENSIP-19 reverse resolution), on Ethereum and on L2s.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+import type * as CoinType from "./CoinType.ts";
+import type * as Ensforge from "./Ensforge.ts";
+/**
+ * Types of `PrimaryName.get`.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+export declare namespace get {
+    /**
+     * What `PrimaryName.get` reads.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    type Parameters = Ensforge.Ensforge.ReadOptions & {
+        /** The address to read the primary name of. */
+        readonly address: string;
+        /**
+         * The chain of the primary name: a symbol, `{ chainId }` or a coin type of an EVM chain, or `"default"` for the
+         * name every EVM chain falls back to.
+         *
+         * @default "eth"
+         */
+        readonly coin?: CoinType.Input | "default" | undefined;
+        /**
+         * Require the name to resolve back to the address.
+         *
+         * @default true
+         */
+        readonly verify?: boolean | undefined;
+        /**
+         * Fail instead of answering `null`: with `ResolverError` (`PrimaryNameNotSet`) when the address has no primary
+         * name, (`PrimaryNameMismatch`) when the name does not resolve back to it, and with `InputError` (`InvalidName`)
+         * when the stored name is not normalized.
+         */
+        readonly strict?: boolean | undefined;
+    };
+    /**
+     * Options for `PrimaryName.get`.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    type Options = Parameters & {
+        /** Aborts the read: it rejects with `signal.reason` and stops its RPC requests. */
+        readonly signal?: AbortSignal | undefined;
+    };
+}
+/**
+ * Reads the primary name of an address (ENSIP-19), checked to resolve back to the address.
+ *
+ * **Details**
+ *
+ * - The name counts only when its address record for the chain is the address, so nobody can claim another account's
+ *   name. `verify: false` skips this check and returns the stored name.
+ * - `coin` selects the chain: Ethereum by default, any EVM chain such as `{ chainId: 8453 }`, or `"default"`. A chain
+ *   without a primary name of its own falls back to the default one.
+ * - An L2 with ENS's `L2ReverseRegistrar` (Base, OP Mainnet, Arbitrum One, Linea, Scroll and their Sepolia testnets) is
+ *   read on the L2 when the client reaches that chain: fresher than Ethereum's proof of it, and independent of its
+ *   gateway. Without a transport for the chain, and at a past `blockNumber`, it is read through Ethereum.
+ * - It returns `null` when there is no valid primary name. With `strict` it fails instead: with `ResolverError`
+ *   (`PrimaryNameNotSet`, `PrimaryNameMismatch`) or `InputError` (`InvalidName`).
+ * - Fails with `InputError` (`InvalidAddress`, `InvalidCoinType`) for an invalid address or a coin that is not an EVM
+ *   chain, before any request.
+ *
+ * **Gotchas**
+ *
+ * - A stored name that is not normalized (`Nick.eth`) or has an encoded label (`[af2c…].eth`) counts as no primary
+ *   name. It is never normalized into one.
+ * - The `cause` of `PrimaryNameMismatch` is the failure that shows the name does not resolve back, such as the name
+ *   that has no resolver.
+ *
+ * **Example** (Showing a name for an address)
+ *
+ * ```ts
+ * import { Ensforge, PrimaryName } from "@ensforge/sdk"
+ * import { mainnet } from "viem/chains"
+ *
+ * const ens = Ensforge.make({ chain: mainnet })
+ * const name = await PrimaryName.get(ens, { address: "0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045" })
+ * ```
+ *
+ * **Example** (Reading the Base primary name)
+ *
+ * ```ts
+ * import { Ensforge, PrimaryName } from "@ensforge/sdk"
+ * import { http } from "viem"
+ * import { base, mainnet } from "viem/chains"
+ *
+ * const ens = Ensforge.make({ chain: mainnet, transports: { [base.id]: http() } })
+ * const name = await PrimaryName.get(ens, {
+ *   address: "0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045",
+ *   coin: { chainId: base.id }
+ * })
+ * ```
+ *
+ * @stability stable
+ * @category reading
+ * @since 1.3.0
+ */
+export declare function get(ens: Ensforge.Ensforge, options: get.Options & {
+    readonly strict: true;
+}): Promise<string>;
+export declare function get(ens: Ensforge.Ensforge, options: get.Options): Promise<string | null>;
+```
+
 ## Records.d.ts
 
 ```ts
@@ -5064,6 +8343,8 @@ declare const ResolverNotDeployed_base: new <A extends Record<string, any> = {}>
  */
 export declare class ResolverNotDeployed extends ResolverNotDeployed_base<EnsforgeError.ReasonFields & {
     readonly resolver: Address;
+    /** The name whose resolver it is, when the revert names it: a primary name's forward check reads another name. */
+    readonly ensName?: string | undefined;
 }> {
     readonly code = "RESOLVER_NOT_DEPLOYED";
     readonly isRetryable: boolean;
@@ -6021,6 +9302,111 @@ export declare const decodeUnsafe: (data: Hex) => Decoded | null;
 export declare const toGatewayUrl: (uri: string, gateways?: Ensforge.Ensforge.Gateways | undefined) => string;
 ```
 
+## effect/Dns.d.ts
+
+```ts
+/**
+ * DNS names in ENS: their DNSSEC proofs, whether they are imported, the gasless `ENS1` records they publish, and the
+ * DNS records a resolver stores.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+import * as Effect from "effect/Effect";
+import type * as Root from "../Dns.ts";
+import type * as EnsforgeError from "../EnsforgeError.ts";
+import { Ensforge } from "./Ensforge.ts";
+/**
+ * One signed RRSet of a DNSSEC proof.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type SignedRRSet = Root.SignedRRSet;
+/**
+ * A DNSSEC proof of a DNS name's TXT records; see `Dns.Proof` in the Promise API.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type Proof = Root.Proof;
+/**
+ * The next step for a DNS name to be usable in ENS; see `Dns.ImportAction` in the Promise API.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type ImportAction = Root.ImportAction;
+/**
+ * Whether a DNS name is imported into ENS, and what it needs to be.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type Status = Root.Status;
+/**
+ * A gasless DNS name's resolver, from an `ENS1` TXT record.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type OffchainResolver = Root.OffchainResolver;
+/**
+ * One DNS record set a resolver stores for a name.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type RecordSet = Root.RecordSet;
+/**
+ * What the DNSSEC reads take: the DNS name, and the gateways to fetch its proof from.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type GatewayParameters = Root.GatewayParameters;
+/**
+ * Reads whether a DNS name is imported into ENS, and what it needs to be; see `Dns.getStatus` in the Promise API.
+ *
+ * @stability stable
+ * @category reading
+ * @since 1.3.0
+ */
+export declare const getStatus: (options: GatewayParameters) => Effect.Effect<Status, EnsforgeError.EnsforgeError, Ensforge>;
+/**
+ * Fetches the DNSSEC proof of a DNS name's `_ens` TXT record; see `Dns.getProof` in the Promise API.
+ *
+ * @stability stable
+ * @category reading
+ * @since 1.3.0
+ */
+export declare const getProof: (options: GatewayParameters) => Effect.Effect<Proof, EnsforgeError.EnsforgeError, Ensforge>;
+/**
+ * Reads the resolver a gasless DNS name names in an `ENS1` TXT record; see `Dns.getOffchainResolver` in the Promise
+ * API.
+ *
+ * @stability stable
+ * @category reading
+ * @since 1.3.0
+ */
+export declare const getOffchainResolver: (options: GatewayParameters) => Effect.Effect<OffchainResolver | null, EnsforgeError.EnsforgeError, Ensforge>;
+/**
+ * Reads the DNS records and the zonehash a name stores on its resolver; see `Dns.getRecords` in the Promise API.
+ *
+ * @stability stable
+ * @category reading
+ * @since 1.3.0
+ */
+export declare const getRecords: (options: Root.getRecords.Parameters) => Effect.Effect<Root.getRecords.Result, EnsforgeError.EnsforgeError, Ensforge>;
+```
+
 ## effect/DnsError.d.ts
 
 ```ts
@@ -6167,6 +9553,122 @@ export {};
 export * from "../EnsforgeError.ts";
 ```
 
+## effect/Event.d.ts
+
+```ts
+/**
+ * ENS events: a name's history read from the chain, new events as they happen, and the ENS events in logs and
+ * receipts, across ENSv1 and ENSv2.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+import type * as Duration from "effect/Duration";
+import * as Effect from "effect/Effect";
+import * as Stream from "effect/Stream";
+import type * as EnsforgeError from "../EnsforgeError.ts";
+import type * as Root from "../Event.ts";
+import { Ensforge } from "./Ensforge.ts";
+/**
+ * The kind of an event, as the bigname indexer names it.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type Type = Root.Type;
+/**
+ * What an event did, as the bigname indexer names it.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type Action = Root.Action;
+/**
+ * One ENS event, in the same shape for ENSv1 and ENSv2.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type Event = Root.Event;
+/**
+ * Reads the ENS events of a name over a block range; see `Event.get` in the Promise API.
+ *
+ * @stability stable
+ * @category reading
+ * @since 1.3.0
+ */
+export declare const get: (options: Root.get.Parameters) => Effect.Effect<ReadonlyArray<Event>, EnsforgeError.EnsforgeError, Ensforge>;
+/**
+ * Types of `Event.watch`.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+export declare namespace watch {
+    /**
+     * Options for `Event.watch`.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    interface Options {
+        readonly name: string;
+        /** Only events of these types. */
+        readonly types?: ReadonlyArray<Type> | undefined;
+        /**
+         * The time between polls.
+         *
+         * @default the client's `pollingInterval`
+         */
+        readonly pollingInterval?: Duration.Input | undefined;
+    }
+}
+/**
+ * A name's new ENS events as blocks arrive, one element per event.
+ *
+ * **Details**
+ *
+ * - It polls the latest block on `Schedule.spaced(pollingInterval)` and reads the blocks after the last poll as
+ *   `Event.get` does, so a resolver or registry change while watching is followed from the next block. Polls never
+ *   overlap.
+ * - The watch starts at the latest block when the stream starts: earlier events are not emitted.
+ * - The first failed poll fails the stream. Retry it with `Stream.retry`, or group events with
+ *   `Stream.groupedWithin`.
+ *
+ * **Example** (Watching a name's records)
+ *
+ * ```ts
+ * import { Ensforge, Event } from "@ensforge/sdk/effect"
+ * import { Effect, Stream } from "effect"
+ * import { mainnet } from "viem/chains"
+ *
+ * const program = Event.watch({ name: "nick.eth", types: ["record"] }).pipe(
+ *   Stream.take(1),
+ *   Stream.runCollect,
+ *   Effect.provide(Ensforge.layer({ chain: mainnet }))
+ * )
+ * ```
+ *
+ * @stability stable
+ * @category reading
+ * @since 1.3.0
+ */
+export declare const watch: (options: watch.Options) => Stream.Stream<Event, EnsforgeError.EnsforgeError, Ensforge>;
+/**
+ * Picks the ENS events out of logs or transaction receipts, without any request; see `Event.decode` in the Promise
+ * API.
+ *
+ * @stability stable
+ * @category decoding
+ * @since 1.3.0
+ */
+export declare const decode: (options: Root.decode.Parameters) => Effect.Effect<ReadonlyArray<Event>, never, Ensforge>;
+```
+
 ## effect/GatewayError.d.ts
 
 ```ts
@@ -6177,6 +9679,390 @@ export * from "../EnsforgeError.ts";
  * @since 1.3.0
  */
 export * from "../GatewayError.ts";
+```
+
+## effect/Indexer.d.ts
+
+```ts
+/**
+ * Indexer reads as Effects that need the `Ensforge` service: names, subnames, an address's names, history, records,
+ * permissions, registries and resolvers, as an indexer serves them. The same values and types as the Promise API.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+import * as Effect from "effect/Effect";
+import type * as Stream from "effect/Stream";
+import type * as EnsforgeError from "../EnsforgeError.ts";
+import * as Root from "../Indexer.ts";
+import type * as IndexerModel from "../IndexerModel.ts";
+import { Ensforge } from "./Ensforge.ts";
+/**
+ * An indexer the client reads through; see `Indexer.Indexer` in the Promise API.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type Indexer = Root.Indexer;
+/**
+ * Types of `Indexer.Indexer`; see the Promise API.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+export declare namespace Indexer {
+    /**
+     * The query of each method.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    type Queries = Root.Indexer.Queries;
+    /**
+     * The answer of each method.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    type Answers = Root.Indexer.Answers;
+    /**
+     * The name of an indexer method.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    type Method = Root.Indexer.Method;
+    /**
+     * What an adapter answers for an answer type.
+     *
+     * @stability stable
+     * @category type-level
+     * @since 1.3.0
+     */
+    type Draft<A> = Root.Indexer.Draft<A>;
+    /**
+     * What an adapter knows about the call besides its query.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    type Context = Root.Indexer.Context;
+    /**
+     * An adapter whose methods return Effects, for `Indexer.make`.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    type Adapter = Root.Indexer.Adapter;
+    /**
+     * An adapter whose methods return Promises, for `Indexer.fromPromise`.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    type PromiseAdapter = Root.Indexer.PromiseAdapter;
+}
+/**
+ * Checks whether a value is an indexer.
+ *
+ * @stability stable
+ * @category guards
+ * @since 1.3.0
+ */
+export declare const isIndexer: (u: unknown) => u is Indexer;
+/**
+ * Makes an indexer from Effect functions; see `Indexer.make` in the Promise API.
+ *
+ * @stability stable
+ * @category constructors
+ * @since 1.3.0
+ */
+export declare const make: (adapter: Indexer.Adapter) => Indexer;
+/**
+ * Makes an indexer from Promise functions; see `Indexer.fromPromise` in the Promise API.
+ *
+ * @stability stable
+ * @category constructors
+ * @since 1.3.0
+ */
+export declare const fromPromise: (adapter: Indexer.PromiseAdapter) => Indexer;
+/**
+ * Every page of an indexer list as a stream, following `cursor` until the last page.
+ *
+ * **Details**
+ *
+ * Each page loads when the stream pulls it, so `Stream.take` stops the requests.
+ *
+ * **Example** (Every subname of a name)
+ *
+ * ```ts
+ * import { Effect, Stream } from "effect"
+ * import { Indexer } from "@ensforge/sdk/effect"
+ *
+ * const names = Indexer.paginate(Indexer.getSubnames, { name: "ens.eth", limit: 200 }).pipe(
+ *   Stream.flatMap((page) => Stream.fromIterable(page.items)),
+ *   Stream.map((subname) => subname.name),
+ *   Stream.runCollect
+ * )
+ * ```
+ *
+ * @stability stable
+ * @category combinators
+ * @since 1.3.0
+ */
+export declare const paginate: <O extends object, A, E, R>(load: (options: NoInfer<O> & {
+    readonly cursor?: string | undefined;
+}) => Effect.Effect<IndexerModel.Page<A>, E, R>, options: O & {
+    readonly cursor?: string | undefined;
+}) => Stream.Stream<IndexerModel.Page<A>, E, R>;
+/**
+ * Reads one name in full; see `Indexer.getName` in the Promise API.
+ *
+ * @stability stable
+ * @category reading
+ * @since 1.3.0
+ */
+export declare const getName: {
+    (options: Root.getName.Parameters & {
+        readonly strict: true;
+    }): Effect.Effect<IndexerModel.Result<IndexerModel.IndexedNameDetail>, EnsforgeError.EnsforgeError, Ensforge>;
+    (options: Root.getName.Parameters): Effect.Effect<IndexerModel.Result<IndexerModel.IndexedNameDetail> | null, EnsforgeError.EnsforgeError, Ensforge>;
+};
+/**
+ * Lists the names an address relates to; see `Indexer.getNamesForAddress` in the Promise API.
+ *
+ * @stability stable
+ * @category reading
+ * @since 1.3.0
+ */
+export declare const getNamesForAddress: (options: Root.getNamesForAddress.Parameters) => Effect.Effect<IndexerModel.Page<IndexerModel.AddressName>, EnsforgeError.EnsforgeError, Ensforge>;
+/**
+ * Lists the direct children of a name; see `Indexer.getSubnames` in the Promise API.
+ *
+ * @stability stable
+ * @category reading
+ * @since 1.3.0
+ */
+export declare const getSubnames: (options: Root.getSubnames.Parameters) => Effect.Effect<IndexerModel.Page<IndexerModel.Subname>, EnsforgeError.EnsforgeError, Ensforge>;
+/**
+ * Lists the events of a name or an address; see `Indexer.getHistory` in the Promise API.
+ *
+ * @stability stable
+ * @category reading
+ * @since 1.3.0
+ */
+export declare const getHistory: (options: Root.getHistory.Parameters) => Effect.Effect<IndexerModel.Page<IndexerModel.IndexedEvent>, EnsforgeError.EnsforgeError, Ensforge>;
+/**
+ * Lists events across names; see `Indexer.getEvents` in the Promise API.
+ *
+ * @stability stable
+ * @category reading
+ * @since 1.3.0
+ */
+export declare const getEvents: (options: Root.getEvents.Parameters) => Effect.Effect<IndexerModel.Page<IndexerModel.IndexedEvent>, EnsforgeError.EnsforgeError, Ensforge>;
+/**
+ * Searches names by label; see `Indexer.search` in the Promise API.
+ *
+ * @stability stable
+ * @category reading
+ * @since 1.3.0
+ */
+export declare const search: (options: Root.Query.Search) => Effect.Effect<IndexerModel.Page<IndexerModel.IndexedName>, EnsforgeError.EnsforgeError, Ensforge>;
+/**
+ * Looks up names and addresses in one request; see `Indexer.lookup` in the Promise API.
+ *
+ * @stability stable
+ * @category reading
+ * @since 1.3.0
+ */
+export declare const lookup: (options: Root.Query.Lookup) => Effect.Effect<IndexerModel.Result<{
+    readonly results: ReadonlyArray<IndexerModel.LookupResult>;
+}>, EnsforgeError.EnsforgeError, Ensforge>;
+/**
+ * Lists names by expiry; see `Indexer.getNamesByExpiry` in the Promise API.
+ *
+ * @stability stable
+ * @category reading
+ * @since 1.3.0
+ */
+export declare const getNamesByExpiry: (options: Root.getNamesByExpiry.Parameters) => Effect.Effect<IndexerModel.Page<IndexerModel.ExpiringName>, EnsforgeError.EnsforgeError, Ensforge>;
+/**
+ * Reads an address's primary name as the indexer knows it; see `Indexer.getPrimaryName` in the Promise API.
+ *
+ * @stability stable
+ * @category reading
+ * @since 1.3.0
+ */
+export declare const getPrimaryName: (options: Root.getPrimaryName.Parameters) => Effect.Effect<IndexerModel.Result<IndexerModel.IndexedPrimaryName>, EnsforgeError.EnsforgeError, Ensforge>;
+/**
+ * Reads a name's records; see `Indexer.getRecords` in the Promise API.
+ *
+ * @stability stable
+ * @category reading
+ * @since 1.3.0
+ */
+export declare const getRecords: {
+    (options: Root.getRecords.Parameters & {
+        readonly strict: true;
+    }): Effect.Effect<IndexerModel.Result<IndexerModel.IndexedRecords>, EnsforgeError.EnsforgeError, Ensforge>;
+    (options: Root.getRecords.Parameters): Effect.Effect<IndexerModel.Result<IndexerModel.IndexedRecords> | null, EnsforgeError.EnsforgeError, Ensforge>;
+};
+/**
+ * Lists who holds which powers; see `Indexer.getPermissions` in the Promise API.
+ *
+ * @stability stable
+ * @category reading
+ * @since 1.3.0
+ */
+export declare const getPermissions: (options: Root.getPermissions.Parameters) => Effect.Effect<IndexerModel.Page<IndexerModel.PermissionRow>, EnsforgeError.EnsforgeError, Ensforge>;
+/**
+ * Reads an ENSv2 registry; see `Indexer.getRegistry` in the Promise API.
+ *
+ * @stability stable
+ * @category reading
+ * @since 1.3.0
+ */
+export declare const getRegistry: {
+    (options: Root.getRegistry.Parameters & {
+        readonly strict: true;
+    }): Effect.Effect<IndexerModel.Result<IndexerModel.IndexedRegistry>, EnsforgeError.EnsforgeError, Ensforge>;
+    (options: Root.getRegistry.Parameters): Effect.Effect<IndexerModel.Result<IndexerModel.IndexedRegistry> | null, EnsforgeError.EnsforgeError, Ensforge>;
+};
+/**
+ * Lists the labels of an ENSv2 registry; see `Indexer.getRegistryLabels` in the Promise API.
+ *
+ * @stability stable
+ * @category reading
+ * @since 1.3.0
+ */
+export declare const getRegistryLabels: (options: Root.getRegistryLabels.Parameters) => Effect.Effect<IndexerModel.Page<IndexerModel.RegistryLabel>, EnsforgeError.EnsforgeError, Ensforge>;
+/**
+ * Reads a resolver; see `Indexer.getResolver` in the Promise API.
+ *
+ * @stability stable
+ * @category reading
+ * @since 1.3.0
+ */
+export declare const getResolver: {
+    (options: Root.getResolver.Parameters & Root.StrictOption & {
+        readonly strict: true;
+    }): Effect.Effect<IndexerModel.Result<IndexerModel.IndexedResolver>, EnsforgeError.EnsforgeError, Ensforge>;
+    (options: Root.getResolver.Parameters & Root.StrictOption): Effect.Effect<IndexerModel.Result<IndexerModel.IndexedResolver> | null, EnsforgeError.EnsforgeError, Ensforge>;
+};
+/**
+ * Lists the links of an ENSv2 resolver; see `Indexer.getResolverLinks` in the Promise API.
+ *
+ * @stability stable
+ * @category reading
+ * @since 1.3.0
+ */
+export declare const getResolverLinks: (options: Root.getResolver.Parameters) => Effect.Effect<IndexerModel.Page<IndexerModel.ResolverLink>, EnsforgeError.EnsforgeError, Ensforge>;
+/**
+ * Lists the role grants of an ENSv2 resolver; see `Indexer.getResolverRoles` in the Promise API.
+ *
+ * @stability stable
+ * @category reading
+ * @since 1.3.0
+ */
+export declare const getResolverRoles: (options: Root.getResolver.Parameters) => Effect.Effect<IndexerModel.Page<IndexerModel.ResolverRole>, EnsforgeError.EnsforgeError, Ensforge>;
+/**
+ * Lists the resolvers an address holds roles on; see `Indexer.getResolvers` in the Promise API.
+ *
+ * @stability stable
+ * @category reading
+ * @since 1.3.0
+ */
+export declare const getResolvers: (options: Root.getResolvers.Parameters) => Effect.Effect<IndexerModel.Page<IndexerModel.RoleHolderResolver>, EnsforgeError.EnsforgeError, Ensforge>;
+/**
+ * Reads what the indexer serves for a namespace; see `Indexer.getNamespace` in the Promise API.
+ *
+ * @stability stable
+ * @category reading
+ * @since 1.3.0
+ */
+export declare const getNamespace: {
+    (options: Root.getNamespace.Parameters & {
+        readonly strict: true;
+    }): Effect.Effect<IndexerModel.Result<IndexerModel.NamespaceInfo>, EnsforgeError.EnsforgeError, Ensforge>;
+    (options?: Root.getNamespace.Parameters): Effect.Effect<IndexerModel.Result<IndexerModel.NamespaceInfo> | null, EnsforgeError.EnsforgeError, Ensforge>;
+};
+/**
+ * Reads the indexer's health; see `Indexer.getStatus` in the Promise API.
+ *
+ * @stability stable
+ * @category reading
+ * @since 1.3.0
+ */
+export declare const getStatus: () => Effect.Effect<IndexerModel.IndexerStatus, EnsforgeError.EnsforgeError, Ensforge>;
+```
+
+## effect/IndexerBigname.d.ts
+
+```ts
+/**
+ * The bigname indexer. The same constructor as the Promise API: pass it to `Ensforge.layer`'s `indexer`.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+export * from "../IndexerBigname.ts";
+```
+
+## effect/IndexerError.d.ts
+
+```ts
+/**
+ * Failures in indexer reads: an indexer that cannot serve the query, cannot be reached, is behind, or answers with
+ * something ensforge cannot read. The same classes and guards as the Promise API.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+export * from "../IndexerError.ts";
+```
+
+## effect/IndexerFallback.d.ts
+
+```ts
+/**
+ * Several indexers as one. The same constructor as the Promise API.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+export * from "../IndexerFallback.ts";
+```
+
+## effect/IndexerGoldsky.d.ts
+
+```ts
+/**
+ * The Goldsky-hosted ENS indexer. The same constructor as the Promise API.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+export * from "../IndexerGoldsky.ts";
+```
+
+## effect/IndexerModel.d.ts
+
+```ts
+/**
+ * What indexer reads answer: names, events, records, permissions, registries, resolvers and the indexer's health,
+ * each with the chain state it was read at. The same types as the Promise API.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+export type * from "../IndexerModel.ts";
 ```
 
 ## effect/InputError.d.ts
@@ -6605,6 +10491,35 @@ export declare const progressFromJson: (text: string) => Effect.Effect<Plan_.Pro
 export * from "../PlanError.ts";
 ```
 
+## effect/PrimaryName.d.ts
+
+```ts
+/**
+ * Primary names: the name an address chose to be shown as (ENSIP-19 reverse resolution), on Ethereum and on L2s.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+import * as Effect from "effect/Effect";
+import type * as EnsforgeError from "../EnsforgeError.ts";
+import type * as Root from "../PrimaryName.ts";
+import { Ensforge } from "./Ensforge.ts";
+/**
+ * Reads the primary name of an address (ENSIP-19), checked to resolve back to the address; see `PrimaryName.get` in
+ * the Promise API.
+ *
+ * @stability stable
+ * @category reading
+ * @since 1.3.0
+ */
+export declare const get: {
+    (options: Root.get.Parameters & {
+        readonly strict: true;
+    }): Effect.Effect<string, EnsforgeError.EnsforgeError, Ensforge>;
+    (options: Root.get.Parameters): Effect.Effect<string | null, EnsforgeError.EnsforgeError, Ensforge>;
+};
+```
+
 ## effect/Records.d.ts
 
 ```ts
@@ -6961,6 +10876,11 @@ export * as ContentHash from "./ContentHash.ts";
  * @stability stable
  * @since 1.3.0
  */
+export * as Dns from "./Dns.ts";
+/**
+ * @stability stable
+ * @since 1.3.0
+ */
 export * as DnsError from "./DnsError.ts";
 /**
  * @stability stable
@@ -6976,7 +10896,42 @@ export * as EnsforgeError from "./EnsforgeError.ts";
  * @stability stable
  * @since 1.3.0
  */
+export * as Event from "./Event.ts";
+/**
+ * @stability stable
+ * @since 1.3.0
+ */
 export * as GatewayError from "./GatewayError.ts";
+/**
+ * @stability stable
+ * @since 1.3.0
+ */
+export * as Indexer from "./Indexer.ts";
+/**
+ * @stability stable
+ * @since 1.3.0
+ */
+export * as IndexerBigname from "./IndexerBigname.ts";
+/**
+ * @stability stable
+ * @since 1.3.0
+ */
+export * as IndexerError from "./IndexerError.ts";
+/**
+ * @stability stable
+ * @since 1.3.0
+ */
+export * as IndexerFallback from "./IndexerFallback.ts";
+/**
+ * @stability stable
+ * @since 1.3.0
+ */
+export * as IndexerGoldsky from "./IndexerGoldsky.ts";
+/**
+ * @stability stable
+ * @since 1.3.0
+ */
+export * as IndexerModel from "./IndexerModel.ts";
 /**
  * @stability stable
  * @since 1.3.0
@@ -7002,6 +10957,11 @@ export * as Plan from "./Plan.ts";
  * @since 1.3.0
  */
 export * as PlanError from "./PlanError.ts";
+/**
+ * @stability stable
+ * @since 1.3.0
+ */
+export * as PrimaryName from "./PrimaryName.ts";
 /**
  * @stability stable
  * @since 1.3.0
@@ -7073,6 +11033,11 @@ export * as ContentHash from "./ContentHash.ts";
  * @stability stable
  * @since 1.3.0
  */
+export * as Dns from "./Dns.ts";
+/**
+ * @stability stable
+ * @since 1.3.0
+ */
 export * as DnsError from "./DnsError.ts";
 /**
  * @stability stable
@@ -7088,7 +11053,42 @@ export * as EnsforgeError from "./EnsforgeError.ts";
  * @stability stable
  * @since 1.3.0
  */
+export * as Event from "./Event.ts";
+/**
+ * @stability stable
+ * @since 1.3.0
+ */
 export * as GatewayError from "./GatewayError.ts";
+/**
+ * @stability stable
+ * @since 1.3.0
+ */
+export * as Indexer from "./Indexer.ts";
+/**
+ * @stability stable
+ * @since 1.3.0
+ */
+export * as IndexerBigname from "./IndexerBigname.ts";
+/**
+ * @stability stable
+ * @since 1.3.0
+ */
+export * as IndexerError from "./IndexerError.ts";
+/**
+ * @stability stable
+ * @since 1.3.0
+ */
+export * as IndexerFallback from "./IndexerFallback.ts";
+/**
+ * @stability stable
+ * @since 1.3.0
+ */
+export * as IndexerGoldsky from "./IndexerGoldsky.ts";
+/**
+ * @stability stable
+ * @since 1.3.0
+ */
+export * as IndexerModel from "./IndexerModel.ts";
 /**
  * @stability stable
  * @since 1.3.0
@@ -7114,6 +11114,11 @@ export * as Plan from "./Plan.ts";
  * @since 1.3.0
  */
 export * as PlanError from "./PlanError.ts";
+/**
+ * @stability stable
+ * @since 1.3.0
+ */
+export * as PrimaryName from "./PrimaryName.ts";
 /**
  * @stability stable
  * @since 1.3.0

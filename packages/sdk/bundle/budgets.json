@@ -22,5 +22,25 @@
   "Ensforge.make": {
     "source": "import { Ensforge } from \"@ensforge/sdk\"\nexport const make = Ensforge.make",
     "bytes": 38400
+  },
+  "PrimaryName.get": {
+    "source": "import { PrimaryName } from \"@ensforge/sdk\"\nexport const read = PrimaryName.get",
+    "bytes": 41800
+  },
+  "Every ENS read": {
+    "source": "import { Dns, Event, Name, PrimaryName, Records, Resolver } from \"@ensforge/sdk\"\nexport const reads = [Name.get, Records.get, Records.getAvatar, Resolver.get, PrimaryName.get, Dns.getStatus, Dns.getRecords, Event.get, Event.watch]",
+    "bytes": 84500
+  },
+  "Indexer.getName with bigname": {
+    "source": "import { Indexer, IndexerBigname } from \"@ensforge/sdk\"\nexport const indexer = IndexerBigname.make()\nexport const read = Indexer.getName",
+    "bytes": 55000
+  },
+  "Every read with bigname": {
+    "source": "import { Dns, Event, Indexer, IndexerBigname, Name, PrimaryName, Records, Resolver } from \"@ensforge/sdk\"\nexport const indexer = IndexerBigname.make()\nexport const reads = [Name.get, Records.get, Resolver.get, PrimaryName.get, Dns.getStatus, Event.get, Event.watch, Indexer.getName, Indexer.getSubnames, Indexer.search]",
+    "bytes": 94600
+  },
+  "Effect Event.watch": {
+    "source": "import { Event } from \"@ensforge/sdk/effect\"\nexport const watch = Event.watch",
+    "bytes": 48200
   }
 }

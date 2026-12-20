@@ -1,0 +1,68 @@
+{
+  "data": [
+    {
+      "address": "0x3cea18620883a69ed349b23328a3b6302598e51a",
+      "grant_scope": {
+        "detail": {
+          "registry": {
+            "address": "0xf60aba43e1f7f3dab1186ff03b561401c9df85e2",
+            "chain_id": 1
+          }
+        },
+        "kind": "root"
+      },
+      "powers": [
+        "register_reserved"
+      ],
+      "registration_id": "0cf467d0-e851-5285-bf04-bcab99cab4da",
+      "name": "nick.eth",
+      "authority_context": "current_for_name"
+    },
+    {
+      "address": "0x56c447f308f463a01121c41e72b0e7e7557fcb68",
+      "grant_scope": {
+        "detail": {
+          "registry": {
+            "address": "0xf60aba43e1f7f3dab1186ff03b561401c9df85e2",
+            "chain_id": 1
+          }
+        },
+        "kind": "root"
+      },
+      "powers": [
+        "renew"
+      ],
+      "registration_id": "0cf467d0-e851-5285-bf04-bcab99cab4da",
+      "name": "nick.eth",
+      "authority_context": "current_for_name"
+    }
+  ],
+  "page": {
+    "cursor": null,
+    "next_cursor": "7b2276657273696f6e223a312c22736f7274223a22616464726573735f726567697374726174696f6e5f73636f70655f617363222c2266696c74657273223a7b226e616d65223a226e69636b2e657468222c226e616d657370616365223a22656e73227d2c226c6173745f6974656d223a7b227265736f757263655f6964223a2230636634363764302d653835312d353238352d626630342d626361623939636162346461222c2273636f7065223a22726f6f74222c227375626a656374223a22307835366334343766333038663436336130313132316334316537326230653765373535376663623638227d2c22736e617073686f74223a6e756c6c7d",
+    "page_size": 2,
+    "total_count": null,
+    "has_more": true
+  },
+  "meta": {
+    "as_of": {
+      "1": {
+        "block_number": 26670520,
+        "block_hash": "0x66e4d64e51392c28fa8722f003ed3e4aeaaa756cb28f8b750234a865c23b4df6",
+        "timestamp": "1797756803"
+      }
+    },
+    "completeness": "partial",
+    "unsupported_reason": "permissions_partially_listed",
+    "unlisted_permission_surfaces": [
+      "resolver_approvals"
+    ]
+  },
+  "restrictions": {
+    "kind": "ens_v2_registry",
+    "registration_id": "0cf467d0-e851-5285-bf04-bcab99cab4da",
+    "locked_roles": [
+      "unregister"
+    ]
+  }
+}

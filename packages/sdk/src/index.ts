@@ -78,6 +78,42 @@ export * as GatewayError from "./GatewayError.ts"
  * @stability stable
  * @since 1.3.0
  */
+export * as Indexer from "./Indexer.ts"
+
+/**
+ * @stability stable
+ * @since 1.3.0
+ */
+export * as IndexerBigname from "./IndexerBigname.ts"
+
+/**
+ * @stability stable
+ * @since 1.3.0
+ */
+export * as IndexerError from "./IndexerError.ts"
+
+/**
+ * @stability stable
+ * @since 1.3.0
+ */
+export * as IndexerFallback from "./IndexerFallback.ts"
+
+/**
+ * @stability stable
+ * @since 1.3.0
+ */
+export * as IndexerGoldsky from "./IndexerGoldsky.ts"
+
+/**
+ * @stability stable
+ * @since 1.3.0
+ */
+export * as IndexerModel from "./IndexerModel.ts"
+
+/**
+ * @stability stable
+ * @since 1.3.0
+ */
 export * as InputError from "./InputError.ts"
 
 /**

@@ -49,6 +49,7 @@ export const resolve = (options: Ensforge.Ensforge.Options): Ensforge.Ensforge.C
     blockTag: options.blockTag ?? "latest",
     storage: options.storage ?? memoryStorage(),
     simulate: options.simulate ?? true,
-    gateways: resolveGateways(options.gateways)
+    gateways: resolveGateways(options.gateways),
+    indexer: options.indexer
   })
 }

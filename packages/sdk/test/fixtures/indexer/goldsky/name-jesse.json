@@ -1,0 +1,68 @@
+{
+  "data": {
+    "registration_id": "0xc9f5a0fb4db99a90afb12aa427a8d47686b2e75c8adf56fccaaa582dddd76f1c",
+    "token_id": "20339294690710288616623341905746354430592698944139542544116293784975432873833",
+    "owner": "0x2211d1d0020daea8039e46cf1367962070d77da9",
+    "manager": "0x2211d1d0020daea8039e46cf1367962070d77da9",
+    "registered_at": "1722020049",
+    "created_at": "1722020049",
+    "expires_at": "2510960049",
+    "grace_ends_at": "2518736049",
+    "status": "active",
+    "name": "jesse.base.eth",
+    "display_name": "jesse.base.eth",
+    "namespace": "basenames",
+    "namehash": "0x286c3ecf9d29c1d2cc5b4606d9f2164c4a6f069f8edcc0bb406b838b69856509",
+    "resolver": {
+      "chain_id": 8453,
+      "address": "0xc6d566a56a1aff6508b41f6c90ff131615583bcd"
+    },
+    "records": {
+      "seen_addresses": [
+        "60",
+        "2147492101"
+      ],
+      "addresses": {
+        "2147492101": "0x2211d1d0020daea8039e46cf1367962070d77da9",
+        "60": "0x2211d1d0020daea8039e46cf1367962070d77da9"
+      },
+      "seen_texts": [
+        "avatar",
+        "com.github",
+        "com.twitter",
+        "description",
+        "frames",
+        "keywords",
+        "url",
+        "xyz.farcaster"
+      ],
+      "texts": {
+        "avatar": "https://zku9gdedgba48lmr.public.blob.vercel-storage.com/basenames/avatar/jesse.base.eth/1722020142962/cryptopunk-diuDROjlL5OLY6EcC5keHTsNAiWMSL.png",
+        "com.github": "jessepollak",
+        "com.twitter": "jessepollak",
+        "description": "base.eth builder #001",
+        "frames": "https://build.top/nominate/0x849151d7D0bF1F34b70d5caD5149D28CC2308bf1|https://zora.co/collect/base:0x923b382f3205c26efe706c53d69f71f0817aa954/1|https://app.paycaster.co/api/frames/users/jesse.base.eth",
+        "keywords": "Product management,Business development,Marketing,Strategy,Community,Writing,Typescript,Javascript",
+        "url": "jesse.xyz",
+        "xyz.farcaster": "jessepollak"
+      },
+      "abi_unsupported_reason": "abi_observations_not_supported",
+      "abis": {},
+      "seen_singletons": []
+    },
+    "primary_address": "0x2211d1d0020daea8039e46cf1367962070d77da9",
+    "chain_id": 8453,
+    "network": "base",
+    "read_status": "ok"
+  },
+  "meta": {
+    "as_of": {
+      "8453": {
+        "block_number": 72812419,
+        "block_hash": "0x366883c6f452f602f95e064e794b0e2e7abfd037de8b0d3513ff64aeaf6ca93c",
+        "timestamp": "1797752859"
+      }
+    },
+    "source": "indexed"
+  }
+}

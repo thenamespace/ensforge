@@ -1,0 +1,83 @@
+{
+  "data": {
+    "registration_id": "0cf467d0-e851-5285-bf04-bcab99cab4da",
+    "token_id": "42219085255511335250589442208301538195142221433306354426240614732610656010240",
+    "owner": "0xb8c2c29ee19d8307cb7255e1cd9cbde883a267d5",
+    "manager": "0xb8c2c29ee19d8307cb7255e1cd9cbde883a267d5",
+    "registered_at": "1600896646",
+    "created_at": "1571924851",
+    "expires_at": "2051983306",
+    "grace_ends_at": "2054402506",
+    "status": "active",
+    "authority": "ens_v2",
+    "migrated_at": "1793114183",
+    "name": "nick.eth",
+    "display_name": "nick.eth",
+    "namespace": "ens",
+    "namehash": "0x05a67c0ee82964c4f7394cdd47fee7f4d9503a23c09c38341779ea012afe6e00",
+    "resolver": {
+      "chain_id": 1,
+      "address": "0xf4f1007ea430848f2fad60e405a54fc100fec341"
+    },
+    "subregistry": {
+      "chain_id": 1,
+      "address": "0x02ca46f62f6c9f655364bf9fd4f11fb8f01c5753"
+    },
+    "records": {
+      "seen_addresses": [
+        "60"
+      ],
+      "addresses": {
+        "60": "0xb8c2c29ee19d8307cb7255e1cd9cbde883a267d5"
+      },
+      "seen_texts": [
+        "avatar",
+        "com.discord",
+        "com.github",
+        "com.reddit",
+        "com.twitter",
+        "description",
+        "email",
+        "eth.ens.delegate",
+        "org.telegram",
+        "snapshot",
+        "url"
+      ],
+      "texts": {
+        "avatar": "https://euc.li/nick.eth",
+        "com.discord": "nickjohnson",
+        "com.github": "arachnid",
+        "com.reddit": "nickjohnson",
+        "com.twitter": "nicksdjohnson",
+        "description": "Lead developer of ENS & Ethereum Foundation alum. Certified rat tickler. he/him.",
+        "email": "arachnid@notdot.net",
+        "eth.ens.delegate": "https://discuss.ens.domains/t/ens-dao-delegate-applications/815/716",
+        "org.telegram": "nicksdjohnson",
+        "snapshot": "ipns://storage.snapshot.page/registry/0xb8c2C29ee19D8307cb7255e1Cd9CbDE883A267d5/nick.eth",
+        "url": "https://ens.domains/"
+      },
+      "seen_abis": [],
+      "abis": {},
+      "seen_singletons": [
+        "contenthash"
+      ],
+      "contenthash": "0xe5010172002408011220066e20f72cc583d769bc8df5fedff24942b3b8941e827f023d306bdc7aecf5ac",
+      "name": null
+    },
+    "primary_address": "0xb8c2c29ee19d8307cb7255e1cd9cbde883a267d5",
+    "chain_id": 1,
+    "network": "ethereum",
+    "read_status": "ok"
+  },
+  "meta": {
+    "as_of": {
+      "1": {
+        "block_number": 26670519,
+        "block_hash": "0x16688feb7c449d9e327789204fca98b9cf87394e3589888f6fc11da0e049a2c4",
+        "timestamp": "1797756791"
+      }
+    },
+    "as_of_token": "7b22657468657265756d223a7b22626c6f636b5f68617368223a22307831363638386665623763343439643965333237373839323034666361393862396366383733393465333538393838386636666331316461306530343961326334222c22626c6f636b5f6e756d626572223a32363637303531392c22636861696e5f6964223a22657468657265756d2d6d61696e6e6574222c2274696d657374616d70223a22323032362d31322d32305430383a35333a31315a227d7d",
+    "source": "indexed"
+  }
+}

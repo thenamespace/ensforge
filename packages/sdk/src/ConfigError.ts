@@ -170,6 +170,26 @@ export class InvalidOption extends Data.TaggedError("InvalidOption")<
 }
 
 /**
+ * An indexer read was called on a client made without `indexer`.
+ *
+ * **Details**
+ *
+ * Code `INDEXER_NOT_CONFIGURED`. Retrying fails the same way.
+ *
+ * @stability stable
+ * @category errors
+ * @since 1.3.0
+ */
+export class IndexerNotConfigured extends Data.TaggedError("IndexerNotConfigured")<EnsforgeError.ReasonFields> {
+  readonly code = "INDEXER_NOT_CONFIGURED"
+  readonly isRetryable: boolean = false
+  readonly hint: string = "Pass `indexer` to `Ensforge.make`, such as `IndexerBigname.make()`."
+  override get message(): string {
+    return internal.withDetail("The client has no indexer", this.detail)
+  }
+}
+
+/**
  * The reason behind a `ConfigError`.
  *
  * @stability stable
@@ -184,6 +204,7 @@ export type Reason =
   | CcipReadDisabled
   | UnsupportedOnDeployment
   | InvalidOption
+  | IndexerNotConfigured
 
 /**
  * The client's setup cannot serve the call. Fix the options passed to `Ensforge.make`; retrying does not help.

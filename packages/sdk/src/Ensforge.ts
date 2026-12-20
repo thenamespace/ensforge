@@ -12,6 +12,7 @@ import * as Result from "effect/Result"
 import type { Account, Address, BlockTag, Chain, Client as ViemBaseClient, EIP1193RequestFn, Transport } from "viem"
 
 import type * as ConfigError from "./ConfigError.ts"
+import type * as Indexer from "./Indexer.ts"
 import * as internal from "./internal/ensforge/ensforge.ts"
 import { version as packageVersion } from "./internal/version.ts"
 import type * as Plan from "./Plan.ts"
@@ -157,6 +158,12 @@ export declare namespace Ensforge {
      * @default https://ipfs.io, https://arweave.net and https://api.gateway.ethswarm.org
      */
     readonly gateways?: Gateways | undefined
+    /**
+     * The indexer `Indexer` reads go through, such as `IndexerBigname.make()`.
+     *
+     * @default none: `Indexer` reads fail with `ConfigError` (`IndexerNotConfigured`)
+     */
+    readonly indexer?: Indexer.Indexer | undefined
   }
 
   /**
@@ -174,6 +181,8 @@ export declare namespace Ensforge {
     readonly storage: Plan.Storage
     /** Gateway origins, without a trailing slash. */
     readonly gateways: { readonly [Protocol in keyof Gateways]-?: string }
+    /** The indexer `Indexer` reads go through. */
+    readonly indexer: Indexer.Indexer | undefined
   }
 
   /**

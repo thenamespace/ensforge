@@ -1,0 +1,53 @@
+{
+  "data": {
+    "namespace": "basenames",
+    "capabilities": {
+      "name_history": {
+        "completeness": "full"
+      },
+      "name_profile": {
+        "completeness": "full"
+      },
+      "subnames": {
+        "completeness": "full"
+      },
+      "verified_primary_name": {
+        "completeness": "unsupported",
+        "unsupported_reason": "not_supported_for_namespace",
+        "chains": {
+          "1": {
+            "completeness": "unsupported",
+            "unsupported_reason": "not_supported_for_namespace"
+          },
+          "8453": {
+            "completeness": "unsupported",
+            "unsupported_reason": "not_supported_for_namespace"
+          }
+        }
+      },
+      "verified_records": {
+        "completeness": "partial",
+        "chains": {
+          "1": {
+            "completeness": "unsupported",
+            "unsupported_reason": "not_supported_for_chain"
+          },
+          "8453": {
+            "completeness": "full"
+          }
+        }
+      }
+    },
+    "networks": [
+      {
+        "network": "base",
+        "chain_id": 8453
+      },
+      {
+        "network": "ethereum",
+        "chain_id": 1
+      }
+    ]
+  },
+  "meta": {}
+}

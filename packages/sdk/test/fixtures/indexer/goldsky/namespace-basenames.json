@@ -1,0 +1,20 @@
+{
+  "data": {
+    "namespace": "basenames",
+    "capabilities": {
+      "name_history": {
+        "completeness": "full"
+      },
+      "name_profile": {
+        "completeness": "full"
+      }
+    },
+    "networks": [
+      {
+        "network": "base",
+        "chain_id": 8453
+      }
+    ]
+  },
+  "meta": {}
+}

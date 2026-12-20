@@ -1,0 +1,74 @@
+{
+  "data": [
+    {
+      "address": "0x3ada794b67c4d107e8114857362f05d21a7fcc3a",
+      "chain_id": 1,
+      "grant_count": 1,
+      "powers": [
+        "admin_can_name",
+        "admin_link",
+        "admin_set_abi",
+        "admin_set_addr",
+        "admin_set_contenthash",
+        "admin_set_data",
+        "admin_set_interface",
+        "admin_set_name",
+        "admin_set_text",
+        "admin_upgrade",
+        "can_name",
+        "link",
+        "set_abi",
+        "set_addr",
+        "set_contenthash",
+        "set_data",
+        "set_interface",
+        "set_name",
+        "set_text",
+        "upgrade"
+      ]
+    },
+    {
+      "address": "0x8055859671e5042df3f5ecc2ac1c767ba7713dad",
+      "chain_id": 1,
+      "grant_count": 1,
+      "powers": [
+        "admin_can_name",
+        "admin_link",
+        "admin_set_abi",
+        "admin_set_addr",
+        "admin_set_contenthash",
+        "admin_set_data",
+        "admin_set_interface",
+        "admin_set_name",
+        "admin_set_text",
+        "admin_upgrade",
+        "can_name",
+        "link",
+        "set_abi",
+        "set_addr",
+        "set_contenthash",
+        "set_data",
+        "set_interface",
+        "set_name",
+        "set_text",
+        "upgrade"
+      ]
+    }
+  ],
+  "page": {
+    "cursor": null,
+    "next_cursor": "7b2276657273696f6e223a312c22736f7274223a227265736f6c7665725f617363222c2266696c74657273223a7b22726f6c655f686f6c646572223a22307862386332633239656531396438333037636237323535653163643963626465383833613236376435227d2c226c6173745f6974656d223a7b2261646472657373223a22307838303535383539363731653530343264663366356563633261633163373637626137373133646164222c22636861696e5f6964223a2231227d2c22736e617073686f74223a6e756c6c7d",
+    "page_size": 2,
+    "total_count": null,
+    "has_more": true
+  },
+  "meta": {
+    "as_of": {
+      "1": {
+        "block_number": 26670521,
+        "block_hash": "0x38d381f1ab195a76a1710a1dfa9a40c243b3f8ca796d2fab7b39fc209843a4bf",
+        "timestamp": "1797756815"
+      }
+    }
+  }
+}

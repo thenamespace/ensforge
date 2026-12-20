@@ -1,0 +1,7 @@
+{
+  "error": {
+    "code": "not_found",
+    "message": "name thisnamedoesnotexist-ensforge-xyz.eth was not found in namespace ens",
+    "details": {}
+  }
+}
