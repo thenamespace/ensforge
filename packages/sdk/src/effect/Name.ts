@@ -258,3 +258,43 @@ export const getLabel = (
   options: Root.getLabel.Parameters
 ): Effect.Effect<string | null, EnsforgeError.EnsforgeError, Ensforge> =>
   Effect.flatMap(Ensforge, (ens) => reads.getLabel(ens, options))
+
+/**
+ * Transfers a name to another account, on ENSv1 or ENSv2; see `Name.transfer` in the Promise API. The same write as
+ * there: send it with `Write.send`.
+ *
+ * @stability stable
+ * @category writing
+ * @since 1.3.0
+ */
+export const transfer: typeof Root.transfer = Root.transfer
+
+/**
+ * Sets the manager of an unwrapped ENSv1 name; see `Name.setManager` in the Promise API. The same write as there:
+ * send it with `Write.send`.
+ *
+ * @stability stable
+ * @category writing
+ * @since 1.3.0
+ */
+export const setManager: typeof Root.setManager = Root.setManager
+
+/**
+ * Reclaims an unwrapped `.eth` second-level name as its registrant; see `Name.reclaim` in the Promise API. The same
+ * write as there: send it with `Write.send`.
+ *
+ * @stability stable
+ * @category writing
+ * @since 1.3.0
+ */
+export const reclaim: typeof Root.reclaim = Root.reclaim
+
+/**
+ * Sets the TTL of an ENSv1 name; see `Name.setTtl` in the Promise API. The same write as there: send it with
+ * `Write.send`.
+ *
+ * @stability stable
+ * @category writing
+ * @since 1.3.0
+ */
+export const setTtl: typeof Root.setTtl = Root.setTtl
