@@ -72,14 +72,15 @@ export const lastAdminRoles = (admins: bigint, here: bigint, root: bigint): bigi
 
 /**
  * The roles of `roles` an account holding `held` (its roles on the resource and at the root) cannot grant there. A
- * regular role needs its admin role; an admin role needs itself, and ENSv2 registries never grant admin roles on a
- * name's token (`onToken`).
+ * regular role needs its admin role; an admin role needs itself. Where a registry grants regular roles only
+ * (`regularOnly`), no admin role is grantable: on a name's token in every ENSv2 registry, and at a WrapperRegistry's
+ * root.
  *
  * @internal
  */
-export const ungrantable = (roles: bigint, held: bigint, onToken: boolean): bigint => {
+export const ungrantable = (roles: bigint, held: bigint, regularOnly: boolean): bigint => {
   const admins = held & Roles.enhancedAccessControl.adminRoles
-  const settable = onToken ? admins >> BigInt(128) : admins | (admins >> BigInt(128))
+  const settable = regularOnly ? admins >> BigInt(128) : admins | (admins >> BigInt(128))
 
   return roles & ~settable
 }

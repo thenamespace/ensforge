@@ -365,6 +365,49 @@ DevnetTest.layer(Mainnet)("Role on the Mainnet devnet", (it) => {
       { meta: { cases: ["W39"] } }
     )
 
+    it.effect(
+      "refuses admin roles at a WrapperRegistry's root before signing, as the registry does",
+      () =>
+        Effect.gen(function*() {
+          const { l1, layer } = yield* signerOn(accounts.alice)
+          const { facts } = yield* l1.fixtures.byId("migration.locked")
+          const registry = getAddress(String(facts["wrapperRegistry"]))
+          const grant = (roles: ReadonlyArray<"renew" | "renewAdmin">) =>
+            Role.grant({ target: "registry", contract: registry, root: true, grantee: accounts.carol.address, roles })
+
+          // The parent's owner holds the WrapperRegistry's root roles, admin roles among them, as its virtual owner.
+          const held = yield* Role.get({
+            account: accounts.alice.address,
+            target: "registry",
+            contract: registry,
+            root: true
+          })
+            .pipe(Effect.provide(layer))
+          const refused = yield* Effect.flip(Write.prepare(grant(["renewAdmin"]))).pipe(Effect.provide(layer))
+          const reverted = yield* revertOf([{
+            to: registry,
+            data: encodeFunctionData({
+              abi: Abis.v2.permissionedRegistry,
+              functionName: "grantRootRoles",
+              args: [Roles.registry.renewAdmin, accounts.carol.address]
+            })
+          }]).pipe(Effect.provide(layer))
+          yield* Write.send(grant(["renew"])).pipe(Effect.provide(layer))
+          const granted = yield* Role.get({
+            account: accounts.carol.address,
+            target: "registry",
+            contract: registry,
+            root: true
+          }).pipe(Effect.provide(layer))
+
+          assert.include([...held.admin], "renewAdmin")
+          assert.strictEqual(refused.reason._tag, "CannotGrantRoles")
+          assert.include(refused.reason.detail, "WrapperRegistry")
+          assert.strictEqual(reverted?.reason._tag, "CannotGrantRoles")
+          assert.strictEqual(granted.rootRoles, Roles.registry.renew)
+        })
+    )
+
     it.effect("grants and reads a PermissionedResolver's root roles, typed by the resolver's table", () =>
       Effect.gen(function*() {
         const { layer } = yield* signerOn(accounts.alice)

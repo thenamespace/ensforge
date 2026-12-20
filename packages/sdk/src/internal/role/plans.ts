@@ -1,4 +1,5 @@
 import * as Abis from "@ensforge/contracts/Abis"
+import * as InterfaceIds from "@ensforge/contracts/InterfaceIds"
 import * as Roles from "@ensforge/contracts/Roles"
 import * as Arr from "effect/Array"
 import * as Effect from "effect/Effect"
@@ -158,7 +159,9 @@ export const grant = (options: Role.grant.Options): Write.Write<void, EnsforgeEr
       }
 
       const read = eac(reader, located, target)
-      const { counts, held, senderRoles } = yield* Effect.all({
+      // A WrapperRegistry grants no admin role at its root, whoever holds it there (contracts-v2 `_getSettableRoles`).
+      const grantsAdmins = (roles & Roles.enhancedAccessControl.adminRoles) !== BigInt(0)
+      const { counts, held, senderRoles, wrapperRoot } = yield* Effect.all({
         held: read.roles(id, grantee),
         counts: read.counts(id, roles),
         senderRoles: sender === undefined
@@ -166,18 +169,31 @@ export const grant = (options: Role.grant.Options): Write.Write<void, EnsforgeEr
           : Effect.all([
             read.roles(id, sender),
             id === BigInt(0) ? Effect.succeed(BigInt(0)) : read.roles(BigInt(0), sender)
-          ])
+          ]),
+        wrapperRoot: sender === undefined || target !== "registry" || located.anyId !== null || !grantsAdmins
+          ? Effect.succeed(false)
+          : readContract(reader, {
+            address: located.contract,
+            abi: Abis.shared.erc165,
+            functionName: "supportsInterface",
+            args: [InterfaceIds.registry.wrapperRegistry],
+            contractKind: "registry"
+          })
       }, { concurrency: "unbounded" })
       if (sender !== undefined && senderRoles !== undefined) {
-        const missing = ungrantable(roles, senderRoles[0] | senderRoles[1], onToken)
+        const missing = ungrantable(roles, senderRoles[0] | senderRoles[1], onToken || wrapperRoot)
         if (missing !== BigInt(0)) {
+          const adminsRefused = (missing & Roles.enhancedAccessControl.adminRoles) !== BigInt(0)
+
           return yield* unauthorized(
             reader,
             sender,
             missing,
             target,
-            onToken && (missing & Roles.enhancedAccessControl.adminRoles) !== BigInt(0)
+            onToken && adminsRefused
               ? "admin roles are never granted on a name's token"
+              : wrapperRoot && adminsRefused
+              ? "a WrapperRegistry never grants admin roles at its root"
               : "the sender lacks their admin roles"
           )
         }
