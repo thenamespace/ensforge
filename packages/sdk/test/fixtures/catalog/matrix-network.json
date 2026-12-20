@@ -1,0 +1,43 @@
+{
+  "axis": "M:F",
+  "title": "Name matrix: network",
+  "cases": [
+    {
+      "id": "M:F1",
+      "title": "Devnet (contracts-v2 v1.0.1 source semantics)",
+      "notApplicable": "the devnet lane itself: every tests/integration test runs on contracts-v2 v1.0.1 builds"
+    },
+    {
+      "id": "M:F2",
+      "title": "Mainnet fork (`ResolutionError` wrapping, real bytecode)"
+    },
+    {
+      "id": "M:F3",
+      "title": "Sepolia fork"
+    },
+    {
+      "id": "M:F4",
+      "title": "`ccipRead: false`"
+    },
+    {
+      "id": "M:F5",
+      "title": "Custom gateway URLs"
+    },
+    {
+      "id": "M:F6",
+      "title": "No multicall3 on the chain"
+    },
+    {
+      "id": "M:F7",
+      "title": "`batch` disabled"
+    },
+    {
+      "id": "M:F8",
+      "title": "ENSv1-only deployment profile"
+    },
+    {
+      "id": "M:F9",
+      "title": "ENSv2-only deployment profile"
+    }
+  ]
+}

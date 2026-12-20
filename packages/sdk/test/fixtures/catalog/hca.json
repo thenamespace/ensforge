@@ -1,0 +1,72 @@
+{
+  "axis": "Z",
+  "title": "Hidden contract accounts (HCA)",
+  "cases": [
+    {
+      "id": "Z01",
+      "title": "HCA receiving an NFT",
+      "component": "StandaloneSingleOwnerHCA",
+      "expected": "`NoNFTAllowed`",
+      "domains": [
+        "hca"
+      ]
+    },
+    {
+      "id": "Z02",
+      "title": "HCA policy: register with a non-zero subregistry",
+      "component": "HCA validator",
+      "expected": "`PolicyRuleFailed`",
+      "domains": [
+        "hca",
+        "reg"
+      ]
+    },
+    {
+      "id": "Z03",
+      "title": "Session expired; gas refund over the session limit",
+      "component": "HCA validators",
+      "expected": "`InvalidSessionData` (v1.0.1 reports expiry this way), `GasRefundNotAllowed`",
+      "domains": [
+        "hca"
+      ]
+    },
+    {
+      "id": "Z04",
+      "title": "Implementation approval revoked after deployment",
+      "component": "StandaloneHCAFactory",
+      "expected": "Existing HCAs stay certified",
+      "domains": [
+        "hca"
+      ]
+    },
+    {
+      "id": "Z05",
+      "title": "Session revoked by nonce bump; undeployed account revoked",
+      "component": "app",
+      "expected": "Session dead; account deployed then revoked",
+      "domains": [
+        "hca"
+      ]
+    },
+    {
+      "id": "Z06",
+      "title": "Delegatecall from HCA",
+      "component": "HCA",
+      "expected": "Blocked",
+      "domains": [
+        "hca"
+      ],
+      "notApplicable": "ensforge never builds delegatecall executions: `hca.execute` and the route encode batch call mode only"
+    },
+    {
+      "id": "Z07",
+      "title": "Funding claim mismatch; funding policy failure",
+      "component": "HCA funding validator (Rhinestone)",
+      "expected": "`ClaimFieldMismatch`, `FundingPolicyFailed`",
+      "domains": [
+        "hca"
+      ],
+      "notApplicable": "blocked by KL-52: ClaimFieldMismatch and FundingPolicyFailed come from the funding validator behind Rhinestone's orchestrator, which Rhinestone SDK 3.3.0 cannot reach for a standalone HCA"
+    }
+  ]
+}

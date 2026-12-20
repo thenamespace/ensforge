@@ -1,0 +1,181 @@
+{
+  "axis": "X",
+  "title": "CCIP-Read gateways",
+  "cases": [
+    {
+      "id": "X01",
+      "title": "Gateway HTTP 400 / 500",
+      "component": "batch gateway",
+      "expected": "`HttpError(status, msg)` per request (ENSIP-21)",
+      "domains": [
+        "record",
+        "resolver"
+      ]
+    },
+    {
+      "id": "X02",
+      "title": "Gateway returns invalid JSON",
+      "component": "ensjs",
+      "expected": "`HttpError(500, \"Unexpected token…\")`",
+      "domains": [
+        "record"
+      ],
+      "notApplicable": "viem's CCIP-Read client (EIP-3668 HTTP transport and local batch gateway), tested upstream; ensforge only passes gateway settings through"
+    },
+    {
+      "id": "X03",
+      "title": "Gateway URL with `{data}` (GET) vs without (POST); `{sender}` lowercased",
+      "component": "EIP-3668",
+      "expected": "Templates substituted (unverified, EIP not in clones)",
+      "domains": [
+        "record"
+      ],
+      "notApplicable": "viem's CCIP-Read client (EIP-3668 HTTP transport and local batch gateway), tested upstream; ensforge only passes gateway settings through"
+    },
+    {
+      "id": "X04",
+      "title": "First URL 5xx, second OK; first URL 4xx",
+      "component": "EIP-3668",
+      "expected": "5xx tries the next URL; 4xx stops (unverified)",
+      "domains": [
+        "record"
+      ],
+      "bug": true,
+      "notApplicable": "viem's CCIP-Read client (EIP-3668 HTTP transport and local batch gateway), tested upstream; ensforge only passes gateway settings through"
+    },
+    {
+      "id": "X05",
+      "title": "`OffchainLookup.sender` ≠ called contract (= M:B12)",
+      "component": "EIP-3668",
+      "expected": "Reject",
+      "domains": [
+        "record"
+      ]
+    },
+    {
+      "id": "X06",
+      "title": "Nested OffchainLookup (callback reverts with another lookup)",
+      "component": "EIP-3668 / UR",
+      "expected": "Followed up to a limit (viem limit unverified)",
+      "domains": [
+        "record",
+        "dns"
+      ],
+      "notApplicable": "viem's CCIP-Read client (EIP-3668 HTTP transport and local batch gateway), tested upstream; ensforge only passes gateway settings through"
+    },
+    {
+      "id": "X07",
+      "title": "Non-CCIP-aware contract emitting `OffchainLookup` inside the OffchainDNSResolver",
+      "component": "OffchainDNSResolver",
+      "expected": "`InvalidOperation`",
+      "domains": [
+        "dns"
+      ]
+    },
+    {
+      "id": "X08",
+      "title": "`x-batch-gateway:true` URL",
+      "component": "ENSIP-21",
+      "expected": "Use the local batch gateway; ignore the other URLs",
+      "domains": [
+        "record"
+      ],
+      "notApplicable": "viem's CCIP-Read client (EIP-3668 HTTP transport and local batch gateway), tested upstream; ensforge only passes gateway settings through"
+    },
+    {
+      "id": "X09",
+      "title": "Batch gateway duplicate requests",
+      "component": "ensjs",
+      "expected": "Deduplicated",
+      "domains": [
+        "batch"
+      ],
+      "notApplicable": "viem's CCIP-Read client (EIP-3668 HTTP transport and local batch gateway), tested upstream; ensforge only passes gateway settings through"
+    },
+    {
+      "id": "X10",
+      "title": "Partial key failure through a batch gateway",
+      "component": "app",
+      "expected": "Successful keys kept",
+      "domains": [
+        "record"
+      ]
+    },
+    {
+      "id": "X11",
+      "title": "Gateway rate limit (429)",
+      "component": "app",
+      "expected": "Typed error and retry",
+      "domains": [
+        "record"
+      ],
+      "notApplicable": "viem's CCIP-Read client (EIP-3668 HTTP transport and local batch gateway), tested upstream; ensforge only passes gateway settings through"
+    },
+    {
+      "id": "X12",
+      "title": "Gateway timeout and `signal` abort mid-lookup",
+      "component": "client",
+      "expected": "Typed timeout; abort cancels HTTP too",
+      "domains": [
+        "record"
+      ]
+    },
+    {
+      "id": "X13",
+      "title": "`ccipRead: false` on an offchain name (= M:F4)",
+      "component": "client",
+      "expected": "`CCIP_READ_DISABLED`, not a raw `OffchainLookup` revert",
+      "domains": [
+        "record",
+        "primary"
+      ]
+    },
+    {
+      "id": "X14",
+      "title": "Gateway answers but the callback's signature check fails (signed offchain resolver)",
+      "component": "resolver",
+      "expected": "`ResolverError(...)`",
+      "domains": [
+        "record"
+      ]
+    },
+    {
+      "id": "X15",
+      "title": "Offchain names are not in any registry (KL-13): `name.get` says `available`",
+      "component": "client",
+      "expected": "Documented; app: wildcard subname shows no expiry (not 1970)",
+      "domains": [
+        "name"
+      ]
+    },
+    {
+      "id": "X16",
+      "title": "v2 name on a CCIP resolver",
+      "component": "app",
+      "expected": "Editor disabled (records not writable on-chain)",
+      "domains": [
+        "record",
+        "perm"
+      ]
+    },
+    {
+      "id": "X17",
+      "title": "Migration of a name on an offchain resolver",
+      "component": "migration",
+      "expected": "Resolver kept; nothing read through the gateway; wildcard subname still resolves",
+      "domains": [
+        "migr"
+      ]
+    },
+    {
+      "id": "X18",
+      "title": "Gateway response with a valid body for a different request (replayed)",
+      "component": "resolver",
+      "expected": "Callback rejects (unverified)",
+      "domains": [
+        "record"
+      ],
+      "notApplicable": "viem's CCIP-Read client (EIP-3668 HTTP transport and local batch gateway), tested upstream; ensforge only passes gateway settings through"
+    }
+  ]
+}

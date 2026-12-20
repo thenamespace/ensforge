@@ -1,0 +1,338 @@
+{
+  "axis": "R",
+  "title": "Resolvers",
+  "cases": [
+    {
+      "id": "R01",
+      "title": "Exact resolver beats a parent wildcard",
+      "component": "ENSIP-10",
+      "expected": "Exact match first",
+      "domains": [
+        "resolver"
+      ]
+    },
+    {
+      "id": "R02",
+      "title": "Parent resolver that is NOT extended (no `0x9061b923`)",
+      "component": "ENSIP-10",
+      "expected": "`ResolverNotFound` (legacy methods must not be called on a parent's resolver). Older URs said `ResolverWildcardNotSupported`, which no clone defines (unverified on mainnet)",
+      "domains": [
+        "resolver",
+        "record"
+      ]
+    },
+    {
+      "id": "R03",
+      "title": "Wildcard: calldata uses the ORIGINAL name's node, not the parent's",
+      "component": "ENSIP-10",
+      "expected": "`resolve(dnsencode(name), calldata(namehash(name)))`",
+      "domains": [
+        "resolver",
+        "record"
+      ]
+    },
+    {
+      "id": "R04",
+      "title": "`findResolver` offset for wildcard (`sub.nick.eth` → offset 4)",
+      "component": "UR",
+      "expected": "Returns `(resolver, node, offset)`",
+      "domains": [
+        "resolver"
+      ]
+    },
+    {
+      "id": "R05",
+      "title": "Resolver is an EOA",
+      "component": "UR",
+      "expected": "`ResolverNotContract(name, addr)` (= M:B14). Matrix says `resolver.get` reports it as `custom`; reads must give a typed error, not null",
+      "domains": [
+        "resolver",
+        "record"
+      ]
+    },
+    {
+      "id": "R06",
+      "title": "Resolver is a non-resolver contract (e.g. the NameWrapper's own address)",
+      "component": "UR",
+      "expected": "`ResolverError` or `UnsupportedResolverProfile`; app treats it as \"invalid resolver\"",
+      "domains": [
+        "resolver",
+        "record",
+        "primary"
+      ]
+    },
+    {
+      "id": "R07",
+      "title": "Resolver returns `0x` (empty success)",
+      "component": "UR",
+      "expected": "`UnsupportedResolverProfile(calldata)`",
+      "domains": [
+        "record"
+      ]
+    },
+    {
+      "id": "R08",
+      "title": "Resolver reverts with empty data",
+      "component": "UR",
+      "expected": "`ResolverError('0x')`",
+      "domains": [
+        "record"
+      ]
+    },
+    {
+      "id": "R09",
+      "title": "Resolver reverts with `UnsupportedResolverProfile` itself",
+      "component": "UR",
+      "expected": "Passed through as `UnsupportedResolverProfile`",
+      "domains": [
+        "record"
+      ]
+    },
+    {
+      "id": "R10",
+      "title": "Multicall where one call reverts",
+      "component": "UR",
+      "expected": "That entry is `0x`/encoded error; the others succeed. Result length not a multiple of 32 = an error (`ensip/23.md`)",
+      "domains": [
+        "record",
+        "batch"
+      ]
+    },
+    {
+      "id": "R11",
+      "title": "Resolver without ERC-165 (`supportsInterface` reverts or is missing)",
+      "component": "UR / ensjs",
+      "expected": "UR treats it as an old resolver (`DummyShapeshiftResolver` non-ERC165 mode). Matrix B2 covers profiles only",
+      "domains": [
+        "resolver"
+      ]
+    },
+    {
+      "id": "R12",
+      "title": "Oldest mainnet resolvers with no multicall (`0x394D8E…`, jessesum.eth)",
+      "component": "UR",
+      "expected": "Only ETH comes back; other profiles absent, not errors",
+      "domains": [
+        "record"
+      ]
+    },
+    {
+      "id": "R13",
+      "title": "Gas-burning resolver (infinite loop)",
+      "component": "UR",
+      "expected": "Should give a bounded error, not hang. **none upstream; [BUG?]** batch reads time out as a whole",
+      "domains": [
+        "record",
+        "batch"
+      ],
+      "bug": true
+    },
+    {
+      "id": "R14",
+      "title": "Returndata bomb (resolver returns MBs)",
+      "component": "UR / client",
+      "expected": "Bounded memory; client-side decode limits (ensjs CBOR limits: 1 MiB, 100k items, depth 100)",
+      "domains": [
+        "record"
+      ]
+    },
+    {
+      "id": "R15",
+      "title": "Resolver that returns malformed ABI-encoded data (bad offsets) for `addr`/`text`",
+      "component": "client",
+      "expected": "Typed decode error per key, not a crashed batch.",
+      "domains": [
+        "record",
+        "batch"
+      ],
+      "bug": true
+    },
+    {
+      "id": "R16",
+      "title": "Spoof composite resolver claiming to wrap the latest public resolver",
+      "component": "app",
+      "expected": "Not treated as latest; \"latest\" repair stays offered",
+      "domains": [
+        "resolver"
+      ],
+      "notApplicable": "ensforge has no composite-resolver or latest-public-resolver concept and never reads a resolver's self-description; `kind` comes from deployment addresses (R02)"
+    },
+    {
+      "id": "R17",
+      "title": "Composite resolver whose underlying resolver is zero, itself, or reverts",
+      "component": "app",
+      "expected": "Null / not composite",
+      "domains": [
+        "resolver"
+      ],
+      "notApplicable": "ensforge has no composite-resolver or latest-public-resolver concept and never reads a resolver's self-description; `kind` comes from deployment addresses (R02)"
+    },
+    {
+      "id": "R18",
+      "title": "Unknown resolver that names itself \"PublicResolver\"",
+      "component": "app",
+      "expected": "Not latest",
+      "domains": [
+        "resolver"
+      ],
+      "notApplicable": "the repair offer is ENS app UI; ensforge reports the resolver kind (R02)"
+    },
+    {
+      "id": "R19",
+      "title": "Registry `getResolver`/`getSubregistry` reverts with `OffchainLookup`",
+      "component": "UR v2",
+      "expected": "`ResolutionError(registry, data)` (= M:B16)",
+      "domains": [
+        "resolver"
+      ]
+    },
+    {
+      "id": "R20",
+      "title": "Mainnet UR (`ResolutionError` wrapping) vs devnet",
+      "component": "UR",
+      "expected": "Errors arrive wrapped on mainnet; unwrap to the inner error (KL-14)",
+      "domains": [
+        "resolver",
+        "dns"
+      ]
+    },
+    {
+      "id": "R21",
+      "title": "PermissionedResolver default record: any name with no own record falls back to the `\"\"` record",
+      "component": "PermissionedResolver",
+      "expected": "Reads return the default record's values. A shared resolver can answer for names nobody configured",
+      "domains": [
+        "record",
+        "resolver"
+      ],
+      "bug": true
+    },
+    {
+      "id": "R22",
+      "title": "Linked records (`linkToNode`) and unlink (`linkToRecord(name, 0)`)",
+      "component": "PermissionedResolver",
+      "expected": "Shared record ID; unlink idempotent; unknown target → `InvalidRecord`",
+      "domains": [
+        "resolver"
+      ]
+    },
+    {
+      "id": "R23",
+      "title": "Resolver alias `sub.alias.eth` resolving only through `alias.eth`'s link",
+      "component": "PermissionedResolver",
+      "expected": "Resolves; no owner",
+      "domains": [
+        "resolver",
+        "name"
+      ]
+    },
+    {
+      "id": "R24",
+      "title": "`resolve(name, \"\")` or an unknown selector",
+      "component": "PermissionedResolver",
+      "expected": "`UnsupportedResolverProfile`",
+      "domains": [
+        "resolver"
+      ]
+    },
+    {
+      "id": "R25",
+      "title": "`multicall` on PermissionedResolver with one failing getter",
+      "component": "PermissionedResolver",
+      "expected": "Whole multicall reverts (unlike the UR)",
+      "domains": [
+        "record"
+      ],
+      "notApplicable": "ensforge reads through `resolve(name, multicall)`, which PermissionedResolver answers call by call; its own `multicall` is used only for writes, where atomicity is intended (per-entry failure: R10)"
+    },
+    {
+      "id": "R26",
+      "title": "PublicResolverV2 on a name the NameWrapper does not know (= M:B4)",
+      "component": "PublicResolverV2",
+      "expected": "Writes unauthorized; `canModifyName` via v1 owner, operator or approve",
+      "domains": [
+        "record",
+        "perm"
+      ]
+    },
+    {
+      "id": "R27",
+      "title": "PublicResolver auth when the registry owner is the NameWrapper",
+      "component": "PublicResolver",
+      "expected": "Wrapper token owner authorized; delegate to self → revert",
+      "domains": [
+        "perm",
+        "record"
+      ]
+    },
+    {
+      "id": "R28",
+      "title": "Resolver `clearRecords` version bump",
+      "component": "PublicResolver",
+      "expected": "All profiles reset, including DNS, zonehash, interface",
+      "domains": [
+        "record"
+      ]
+    },
+    {
+      "id": "R29",
+      "title": "Offchain resolver behind `ENSV1Resolver` mirror (`jesse.base.eth`)",
+      "component": "ensjs",
+      "expected": "`resolverAddress` is the underlying resolver when called directly; the MIRROR when it falls back to the UR. Inconsistent `resolverAddress`",
+      "domains": [
+        "resolver",
+        "record"
+      ],
+      "bug": true
+    },
+    {
+      "id": "R30",
+      "title": "Resolver advertising ERC-7996 `eth.ens.resolver.extended.multicall` vs not",
+      "component": "UR / ensjs",
+      "expected": "Same results either way",
+      "domains": [
+        "record",
+        "batch"
+      ]
+    },
+    {
+      "id": "R31",
+      "title": "`resolver.get` reports the real resolver, not the UR mirror, for v1 names",
+      "component": "ensjs",
+      "expected": "Real resolver",
+      "domains": [
+        "resolver"
+      ]
+    },
+    {
+      "id": "R32",
+      "title": "UR proxy upgrade: OffchainLookup forwarded with the sender rewritten",
+      "component": "UpgradableUniversalResolverProxy",
+      "expected": "Client must accept the proxy as sender",
+      "domains": [
+        "resolver"
+      ]
+    },
+    {
+      "id": "R33",
+      "title": "Legacy direct-call path (no UR) on a chain without the UR",
+      "component": "client",
+      "expected": "Same values via registry + resolver; matrix F6 is multicall only",
+      "domains": [
+        "record",
+        "resolver"
+      ],
+      "notApplicable": "ensforge has no direct path without a Universal Resolver; `Deployments.define` requires one"
+    },
+    {
+      "id": "R34",
+      "title": "ERC-7884 resolver: a record write reverts with `OperationHandledOffchain`; the owner signs it (EIP-712) and POSTs it to the gateway, then reads it back through CCIP-Read",
+      "component": "OperationRouter (ERC-7884)",
+      "expected": "Written for the owner; refused (HTTP 401) for anyone else, an expired or altered message, or another resolver; read back signed",
+      "domains": [
+        "record",
+        "resolver"
+      ]
+    }
+  ]
+}

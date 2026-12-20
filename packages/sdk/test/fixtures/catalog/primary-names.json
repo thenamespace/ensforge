@@ -1,0 +1,401 @@
+{
+  "axis": "P",
+  "title": "Primary names",
+  "cases": [
+    {
+      "id": "P01",
+      "title": "`addr.reverse` set; `default.reverse` set to a different name",
+      "component": "ETHReverseResolver",
+      "expected": "Priority: standalone `addr.reverse` → v1 registry resolver → default",
+      "domains": [
+        "primary"
+      ]
+    },
+    {
+      "id": "P02",
+      "title": "v1 reverse resolver returns `\"\"`",
+      "component": "ETHReverseResolver",
+      "expected": "Falls through to default",
+      "domains": [
+        "primary"
+      ]
+    },
+    {
+      "id": "P03",
+      "title": "v1 reverse resolver reverts or has no code",
+      "component": "ETHReverseResolver",
+      "expected": "Stops; returns empty (no default fallback).",
+      "domains": [
+        "primary"
+      ],
+      "bug": true
+    },
+    {
+      "id": "P04",
+      "title": "Old ENSIP-3 resolver on `addr.reverse` with an unset name",
+      "component": "ENSIP-19",
+      "expected": "No default fallback (spec §Backwards Compatibility)",
+      "domains": [
+        "primary"
+      ]
+    },
+    {
+      "id": "P05",
+      "title": "Chain reverse unset → default name",
+      "component": "ChainReverseResolver",
+      "expected": "Default returned",
+      "domains": [
+        "primary"
+      ]
+    },
+    {
+      "id": "P06",
+      "title": "Default reverse for a non-EVM coin",
+      "component": "DefaultReverseResolver",
+      "expected": "`UnreachableName`",
+      "domains": [
+        "primary"
+      ]
+    },
+    {
+      "id": "P07",
+      "title": "Primary name not normalized (`Nick.eth`)",
+      "component": "ENSIP-19 / UR v2",
+      "expected": "Reject (`PrimaryNameNotNormalized`); never normalize",
+      "domains": [
+        "primary"
+      ]
+    },
+    {
+      "id": "P08",
+      "title": "Primary name whose forward `addr` mismatches",
+      "component": "UR",
+      "expected": "`ReverseAddressMismatch` → null (= matrix)",
+      "domains": [
+        "primary"
+      ]
+    },
+    {
+      "id": "P09",
+      "title": "Forward match only via the default address fallback",
+      "component": "UR",
+      "expected": "Accepted",
+      "domains": [
+        "primary"
+      ]
+    },
+    {
+      "id": "P10",
+      "title": "Forward resolver lacks `addr` profile",
+      "component": "UR",
+      "expected": "`UnsupportedResolverProfile(addr(bytes32))`",
+      "domains": [
+        "primary"
+      ]
+    },
+    {
+      "id": "P11",
+      "title": "Reverse resolver without `name()`",
+      "component": "UR",
+      "expected": "`UnsupportedResolverProfile(name(bytes32))`",
+      "domains": [
+        "primary"
+      ]
+    },
+    {
+      "id": "P12",
+      "title": "Primary name whose forward name is offchain (CCIP)",
+      "component": "UR",
+      "expected": "Works (offchain extended forward + onchain addr)",
+      "domains": [
+        "primary"
+      ]
+    },
+    {
+      "id": "P13",
+      "title": "Non-EVM coin (123) primary with an offchain forward",
+      "component": "UR",
+      "expected": "Works",
+      "domains": [
+        "primary"
+      ],
+      "notApplicable": "same proof as P06: primary names are EVM-only, so coin 123 fails with `INVALID_COIN_TYPE` before any call"
+    },
+    {
+      "id": "P14",
+      "title": "Whitespace-only primary name",
+      "component": "bigname",
+      "expected": "Stops the fallback; `not_found`",
+      "domains": [
+        "primary",
+        "idx"
+      ]
+    },
+    {
+      "id": "P15",
+      "title": "Non-UTF-8 primary name bytes",
+      "component": "bigname",
+      "expected": "`unsupported` / `failed`",
+      "domains": [
+        "primary",
+        "idx"
+      ]
+    },
+    {
+      "id": "P16",
+      "title": "Primary set to a `[labelhash]` name",
+      "component": "app",
+      "expected": "Must be decrypted before setting",
+      "domains": [
+        "primary"
+      ]
+    },
+    {
+      "id": "P17",
+      "title": "`getNames` batch with empty inputs and `''` answers",
+      "component": "ensjs",
+      "expected": "Aligned output; `''` → null",
+      "domains": [
+        "primary",
+        "batch"
+      ]
+    },
+    {
+      "id": "P18",
+      "title": "L2 reverse signature: past expiry, > 1 day ahead, wrong coin list, empty list",
+      "component": "L2ReverseRegistrar (v1c)",
+      "expected": "`SignatureExpired`, `SignatureExpiryTooHigh`, `CoinTypeNotFound`",
+      "domains": [
+        "primary"
+      ],
+      "notApplicable": "ensforge does not set L2 primary names or use the L2ReverseRegistrar signature flows (KL-10)"
+    },
+    {
+      "id": "P19",
+      "title": "L2 reverse (v2 build) human-readable message; `signedAt` in the future; replayed or older signature",
+      "component": "L2ReverseRegistrar (v2c)",
+      "expected": "`SignatureNotValidYet`; `StaleSignature`; a direct `setName` invalidates older signatures",
+      "domains": [
+        "primary"
+      ],
+      "notApplicable": "ensforge does not set L2 primary names or use the L2ReverseRegistrar signature flows (KL-10)"
+    },
+    {
+      "id": "P20",
+      "title": "Chain IDs not ascending or current chain missing",
+      "component": "L2ReverseRegistrar (v2c)",
+      "expected": "`ChainIdsNotAscending`, `CurrentChainNotFound`",
+      "domains": [
+        "primary"
+      ],
+      "notApplicable": "ensforge does not set L2 primary names or use the L2ReverseRegistrar signature flows (KL-10)"
+    },
+    {
+      "id": "P21",
+      "title": "ERC-1271 and ERC-6492 (undeployed) signer",
+      "component": "L2ReverseRegistrar",
+      "expected": "Accepted (6492 skipped in v1c)",
+      "domains": [
+        "primary",
+        "hca"
+      ],
+      "notApplicable": "ensforge does not set L2 primary names or use the L2ReverseRegistrar signature flows (KL-10)"
+    },
+    {
+      "id": "P22",
+      "title": "Ownable contract primary name via `setNameForAddr`; non-Ownable or not-owner",
+      "component": "ReverseRegistrar",
+      "expected": "Works / `UnauthorizedNamer` / `NotOwnerOfContract`",
+      "domains": [
+        "primary"
+      ]
+    },
+    {
+      "id": "P23",
+      "title": "ContractNamer `syncName`; empty value clears",
+      "component": "L2ReverseRegistrar",
+      "expected": "Clears",
+      "domains": [
+        "primary"
+      ],
+      "notApplicable": "`syncName` / ContractNamer on L2 is not exposed"
+    },
+    {
+      "id": "P24",
+      "title": "HCA reverse: owner mismatch, untrusted deployment, spoofed proxy slot",
+      "component": "ReverseRegistrarAdapter",
+      "expected": "`HCAOwnerMismatch`, `HCADeploymentNotTrusted`, rejected",
+      "domains": [
+        "primary",
+        "hca"
+      ],
+      "notApplicable": "ensforge never writes a reverse record through an HCA; the owner sets it (writes/hca.test.ts); the adapter HCA checks are contract-only"
+    },
+    {
+      "id": "P25",
+      "title": "`setName(\"\")`",
+      "component": "L2ReverseRegistrar",
+      "expected": "Allowed (clears)",
+      "domains": [
+        "primary"
+      ],
+      "notApplicable": "ensforge doesn't write to the L2ReverseRegistrar (KL-10); the L1 clear with `setName(\"\")` is P02's test"
+    },
+    {
+      "id": "P26",
+      "title": "Register with `reverseRecord` `['ethereum','default']`, `[]`, or without a resolver",
+      "component": "ETHRegistrarController",
+      "expected": "Sets both / none / `ResolverRequiredForReverseRecord`",
+      "domains": [
+        "reg",
+        "primary"
+      ]
+    },
+    {
+      "id": "P27",
+      "title": "ENSIP-23 example uses `addr.reverse` with an L2 coin (doc error)",
+      "component": "doc",
+      "expected": "Use `80002105.reverse`",
+      "domains": [
+        "primary"
+      ],
+      "notApplicable": "an error in the ENSIP-23 document; ensforge builds `<coinType>.reverse` names itself (P28 shows `80014a34.reverse`)"
+    },
+    {
+      "id": "P28",
+      "title": "Sepolia L2 coin types (`80014a34.reverse`) and L1 testnet using 60",
+      "component": "ENSIP-19",
+      "expected": "Per `ensip/19/supported.md`",
+      "domains": [
+        "primary",
+        "F"
+      ]
+    },
+    {
+      "id": "P29",
+      "title": "Address `0x00…` with coin 0",
+      "component": "UR",
+      "expected": "Reverts (no resolver)",
+      "domains": [
+        "primary"
+      ]
+    },
+    {
+      "id": "P30",
+      "title": "Primary name points at a subname created after the reverse claim, then deleted",
+      "component": "UR",
+      "expected": "Mismatch → null (unverified)",
+      "domains": [
+        "primary"
+      ]
+    },
+    {
+      "id": "P31",
+      "title": "ContractNamer names a contract's `addr.reverse` through the ENSv2 adapter (claim + setName)",
+      "component": "ReverseRegistrarAdapter",
+      "expected": "Set in one step of two dependent calls; a non-namer is refused before sending",
+      "domains": [
+        "primary"
+      ]
+    },
+    {
+      "id": "P32",
+      "title": "L2 primary name whose gateway fails (HTTP error, timeout) or whose proof the verifier rejects",
+      "component": "UR, unruggable verifier",
+      "expected": "`GATEWAY_REQUEST_FAILED` (retryable) / `GATEWAY_RESPONSE_INVALID`",
+      "domains": [
+        "primary"
+      ]
+    },
+    {
+      "id": "P33",
+      "title": "Signer sets its L2 primary name on the L2; read back on Ethereum through `<coinType>.reverse`",
+      "component": "L2ReverseRegistrar",
+      "expected": "Round-trips",
+      "domains": [
+        "primary"
+      ]
+    },
+    {
+      "id": "P34",
+      "title": "L2 name claim signed by an EOA, relayed by another account",
+      "component": "L2ReverseRegistrar",
+      "expected": "Set for the signer",
+      "domains": [
+        "primary"
+      ]
+    },
+    {
+      "id": "P35",
+      "title": "L2 name claim signed by an ERC-1271 smart account (deployed, or counterfactual via ERC-6492)",
+      "component": "L2ReverseRegistrar, UniversalSigValidator",
+      "expected": "Set for the account",
+      "domains": [
+        "primary"
+      ]
+    },
+    {
+      "id": "P36",
+      "title": "L2 name claim signed by a contract's Ownable owner",
+      "component": "L2ReverseRegistrar",
+      "expected": "Set for the contract",
+      "domains": [
+        "primary"
+      ]
+    },
+    {
+      "id": "P37",
+      "title": "Expired, tampered or wrong-chain L2 name claim",
+      "component": "L2ReverseRegistrar",
+      "expected": "`SIGNATURE_EXPIRED` / `SIGNATURE_INVALID` / refused before sending",
+      "domains": [
+        "primary"
+      ]
+    },
+    {
+      "id": "P38",
+      "title": "Unauthorized `setNameForAddr` on the L2 registrar",
+      "component": "L2ReverseRegistrar",
+      "expected": "`NOT_APPROVED`",
+      "domains": [
+        "primary"
+      ]
+    },
+    {
+      "id": "P39",
+      "title": "L2 not in `chains`, chain without an L2 registrar, or invalid claim input",
+      "component": "sdk",
+      "expected": "`CHAIN_NOT_CONFIGURED` / `UNSUPPORTED_ON_DEPLOYMENT` / invalid input",
+      "domains": [
+        "primary"
+      ]
+    },
+    {
+      "id": "P40",
+      "title": "Saved L2 primary-name plan resumes on the L2",
+      "component": "plan runtime",
+      "expected": "Resumes on that chain",
+      "domains": [
+        "primary"
+      ]
+    },
+    {
+      "id": "P41",
+      "title": "L2 primary name read on the L2 the client reaches",
+      "component": "ensforge",
+      "expected": "Read from the chain's L2ReverseRegistrar and verified, without Ethereum's proof path; through Ethereum otherwise, with a hint when that path fails",
+      "domains": [
+        "primary"
+      ]
+    },
+    {
+      "id": "P42",
+      "title": "L2 primary name falls back to the default name, or does not resolve back",
+      "component": "ensforge",
+      "expected": "The default name when the L2 has none; null (or PRIMARY_NAME_MISMATCH with strict) when the forward record differs",
+      "domains": [
+        "primary"
+      ]
+    }
+  ]
+}

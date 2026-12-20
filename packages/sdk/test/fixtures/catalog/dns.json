@@ -1,0 +1,185 @@
+{
+  "axis": "D",
+  "title": "DNS names",
+  "cases": [
+    {
+      "id": "D01",
+      "title": "`_ens` TXT `a=0x…` lowercase (unchecksummed)",
+      "component": "ensjs DNS owner",
+      "expected": "`DnsInvalidAddressChecksumError`",
+      "domains": [
+        "dns"
+      ]
+    },
+    {
+      "id": "D02",
+      "title": "NXDOMAIN; AD bit false; no TXT; malformed TXT",
+      "component": "DoH",
+      "expected": "Typed errors; null when non-strict",
+      "domains": [
+        "dns"
+      ]
+    },
+    {
+      "id": "D03",
+      "title": "RRSIG wildcard expansion",
+      "component": "DoH",
+      "expected": "`DnsDnssecWildcardExpansionError`",
+      "domains": [
+        "dns"
+      ]
+    },
+    {
+      "id": "D04",
+      "title": "`ENS1` record with an ENS name, an address, extra context (address or text)",
+      "component": "OffchainDNSResolver",
+      "expected": "All resolve; context passed only to extended resolvers",
+      "domains": [
+        "dns"
+      ]
+    },
+    {
+      "id": "D05",
+      "title": "Several `ENS1` records; invalid ones (`ENS1 nonexistent.eth`, `ENS1 0x1234`, `nonsense`) first",
+      "component": "OffchainDNSResolver",
+      "expected": "First valid wins; all invalid → `CouldNotResolve`",
+      "domains": [
+        "dns"
+      ]
+    },
+    {
+      "id": "D06",
+      "title": "ExtendedDNSResolver context parsing: `a[60]=`, `a[e<chain>]=`, quoted `t[key]='…\\'…'`, unterminated quote",
+      "component": "ExtendedDNSResolver",
+      "expected": "Values; bad hex → `InvalidAddressFormat`; unterminated → `\"\"`",
+      "domains": [
+        "dns",
+        "record"
+      ],
+      "notApplicable": "ExtendedDNSResolver / DNSTXTResolver parse the context themselves; ensforge passes it through unchanged (D04 proves the path)"
+    },
+    {
+      "id": "D07",
+      "title": "On-chain imported DNS name takes precedence over gasless `ENS1`",
+      "component": "ENSIP-17",
+      "expected": "Imported wins; resolver 0 → falls back to gasless",
+      "domains": [
+        "dns",
+        "resolver"
+      ]
+    },
+    {
+      "id": "D08",
+      "title": "v2 DNSTLDResolver: subname still on v1",
+      "component": "DNSTLDResolver",
+      "expected": "`UnreachableName` wrapped in `ResolverError`",
+      "domains": [
+        "dns"
+      ]
+    },
+    {
+      "id": "D09",
+      "title": "DNSTXTResolver invalid hex / wrong address length",
+      "component": "DNSTXTResolver",
+      "expected": "`InvalidHexData` / `InvalidDataLength`",
+      "domains": [
+        "dns"
+      ],
+      "notApplicable": "DNSTXTResolver's own context errors; ensforge passes its reverts through, and a failed call inside a multicall reads as unset, as for any resolver"
+    },
+    {
+      "id": "D10",
+      "title": "DNSAliasResolver rewrite (\"com eth\", \"test.com test.eth\")",
+      "component": "DNSAliasResolver",
+      "expected": "Rewritten resolution",
+      "domains": [
+        "dns",
+        "resolver"
+      ]
+    },
+    {
+      "id": "D11",
+      "title": "DNSSEC: stale proof, expired / not-yet-valid signature, wrong algorithm, RSA e=3",
+      "component": "DNSSEC",
+      "expected": "`StaleProof`, `SignatureExpired`, `SignatureNotValidYet`, `NoMatchingProof`",
+      "domains": [
+        "dns"
+      ]
+    },
+    {
+      "id": "D12",
+      "title": "Unrelated proof reused for another name",
+      "component": "DNSRegistrar",
+      "expected": "`NoOwnerRecordFound`",
+      "domains": [
+        "dns"
+      ]
+    },
+    {
+      "id": "D13",
+      "title": "Root KSK rollover (20326/38696)",
+      "component": "DNSSEC oracle",
+      "expected": "KL-29; app bridges both keys",
+      "domains": [
+        "dns"
+      ]
+    },
+    {
+      "id": "D14",
+      "title": "Domain without DNSSEC; nonexistent TLD; DoH error",
+      "component": "app",
+      "expected": "Typed",
+      "domains": [
+        "dns"
+      ]
+    },
+    {
+      "id": "D15",
+      "title": "Wrapped DNS name (`wrappeddnsname.com`)",
+      "component": "NameWrapper",
+      "expected": "Readable; non-`.eth` wrap rules",
+      "domains": [
+        "dns",
+        "wrapper"
+      ]
+    },
+    {
+      "id": "D16",
+      "title": "DNS owner ≠ ENS manager (sync banner)",
+      "component": "app",
+      "expected": "Out-of-sync state",
+      "domains": [
+        "dns"
+      ],
+      "notApplicable": "ENS app UI (an out-of-sync banner); the DNS and ENS owners are read through D-axis cases"
+    },
+    {
+      "id": "D17",
+      "title": "TemporaryDNSRegistrar `syncTLD(\"\")`",
+      "component": "v2",
+      "expected": "`LabelIsEmpty`; synced TLD expiry `uint64.max`",
+      "domains": [
+        "dns"
+      ]
+    },
+    {
+      "id": "D18",
+      "title": "Mainnet DNS resolution inner error unknown",
+      "component": "UR",
+      "expected": "KL-14",
+      "domains": [
+        "dns"
+      ]
+    },
+    {
+      "id": "D19",
+      "title": "`ENS1` TXT field over 255 bytes split across strings",
+      "component": "ENSIP-17",
+      "expected": "Only the first text field is read (unverified handling)",
+      "domains": [
+        "dns"
+      ],
+      "bug": true
+    }
+  ]
+}

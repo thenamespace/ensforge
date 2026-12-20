@@ -1,14 +1,19 @@
 # Edge-case catalog
 
-- `cases.json`: every name edge case ensforge's tests must account for. Single-letter axes are the
-  edge-case catalog (labels L, hierarchy H, ownership O, wrapper and roles W, resolvers R, gateways
-  X, records K, primary names P, registration G, time T, DNS D, migration M, accounts A, HCA Z,
-  network F, indexer I, L2 namespaces N). `M:` axes are the name coverage matrix (ownership `M:A`,
-  resolution `M:B`, hierarchy `M:C`, accounts `M:D`, time `M:E`, network `M:F`). Cases marked `bug`
-  are where SDKs are likely to be wrong. Each deserves its own regression test.
-- `na.json`: the cases ensforge does not test, each with its reason.
-- Fixtures declare the cases they seed (`test/devnet/fixtures/*`). Tests select them with
-  `l1.fixtures.forCase("O08")`.
+Every name edge case ensforge's tests must account for, one file per axis. Single-letter axes are the edge-case
+catalog: labels L, hierarchy H, ownership O, wrapper and roles W, resolvers R, gateways X, records K, primary names P,
+registration G, time T, DNS D, migration M, accounts A, HCA Z, network F, indexer I, L2 namespaces N. `M:` axes are
+the name coverage matrix: ownership `M:A`, resolution `M:B`, hierarchy `M:C`, accounts `M:D`, time `M:E`, network
+`M:F`.
+
+- Each file is `{ "axis", "title", "cases" }`. A case has an `id` (its axis and a number), a `title`, the
+  `component` it concerns, the `expected` behaviour with its source, and the `domains` it touches.
+- `bug: true` marks a case where SDKs are likely to be wrong. Each deserves its own regression test.
+- `notApplicable` gives the reason ensforge does not test a case. No test may tag such a case, and no fixture may seed
+  it.
+- Fixtures declare the cases they seed (`test/devnet/fixtures/*`), and tests select them with
+  `l1.fixtures.forCase("O08")`. A test declares the cases it covers in `meta: { cases: [...] }`.
+- `pnpm coverage:ledger` counts the tested, n/a and pending cases, and lists the pending ones by axis.
 
 ## Decided semantics
 

@@ -1,0 +1,55 @@
+{
+  "axis": "F",
+  "title": "Networks and deployments",
+  "cases": [
+    {
+      "id": "F01",
+      "title": "Sepolia: UR cut over for its whole history; mainnet not",
+      "component": "bigname, UR",
+      "expected": "Different resolution paths per chain",
+      "domains": [
+        "resolver",
+        "idx"
+      ],
+      "notApplicable": "ensforge resolves through the deployment's Universal Resolver at the read block; which path a chain's UR takes is the contracts' history (F05 pins reads to a block; the fork suites resolve on both networks)"
+    },
+    {
+      "id": "F02",
+      "title": "UR v1 vs v2 deployed at once (mirror `ENSV1Resolver` returned as `resolverAddress`)",
+      "component": "ensjs",
+      "expected": "Report the real resolver",
+      "domains": [
+        "resolver"
+      ]
+    },
+    {
+      "id": "F03",
+      "title": "Mainnet remote fork matrix (PublicResolver V0/V2/V3, cb.id, Namestone, Namespace, 3DNS, OffchainDNS, Unruggable, Linea, NFT resolvers, Uninames)",
+      "component": "UR",
+      "expected": "All resolve",
+      "domains": [
+        "record",
+        "primary"
+      ]
+    },
+    {
+      "id": "F04",
+      "title": "Live name that stopped resolving (`taytems.xyz`)",
+      "component": "ensjs",
+      "expected": "Tests skipped; canaries must tolerate drift",
+      "domains": [
+        "dns"
+      ],
+      "notApplicable": "live canaries assert invariants of long-lived names, not values, so a name that stops resolving is drift they tolerate by design (tests/live); no live test depends on a single DNS name"
+    },
+    {
+      "id": "F05",
+      "title": "Every `eth_call` pinned to the given `blockNumber`",
+      "component": "ensjs",
+      "expected": "Pinned",
+      "domains": [
+        "all reads"
+      ]
+    }
+  ]
+}

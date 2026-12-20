@@ -1,0 +1,388 @@
+{
+  "axis": "W",
+  "title": "NameWrapper and roles",
+  "cases": [
+    {
+      "id": "W01",
+      "title": "Fuse state 0001 (expired, parent CU burned): `setChildFuses` without extending expiry",
+      "component": "NameWrapper",
+      "expected": "`OperationProhibited`; allowed if expiry is extended in the same call",
+      "domains": [
+        "wrapper"
+      ]
+    },
+    {
+      "id": "W02",
+      "title": "Impossible transitions (PCC without parent CU, CU without PCC, CU on expired)",
+      "component": "NameWrapper",
+      "expected": "`OperationProhibited` via each setter",
+      "domains": [
+        "wrapper",
+        "sub"
+      ]
+    },
+    {
+      "id": "W03",
+      "title": "1011: parent extends a PCC child's expiry via `setChildFuses` but not via `setSubnodeOwner`/`setSubnodeRecord`",
+      "component": "NameWrapper",
+      "expected": "Only `setChildFuses` / `extendExpiry` work",
+      "domains": [
+        "sub",
+        "wrapper"
+      ]
+    },
+    {
+      "id": "W04",
+      "title": "Owner tries to unwrap and rewrap to clear PCC",
+      "component": "NameWrapper",
+      "expected": "Not possible; PCC persists until expiry",
+      "domains": [
+        "wrapper"
+      ]
+    },
+    {
+      "id": "W05",
+      "title": "**Expired PCC child under a live parent**",
+      "component": "NameWrapper",
+      "expected": "Owner 0 and fuses 0 via `getData`; parent cannot delete; can be recreated with fresh fuses. apps-monorepo declares it unseedable because `_normaliseExpiry` \"clamps to the parent\". That reasoning is wrong: the function caps at the parent's expiry and floors at the old one, so a child can be given a shorter expiry (`repos/ens-contracts/contracts/wrapper/NameWrapper.sol:978`)",
+      "domains": [
+        "name",
+        "sub",
+        "wrapper"
+      ],
+      "bug": true
+    },
+    {
+      "id": "W06",
+      "title": "Emancipated child after its parent expired",
+      "component": "NameWrapper",
+      "expected": "Child stays until its own expiry (capped at the parent's), so it lapses with the parent. Expired emancipated → `NameIsNotWrapped` for `extendExpiry`",
+      "domains": [
+        "wrapper",
+        "sub"
+      ]
+    },
+    {
+      "id": "W07",
+      "title": "Wrapped `.eth` in grace (wrapper expiry not reached)",
+      "component": "NameWrapper",
+      "expected": "`setResolver`/`setTTL`/`setSubnodeOwner`/`setFuses` → `Unauthorised`; transfer → insufficient balance. Unexpired subnames keep working",
+      "domains": [
+        "wrapper",
+        "perm",
+        "sub"
+      ]
+    },
+    {
+      "id": "W08",
+      "title": "`balanceOf`/`ownerOf` of an expired wrapped name",
+      "component": "NameWrapper",
+      "expected": "0 / zero address; `getData` zeroes fuses",
+      "domains": [
+        "name",
+        "wrapper"
+      ]
+    },
+    {
+      "id": "W09",
+      "title": "Plain wrapped (no PCC) child past its wrapper expiry",
+      "component": "NameWrapper",
+      "expected": "Owner kept by the wrapper storage, but `ownerOf` returns 0 (unverified: bigname keeps `wrapped` with owner) RPC vs indexer disagreement",
+      "domains": [
+        "name",
+        "idx"
+      ],
+      "bug": true
+    },
+    {
+      "id": "W10",
+      "title": "`lapsed` (emancipated/locked past wrapper expiry)",
+      "component": "indexer",
+      "expected": "Owner, manager, permissions, fuses withheld; wrapper expiry visible",
+      "domains": [
+        "idx"
+      ]
+    },
+    {
+      "id": "W11",
+      "title": "`CANNOT_APPROVE` burned with an outstanding approval",
+      "component": "NameWrapper",
+      "expected": "Approval cannot change and **survives transfer**. Migration refuses with `FrozenTokenApproval`",
+      "domains": [
+        "wrapper",
+        "migr",
+        "perm"
+      ]
+    },
+    {
+      "id": "W12",
+      "title": "Token-approved address on a wrapped name",
+      "component": "NameWrapper",
+      "expected": "May only `extendExpiry` (not when expired); everything else `Unauthorised`",
+      "domains": [
+        "perm"
+      ]
+    },
+    {
+      "id": "W13",
+      "title": "Approval cleared on transfer / unwrap / re-register",
+      "component": "NameWrapper",
+      "expected": "Cleared (unless CANNOT_APPROVE)",
+      "domains": [
+        "perm"
+      ]
+    },
+    {
+      "id": "W14",
+      "title": "`CAN_EXTEND_EXPIRY` child extends itself; without the fuse",
+      "component": "NameWrapper",
+      "expected": "Allowed / `OperationProhibited`. Expiry clamped to [old, parent]",
+      "domains": [
+        "sub",
+        "renew"
+      ]
+    },
+    {
+      "id": "W15",
+      "title": "`.eth` 2LD owner calling `extendExpiry` on itself",
+      "component": "NameWrapper",
+      "expected": "`OperationProhibited` (renew via the controller)",
+      "domains": [
+        "renew"
+      ]
+    },
+    {
+      "id": "W16",
+      "title": "Unknown (user-defined) fuse bits",
+      "component": "NameWrapper",
+      "expected": "Can be burned; SDK must decode them as unnamed",
+      "domains": [
+        "wrapper"
+      ]
+    },
+    {
+      "id": "W17",
+      "title": "Fuse values > uint16 on `registerAndWrapETH2LD`",
+      "component": "NameWrapper",
+      "expected": "Revert (no reason)",
+      "domains": [
+        "reg",
+        "wrapper"
+      ]
+    },
+    {
+      "id": "W18",
+      "title": "`wrap` with trailing junk after the DNS name",
+      "component": "NameWrapper",
+      "expected": "`namehash: Junk at end of name`",
+      "domains": [
+        "wrapper"
+      ],
+      "notApplicable": "ensforge DNS-encodes the normalized name itself; callers cannot append bytes"
+    },
+    {
+      "id": "W19",
+      "title": "`wrapETH2LD` by the registry controller who is not the registrant",
+      "component": "NameWrapper",
+      "expected": "`Unauthorised`",
+      "domains": [
+        "wrapper"
+      ]
+    },
+    {
+      "id": "W20",
+      "title": "ERC-1155 approval used for wrapping",
+      "component": "NameWrapper",
+      "expected": "`Unauthorised` (approval is not wrap rights)",
+      "domains": [
+        "wrapper",
+        "perm"
+      ]
+    },
+    {
+      "id": "W21",
+      "title": "Rewrapping an expired name with CANNOT_TRANSFER burned",
+      "component": "NameWrapper",
+      "expected": "Allowed; fuses read as the new set",
+      "domains": [
+        "wrapper"
+      ]
+    },
+    {
+      "id": "W22",
+      "title": "`setRecord(owner=0)` on a wrapped subname",
+      "component": "NameWrapper",
+      "expected": "Unwraps (burn); with CU → `OperationProhibited`; on `.eth` → `IncorrectTargetOwner`",
+      "domains": [
+        "sub",
+        "wrapper"
+      ]
+    },
+    {
+      "id": "W23",
+      "title": "Wrapper `upgrade` with no upgrade contract",
+      "component": "NameWrapper",
+      "expected": "`CannotUpgrade`",
+      "domains": [
+        "wrapper"
+      ],
+      "notApplicable": "ensforge does not expose NameWrapper.upgrade; migration goes through the migration controllers"
+    },
+    {
+      "id": "W24",
+      "title": "v2: role change in REGENERATION_ROLE_BITMAP",
+      "component": "PermissionedRegistry",
+      "expected": "tokenId+1, `TokenRegenerated`, same resource (= M:A25)",
+      "domains": [
+        "registry",
+        "perm",
+        "event"
+      ]
+    },
+    {
+      "id": "W25",
+      "title": "v2: seller front-runs a sale with a role revoke",
+      "component": "PermissionedRegistry",
+      "expected": "Buyer's transfer of the old ID → `ERC1155InsufficientBalance(..., oldId)`. SDKs caching tokenId between plan and send (E5)",
+      "domains": [
+        "name",
+        "plan"
+      ],
+      "bug": true
+    },
+    {
+      "id": "W26",
+      "title": "v2: root grants on an emancipated registry",
+      "component": "PermissionedRegistry",
+      "expected": "Do not regenerate the token",
+      "domains": [
+        "perm"
+      ]
+    },
+    {
+      "id": "W27",
+      "title": "v2: 16th assignee of a role",
+      "component": "EAC",
+      "expected": "`EACMaxAssignees`; a transfer still succeeds",
+      "domains": [
+        "perm"
+      ]
+    },
+    {
+      "id": "W28",
+      "title": "v2: operator via `setApprovalForAll`",
+      "component": "PermissionedRegistry",
+      "expected": "Operator gets all owner roles (blended), can grant/revoke; cannot be revoked via `revokeRoles` (returns false)",
+      "domains": [
+        "perm"
+      ]
+    },
+    {
+      "id": "W29",
+      "title": "v2: not-emancipated registry, or token with several assignees",
+      "component": "PermissionedRegistry",
+      "expected": "`safeTransferFrom` reverts (`TransferUnsafeUntilRegistryIsEmancipated` / `TransferUnsafeWithMultipleAssignees`); `unsafeTransfer` required",
+      "domains": [
+        "name"
+      ]
+    },
+    {
+      "id": "W30",
+      "title": "v2: owner without CAN_TRANSFER",
+      "component": "PermissionedRegistry",
+      "expected": "`TransferDisallowed`",
+      "domains": [
+        "name",
+        "perm"
+      ]
+    },
+    {
+      "id": "W31",
+      "title": "v2: transfer while expired",
+      "component": "PermissionedRegistry",
+      "expected": "`TransferDisallowed`",
+      "domains": [
+        "name"
+      ]
+    },
+    {
+      "id": "W32",
+      "title": "v2: `grantRoles(ROOT_RESOURCE, …)`",
+      "component": "EAC",
+      "expected": "`EACRootResourceNotAllowed`; use `grantRootRoles`",
+      "domains": [
+        "perm"
+      ]
+    },
+    {
+      "id": "W33",
+      "title": "v2: grant to account 0 / reserve with non-zero roles",
+      "component": "EAC",
+      "expected": "`EACInvalidAccount` / `EACCannotGrantRoles`",
+      "domains": [
+        "perm",
+        "reg"
+      ]
+    },
+    {
+      "id": "W34",
+      "title": "v2: `setSubregistry` by the token owner without the explicit role",
+      "component": "PermissionedRegistry",
+      "expected": "Unauthorized (ownership alone is not enough)",
+      "domains": [
+        "sub",
+        "registry"
+      ]
+    },
+    {
+      "id": "W35",
+      "title": "v2: role reads after expiry",
+      "component": "PermissionedRegistry",
+      "expected": "`roles`, `hasRoles`, `roleCount` all 0/false",
+      "domains": [
+        "perm"
+      ]
+    },
+    {
+      "id": "W36",
+      "title": "v2: any version of the tokenId passed to getters/setters",
+      "component": "PermissionedRegistry",
+      "expected": "Accepted (fuzzed over version)",
+      "domains": [
+        "name",
+        "util"
+      ]
+    },
+    {
+      "id": "W37",
+      "title": "v2: ERC-1155 receiver forwards or re-enters during mint",
+      "component": "PermissionedRegistry",
+      "expected": "Ownership follows; events stay ordered (BET-594)",
+      "domains": [
+        "event",
+        "reg"
+      ],
+      "notApplicable": "ERC-1155 receiver re-entry during mint is contract behaviour (contracts-v2 `mutatingReceiver_*` tests); ensforge reads ownership afterwards as for any transfer (A04)"
+    },
+    {
+      "id": "W38",
+      "title": "Locked migration fuse → role mapping (CANNOT_BURN_FUSES, CANNOT_CREATE_SUBDOMAIN, CAN_EXTEND_EXPIRY → expiry `uint64.max`)",
+      "component": "LockedMigrationController",
+      "expected": "As listed; children cannot be revived without the registrar role",
+      "domains": [
+        "migr",
+        "perm"
+      ]
+    },
+    {
+      "id": "W39",
+      "title": "v2: `renew` held on a name, on a UserRegistry from contracts-v2 #505 vs one created before",
+      "component": "UserRegistry",
+      "expected": "New implementation: only `renew` at the registry's root renews (or revives an expired name); older registries still accept it on the name",
+      "domains": [
+        "roles",
+        "reg"
+      ]
+    }
+  ]
+}

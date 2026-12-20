@@ -1,0 +1,218 @@
+{
+  "axis": "M",
+  "title": "ENSv1 to ENSv2 migration",
+  "cases": [
+    {
+      "id": "M01",
+      "title": "Batch where the last item is invalid",
+      "component": "UnlockedMigrationController",
+      "expected": "Whole batch reverts",
+      "domains": [
+        "migr",
+        "plan"
+      ]
+    },
+    {
+      "id": "M02",
+      "title": "Data shorter than `7×32` bytes",
+      "component": "controller",
+      "expected": "`InvalidData` (not `LabelIsEmpty`, even for \"\")",
+      "domains": [
+        "migr"
+      ],
+      "notApplicable": "ensforge encodes the full LibMigration.Data itself; it never sends data shorter than 7×32 bytes"
+    },
+    {
+      "id": "M03",
+      "title": "Label ≠ token",
+      "component": "controller",
+      "expected": "`NameDataMismatch`",
+      "domains": [
+        "migr"
+      ],
+      "notApplicable": "ensforge derives the label and the token ID from the same parsed name, so they always match"
+    },
+    {
+      "id": "M04",
+      "title": "Locked name sent to the unlocked controller",
+      "component": "controller",
+      "expected": "`NameIsLocked`",
+      "domains": [
+        "migr"
+      ]
+    },
+    {
+      "id": "M05",
+      "title": "Not premigrated",
+      "component": "controller",
+      "expected": "`EACUnauthorizedAccountRoles(ROOT, ROLE_REGISTRAR, …)`, wrapped by `WrappedErrorLib` via NameWrapper. Decode the wrapped error",
+      "domains": [
+        "migr"
+      ],
+      "bug": true
+    },
+    {
+      "id": "M06",
+      "title": "Migrated roles include `ROLE_WAS_RESERVED`",
+      "component": "controller",
+      "expected": "\"Migrated\" flag",
+      "domains": [
+        "migr",
+        "perm"
+      ]
+    },
+    {
+      "id": "M07",
+      "title": "`CANNOT_SET_RESOLVER`: certified old PublicResolver swapped to PublicResolverV2; uncertified refused",
+      "component": "LockedMigrationController / app",
+      "expected": "As stated",
+      "domains": [
+        "migr"
+      ]
+    },
+    {
+      "id": "M08",
+      "title": "`CANNOT_TRANSFER` locked name",
+      "component": "NameWrapper",
+      "expected": "`OperationProhibited`; never offered",
+      "domains": [
+        "migr"
+      ]
+    },
+    {
+      "id": "M09",
+      "title": "Child migrated under a locked parent: registering over an unmigrated locked child",
+      "component": "WrapperRegistry",
+      "expected": "`NameRequiresMigration`",
+      "domains": [
+        "migr",
+        "sub"
+      ]
+    },
+    {
+      "id": "M10",
+      "title": "Graveyard `clear` on a child without a preimage",
+      "component": "Graveyard",
+      "expected": "`NameRequiresPreimage`; poisoned names repairable",
+      "domains": [
+        "migr"
+      ],
+      "notApplicable": "ensforge does not expose Graveyard `clear`"
+    },
+    {
+      "id": "M11",
+      "title": "MigrationHelper: wrapped owner mismatch, parent not migrated",
+      "component": "MigrationHelper",
+      "expected": "`WrappedOwnerMismatch`, `ParentNotMigrated`",
+      "domains": [
+        "migr"
+      ]
+    },
+    {
+      "id": "M12",
+      "title": "Records copy: 50 records over batches; contenthash and ABI byte-for-byte; keys not indexed survive",
+      "component": "app",
+      "expected": "Exact copy",
+      "domains": [
+        "migr",
+        "record"
+      ]
+    },
+    {
+      "id": "M13",
+      "title": "Subname family of 150 (all or nothing); child created after review; occupied UserRegistry slot",
+      "component": "app",
+      "expected": "Fail closed",
+      "domains": [
+        "migr",
+        "sub"
+      ],
+      "notApplicable": "app review flow; ensforge's equivalents are tested elsewhere: subnames come from an explicit list or the indexer (M12/M15) and plans are re-validated before sending (T16)"
+    },
+    {
+      "id": "M14",
+      "title": "Approval revoked mid-flow",
+      "component": "app",
+      "expected": "Specific error",
+      "domains": [
+        "migr",
+        "plan"
+      ]
+    },
+    {
+      "id": "M15",
+      "title": "Unknown-label leaf in the subtree",
+      "component": "app",
+      "expected": "Dropped or blocking (configurable)",
+      "domains": [
+        "migr"
+      ]
+    },
+    {
+      "id": "M16",
+      "title": "Primary name survives migration",
+      "component": "app",
+      "expected": "Unchanged",
+      "domains": [
+        "primary",
+        "migr"
+      ]
+    },
+    {
+      "id": "M17",
+      "title": "Registrant (not manager) is the one who migrates",
+      "component": "app",
+      "expected": "Eligibility by registrant",
+      "domains": [
+        "migr"
+      ]
+    },
+    {
+      "id": "M18",
+      "title": "Lapsed reservation keeps records",
+      "component": "app",
+      "expected": "Records remain readable",
+      "domains": [
+        "migr",
+        "record"
+      ],
+      "notApplicable": "contradicted by the contracts: once the reservation lapses ENSv2 resolution no longer reaches the ENSv1 name (README decided semantics); ensforge reports `reachable: false` and record reads return null from that second (T07 name-time test)"
+    },
+    {
+      "id": "M19",
+      "title": "Subnames at any depth recreated (`x.eth → a → b`)",
+      "component": "sdk, UserRegistry",
+      "expected": "Each subname with children gets its own UserRegistry owned by its holder; the sender keeps no roles",
+      "domains": [
+        "migration"
+      ]
+    },
+    {
+      "id": "M20",
+      "title": "A locked name's non-emancipated subnames after it migrates",
+      "component": "WrapperRegistry",
+      "expected": "Registered in its WrapperRegistry; emancipated ones warned to migrate themselves",
+      "domains": [
+        "migration"
+      ]
+    },
+    {
+      "id": "M21",
+      "title": "A locked name that burned `cannotCreateSubdomain`, with subnames",
+      "component": "WrapperRegistry",
+      "expected": "Subnames left behind with a reason (`allowLeavingSubnames`)",
+      "domains": [
+        "migration"
+      ]
+    },
+    {
+      "id": "M22",
+      "title": "Indexer discovery of subnames below subnames",
+      "component": "bigname",
+      "expected": "Recurses where subnames exist; 500 limit across levels; hashed labels recovered from NameWrapper.names",
+      "domains": [
+        "migration"
+      ]
+    }
+  ]
+}

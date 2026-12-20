@@ -65,7 +65,7 @@ type Phase<C> = (context: C, facts: Facts) => Effect.Effect<Facts, Verbs.Error>
  */
 export interface FixtureOf<C> {
   readonly id: string
-  /** Catalog IDs (`test/fixtures/catalog/cases.json`) this state serves. */
+  /** Catalog IDs (`test/fixtures/catalog/*.json`) this state serves. */
   readonly cases: ReadonlyArray<string>
   readonly tags: Tags
   readonly prelaunch?: Phase<C>

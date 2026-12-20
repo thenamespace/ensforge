@@ -1,0 +1,104 @@
+{
+  "axis": "A",
+  "title": "Accounts",
+  "cases": [
+    {
+      "id": "A01",
+      "title": "Registry operator (not owner) calls `setPrimaryName` for another address",
+      "component": "ReverseRegistrar",
+      "expected": "Works when authorised",
+      "domains": [
+        "primary"
+      ]
+    },
+    {
+      "id": "A02",
+      "title": "Delegate (resolver `approve(node, delegate)`) writes records; owner changes",
+      "component": "PublicResolver",
+      "expected": "Delegation is per owner; a new owner voids it",
+      "domains": [
+        "record",
+        "perm"
+      ]
+    },
+    {
+      "id": "A03",
+      "title": "EIP-7702 delegated EOA as owner",
+      "component": "registries",
+      "expected": "ERC-1155 hook depends on the delegate code (KL-20)",
+      "domains": [
+        "reg",
+        "name"
+      ],
+      "bug": true
+    },
+    {
+      "id": "A04",
+      "title": "Receiver that re-enters and unregisters during mint",
+      "component": "PermissionedRegistry",
+      "expected": "Handled (`mutatingReceiver_*`)",
+      "domains": [
+        "reg"
+      ],
+      "notApplicable": "contract re-entrancy handling, covered by contracts-v2 `mutatingReceiver_*` tests; ensforge does not interpret it"
+    },
+    {
+      "id": "A05",
+      "title": "Smart-account approval cancelled mid bulk renew",
+      "component": "app",
+      "expected": "Retry without double charge",
+      "domains": [
+        "renew",
+        "hca"
+      ]
+    },
+    {
+      "id": "A06",
+      "title": "Owner-not-manager edits profile",
+      "component": "app",
+      "expected": "Disabled",
+      "domains": [
+        "record",
+        "perm"
+      ],
+      "notApplicable": "ENS app UI state (a disabled editor); the permission behind it is M:D2/M:D3"
+    },
+    {
+      "id": "A07",
+      "title": "Parent owner sends a PCC child",
+      "component": "app/NameWrapper",
+      "expected": "Not allowed",
+      "domains": [
+        "name",
+        "perm"
+      ]
+    },
+    {
+      "id": "A08",
+      "title": "Emancipated child's parent tries to delete",
+      "component": "app",
+      "expected": "Not allowed",
+      "domains": [
+        "sub"
+      ]
+    },
+    {
+      "id": "A09",
+      "title": "Transfer to self, to zero, to a name, with whitespace",
+      "component": "app",
+      "expected": "Refused / resolved / trimmed",
+      "domains": [
+        "name"
+      ]
+    },
+    {
+      "id": "A10",
+      "title": "Wallet on the wrong chain",
+      "component": "app",
+      "expected": "Typed error",
+      "domains": [
+        "plan"
+      ]
+    }
+  ]
+}

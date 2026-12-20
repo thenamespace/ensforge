@@ -1,0 +1,82 @@
+{
+  "axis": "M:B",
+  "title": "Name matrix: resolution",
+  "cases": [
+    {
+      "id": "M:B1",
+      "title": "Own v1 PublicResolver, latest"
+    },
+    {
+      "id": "M:B2",
+      "title": "Own legacy v1 resolver without newer profiles",
+      "notes": "No `setData` (ENSIP-24), no ERC-165 for some profiles"
+    },
+    {
+      "id": "M:B3",
+      "title": "Own PublicResolverV2 on a NameWrapper-known name"
+    },
+    {
+      "id": "M:B4",
+      "title": "Own PublicResolverV2 on a name the NameWrapper does not know",
+      "notes": "Writes must be unauthorized"
+    },
+    {
+      "id": "M:B5",
+      "title": "Own PermissionedResolver: owner holds all root roles"
+    },
+    {
+      "id": "M:B6",
+      "title": "Own PermissionedResolver: partial roles",
+      "notes": "Per-key text/data roles; per-coin address roles"
+    },
+    {
+      "id": "M:B7",
+      "title": "PermissionedResolver with linked records",
+      "notes": "`linkToNode`, `linkToRecord`, shared record IDs"
+    },
+    {
+      "id": "M:B8",
+      "title": "ENSv1 name read through the `ENSV1Resolver` bridge (A23, and every v1 name via the v2 UR)"
+    },
+    {
+      "id": "M:B9",
+      "title": "On-chain wildcard (ENSIP-10 extended resolver on a parent)",
+      "notes": "`inherited = true`"
+    },
+    {
+      "id": "M:B10",
+      "title": "Off-chain CCIP-Read through a local gateway fixture"
+    },
+    {
+      "id": "M:B11",
+      "title": "CCIP gateway failing: HTTP error, timeout, bad response"
+    },
+    {
+      "id": "M:B12",
+      "title": "Spoofed `OffchainLookup` sender",
+      "notes": "`InvalidOffchainLookup`"
+    },
+    {
+      "id": "M:B13",
+      "title": "No resolver set, on the name or any parent"
+    },
+    {
+      "id": "M:B14",
+      "title": "Resolver set to an EOA or a non-contract"
+    },
+    {
+      "id": "M:B15",
+      "title": "Resolver that reverts on every call"
+    },
+    {
+      "id": "M:B16",
+      "title": "Registry that reverts during resolution",
+      "notes": "`ResolutionError` (mainnet wrapping)"
+    },
+    {
+      "id": "M:B17",
+      "title": "Resolver answering `0x`, or data not a multiple of 32 bytes",
+      "notes": "ensjs success heuristic"
+    }
+  ]
+}

@@ -1,0 +1,356 @@
+{
+  "axis": "L",
+  "title": "Labels and normalization",
+  "cases": [
+    {
+      "id": "L01",
+      "title": "Uppercase input `Nick.ETH`",
+      "component": "ENSIP-15",
+      "expected": "Normalizes to `nick.eth`; namehash taken after normalization (`ensip/15.md` §Algorithm)",
+      "domains": [
+        "all",
+        "util"
+      ],
+      "notApplicable": "ENSIP-15 normalization: ens-normalize's behaviour, tested upstream; ensforge only calls it"
+    },
+    {
+      "id": "L02",
+      "title": "Leading/trailing whitespace `\" nick.eth \"`",
+      "component": "ENSIP-15",
+      "expected": "Trimmed before normalizing; inner whitespace is an error",
+      "domains": [
+        "util"
+      ],
+      "notApplicable": "ENSIP-15 normalization: ens-normalize's behaviour, tested upstream; ensforge only calls it"
+    },
+    {
+      "id": "L03",
+      "title": "Inner NBSP, ZWSP, ZWJ outside emoji pasted from a website",
+      "component": "ENSIP-15",
+      "expected": "Error (ZWJ is valid only inside an emoji sequence; ZWNJ is always disallowed). \"Paste cleaners\" that strip them change the name silently",
+      "domains": [
+        "util",
+        "name"
+      ],
+      "bug": true,
+      "notApplicable": "ENSIP-15 normalization: ens-normalize's behaviour, tested upstream; ensforge only calls it"
+    },
+    {
+      "id": "L04",
+      "title": "Fullwidth `ｎｉｃｋ.eth`",
+      "component": "ENSIP-15 / IDNA",
+      "expected": "Maps to ASCII (unverified example)",
+      "domains": [
+        "util"
+      ],
+      "notApplicable": "ENSIP-15 normalization: ens-normalize's behaviour, tested upstream; ensforge only calls it"
+    },
+    {
+      "id": "L05",
+      "title": "Alternative dots `nick。eth`, `．`, `｡`",
+      "component": "ENSIP-15",
+      "expected": "Disallowed, not mapped to `.`. UTS-46 libraries map them to `.`",
+      "domains": [
+        "util"
+      ],
+      "bug": true,
+      "notApplicable": "ENSIP-15 normalization: ens-normalize's behaviour, tested upstream; ensforge only calls it"
+    },
+    {
+      "id": "L06",
+      "title": "Mapped chars `a™️` → `atm`, `Ⅵ` → `vi`, `🈁` → `ココ`",
+      "component": "ENSIP-15",
+      "expected": "Output differs from input; `resolveWithNormalization` raises `NormalizationChangedName`",
+      "domains": [
+        "util",
+        "resolver"
+      ],
+      "notApplicable": "ENSIP-15 normalization: ens-normalize's behaviour, tested upstream; ensforge only calls it"
+    },
+    {
+      "id": "L07",
+      "title": "ASCII apostrophe `'` → `’` (U+2019)",
+      "component": "ENSIP-15",
+      "expected": "Mapped, then fenced. `a's` is OK; `'85` and `joneses'` fail",
+      "domains": [
+        "util"
+      ],
+      "notApplicable": "ENSIP-15 normalization: ens-normalize's behaviour, tested upstream; ensforge only calls it"
+    },
+    {
+      "id": "L08",
+      "title": "Fenced chars leading, trailing or adjacent (`・a・`, `a・・a`, `6’0’’`)",
+      "component": "ENSIP-15",
+      "expected": "Error",
+      "domains": [
+        "util"
+      ],
+      "notApplicable": "ENSIP-15 normalization: ens-normalize's behaviour, tested upstream; ensforge only calls it"
+    },
+    {
+      "id": "L09",
+      "title": "Underscore inside a label (`abc_def`, `abc__`, `_abc_`)",
+      "component": "ENSIP-15",
+      "expected": "Only a leading run is allowed (`/^_*[^_]*$/`); `___` OK",
+      "domains": [
+        "util"
+      ],
+      "notApplicable": "ENSIP-15 normalization: ens-normalize's behaviour, tested upstream; ensforge only calls it"
+    },
+    {
+      "id": "L10",
+      "title": "`--` at positions 3–4 (`ab--c`, `xn--abc`, `----`)",
+      "component": "ENSIP-15",
+      "expected": "Error; punycode is never decoded",
+      "domains": [
+        "util",
+        "reg"
+      ],
+      "notApplicable": "ENSIP-15 normalization: ens-normalize's behaviour, tested upstream; ensforge only calls it"
+    },
+    {
+      "id": "L11",
+      "title": "Hyphen look-alikes `‐`, `−`, `⸺`",
+      "component": "ENSIP-15",
+      "expected": "Map to `-`; `⸺` → `--`, which can then fail L10",
+      "domains": [
+        "util"
+      ],
+      "notApplicable": "ENSIP-15 normalization: ens-normalize's behaviour, tested upstream; ensforge only calls it"
+    },
+    {
+      "id": "L12",
+      "title": "`$` and `_$A`",
+      "component": "ENSIP-15",
+      "expected": "Valid; `_$A` → `_$a`",
+      "domains": [
+        "util"
+      ],
+      "notApplicable": "ENSIP-15 normalization: ens-normalize's behaviour, tested upstream; ensforge only calls it"
+    },
+    {
+      "id": "L13",
+      "title": "Emoji with FE0F missing, present, or doubled (`2764 FE0F FE0F`)",
+      "component": "ENSIP-15",
+      "expected": "Missing or present → same name, FE0F stripped. Doubled → error. URL and display keep FE0F; storage must not",
+      "domains": [
+        "util",
+        "name"
+      ],
+      "bug": true,
+      "notApplicable": "ENSIP-15 normalization: ens-normalize's behaviour, tested upstream; ensforge only calls it"
+    },
+    {
+      "id": "L14",
+      "title": "ZWJ sequence `👨🏻‍💻`; substring emoji `❤️` inside `❤️‍🔥`",
+      "component": "ENSIP-15",
+      "expected": "Longest match wins",
+      "domains": [
+        "util"
+      ],
+      "notApplicable": "ENSIP-15 normalization: ens-normalize's behaviour, tested upstream; ensforge only calls it"
+    },
+    {
+      "id": "L15",
+      "title": "Bare ZWJ between emoji `💩‍💩`",
+      "component": "ENSIP-15",
+      "expected": "Error",
+      "domains": [
+        "util"
+      ],
+      "notApplicable": "ENSIP-15 normalization: ens-normalize's behaviour, tested upstream; ensforge only calls it"
+    },
+    {
+      "id": "L16",
+      "title": "Lone skin tone or lone regional indicator",
+      "component": "ENSIP-15",
+      "expected": "Disallowed",
+      "domains": [
+        "util"
+      ],
+      "notApplicable": "ENSIP-15 normalization: ens-normalize's behaviour, tested upstream; ensforge only calls it"
+    },
+    {
+      "id": "L17",
+      "title": "Keycap `#️⃣`, tag-sequence flag `🏴󠁧󠁢󠁥󠁮󠁧󠁿`",
+      "component": "ENSIP-15",
+      "expected": "Valid emoji",
+      "domains": [
+        "util",
+        "reg"
+      ],
+      "notApplicable": "ENSIP-15 normalization: ens-normalize's behaviour, tested upstream; ensforge only calls it"
+    },
+    {
+      "id": "L18",
+      "title": "Label starting with a combining mark, including CM right after an emoji",
+      "component": "ENSIP-15",
+      "expected": "Error",
+      "domains": [
+        "util"
+      ],
+      "notApplicable": "ENSIP-15 normalization: ens-normalize's behaviour, tested upstream; ensforge only calls it"
+    },
+    {
+      "id": "L19",
+      "title": "Duplicate or >4 NSMs (`x̀̀`, 6 Arabic NSMs)",
+      "component": "ENSIP-15",
+      "expected": "Error",
+      "domains": [
+        "util"
+      ],
+      "notApplicable": "ENSIP-15 normalization: ens-normalize's behaviour, tested upstream; ensforge only calls it"
+    },
+    {
+      "id": "L20",
+      "title": "NFC composition `[61 300]` → `à`; `E︎̃` → `ẽ`",
+      "component": "ENSIP-15",
+      "expected": "NFC applied per text token",
+      "domains": [
+        "util"
+      ],
+      "notApplicable": "ENSIP-15 normalization: ens-normalize's behaviour, tested upstream; ensforge only calls it"
+    },
+    {
+      "id": "L21",
+      "title": "Mixed script in one label `bahrainمصر` vs across labels `bahrain.مصر`",
+      "component": "ENSIP-15",
+      "expected": "One label → error. Across labels → OK",
+      "domains": [
+        "util"
+      ],
+      "notApplicable": "ENSIP-15 normalization: ens-normalize's behaviour, tested upstream; ensforge only calls it"
+    },
+    {
+      "id": "L22",
+      "title": "Whole-script confusable `0х` (Cyrillic)",
+      "component": "ENSIP-15",
+      "expected": "Error. `тӕ` is NOT confusable",
+      "domains": [
+        "util"
+      ],
+      "notApplicable": "ENSIP-15 normalization: ens-normalize's behaviour, tested upstream; ensforge only calls it"
+    },
+    {
+      "id": "L23",
+      "title": "Multi-char confusables (`🇺🇸`/`🇺🇲`, `🚴`/`🚴🏻`)",
+      "component": "ENSIP-15",
+      "expected": "Both valid and different. Show a warning but do not reject (§Security)",
+      "domains": [
+        "util",
+        "primary"
+      ],
+      "notApplicable": "ENSIP-15 normalization: ens-normalize's behaviour, tested upstream; ensforge only calls it"
+    },
+    {
+      "id": "L24",
+      "title": "Restricted script `𓆏🐸`",
+      "component": "ENSIP-15",
+      "expected": "Valid; group \"Egyp\"",
+      "domains": [
+        "util"
+      ],
+      "notApplicable": "ENSIP-15 normalization: ens-normalize's behaviour, tested upstream; ensforge only calls it"
+    },
+    {
+      "id": "L25",
+      "title": "Dotless `ı` (`nı̇ck`), middle dot U+B7, ZWNJ",
+      "component": "ENSIP-15",
+      "expected": "Error",
+      "domains": [
+        "util"
+      ],
+      "notApplicable": "ENSIP-15 normalization: ens-normalize's behaviour, tested upstream; ensforge only calls it"
+    },
+    {
+      "id": "L26",
+      "title": "`ß` and `ς`",
+      "component": "ENSIP-15",
+      "expected": "Kept, NOT mapped to `ss`/`σ` (non-transitional). UTS-46 transitional libraries map them",
+      "domains": [
+        "util"
+      ],
+      "bug": true,
+      "notApplicable": "ENSIP-15 normalization: ens-normalize's behaviour, tested upstream; ensforge only calls it"
+    },
+    {
+      "id": "L27",
+      "title": "`Ξ`",
+      "component": "ENSIP-15",
+      "expected": "Normalizes to `ξ`; beautify shows `Ξ` unless the label is Greek",
+      "domains": [
+        "util"
+      ],
+      "notApplicable": "ENSIP-15 normalization: ens-normalize's behaviour, tested upstream; ensforge only calls it"
+    },
+    {
+      "id": "L28",
+      "title": "Idempotence `normalize(normalize(x)) == normalize(x)` across `validate/tests.json`",
+      "component": "ENSIP-15",
+      "expected": "Must hold; pin the spec hash from `ensip/15/versions.md` (Unicode 17.0.0)",
+      "domains": [
+        "util"
+      ],
+      "notApplicable": "ENSIP-15 normalization: ens-normalize's behaviour, tested upstream; ensforge only calls it"
+    },
+    {
+      "id": "L29",
+      "title": "Unicode version drift: a name valid under Unicode 15 but not 17, or the reverse",
+      "component": "ENSIP-15",
+      "expected": "Normalizer version is part of the contract; bigname exposes `ENS_NORMALIZER_VERSION` (`bn/crates/domain/src/normalization.rs`)",
+      "domains": [
+        "util",
+        "idx"
+      ],
+      "notApplicable": "ENSIP-15 normalization: ens-normalize's behaviour, tested upstream; ensforge only calls it"
+    },
+    {
+      "id": "L30",
+      "title": "Empty labels `a..eth`, `.eth`, `eth.`",
+      "component": "ENSIP-15 / NameCoder",
+      "expected": "`INVALID_NAME`; NameCoder `encode` → `DNSEncodingFailed`",
+      "domains": [
+        "util"
+      ]
+    },
+    {
+      "id": "L31",
+      "title": "Root `\"\"` and `\".\"`",
+      "component": "ENSIP-1/10",
+      "expected": "namehash = 0x0; DNS-encodes to `0x00`. Name actions reject it (= M:C1)",
+      "domains": [
+        "util"
+      ]
+    },
+    {
+      "id": "L32",
+      "title": "Non-normalized name that exists on-chain (registered by hash, e.g. `Nick.eth` in a subregistry)",
+      "component": "registry",
+      "expected": "Reads by namehash still work. API input is rejected (= M:C8)",
+      "domains": [
+        "name",
+        "primary"
+      ]
+    },
+    {
+      "id": "L33",
+      "title": "Normalization changes the name between the search box and the transaction (e.g. registering `ＡＢＣ`)",
+      "component": "registrar",
+      "expected": "Commit must use the normalized label. Committing the raw label registers a name nobody can type",
+      "domains": [
+        "reg"
+      ],
+      "bug": true
+    },
+    {
+      "id": "L34",
+      "title": "Label with a soft hyphen or mixed case among bulk-renew names",
+      "component": "app",
+      "expected": "Excluded as a look-alike",
+      "domains": [
+        "renew"
+      ],
+      "notApplicable": "ENS app bulk-renew look-alike filter; ensforge does not filter user lists"
+    }
+  ]
+}

@@ -1,0 +1,253 @@
+{
+  "axis": "H",
+  "title": "Name hierarchy",
+  "cases": [
+    {
+      "id": "H01",
+      "title": "Label of exactly 255 bytes",
+      "component": "NameCoder, NameWrapper",
+      "expected": "Encodes and wraps. 256 → `LabelIsTooLong` / `LabelTooLong` / `WrappedLabelTooLargeError`",
+      "domains": [
+        "util",
+        "wrapper",
+        "sub"
+      ]
+    },
+    {
+      "id": "H02",
+      "title": "Label of 64–255 bytes (over the DNS 63-octet limit)",
+      "component": "ENSIP-10",
+      "expected": "Valid in ENS DNS encoding: ENSIP-10 lifts the total limit, and the length byte allows 255",
+      "domains": [
+        "util"
+      ]
+    },
+    {
+      "id": "H03",
+      "title": "Label over 255 bytes in a **read**",
+      "component": "UR / ensjs",
+      "expected": "ensjs DNS-encodes it as `[labelhash]` and returns null, no throw. The UR sees a different name, so this works only if the resolver understands hashed labels. Silent wrong answer possible",
+      "domains": [
+        "record",
+        "resolver"
+      ],
+      "bug": true
+    },
+    {
+      "id": "H04",
+      "title": "Label containing a literal `.` (a mainnet name registered by labelhash, e.g. `8436.eth` as one label)",
+      "component": "NameWrapper, ensjs",
+      "expected": "Must be encoded as `[labelhash]`, never split. The NameWrapper node must match",
+      "domains": [
+        "util",
+        "wrapper",
+        "idx"
+      ]
+    },
+    {
+      "id": "H05",
+      "title": "Label that is literally `[` + 64 hex + `]` in UTF-8, or that contains a stray `]`",
+      "component": "ensjs",
+      "expected": "Encoded as `[labelhash]` so it cannot be confused with an encoded label",
+      "domains": [
+        "util"
+      ]
+    },
+    {
+      "id": "H06",
+      "title": "Invalid UTF-8 label (`0xff`), literal U+FFFD, leading BOM",
+      "component": "registry, indexer",
+      "expected": "ensjs encodes as `[labelhash]`; BOM kept. bigname renders non-UTF-8 labels in an octal-escape form that is never accepted as input",
+      "domains": [
+        "util",
+        "idx"
+      ]
+    },
+    {
+      "id": "H07",
+      "title": "DNS decode errors: `0x`, missing terminator, label past end, trailing data, `\\x03a.b\\x00`",
+      "component": "NameCoder",
+      "expected": "`DNSDecodingFailed` / `InvalidDnsEncodedNameError`",
+      "domains": [
+        "util",
+        "event"
+      ]
+    },
+    {
+      "id": "H08",
+      "title": "Single-byte labels 1–255, including byte 0xC0+ (looks like a DNS compression pointer)",
+      "component": "ensjs",
+      "expected": "Read as a length, not a pointer",
+      "domains": [
+        "util"
+      ]
+    },
+    {
+      "id": "H09",
+      "title": "`[labelhash]` with uppercase hex, `0x` prefix, or the wrong length",
+      "component": "ensjs, bigname",
+      "expected": "Error (`InvalidEncodedLabelError`; bigname `400`)",
+      "domains": [
+        "util",
+        "idx"
+      ]
+    },
+    {
+      "id": "H10",
+      "title": "`[labelhash]` that a LabelStore or the NameWrapper `names()` can heal (`[4ca9…].eth` → `wrapped.eth`)",
+      "component": "NameWrapper, LabelStore",
+      "expected": "Recovered; an unknown hash stays encoded (= M:C6)",
+      "domains": [
+        "name",
+        "util"
+      ]
+    },
+    {
+      "id": "H11",
+      "title": "`[labelhash]` in a write (subname create, wrap, register)",
+      "component": "NameWrapper / registrar",
+      "expected": "Wrap needs the plaintext label: the app asks for it and checks the hash. Registration rejects it",
+      "domains": [
+        "wrapper",
+        "reg",
+        "sub"
+      ]
+    },
+    {
+      "id": "H12",
+      "title": "Encoded TLD (`[hash-of-eth]`) or encoded `base`",
+      "component": "bigname",
+      "expected": "Namespace inferred from the hash",
+      "domains": [
+        "idx"
+      ]
+    },
+    {
+      "id": "H13",
+      "title": "Name with more than 32 labels",
+      "component": "bigname",
+      "expected": "Alias paths are not walked beyond 32; deep names are otherwise fine (unverified on-chain)",
+      "domains": [
+        "idx",
+        "name"
+      ]
+    },
+    {
+      "id": "H14",
+      "title": "`parent('eth')` = `''`; `eth` as input to name actions",
+      "component": "ENSIP-10 / ensjs",
+      "expected": "TLD actions → `UnsupportedNameTypeError` (ensjs v2 availability on `eth`, `com`, `''`)",
+      "domains": [
+        "name",
+        "reg"
+      ]
+    },
+    {
+      "id": "H15",
+      "title": "`[root]` alone vs `[root].eth`",
+      "component": "ensjs",
+      "expected": "`[root]` alone allowed; with other labels → `RootNameIncludesOtherLabelsError`",
+      "domains": [
+        "util"
+      ]
+    },
+    {
+      "id": "H16",
+      "title": "Reverse name `addr.reverse` built from a checksummed address",
+      "component": "ENSIP-3",
+      "expected": "Lowercase hex, no `0x`",
+      "domains": [
+        "primary"
+      ]
+    },
+    {
+      "id": "H17",
+      "title": "Reverse coin hex with leading zeros `03c.reverse`, 64-digit `3c`, and `0.reverse`",
+      "component": "ENSIP-19 / DefaultReverseResolver",
+      "expected": "`[coinTypeAsHex]` must have NO leading zeros when built. The resolver accepts padded forms when parsing. Builders that pad produce a different node",
+      "domains": [
+        "primary",
+        "util"
+      ],
+      "bug": true
+    },
+    {
+      "id": "H18",
+      "title": "Reverse address that is not 20 bytes (1-byte `0x81`, 33 bytes) and empty `0x`",
+      "component": "ENSIP-19",
+      "expected": "Allowed for non-EVM coins. Empty → `EmptyAddress`",
+      "domains": [
+        "primary"
+      ],
+      "notApplicable": "ensforge reads primary names only for EVM coin types and 20-byte addresses (`INVALID_COIN_TYPE` / `INVALID_ADDRESS`); non-EVM reverse addresses are not exposed"
+    },
+    {
+      "id": "H19",
+      "title": "Malformed reverse names (`zzz.addr.reverse`, `1234.addr.reverse.eth`, `.default.reverse`)",
+      "component": "ENSIP19 lib",
+      "expected": "`parse` → `('0x', 0)`; empty label → `DNSDecodingFailed`",
+      "domains": [
+        "primary",
+        "util"
+      ],
+      "notApplicable": "ensforge never parses reverse names (ENSIP-19 library behaviour); it only builds them (H16, H17)"
+    },
+    {
+      "id": "H20",
+      "title": "`base.eth` vs `x.base.eth`",
+      "component": "bigname",
+      "expected": "`base.eth` is namespace `ens`; `*.base.eth` is `basenames`",
+      "domains": [
+        "idx"
+      ]
+    },
+    {
+      "id": "H21",
+      "title": "DNS 2LD under a multi-label public suffix (`example.co.nz`)",
+      "component": "DNSRegistrar",
+      "expected": "Claimable; the suffix itself is a public suffix",
+      "domains": [
+        "dns"
+      ]
+    },
+    {
+      "id": "H22",
+      "title": "TLD that is not a public suffix, or `.nottld`",
+      "component": "TLDPublicSuffixList, TemporaryDNSRegistrar",
+      "expected": "`TLDNotPublic`; app: \"This TLD is not supported\"",
+      "domains": [
+        "dns"
+      ]
+    },
+    {
+      "id": "H23",
+      "title": "Very long full name (e.g. 10 labels × 63 bytes) through `eth_call` and gateway GET URLs",
+      "component": "UR, gateway",
+      "expected": "Works on-chain. GET URLs may exceed server limits; apps-monorepo falls back from batch to single reads for long URLs",
+      "domains": [
+        "resolver",
+        "batch"
+      ]
+    },
+    {
+      "id": "H24",
+      "title": "4LD and deeper v1 and v2 chains",
+      "component": "registry",
+      "expected": "Each level resolves; v2 needs a registry per level",
+      "domains": [
+        "name",
+        "sub"
+      ]
+    },
+    {
+      "id": "H25",
+      "title": "Virtual subname under a v2 name with no subregistry (`a.bb.test.eth`)",
+      "component": "LibResolution",
+      "expected": "Resolves through the nearest ancestor resolver (wildcard), owner null",
+      "domains": [
+        "resolver",
+        "name"
+      ]
+    }
+  ]
+}
