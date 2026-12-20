@@ -150,6 +150,17 @@ Every repository script is a command of the Effect CLI in `scripts/`: `scripts/c
 
 Load the `effect-conventions` skill before writing or reviewing code.
 
+Write ensforge's own code with Effect, below the Promise boundary as well as in the Effect API. This includes codecs
+and encoders that replace a dependency.
+
+- A pure function that can fail returns `Result.Result<A, E>` with a tagged error from our families. It never
+  throws. A public `…Unsafe` variant may throw, and is built on the `Result` one.
+- Code that reads, waits or loads is an `Effect`. No raw Promises below `src/internal/run.ts`, except the
+  `Effect.tryPromise` that wraps a foreign Promise.
+- `try`/`catch` appears only to wrap a foreign throwing call, through `Result.try` or `Effect.try`.
+- Use Effect's modules before writing your own: `Array`, `Option`, `Predicate`, `Record`, `String`, `BigInt`,
+  `Order`, `Encoding`, and `Schema` for decoding external data.
+
 - Improve code as you go. Split a module that grows past one responsibility, extract a shared concept when it
   has a second use, and rename or restructure what reads badly. Leave each file you touch better than you
   found it.
