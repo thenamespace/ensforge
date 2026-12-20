@@ -84,7 +84,7 @@ const spanOf = Effect.fnUntraced(function*(read: Read.Read<object, unknown, unkn
 describe("Read definitions", () => {
   // Keys are a contract: hydration matches server and browser reads by key, so two reads may never share one.
   it("cover every sdk read, each under its own key", () => {
-    assert.strictEqual(reads.length, 58)
+    assert.strictEqual(reads.length, 59)
     assert.strictEqual(new Set(Arr.map(reads, (read) => read.key)).size, reads.length)
   })
 

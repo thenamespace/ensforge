@@ -30,3 +30,21 @@ export const usePrimaryName = (
   options: PromisePrimaryName.get.Parameters | undefined,
   config?: ReadConfig | undefined
 ): ReadResult<string | null, EnsforgeError.EnsforgeError> => useRead(PrimaryNameReads.get, options, config)
+
+/**
+ * Reads the primary names of many addresses at once, aligned with `addresses`: `null` for an address without one.
+ *
+ * **Details**
+ *
+ * - A write that changes one of the addresses or returned names reads them again.
+ *
+ * @see `PrimaryName.getMany`
+ * @stability stable
+ * @category hooks
+ * @since 1.3.0
+ */
+export const usePrimaryNames = (
+  options: PromisePrimaryName.getMany.Parameters | undefined,
+  config?: ReadConfig | undefined
+): ReadResult<ReadonlyArray<string | null>, EnsforgeError.EnsforgeError> =>
+  useRead(PrimaryNameReads.getMany, options, config)

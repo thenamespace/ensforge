@@ -27,3 +27,21 @@ export const get: Read.Read<PromisePrimaryName.get.Parameters, string | null, En
   key: "PrimaryName.get",
   run: PrimaryName.get
 })
+
+/**
+ * Reads the primary names of many addresses, each verified against its forward address, aligned with the addresses.
+ *
+ * **Details**
+ *
+ * The `Read` of `PrimaryName.getMany` in `@ensforge/sdk/effect`, keyed by its span name,
+ * `"PrimaryName.getMany"`.
+ *
+ * @stability stable
+ * @category constants
+ * @since 1.3.0
+ */
+export const getMany: Read.Read<
+  PromisePrimaryName.getMany.Parameters,
+  ReadonlyArray<string | null>,
+  EnsforgeError.EnsforgeError
+> = Read.make({ key: "PrimaryName.getMany", run: PrimaryName.getMany })

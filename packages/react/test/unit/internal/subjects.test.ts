@@ -23,6 +23,7 @@ describe("subjectsOf", () => {
       [undefined, undefined, [], []],
       // A primary name, a name's owner, an account's names: what a value mentions counts too.
       [{ address: alice }, "Alice.eth", ["alice.eth"], [alice.toLowerCase()]],
+      [{ addresses: [alice, bob] }, ["a.eth", null], ["a.eth"], [alice.toLowerCase(), bob.toLowerCase()]],
       [{ name: "a.eth" }, { owner: bob }, ["a.eth"], [bob.toLowerCase()]],
       [{ address: alice }, { items: [{ name: "b.eth" }, { name: "c.eth" }] }, ["b.eth", "c.eth"], [alice.toLowerCase()]]
     ] as const

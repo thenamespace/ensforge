@@ -32,6 +32,7 @@ export interface Subjects {
 const nameFields = ["name", "names", "parent"] as const
 const addressFields = [
   "address",
+  "addresses",
   "account",
   "owner",
   "newOwner",
