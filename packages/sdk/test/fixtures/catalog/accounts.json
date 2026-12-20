@@ -99,6 +99,15 @@
       "domains": [
         "plan"
       ]
+    },
+    {
+      "id": "A11",
+      "title": "Wallet speeds up a step's transaction, then the plan resumes",
+      "component": "app",
+      "expected": "The replacement confirms the step; resume does not send it again",
+      "domains": [
+        "plan"
+      ]
     }
   ]
 }

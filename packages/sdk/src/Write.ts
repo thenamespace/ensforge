@@ -589,8 +589,15 @@ export function estimateGas(
  * Continues a send that was interrupted, from its saved progress or its plan id: confirms the steps it submitted and
  * sends the rest.
  *
+ * **Details**
+ *
+ * - A transaction the wallet sped up while ensforge waited for it is saved under its replacement's hash, so resuming
+ *   confirms the step instead of sending it again.
+ *
  * **Gotchas**
  *
+ * - A transaction sped up while no send was waiting for it is unknown under its saved hash, and its step is sent
+ *   again: record the replacement with `Write.reconcile` first.
  * - A plan a route sent resumes only with the same route: without `via` it fails with `PlanError`
  *   `PlanRouteRequired`.
  *

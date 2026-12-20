@@ -5,8 +5,11 @@ import { Ensforge, Subname, Write } from "@ensforge/sdk/effect"
 import { Devnet } from "devnet/effect"
 import type { DevnetWalletOptions } from "devnet/viem"
 import { DevnetTest } from "devnet/vitest/effect"
+import * as Deferred from "effect/Deferred"
 import * as Effect from "effect/Effect"
-import { encodeFunctionData, http, namehash } from "viem"
+import * as Exit from "effect/Exit"
+import * as Fiber from "effect/Fiber"
+import { encodeFunctionData, type Hex, hexToBigInt, hexToNumber, http, namehash } from "viem"
 
 import { accounts } from "../../devnet/accounts.ts"
 import { toDeployment } from "../../devnet/deployment.ts"
@@ -217,4 +220,63 @@ DevnetTest.layer(Mainnet, { isolate: true })("Write modes on the Mainnet devnet"
       }),
     { meta: { cases: ["A10"] } }
   )
+
+  // viem follows a replaced transaction to its replacement's receipt, which a cancellation gives a success status.
+  it.effect("fails a step whose transaction the wallet cancelled, though the cancellation landed", () =>
+    Effect.gen(function*() {
+      const l1 = yield* Devnet.chain(Mainnet, "l1")
+      // The pending transaction as the write's receipt wait first reads it: only then can it see a replacement.
+      const seen = yield* Deferred.make<{ readonly nonce: Hex; readonly maxFeePerGas: Hex }>()
+      const layer = Ensforge.layer({
+        chain: l1.chain,
+        transports: {
+          [l1.chainId]: http(l1.rpcUrl, {
+            onFetchResponse: async (response) => {
+              const { result } = await response.clone().json() as {
+                readonly result?: {
+                  readonly blockNumber?: Hex | null
+                  readonly nonce?: Hex
+                  readonly maxFeePerGas?: Hex
+                }
+              }
+              if (result?.blockNumber === null && result.nonce !== undefined && result.maxFeePerGas !== undefined) {
+                Deferred.doneUnsafe(seen, Exit.succeed({ nonce: result.nonce, maxFeePerGas: result.maxFeePerGas }))
+              }
+            }
+          })
+        },
+        deployment: toDeployment(l1),
+        account: accounts.alice,
+        storage: Plan.memoryStorage(),
+        publicRpc: false
+      })
+      const setName = Write.fromCalls({
+        operation: "Test.setName",
+        calls: [{
+          to: l1.ensV1.reverseRegistrar.address,
+          data: encodeFunctionData({ abi: Abis.v1.reverseRegistrar, functionName: "setName", args: ["a.eth"] })
+        }]
+      })
+
+      const error = yield* Effect.gen(function*() {
+        yield* l1.use((client) => client.setAutomine(false))
+        const fiber = yield* Effect.forkChild(Effect.flip(Write.send(setName).pipe(Effect.provide(layer))))
+        const pending = yield* Deferred.await(seen)
+        yield* l1.use((client) =>
+          client.sendTransaction({
+            account: accounts.alice,
+            to: accounts.alice.address,
+            value: 0n,
+            nonce: hexToNumber(pending.nonce),
+            maxFeePerGas: hexToBigInt(pending.maxFeePerGas) * 2n,
+            maxPriorityFeePerGas: hexToBigInt(pending.maxFeePerGas)
+          })
+        )
+        yield* l1.mine()
+
+        return yield* Fiber.join(fiber)
+      }).pipe(Effect.ensuring(Effect.ignore(l1.use((client) => client.setAutomine(true)))))
+
+      assert.deepInclude(error.reason, { _tag: "TransactionReplaced", replacedBy: "cancelled" })
+    }))
 })

@@ -156,6 +156,40 @@ export class TransactionReverted
 }
 
 /**
+ * The wallet replaced a transaction with another of the same nonce that runs something else: cancelled it, or sent
+ * other calls. The replaced calls never ran.
+ *
+ * **Details**
+ *
+ * Code `TRANSACTION_REPLACED`. `hash` is the transaction that was sent, `replacement` the one that took its nonce,
+ * and `replacedBy` says how they differ. A replacement that only changed the fees (a speed-up) is no failure: the
+ * write goes on with it. Retrying sends the calls again.
+ *
+ * @stability stable
+ * @category errors
+ * @since 1.3.0
+ */
+export class TransactionReplaced extends Data.TaggedError("TransactionReplaced")<
+  EnsforgeError.ReasonFields & {
+    readonly hash: Hex
+    readonly replacement: Hex
+    readonly replacedBy: "cancelled" | "replaced"
+  }
+> {
+  readonly code = "TRANSACTION_REPLACED"
+  readonly isRetryable: boolean = true
+  readonly hint: string = "The transaction was cancelled or replaced in the wallet; send the write again."
+  override get message(): string {
+    return internal.withDetail(
+      this.replacedBy === "cancelled"
+        ? "The transaction was cancelled before it ran"
+        : "The transaction was replaced by another one before it ran",
+      this.detail
+    )
+  }
+}
+
+/**
  * An EIP-5792 bundle the wallet did not send atomically stopped part way: some of its calls landed, the rest did not.
  *
  * **Details**
@@ -234,6 +268,7 @@ export type Reason =
   | LogRangeTooLarge
   | ContractReverted
   | TransactionReverted
+  | TransactionReplaced
   | BundlePartiallyLanded
   | ReceiptTimeout
   | NonceConflict

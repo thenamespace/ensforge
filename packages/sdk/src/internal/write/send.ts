@@ -76,7 +76,8 @@ export interface Sent {
  * - A step's preconditions are read right before it is sent; one that changed since planning fails `PlanStale`.
  * - Off-chain steps (ERC-7884) are signed and POSTed to the resolver's gateway; they have no transactions.
  * - Resuming (`resumed`), a step submitted before is confirmed instead of sent again, unless its transactions
- *   vanished, its bundle failed, or its route reports it failed before landing.
+ *   vanished, its bundle failed, or its route reports it failed before landing. A transaction that landed as a
+ *   speed-up is saved under its replacement's hash, since the node forgets the original.
  * - Saving progress is best effort: storage that is unavailable must not stop a write.
  * - Afterwards, sent or not, the client forgets where the names the plan touches live.
  *
@@ -212,7 +213,20 @@ export const sendPlan = Effect.fnUntraced(
       const { steps, hashes: last } = previous
       const confirmed = yield* receiptsOf(transport, last, confirmations)
       receipts.push(...confirmed)
-      for (const step of steps) yield* emit({ step, status: "confirmed", hashes: last })
+      // A sped-up transaction lands under its replacement's hash, and the node forgets the original: saving the
+      // replacement lets a resume find the step landed instead of sending it again.
+      const landedAs = new Map(Arr.zip(last, confirmed.map((receipt) => receipt.transactionHash)))
+      const relabel = (sent: ReadonlyArray<Hex>) => sent.map((hash) => landedAs.get(hash) ?? hash)
+      if (last.some((hash) => landedAs.get(hash) !== hash)) {
+        hashes.splice(0, hashes.length, ...relabel(hashes))
+        yield* save({
+          submitted: {
+            ...progress.submitted,
+            ...Object.fromEntries(steps.map((step) => [step.id, relabel(progress.submitted[step.id] ?? last)]))
+          }
+        })
+      }
+      for (const step of steps) yield* emit({ step, status: "confirmed", hashes: relabel(last) })
       previous = undefined
 
       return confirmed.at(-1)

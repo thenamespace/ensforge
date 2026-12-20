@@ -1,6 +1,6 @@
 import * as Duration from "effect/Duration"
 import * as Effect from "effect/Effect"
-import type { Hex, TransactionReceipt } from "viem"
+import type { Hex, ReplacementReason, TransactionReceipt } from "viem"
 import {
   estimateGas,
   getCallsStatus,
@@ -62,7 +62,9 @@ export const capabilitiesOf = (
   )
 
 /**
- * Waits for the receipts of `hashes`, in order. A reverted one fails as `TransactionReverted`.
+ * Waits for the receipts of `hashes`, in order. A reverted one fails as `TransactionReverted`. viem follows a
+ * transaction the wallet replaced to its replacement's receipt: a speed-up stands in for it, but a cancellation or
+ * another call never ran the step, and fails as `TransactionReplaced` whatever its receipt says.
  *
  * @internal
  */
@@ -73,12 +75,22 @@ export const receiptsOf = Effect.fnUntraced(function*(
 ): Effect.fn.Return<ReadonlyArray<TransactionReceipt>, EnsforgeError.EnsforgeError> {
   const receipts: Array<TransactionReceipt> = []
   for (const hash of hashes) {
+    let replacedBy: ReplacementReason | undefined
     const receipt = yield* tryRpc(transport, () =>
       waitForTransactionReceipt(transport.client, {
         hash,
         confirmations: Math.max(1, confirmations),
+        onReplaced: (replacement) => {
+          replacedBy = replacement.reason
+        },
         ...(transport.timeout === undefined ? {} : { timeout: transport.timeout })
       }))
+    if (replacedBy === "cancelled" || replacedBy === "replaced") {
+      return yield* new ChainError.ChainError({
+        reason: new ChainError.TransactionReplaced({ hash, replacement: receipt.transactionHash, replacedBy }),
+        ...transport.context
+      })
+    }
     if (receipt.status === "reverted") {
       return yield* new ChainError.ChainError({
         reason: new ChainError.TransactionReverted({ hash }),
@@ -94,7 +106,7 @@ export const receiptsOf = Effect.fnUntraced(function*(
 /**
  * Sends calls as one transaction each, in order, each after the previous one's receipt: a call may depend on the one
  * before (a payment after its approval), and wallets estimate gas against mined state. `onSent` sees the hashes
- * after each submission, to save them.
+ * after each submission, to save them: a sped-up one under the hash that landed.
  *
  * @internal
  */
@@ -112,7 +124,12 @@ export const sendSequential = Effect.fnUntraced(function*(
   const receipts: Array<TransactionReceipt> = []
   for (const { to, data, value } of calls) {
     const last = hashes.at(-1)
-    if (last !== undefined) receipts.push(...(yield* receiptsOf(transport, [last], 1)))
+    if (last !== undefined) {
+      const confirmed = yield* receiptsOf(transport, [last], 1)
+      receipts.push(...confirmed)
+      // A speed-up landed under another hash: `onSent` saves that one, the hash the node still knows.
+      hashes.splice(-1, 1, ...confirmed.map((receipt) => receipt.transactionHash))
+    }
 
     const limit = gas ?? withHeadroom(
       yield* tryRpc(transport, () => estimateGas(transport.client, { account: signer.address, to, data, value }), {
