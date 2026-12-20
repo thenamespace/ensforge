@@ -119,23 +119,24 @@ const proofNotVerified = gatewayAnswerInvalid("the proof of the L2 state did not
 
 // The Universal Resolver and the ENSv1 bridge name the DNS-encoded name they found no usable resolver for, which
 // need not be the name read: a primary name's forward check reads another.
-const resolverNotFound: Mapper = (args, where) => {
+const revertedName = (args: ReadonlyArray<unknown>): string | undefined => {
   const packet = hexAt(args, 0)
-  let ensName: string | undefined
-  if (packet !== undefined) {
-    const bytes = hexToBytes(packet)
-    const labels: Array<string> = []
-    let offset = 0
-    while (offset < bytes.length && bytes[offset] !== 0) {
-      const length = bytes[offset] ?? 0
-      labels.push(new TextDecoder().decode(bytes.slice(offset + 1, offset + 1 + length)))
-      offset += length + 1
-    }
-    ensName = labels.length === 0 ? undefined : labels.join(".")
+  if (packet === undefined) return undefined
+
+  const bytes = hexToBytes(packet)
+  const labels: Array<string> = []
+  let offset = 0
+  while (offset < bytes.length && bytes[offset] !== 0) {
+    const length = bytes[offset] ?? 0
+    labels.push(new TextDecoder().decode(bytes.slice(offset + 1, offset + 1 + length)))
+    offset += length + 1
   }
 
-  return resolver(new ResolverError.ResolverNotFound({ ensName, cause: where.cause }))
+  return labels.length === 0 ? undefined : labels.join(".")
 }
+
+const resolverNotFound: Mapper = (args, where) =>
+  resolver(new ResolverError.ResolverNotFound({ ensName: revertedName(args), cause: where.cause }))
 
 // ERC-5559 and ERC-7884: where a resolver that does not store records on this chain sends writes.
 const elsewhereOnChain: Mapper = (args, where) => {
@@ -349,7 +350,9 @@ export const revertMap: { readonly [errorName: string]: Mapper } = {
     const address = args[1]
 
     return Predicate.isString(address) && isAddress(address, { strict: false })
-      ? resolver(new ResolverError.ResolverNotDeployed({ resolver: address, cause: where.cause }))
+      ? resolver(
+        new ResolverError.ResolverNotDeployed({ resolver: address, ensName: revertedName(args), cause: where.cause })
+      )
       : resolverNotFound(args, where)
   },
   // The ENSv1 bridge (ENSV1Resolver) finds no usable ENSv1 resolver for the name.

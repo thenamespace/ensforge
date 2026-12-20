@@ -1,8 +1,8 @@
 import { assert, describe, it } from "@effect/vitest"
-import { Ensforge, Name, Records, Resolver } from "@ensforge/sdk"
+import { Ensforge, Name, PrimaryName, Records, Resolver } from "@ensforge/sdk"
 import * as Effects from "@ensforge/sdk/effect"
 import * as Effect from "effect/Effect"
-import { http } from "viem"
+import { http, zeroAddress } from "viem"
 import { mainnet } from "viem/chains"
 
 // A transport that counts requests; nothing listens on the port, so a sent request would fail.
@@ -20,6 +20,8 @@ const promiseReads: ReadonlyArray<readonly [string, () => Promise<unknown>]> = [
   ["Name.get", () => Name.get(ens, { name: invalid })],
   ["Name.getLocation", () => Name.getLocation(ens, { name: invalid })],
   ["Name.getLabel", () => Name.getLabel(ens, { labelhash: "0x1234" })],
+  ["PrimaryName.get", () => PrimaryName.get(ens, { address: "0x1234" })],
+  ["PrimaryName.get coin", () => PrimaryName.get(ens, { address: zeroAddress, coin: "btc" })],
   ["Records.get", () => Records.get(ens, { name: invalid, texts: ["url"] })],
   ["Records.getAddress", () => Records.getAddress(ens, { name: invalid })],
   ["Records.getAddress coin", () => Records.getAddress(ens, { name: "nick.eth", coin: "not-a-coin" })],
@@ -36,6 +38,8 @@ const effectReads: ReadonlyArray<
   Effects.Name.get({ name: invalid }),
   Effects.Name.getLocation({ name: invalid }),
   Effects.Name.getLabel({ labelhash: "0x1234" }),
+  Effects.PrimaryName.get({ address: "0x1234" }),
+  Effects.PrimaryName.get({ address: zeroAddress, coin: "btc" }),
   Effects.Records.get({ name: invalid, texts: ["url"] }),
   Effects.Records.getAddress({ name: invalid }),
   Effects.Records.getAddress({ name: "nick.eth", coin: "not-a-coin" }),
@@ -48,7 +52,7 @@ const effectReads: ReadonlyArray<
 ]
 
 describe("read inputs", () => {
-  it("rejects an invalid name, coin, labelhash or calldata from every Promise read before sending a request", async () => {
+  it("rejects an invalid name, address, coin, labelhash or calldata from every Promise read before sending a request", async () => {
     requests = 0
 
     const errors = await Promise.all(promiseReads.map(([, read]) => read().then(() => undefined, (error) => error)))

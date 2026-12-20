@@ -49,9 +49,13 @@ export class ResolverNotFound
  * @category errors
  * @since 1.3.0
  */
-export class ResolverNotDeployed
-  extends Data.TaggedError("ResolverNotDeployed")<EnsforgeError.ReasonFields & { readonly resolver: Address }>
-{
+export class ResolverNotDeployed extends Data.TaggedError("ResolverNotDeployed")<
+  EnsforgeError.ReasonFields & {
+    readonly resolver: Address
+    /** The name whose resolver it is, when the revert names it: a primary name's forward check reads another name. */
+    readonly ensName?: string | undefined
+  }
+> {
   readonly code = "RESOLVER_NOT_DEPLOYED"
   readonly isRetryable: boolean = false
   readonly hint: string = "Deploy the resolver first, or set another one."

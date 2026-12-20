@@ -96,6 +96,12 @@ export * as PlanError from "./PlanError.ts"
  * @stability stable
  * @since 1.3.0
  */
+export * as PrimaryName from "./PrimaryName.ts"
+
+/**
+ * @stability stable
+ * @since 1.3.0
+ */
 export * as Records from "./Records.ts"
 
 /**
