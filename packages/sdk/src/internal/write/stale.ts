@@ -2,6 +2,7 @@ import * as Abis from "@ensforge/contracts/Abis"
 import * as Arr from "effect/Array"
 import * as Effect from "effect/Effect"
 import * as Option from "effect/Option"
+import * as Result from "effect/Result"
 import { decodeFunctionData } from "viem"
 
 import type * as EnsforgeError from "../../EnsforgeError.ts"
@@ -21,19 +22,21 @@ export const staleTransfer = (
 ): Effect.Effect<Option.Option<EnsforgeError.EnsforgeError>> => {
   if (revert.errorName !== "ERC1155InsufficientBalance") return Effect.succeed(Option.none())
 
-  const transfers = Arr.getSomes(plan.calls.map((call) => {
-    try {
-      const decoded = decodeFunctionData({ abi: Abis.v2.permissionedRegistry, data: call.data })
-      if (decoded.functionName === "safeTransferFrom") {
-        return Option.some({ registry: call.to, tokenId: decoded.args[2] })
-      }
-      if (decoded.functionName === "unsafeTransfer") return Option.some({ registry: call.to, tokenId: decoded.args[1] })
+  const transfers = Arr.getSomes(plan.calls.map((call) =>
+    Option.flatMap(
+      Result.getSuccess(Result.try(() => decodeFunctionData({ abi: Abis.v2.permissionedRegistry, data: call.data }))),
+      (decoded) => {
+        if (decoded.functionName === "safeTransferFrom") {
+          return Option.some({ registry: call.to, tokenId: decoded.args[2] })
+        }
+        if (decoded.functionName === "unsafeTransfer") {
+          return Option.some({ registry: call.to, tokenId: decoded.args[1] })
+        }
 
-      return Option.none()
-    } catch {
-      return Option.none()
-    }
-  }))
+        return Option.none()
+      }
+    )
+  ))
 
   return Effect.findFirst(transfers, ({ registry, tokenId }) =>
     readContractOrUndefined(reader, {

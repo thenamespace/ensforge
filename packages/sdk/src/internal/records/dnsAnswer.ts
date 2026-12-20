@@ -1,4 +1,5 @@
 import * as Abis from "@ensforge/contracts/Abis"
+import * as Result from "effect/Result"
 import {
   type Abi,
   decodeErrorResult,
@@ -26,38 +27,28 @@ import {
 export const encodeDnsAnswer = (call: Hex, answer: Hex): Hex => {
   if (answer === "0x") return answer
 
-  let decoded: { readonly functionName: string; readonly args: ReadonlyArray<unknown> | undefined }
-  try {
-    decoded = decodeFunctionData({ abi: profiles, data: call })
-  } catch {
-    return answer
-  }
+  const decodedCall = Result.try((): {
+    readonly functionName: string
+    readonly args: ReadonlyArray<unknown> | undefined
+  } => decodeFunctionData({ abi: profiles, data: call }))
+  if (Result.isFailure(decodedCall)) return answer
 
-  try {
+  const { functionName, args } = decodedCall.success
+  // The profile's result, or a known revert: kept as it is. Anything else is the raw value.
+  const encoded = Result.isSuccess(Result.try(() =>
     decodeFunctionResult({
       abi: profiles,
-      functionName: decoded.functionName,
-      args: [...decoded.args ?? []],
+      functionName,
+      args: [...args ?? []],
       data: answer
     })
+  )) || Result.isSuccess(Result.try(() => decodeErrorResult({ abi: Abis.shared.errors, data: answer })))
+  if (encoded) return answer
 
-    return answer
-  } catch {
-    // Not the profile's result: revert data or the raw value.
-  }
-
-  try {
-    decodeErrorResult({ abi: Abis.shared.errors, data: answer })
-
-    return answer
-  } catch {
-    // Not a known error: the raw value.
-  }
-
-  if (decoded.functionName === "text") {
+  if (functionName === "text") {
     return encodeFunctionResult({ abi: Abis.shared.textResolver, functionName: "text", result: hexToString(answer) })
   }
-  if (decoded.args?.length === 1) {
+  if (args?.length === 1) {
     return size(answer) === 20
       ? encodeFunctionResult({ abi: Abis.shared.addrResolver, functionName: "addr", result: getAddress(answer) })
       : answer

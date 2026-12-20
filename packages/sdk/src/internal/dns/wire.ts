@@ -1,6 +1,9 @@
 import * as Arr from "effect/Array"
+import * as Result from "effect/Result"
 import * as Str from "effect/String"
 import { bytesToString, type Hex, hexToBytes } from "viem"
+
+import * as GatewayError from "../../GatewayError.ts"
 
 /**
  * The DNS record types ensforge reads.
@@ -32,28 +35,30 @@ export interface SignedSet {
   readonly records: ReadonlyArray<ResourceRecord>
 }
 
-const malformed = () => new Error("Malformed DNS wire data.")
+// The URL is the gateway's, so the caller adds it.
+const malformed = (): Result.Result<never, GatewayError.GatewayResponseInvalid> =>
+  Result.fail(new GatewayError.GatewayResponseInvalid({ detail: "malformed DNS wire data" }))
 
-const uint16 = (bytes: Uint8Array, offset: number): number => {
-  if (offset + 2 > bytes.length) throw malformed()
+const uint16 = (bytes: Uint8Array, offset: number): Result.Result<number, GatewayError.GatewayResponseInvalid> =>
+  offset + 2 > bytes.length ? malformed() : Result.succeed(((bytes[offset] ?? 0) << 8) | (bytes[offset + 1] ?? 0))
 
-  return ((bytes[offset] ?? 0) << 8) | (bytes[offset + 1] ?? 0)
-}
-
-const uint32 = (bytes: Uint8Array, offset: number): number =>
-  uint16(bytes, offset) * 0x10000 + uint16(bytes, offset + 2)
+const uint32 = (bytes: Uint8Array, offset: number): Result.Result<number, GatewayError.GatewayResponseInvalid> =>
+  Result.flatMap(uint16(bytes, offset), (high) => Result.map(uint16(bytes, offset + 2), (low) => high * 0x10000 + low))
 
 // Signed RRSets are canonical (RFC 4034 §6.2), so their names are never compressed.
-const readName = (bytes: Uint8Array, start: number): readonly [string, number] => {
+const readName = (
+  bytes: Uint8Array,
+  start: number
+): Result.Result<readonly [string, number], GatewayError.GatewayResponseInvalid> => {
   const labels: Array<string> = []
   let offset = start
   for (;;) {
     const length = bytes[offset]
-    if (length === undefined || length > 63) throw malformed()
+    if (length === undefined || length > 63) return malformed()
 
     offset += 1
-    if (length === 0) return [Arr.join(labels, "."), offset]
-    if (offset + length > bytes.length) throw malformed()
+    if (length === 0) return Result.succeed([Arr.join(labels, "."), offset])
+    if (offset + length > bytes.length) return malformed()
 
     labels.push(Str.toLowerCase(bytesToString(bytes.subarray(offset, offset + length))))
     offset += length
@@ -62,51 +67,54 @@ const readName = (bytes: Uint8Array, start: number): readonly [string, number] =
 
 /**
  * Parses the `rrset` of a signed RRSet, as `DNSSECImpl.verifyRRSet` takes it: the RRSIG header without its signature,
- * then the records it signs. Throws on malformed data.
+ * then the records it signs. Fails with `GatewayResponseInvalid` on malformed data.
  *
  * @internal
  */
-export const parseSignedSet = (rrset: Hex): SignedSet => {
-  const bytes = hexToBytes(rrset)
-  // RRSIG RDATA: type covered (2), algorithm (1), labels (1), original TTL (4), expiration (4), inception (4), key
-  // tag (2), then the signer's name.
-  const typeCovered = uint16(bytes, 0)
-  const expiration = uint32(bytes, 8)
-  const inception = uint32(bytes, 12)
-  let [, offset] = readName(bytes, 18)
+export const parseSignedSet = (rrset: Hex): Result.Result<SignedSet, GatewayError.GatewayResponseInvalid> =>
+  Result.gen(function*() {
+    const bytes = hexToBytes(rrset)
+    // RRSIG RDATA: type covered (2), algorithm (1), labels (1), original TTL (4), expiration (4), inception (4), key
+    // tag (2), then the signer's name.
+    const typeCovered = yield* uint16(bytes, 0)
+    const expiration = yield* uint32(bytes, 8)
+    const inception = yield* uint32(bytes, 12)
+    let [, offset] = yield* readName(bytes, 18)
 
-  const records: Array<ResourceRecord> = []
-  while (offset < bytes.length) {
-    const [name, end] = readName(bytes, offset)
-    // TYPE (2), CLASS (2), TTL (4), then RDLENGTH (2) and the data.
-    const type = uint16(bytes, end)
-    const length = uint16(bytes, end + 8)
-    const dataStart = end + 10
-    if (dataStart + length > bytes.length) throw malformed()
+    const records: Array<ResourceRecord> = []
+    while (offset < bytes.length) {
+      const [name, end] = yield* readName(bytes, offset)
+      // TYPE (2), CLASS (2), TTL (4), then RDLENGTH (2) and the data.
+      const type = yield* uint16(bytes, end)
+      const length = yield* uint16(bytes, end + 8)
+      const dataStart = end + 10
+      if (dataStart + length > bytes.length) return yield* malformed()
 
-    records.push({ name, type, data: bytes.subarray(dataStart, dataStart + length) })
-    offset = dataStart + length
-  }
+      records.push({ name, type, data: bytes.subarray(dataStart, dataStart + length) })
+      offset = dataStart + length
+    }
 
-  return { typeCovered, expiration, inception, records }
-}
+    return { typeCovered, expiration, inception, records }
+  })
 
 /**
  * The character-strings of a TXT record's data (RFC 1035 §3.3.14): DNS splits a value over 255 bytes into several.
- * Throws on malformed data.
+ * Fails with `GatewayResponseInvalid` on malformed data.
  *
  * @internal
  */
-export const txtStrings = (data: Uint8Array): ReadonlyArray<string> => {
+export const txtStrings = (
+  data: Uint8Array
+): Result.Result<ReadonlyArray<string>, GatewayError.GatewayResponseInvalid> => {
   const strings: Array<string> = []
   let offset = 0
   while (offset < data.length) {
     const length = data[offset] ?? 0
-    if (offset + 1 + length > data.length) throw malformed()
+    if (offset + 1 + length > data.length) return malformed()
 
     strings.push(bytesToString(data.subarray(offset + 1, offset + 1 + length)))
     offset += 1 + length
   }
 
-  return strings
+  return Result.succeed(strings)
 }

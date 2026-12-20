@@ -30,14 +30,13 @@ const unverified = (reader: Reader.Reader, address: Address, coinType: bigint) =
     reader,
     parts,
     encodeFunctionData({ abi: Abis.shared.nameResolver, functionName: "name", args: [parts.node] })
-  ).pipe(Effect.map(({ data }) => {
+  ).pipe(Effect.map(({ data }) =>
     // A resolver may answer with anything: an answer that does not decode is no name.
-    try {
-      return decodeFunctionResult({ abi: Abis.shared.nameResolver, functionName: "name", data })
-    } catch {
-      return ""
-    }
-  }))
+    Result.getOrElse(
+      Result.try(() => decodeFunctionResult({ abi: Abis.shared.nameResolver, functionName: "name", data })),
+      () => ""
+    )
+  ))
 }
 
 // ENSIP-19 reverse resolution through the Universal Resolver, which checks that the name resolves back.

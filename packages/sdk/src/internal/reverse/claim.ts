@@ -1,4 +1,5 @@
 import * as Abis from "@ensforge/contracts/Abis"
+import * as Arr from "effect/Array"
 import * as Effect from "effect/Effect"
 import * as Result from "effect/Result"
 import * as Str from "effect/String"
@@ -46,30 +47,33 @@ const selectorOf = (name: "setNameForAddrWithSignature" | "setNameForOwnableWith
  *
  * @internal
  */
-export const claimMessage = (claim: PrimaryName.signClaim.Claim): Hex => {
-  const coinTypes = claim.chainIds.map((chainId) => Result.getOrThrow(Coin.fromChainId(chainId)))
-  const expiry = BigInt(claim.expiry)
+export const claimMessage = (
+  claim: PrimaryName.signClaim.Claim,
+  context?: EnsforgeError.Context
+): Result.Result<Hex, InputError.InputError> =>
+  Result.map(Result.all(Arr.map(claim.chainIds, (chainId) => Coin.fromChainId(chainId, context))), (coinTypes) => {
+    const expiry = BigInt(claim.expiry)
 
-  return keccak256(
-    claim.owner === undefined
-      ? encodePacked(
-        ["address", "bytes4", "address", "uint256", "string", "uint256[]"],
-        [claim.registrar, selectorOf("setNameForAddrWithSignature"), claim.address, expiry, claim.name, coinTypes]
-      )
-      : encodePacked(
-        ["address", "bytes4", "address", "address", "uint256", "string", "uint256[]"],
-        [
-          claim.registrar,
-          selectorOf("setNameForOwnableWithSignature"),
-          claim.address,
-          claim.owner,
-          expiry,
-          claim.name,
-          coinTypes
-        ]
-      )
-  )
-}
+    return keccak256(
+      claim.owner === undefined
+        ? encodePacked(
+          ["address", "bytes4", "address", "uint256", "string", "uint256[]"],
+          [claim.registrar, selectorOf("setNameForAddrWithSignature"), claim.address, expiry, claim.name, coinTypes]
+        )
+        : encodePacked(
+          ["address", "bytes4", "address", "address", "uint256", "string", "uint256[]"],
+          [
+            claim.registrar,
+            selectorOf("setNameForOwnableWithSignature"),
+            claim.address,
+            claim.owner,
+            expiry,
+            claim.name,
+            coinTypes
+          ]
+        )
+    )
+  })
 
 /**
  * Checks a claim's input before anything is read: chains in ascending order, each an L2 with a reverse registrar, all
@@ -170,8 +174,9 @@ export const signClaim = Effect.fn("PrimaryName.signClaim")(function*(
     chainIds: [...options.chainIds],
     expiry: Number(now + (options.expiresIn ?? maxExpiresIn))
   }
+  const message = yield* Effect.fromResult(claimMessage(claim, reader.context))
   const signature = yield* Effect.tryPromise({
-    try: () => signMessage(wallet, { account, message: { raw: claimMessage(claim) } }),
+    try: () => signMessage(wallet, { account, message: { raw: message } }),
     catch: (cause) => fromViem(cause, { ...reader.context, account: signer, functionName: "personal_sign" })
   })
 

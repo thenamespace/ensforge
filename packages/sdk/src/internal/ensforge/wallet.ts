@@ -66,7 +66,8 @@ export const walletOn = (
   if (typeof wallet !== "function") return Effect.succeed(wallet === undefined ? undefined : asClient(wallet))
 
   return Effect.tryPromise({
-    try: async () => wallet(chainId),
+    // The function may answer without a Promise.
+    try: () => Promise.resolve(wallet(chainId)),
     catch: (error) => fromViem(error, { chainId })
   }).pipe(Effect.map((current) => current === undefined ? undefined : asClient(current)))
 }

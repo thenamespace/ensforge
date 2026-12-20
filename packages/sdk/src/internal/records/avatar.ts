@@ -42,25 +42,25 @@ const fetchJson = (
   url: string,
   timeout: number,
   context: EnsforgeError.Context
-): Effect.Effect<unknown, GatewayError.GatewayError> =>
-  Effect.tryPromise({
-    // The interruption signal and the timeout both cancel the request.
-    try: async (signal) => {
-      const response = await fetch(url, { signal: AbortSignal.any([signal, AbortSignal.timeout(timeout)]) })
-      if (!response.ok) {
-        throw new GatewayError.GatewayRequestFailed({ url: redactUrl(url), status: response.status })
-      }
+): Effect.Effect<unknown, GatewayError.GatewayError> => {
+  const failed = (reason: GatewayError.Reason) => new GatewayError.GatewayError({ reason, ...context })
+  const invalid = (cause: unknown) => failed(new GatewayError.GatewayResponseInvalid({ url: redactUrl(url), cause }))
 
-      return (await response.json()) as unknown
-    },
-    catch: (cause) =>
-      new GatewayError.GatewayError({
-        reason: cause instanceof GatewayError.GatewayRequestFailed
-          ? cause
-          : new GatewayError.GatewayResponseInvalid({ url: redactUrl(url), cause }),
-        ...context
-      })
-  })
+  return Effect.tryPromise({
+    // The interruption signal and the timeout both cancel the request and its body, so the body is read here.
+    try: (signal) =>
+      fetch(url, { signal: AbortSignal.any([signal, AbortSignal.timeout(timeout)]) }).then((response) =>
+        response.ok ? response.json().then((body: unknown) => ({ response, body })) : { response, body: undefined }
+      ),
+    catch: invalid
+  }).pipe(
+    Effect.flatMap(({ response, body }) =>
+      response.ok
+        ? Effect.succeed(body)
+        : Effect.fail(failed(new GatewayError.GatewayRequestFailed({ url: redactUrl(url), status: response.status })))
+    )
+  )
+}
 
 // The image of NFT metadata: `image`, `image_url`, or an inline SVG in `image_data`.
 const imageOf = (metadata: unknown): string | undefined => {

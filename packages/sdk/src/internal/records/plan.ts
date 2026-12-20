@@ -63,13 +63,7 @@ const ethCoinType = BigInt(60)
 const allAbiContentTypes = BigInt(1 | 2 | 4 | 8)
 
 // A resolver may answer with anything: an answer that does not decode is no record.
-const orNull = <A>(read: () => A): A | null => {
-  try {
-    return read()
-  } catch {
-    return null
-  }
-}
+const orNull = <A>(read: () => A): A | null => Result.getOrNull(Result.try(read))
 
 // Address-record bytes, or `undefined` for an answer that is not ABI-encoded bytes: World's resolver answers
 // `addr(bytes32,uint256)` with a bare address word.

@@ -1,5 +1,6 @@
 import * as Abis from "@ensforge/contracts/Abis"
 import * as Effect from "effect/Effect"
+import * as Result from "effect/Result"
 import { type Address, decodeFunctionResult, encodeFunctionData, type Hex } from "viem"
 
 import type * as EnsforgeError from "../../EnsforgeError.ts"
@@ -42,15 +43,16 @@ export const inheritedResolver = Effect.fnUntraced(function*(
 const servesAddress = (data: Hex | undefined): boolean => {
   if (data === undefined || data === "0x") return false
 
-  try {
-    const encoded = decodeFunctionResult({ abi: Abis.shared.extendedResolver, functionName: "resolve", data })
-    if (encoded === "0x") return false
+  return Result.getOrElse(
+    Result.try(() => {
+      const encoded = decodeFunctionResult({ abi: Abis.shared.extendedResolver, functionName: "resolve", data })
+      if (encoded === "0x") return false
 
-    return nonZero(decodeFunctionResult({ abi: Abis.shared.addrResolver, functionName: "addr", data: encoded })) !==
-      null
-  } catch {
-    return false
-  }
+      return nonZero(decodeFunctionResult({ abi: Abis.shared.addrResolver, functionName: "addr", data: encoded })) !==
+        null
+    }),
+    () => false
+  )
 }
 
 /**

@@ -154,7 +154,7 @@ export const sendOffchainWrite = Effect.fnUntraced(function*(
   if (response.ok) return
 
   // Gateways answer `{ message }` or `{ error }`.
-  const answer: unknown = yield* Effect.promise(() => response.json().catch(() => undefined))
+  const answer: unknown = yield* Effect.tryPromise(() => response.json()).pipe(Effect.orElseSucceed(() => undefined))
   const said = isStruct(answer) ? answer["message"] ?? answer["error"] : undefined
 
   return yield* failed(response.status, Predicate.isString(said) ? `the gateway said: ${said}` : undefined)

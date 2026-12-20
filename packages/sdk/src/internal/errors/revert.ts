@@ -1,5 +1,6 @@
 import * as Abis from "@ensforge/contracts/Abis"
 import * as Predicate from "effect/Predicate"
+import * as Result from "effect/Result"
 import * as Str from "effect/String"
 import { type Abi, type Address, decodeErrorResult, type Hex, isHex } from "viem"
 
@@ -67,14 +68,13 @@ export const revertOf = (error: EnsforgeError.EnsforgeError): Reverted | undefin
 const decode = (revert: Revert): Revert => {
   if (revert.errorName !== undefined || revert.data === undefined) return revert
 
-  try {
-    const result = decodeErrorResult({ abi: errorsAbi, data: revert.data })
+  const data = revert.data
+  const decoded = Result.try(() => decodeErrorResult({ abi: errorsAbi, data }))
 
-    return { errorName: result.errorName, args: result.args, data: revert.data }
-  } catch {
-    // Data no ENS contract declares stays raw: `ContractReverted` keeps it for the caller to decode.
-    return revert
-  }
+  // Data no ENS contract declares stays raw: `ContractReverted` keeps it for the caller to decode.
+  return Result.isSuccess(decoded)
+    ? { errorName: decoded.success.errorName, args: decoded.success.args, data }
+    : revert
 }
 
 /**

@@ -33,16 +33,14 @@ export const invalidCoinType = (
   Result.fail(new InputError.InputError({ reason: new InputError.InvalidCoinType({ input }), ...context }))
 
 const invalidAddress = (input: unknown, coinType: bigint, cause: unknown, context?: EnsforgeError.Context) =>
-  Result.fail(
-    new InputError.InputError({
-      reason: new InputError.InvalidAddress({
-        input,
-        detail: Predicate.isError(cause) ? `coin ${coinType}: ${cause.message}` : `coin ${coinType}`,
-        cause
-      }),
-      ...context
-    })
-  )
+  new InputError.InputError({
+    reason: new InputError.InvalidAddress({
+      input,
+      detail: Predicate.isError(cause) ? `coin ${coinType}: ${cause.message}` : `coin ${coinType}`,
+      cause
+    }),
+    ...context
+  })
 
 /**
  * Whether a coin type is an EVM chain: ETH, or ENSIP-11's `0x80000000 | chainId`.
@@ -97,15 +95,14 @@ export const encodeAddress = (
 
     return isAddress(address, { strict: !unchecksummed })
       ? Result.succeed(Str.toLowerCase(address) as Hex)
-      : invalidAddress(address, coinType, undefined, context)
+      : Result.fail(invalidAddress(address, coinType, undefined, context))
   }
   if (coder === undefined) return invalidCoinType(coinType, context)
 
-  try {
-    return Result.succeed(bytesToHex(coder.decode(address)))
-  } catch (cause) {
-    return invalidAddress(address, coinType, cause, context)
-  }
+  return Result.try({
+    try: () => bytesToHex(coder.decode(address)),
+    catch: (cause) => invalidAddress(address, coinType, cause, context)
+  })
 }
 
 /**
@@ -122,16 +119,15 @@ export const decodeAddress = (
   if (data === "0x") return Result.succeed(null)
 
   if (isEvm(coinType)) {
-    if (!isHex(data) || size(data) !== 20) return invalidAddress(data, coinType, undefined, context)
+    if (!isHex(data) || size(data) !== 20) return Result.fail(invalidAddress(data, coinType, undefined, context))
 
     // ENSv1 resolvers delete an ETH address by storing the zero address.
     return Result.succeed(data === zeroAddress ? null : getAddress(data))
   }
   if (coder === undefined) return invalidCoinType(coinType, context)
 
-  try {
-    return Result.succeed(coder.encode(hexToBytes(data)))
-  } catch (cause) {
-    return invalidAddress(data, coinType, cause, context)
-  }
+  return Result.try({
+    try: () => coder.encode(hexToBytes(data)),
+    catch: (cause) => invalidAddress(data, coinType, cause, context)
+  })
 }

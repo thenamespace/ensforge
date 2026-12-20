@@ -1,3 +1,5 @@
+import * as Result from "effect/Result"
+
 // RPC, gateway and indexer URLs often carry an API key in the path (`/v2/<key>`) or the query (`?apikey=`), and
 // errors are logged and sent to error trackers. Errors show URLs only through these functions.
 
@@ -10,13 +12,10 @@ const credentialSegment = /^[\w-]{16,}$/u
  * @internal
  */
 export const redactUrl = (url: string): string => {
-  let parsed: URL
-  try {
-    parsed = new URL(url)
-  } catch {
-    return "<invalid URL>"
-  }
+  const result = Result.try(() => new URL(url))
+  if (Result.isFailure(result)) return "<invalid URL>"
 
+  const parsed = result.success
   const path = parsed.pathname
     .split("/")
     .map((segment) => (credentialSegment.test(segment) ? "***" : segment))

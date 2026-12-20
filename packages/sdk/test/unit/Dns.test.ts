@@ -4,6 +4,7 @@ import { Dns, Ensforge } from "@ensforge/sdk/effect"
 import { offchainResolversOf, ownerOf } from "@ensforge/sdk/internal/dns/txt"
 import { parseSignedSet, txtStrings } from "@ensforge/sdk/internal/dns/wire"
 import * as Effect from "effect/Effect"
+import * as Result from "effect/Result"
 import { http } from "viem"
 import { mainnet } from "viem/chains"
 
@@ -47,9 +48,9 @@ describe("Dns", () => {
       const context = `t[notice]=${"x".repeat(300)} a[60]=${owner}`
       const text = `ENS1 ${resolver} ${context}`
       const [, txt] = txtProof("example.com", [text], 1_700_000_000)
-      const [record] = parseSignedSet(txt!.rrset).records
+      const [record] = Result.getOrThrow(parseSignedSet(txt!.rrset)).records
 
-      const strings = txtStrings(record!.data)
+      const strings = Result.getOrThrow(txtStrings(record!.data))
       const found = offchainResolversOf([strings])
 
       assert.deepStrictEqual(strings.map((string) => string.length), [255, text.length - 255])
@@ -61,8 +62,8 @@ describe("Dns", () => {
     it("reads a signed RRSet's covered type, signature times and records, owner names in lowercase", () => {
       const [rootKeys, txt] = txtProof("Example.COM", ["a=0x00", "b"], 1_700_000_000)
 
-      const keys = parseSignedSet(rootKeys!.rrset)
-      const signed = parseSignedSet(txt!.rrset)
+      const keys = Result.getOrThrow(parseSignedSet(rootKeys!.rrset))
+      const signed = Result.getOrThrow(parseSignedSet(txt!.rrset))
 
       assert.deepStrictEqual([keys.typeCovered, keys.records.length], [48, 3])
       assert.deepStrictEqual(
@@ -70,16 +71,19 @@ describe("Dns", () => {
         [16, 1_700_000_000, 1_700_000_000 + 28 * 86_400]
       )
       assert.deepStrictEqual(
-        signed.records.map((record) => [record.name, record.type, txtStrings(record.data)]),
+        signed.records.map((record) => [record.name, record.type, Result.getOrThrow(txtStrings(record.data))]),
         [["example.com", 16, ["a=0x00"]], ["example.com", 16, ["b"]]]
       )
     })
 
-    it("throws on truncated data", () => {
+    it("fails with GatewayResponseInvalid on truncated data", () => {
       const [, txt] = txtProof("example.com", ["a=0x00"], 1_700_000_000)
 
-      assert.throws(() => parseSignedSet(txt!.rrset.slice(0, -4) as `0x${string}`))
-      assert.throws(() => txtStrings(new Uint8Array([5, 0x61])))
+      const signed = parseSignedSet(txt!.rrset.slice(0, -4) as `0x${string}`)
+      const strings = txtStrings(new Uint8Array([5, 0x61]))
+
+      assert.isTrue(Result.isFailure(signed) && signed.failure._tag === "GatewayResponseInvalid")
+      assert.isTrue(Result.isFailure(strings) && strings.failure._tag === "GatewayResponseInvalid")
     })
   })
 

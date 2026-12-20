@@ -46,25 +46,26 @@ export const normalize = (
 ): Result.Result<string, InputError.InputError> => {
   if (name === "") return Result.succeed("")
 
-  const parts: Array<string> = []
-  let run: Array<string> = []
-  try {
-    for (const label of Str.split(".")(name)) {
-      if (!encodedLabel.test(label)) {
-        run.push(label)
-        continue
+  return Result.try({
+    try: () => {
+      const parts: Array<string> = []
+      let run: Array<string> = []
+      for (const label of Str.split(".")(name)) {
+        if (!encodedLabel.test(label)) {
+          run.push(label)
+          continue
+        }
+
+        if (run.length > 0) parts.push(viemNormalize(Arr.join(run, ".")))
+        run = []
+        parts.push(label)
       }
-
       if (run.length > 0) parts.push(viemNormalize(Arr.join(run, ".")))
-      run = []
-      parts.push(label)
-    }
-    if (run.length > 0) parts.push(viemNormalize(Arr.join(run, ".")))
-  } catch (cause) {
-    return Result.fail(invalidName(name, { cause }, context))
-  }
 
-  return Result.succeed(Arr.join(parts, "."))
+      return Arr.join(parts, ".")
+    },
+    catch: (cause) => invalidName(name, { cause }, context)
+  })
 }
 
 /**

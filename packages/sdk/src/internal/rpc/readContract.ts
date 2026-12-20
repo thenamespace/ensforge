@@ -141,9 +141,9 @@ export const call = (
         data: options.data,
         requestOptions: { signal },
         ...blockOf(reader)
-      }).then((result) => result.data),
+      }),
     catch: (cause) => new ReadFailure({ cause })
-  })
+  }).pipe(Effect.map((result) => result.data))
 
 /**
  * The timestamp of the block a read runs at, so expiry and grace follow chain time. With Multicall3 it joins the
@@ -158,7 +158,7 @@ export const blockTimestamp = (reader: Reader): Effect.Effect<bigint, EnsforgeEr
   }
 
   return Effect.tryPromise({
-    try: () => getBlock(reader.client, blockOf(reader)).then((block) => block.timestamp),
+    try: () => getBlock(reader.client, blockOf(reader)),
     catch: (cause) => fromViem(cause, { ...reader.context, functionName: "eth_getBlockByNumber" })
-  })
+  }).pipe(Effect.map((block) => block.timestamp))
 }

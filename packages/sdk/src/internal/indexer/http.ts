@@ -121,9 +121,12 @@ const attempt = (config: HttpConfig, request: HttpRequest, url: string, body: st
     delay: -1
   })
 
+  // Network failures (DNS, resets, CORS) and timeouts are worth retrying.
+  const failed = (cause: unknown) => unavailable("the request failed", cause)
+
   return Effect.tryPromise({
-    try: async (signal) => {
-      const response = await config.fetch(url, {
+    try: (signal) =>
+      config.fetch(url, {
         method: body === undefined ? "GET" : "POST",
         headers: {
           accept: "application/json",
@@ -133,13 +136,11 @@ const attempt = (config: HttpConfig, request: HttpRequest, url: string, body: st
         },
         ...(body === undefined ? {} : { body }),
         signal
-      })
-      const text = response.status === 304 ? "" : await response.text()
-
-      return { response, text }
-    },
-    // Network failures (DNS, resets, CORS) and timeouts are worth retrying.
-    catch: (cause) => unavailable("the request failed", cause)
+      }).then((response) =>
+        // The signal cancels the body too, so it is read here: an interrupted read stops downloading.
+        response.status === 304 ? { response, text: "" } : response.text().then((text) => ({ response, text }))
+      ),
+    catch: failed
   }).pipe(
     Effect.timeoutOrElse({
       duration: config.timeout,

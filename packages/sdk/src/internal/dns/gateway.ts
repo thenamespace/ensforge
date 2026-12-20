@@ -1,6 +1,7 @@
 import * as Abis from "@ensforge/contracts/Abis"
 import * as Arr from "effect/Array"
 import * as Effect from "effect/Effect"
+import * as Result from "effect/Result"
 import * as Schema from "effect/Schema"
 import { type Address, bytesToHex, decodeFunctionResult, encodeFunctionData, type Hex, isHex } from "viem"
 import { packetToBytes } from "viem/ens"
@@ -58,30 +59,37 @@ const Answer = Schema.fromJsonString(
 
 // Reads the TXT records of `name` from the last RRSet, the one the proof is for. Gateways answer a missing record
 // with an empty one.
-const toProven = (name: string, rrsets: ReadonlyArray<Dns.SignedRRSet>): Proven => {
+const toProven = (
+  name: string,
+  rrsets: ReadonlyArray<Dns.SignedRRSet>
+): Result.Result<Proven, GatewayError.GatewayResponseInvalid> => {
   const last = rrsets.at(-1)
   if (last === undefined || last.rrset === "0x") {
-    return { proof: { name, rrsets, inception: 0, expiration: 0, txt: [] }, records: [] }
+    return Result.succeed({ proof: { name, rrsets, inception: 0, expiration: 0, txt: [] }, records: [] })
   }
 
-  const signed = parseSignedSet(last.rrset)
-  const records = signed.typeCovered === RecordType.txt
-    ? Arr.map(
-      Arr.filter(signed.records, (record) => record.type === RecordType.txt && record.name === name),
-      (record) => txtStrings(record.data)
-    )
-    : []
+  return Result.gen(function*() {
+    const signed = yield* parseSignedSet(last.rrset)
+    const records = signed.typeCovered === RecordType.txt
+      ? yield* Result.all(
+        Arr.map(
+          Arr.filter(signed.records, (record) => record.type === RecordType.txt && record.name === name),
+          (record) => txtStrings(record.data)
+        )
+      )
+      : []
 
-  return {
-    proof: {
-      name,
-      rrsets,
-      inception: signed.inception,
-      expiration: signed.expiration,
-      txt: Arr.map(records, (strings) => Arr.join(strings, ""))
-    },
-    records
-  }
+    return {
+      proof: {
+        name,
+        rrsets,
+        inception: signed.inception,
+        expiration: signed.expiration,
+        txt: Arr.map(records, (strings) => Arr.join(strings, ""))
+      },
+      records
+    }
+  })
 }
 
 // One gateway's answer (ENSIP-17 `IDNSGateway.resolve`), as EIP-3668 clients ask: `GET` for a URL with `{data}`, a
@@ -100,40 +108,38 @@ const ask = (
       ...context
     })
 
+  const failed = (fields: { readonly status?: number; readonly cause?: unknown }) =>
+    new GatewayError.GatewayError({
+      reason: new GatewayError.GatewayRequestFailed({ url: redacted, ...fields }),
+      ...context
+    })
+
   return Effect.tryPromise({
-    // The signal fires when the read is interrupted, and cancels the request.
-    try: async (signal) => {
-      const response = url.includes("{data}")
-        ? await fetch(url.replace("{sender}", sender.toLowerCase()).replace("{data}", data), { signal })
-        : await fetch(url, {
+    // The signal fires when the read is interrupted, and cancels the request and its body, so the body is read here.
+    try: (signal) =>
+      (url.includes("{data}")
+        ? fetch(url.replace("{sender}", sender.toLowerCase()).replace("{data}", data), { signal })
+        : fetch(url, {
           method: "POST",
           headers: { "content-type": "application/json" },
           body: JSON.stringify({ data, sender }),
           signal
-        })
-      if (!response.ok) throw new GatewayError.GatewayRequestFailed({ url: redacted, status: response.status })
-
-      return await response.text()
-    },
-    catch: (cause) =>
-      new GatewayError.GatewayError({
-        reason: cause instanceof GatewayError.GatewayRequestFailed
-          ? cause
-          : new GatewayError.GatewayRequestFailed({ url: redacted, cause }),
-        ...context
-      })
+        })).then((response) =>
+          response.ok ? response.text().then((text) => ({ response, text })) : { response, text: "" }
+        ),
+    catch: (cause) => failed({ cause })
   }).pipe(
+    Effect.flatMap(({ response, text }) =>
+      response.ok ? Effect.succeed(text) : Effect.fail(failed({ status: response.status }))
+    ),
     Effect.flatMap((text) => Effect.mapError(Schema.decodeUnknownEffect(Answer)(text), invalid)),
     Effect.flatMap((answer) =>
       Effect.try({
-        try: () =>
-          toProven(
-            name,
-            decodeFunctionResult({ abi: Abis.shared.dnssecGateway, functionName: "resolve", data: answer.data })
-          ),
+        try: () => decodeFunctionResult({ abi: Abis.shared.dnssecGateway, functionName: "resolve", data: answer.data }),
         catch: invalid
       })
-    )
+    ),
+    Effect.flatMap((rrsets) => Effect.mapError(Effect.fromResult(toProven(name, rrsets)), invalid))
   )
 }
 
