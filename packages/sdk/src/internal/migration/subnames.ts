@@ -26,6 +26,7 @@ import * as WrapperFuses from "../wrapper/fuses.ts"
 import { discoverSubnames } from "./discover.ts"
 import type { Context, Contribution, Inspection, Part } from "./model.ts"
 import { landingRegistry } from "./moves.ts"
+import { newOwner } from "./recipient.ts"
 import { isEmancipatedChild } from "./route.ts"
 import { predictWrapperRegistry } from "./wrapperRegistry.ts"
 
@@ -182,7 +183,7 @@ export const planRecreation = Effect.fnUntraced(function*(
   const { name } = inspection.parts
   const { state } = inspection.loaded
   const migrated = inspection.status.status === "migrated"
-  const owner = migrated ? state.owner ?? sender : context.options.owner ?? inspection.holder ?? sender
+  const owner = migrated ? state.owner ?? context.signer : newOwner(context.options, inspection, context.signer)
   // The registry the name lives in after migrating: a locked child's is its parent's WrapperRegistry.
   const home = migrated ? state.registry ?? undefined : yield* landingRegistry(context, inspection)
   if (home === undefined) {

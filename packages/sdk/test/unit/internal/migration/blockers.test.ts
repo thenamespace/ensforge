@@ -3,7 +3,7 @@ import * as Fuses from "@ensforge/contracts/Fuses"
 import { blockersOf, type Facts, isWrapperOutOfSync } from "@ensforge/sdk/internal/migration/blockers"
 import { partsOf } from "@ensforge/sdk/internal/name/parts"
 import type { NameData } from "@ensforge/sdk/internal/name/read"
-import { zeroAddress } from "viem"
+import { type Address, zeroAddress } from "viem"
 
 const nameWrapper = "0x00000000000000000000000000000000000000f1"
 const someone = "0x00000000000000000000000000000000000000a1"
@@ -58,8 +58,8 @@ describe("migration blockers", () => {
     assert.deepStrictEqual(blockersOf({ ...eligible, reserved: false, renewable: true }), ["not-reserved"])
   })
 
-  it("detects a wrapped name renewed without the NameWrapper being told", () => {
-    const data = (wrapperExpiry: bigint, registrarExpiry: bigint): NameData => ({
+  it("detects a wrapped name renewed without the NameWrapper being told, once the NameWrapper stops moving it", () => {
+    const data = (wrapperExpiry: bigint, registrarExpiry: bigint, owner: Address = zeroAddress): NameData => ({
       parts: partsOf("desynced.eth"),
       now: 2_000n,
       v1: {
@@ -67,7 +67,7 @@ describe("migration blockers", () => {
         registryOwner: nameWrapper,
         resolver: zeroAddress,
         ttl: 0n,
-        wrapper: { owner: zeroAddress, fuses: 0, expiry: wrapperExpiry },
+        wrapper: { owner, fuses: 0, expiry: wrapperExpiry },
         registrar: { registrant: nameWrapper, expiry: registrarExpiry, gracePeriod: 500n }
       },
       v2: undefined,
@@ -77,5 +77,8 @@ describe("migration blockers", () => {
     assert.isTrue(isWrapperOutOfSync(data(1_000n, 3_000n), nameWrapper))
     assert.isFalse(isWrapperOutOfSync(data(3_500n, 3_000n), nameWrapper))
     assert.isFalse(isWrapperOutOfSync(data(1_000n, 1_500n), nameWrapper))
+    // Within its old grace period the NameWrapper still reports the owner but refuses the transfer.
+    assert.isTrue(isWrapperOutOfSync(data(2_300n, 3_000n, someone), nameWrapper))
+    assert.isFalse(isWrapperOutOfSync(data(2_600n, 3_000n, someone), nameWrapper))
   })
 })

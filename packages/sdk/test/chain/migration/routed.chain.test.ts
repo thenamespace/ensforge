@@ -1,7 +1,7 @@
 import { assert } from "@effect/vitest"
 import { Abis } from "@ensforge/contracts"
 import type { Plan } from "@ensforge/sdk"
-import { Hca, Migration, Name, Records, Write } from "@ensforge/sdk/effect"
+import { Hca, Migration, Name, Records, Registration, Write } from "@ensforge/sdk/effect"
 import { innerCalls } from "@ensforge/sdk/internal/hca/calls"
 import { DevnetTest } from "devnet/vitest/effect"
 import * as Arr from "effect/Array"
@@ -14,6 +14,7 @@ import { type Address, encodeFunctionData, isAddressEqual, namehash } from "viem
 
 import { accounts } from "../../devnet/accounts.ts"
 import { Mainnet } from "../../devnet/index.ts"
+import { funds } from "../registration/registration.test-utils.ts"
 import { signerOn } from "../writes/writes.test-utils.ts"
 
 const ids = (plan: Plan.Plan) => plan.steps.map((step) => step.id)
@@ -168,6 +169,29 @@ DevnetTest.layer(Mainnet, { isolate: true })("Migration.migrate through Hca.rout
         assert.strictEqual(state.kind, "v1-wrapped")
       }),
     { meta: { cases: ["M14"] } }
+  )
+
+  // In grace the registrar reports no holder, and the HCA rejects ERC-1155 tokens: the name goes to the signer.
+  it.effect(
+    "migrates a name in grace through the HCA to the signer, with a renewal first",
+    () =>
+      Effect.gen(function*() {
+        const { l1, layer } = yield* signerOn(accounts.alice)
+        yield* l1.fund({ address: accounts.alice.address, tokens: { [l1.ensV2.paymentTokens.usdc]: funds } })
+        const { name } = yield* l1.fixtures.byId("migration.run.grace")
+
+        const migrated = yield* Effect.gen(function*() {
+          yield* Write.send(
+            Migration.migrate({ names: name, resolver: "keep", renew: { duration: Registration.years(1) } }),
+            { via: Hca.route() }
+          )
+
+          return yield* Name.get({ name })
+        }).pipe(Effect.provide(layer))
+
+        assert.deepInclude(migrated, { kind: "v2-migrated", owner: accounts.alice.address })
+      }),
+    { meta: { cases: ["T08"] } }
   )
 })
 

@@ -24,6 +24,7 @@ import { isSignerHca } from "../hca/account.ts"
 import { requireHca } from "../hca/deployment.ts"
 import { maxWrappedPerTransfer } from "./gas.ts"
 import type { Context, Contribution, Expectation, Inspection, Part } from "./model.ts"
+import { newOwner } from "./recipient.ts"
 import { predictWrapperRegistry } from "./wrapperRegistry.ts"
 
 // `LibMigration.Data`: the transfer data both migration controllers and WrapperRegistry decode.
@@ -260,12 +261,12 @@ export const planMoves = Effect.fnUntraced(function*(
         depth: inspection.depth,
         wrapped: route !== "unwrapped",
         tokenId: hexToBigInt(route === "unwrapped" ? inspection.parts.labelhash : inspection.node),
-        // In grace the registrar reports no holder: the renewal in this plan comes first, sent by the sender.
-        holder: inspection.holder ?? context.sender,
+        // In grace the registrar reports no holder: the renewal in this plan comes first, and the signer holds it.
+        holder: inspection.holder ?? context.signer,
         target,
         data: {
           label: inspection.parts.label,
-          owner: context.options.owner ?? inspection.holder ?? context.sender,
+          owner: newOwner(context.options, inspection, context.signer),
           subregistry: expectation.subregistry ?? zeroAddress,
           // The resolver planner leaves `null` for no resolver.
           resolver: expectation.resolver === undefined

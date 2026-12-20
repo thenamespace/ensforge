@@ -2,7 +2,7 @@ import type { Address } from "viem"
 
 import type * as Migration from "../../Migration.ts"
 import type * as Name from "../../Name.ts"
-import { nonZero, sameAddress } from "../address.ts"
+import { sameAddress } from "../address.ts"
 import type { NameData } from "../name/read.ts"
 import { has } from "../wrapper/fuses.ts"
 
@@ -61,8 +61,10 @@ export const blockersOf = (facts: Facts): ReadonlyArray<Migration.Blocker> => {
 }
 
 /**
- * M25: a wrapped `.eth` name renewed on the BaseRegistrar without the NameWrapper being told. Past its old NameWrapper
- * expiry the NameWrapper reports no owner and no fuses, though it still holds the name; `Wrapper.sync` fixes it.
+ * M25: a wrapped `.eth` name renewed on the BaseRegistrar without the NameWrapper being told, whose token the
+ * NameWrapper no longer moves. `NameWrapper._beforeTransfer` treats a `.eth` name as expired from its old NameWrapper
+ * expiry minus the grace period, while `getData` still reports its owner until that expiry itself, and no owner or
+ * fuses after it. `Wrapper.sync` fixes it.
  *
  * @internal
  */
@@ -71,8 +73,7 @@ export const isWrapperOutOfSync = (data: NameData, nameWrapper: Address): boolea
   const registrar = v1?.registrar
   if (!data.parts.isEth2ld || v1 === undefined || registrar === undefined) return false
 
-  return nonZero(v1.wrapper.owner) === null
-    && v1.wrapper.expiry < now
+  return v1.wrapper.expiry - registrar.gracePeriod < now
     && registrar.expiry > now
     && v1.wrapper.expiry < registrar.expiry + registrar.gracePeriod
     && sameAddress(registrar.registrant, nameWrapper)

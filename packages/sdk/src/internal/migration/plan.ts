@@ -16,7 +16,7 @@ import { explainer } from "./explain.ts"
 import { planManager } from "./manager.ts"
 import type { Context, Contribution, Expectation } from "./model.ts"
 import { planMoves } from "./moves.ts"
-import { requireReceiver } from "./recipient.ts"
+import { newOwner, requireReceiver } from "./recipient.ts"
 import { planResolver } from "./resolverStep.ts"
 import { planResumed } from "./resume.ts"
 import { assembleSteps } from "./steps.ts"
@@ -67,7 +67,7 @@ export const migrate = (
       })
       yield* requireEligible(inspections, { resume: options.resume === true, renewing: options.renew !== undefined })
       // The registry mints with an ERC-1155 acceptance check: a refusing owner would revert the irreversible transfer.
-      yield* requireReceiver(reader, options.owner ?? signer, inspections)
+      yield* requireReceiver(reader, inspections, { owner: options.owner, signer })
       const context: Context = { reader, sender, signer, routed: planContext.routed, options, inspections }
 
       const perName = yield* Effect.forEach(inspections, (inspection) => {
@@ -85,7 +85,7 @@ export const migrate = (
         inspection,
         expectation: Arr.reduce(contributions, {
           name: inspection.status.name,
-          owner: options.owner ?? inspection.holder ?? sender,
+          owner: newOwner(options, inspection, signer),
           resolver: null,
           subregistry: null,
           records: undefined,

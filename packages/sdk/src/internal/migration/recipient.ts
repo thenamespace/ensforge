@@ -53,21 +53,36 @@ export const canReceive = Effect.fnUntraced(function*(
 })
 
 /**
- * Refuses, before anything is sent, a migration whose new `owner` cannot receive one of its names' ENSv2 tokens: the
+ * The ENSv2 owner a migrating name gets: the caller's `owner`, else the holder of its token, else the signer. Never
+ * the route's account: an HCA refuses ERC-1155 tokens (`NoNFTAllowed`), and in grace the registrar reports no holder.
+ *
+ * @internal
+ */
+export const newOwner = (
+  options: { readonly owner?: Address | undefined },
+  inspection: Inspection,
+  signer: Address
+): Address => options.owner ?? inspection.holder ?? signer
+
+/**
+ * Refuses, before anything is sent, a migration whose new owner cannot receive one of its names' ENSv2 tokens: the
  * registry mints each name to it, from the name's holder.
  *
  * @internal
  */
 export const requireReceiver = Effect.fnUntraced(function*(
   reader: Reader,
-  owner: Address,
-  inspections: ReadonlyArray<Inspection>
+  inspections: ReadonlyArray<Inspection>,
+  options: { readonly owner: Address | undefined; readonly signer: Address }
 ): Effect.fn.Return<void, EnsforgeError.EnsforgeError> {
   const ethRegistry = reader.ens.deployment.v2?.contracts.ethRegistry
-  for (const { status, holder } of inspections) {
+  for (const inspection of inspections) {
+    const { status, holder } = inspection
     const registry = status.after.registry ?? ethRegistry
-    if (status.status === "migrated" || registry === undefined || holder === null) continue
-    if (yield* canReceive(reader, owner, { registry, from: holder })) continue
+    if (status.status === "migrated" || registry === undefined) continue
+
+    const owner = newOwner(options, inspection, options.signer)
+    if (yield* canReceive(reader, owner, { registry, from: holder ?? options.signer })) continue
 
     return yield* new MigrationError.MigrationError({
       reason: new MigrationError.NotEligible({

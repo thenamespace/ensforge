@@ -60,8 +60,9 @@ export type Route = "unwrapped" | "wrapped-unlocked" | "wrapped-locked" | "locke
  * - `unknown-label`: only the label's hash is known.
  * - `uncertified-parent-registry`: a locked child's parent registry is not the WrapperRegistry the parent's migration
  *   created. The child's transfer into it could not be undone.
- * - `wrapper-out-of-sync`: the name was renewed without the NameWrapper being told, which now reports it with no
- *   owner or fuses. Run `Wrapper.sync` first.
+ * - `wrapper-out-of-sync`: the name was renewed without the NameWrapper being told, which no longer transfers it once
+ *   its old NameWrapper expiry, less the grace period, passes. Run `Wrapper.sync` first:
+ *   any account may send it, and it charges no rent. A renewal through `Registration.renew` syncs the name too.
  * - `records-not-replayable`: a locked `cannotSetResolver` name with records goes to another owner, who alone can
  *   write them on its new PublicResolverV2.
  * - `recipient-cannot-receive`: the new owner is a contract, or an EIP-7702 account, that does not accept ERC-1155
@@ -333,7 +334,10 @@ export declare namespace migrate {
     readonly names: NameInput | ReadonlyArray<NameInput>
     /** The resolver each name gets. `"new"` by default, `"keep"` for an off-chain resolver. */
     readonly resolver?: ResolverChoice | undefined
-    /** The ENSv2 owner of every name. The signer by default. */
+    /**
+     * The ENSv2 owner of every name. By default each name's current holder, or the signer for a name in grace,
+     * whose holder the registrar does not report. The default is never a route's account.
+     */
     readonly owner?: Address | undefined
     /** Copies the records that can be read when some cannot, instead of failing with `RecordsUnknown`. */
     readonly allowIncompleteRecords?: boolean | undefined
