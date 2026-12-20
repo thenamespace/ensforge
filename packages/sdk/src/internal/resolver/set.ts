@@ -25,6 +25,12 @@ export const set = (options: Resolver.set.Options): Write.Write<void, EnsforgeEr
       const reader = { ...context.reader, context: { ...context.reader.context, operation, ensName: parts.name } }
 
       const loaded = yield* load(reader, parts)
+      // A Basenames or Linea name is pointed at its resolver on its L2.
+      if (loaded.kind === "available") {
+        const { setResolverPlan } = yield* Effect.promise(() => import("../namespace/l2Write.ts"))
+        const l2 = yield* setResolverPlan({ ...context, reader }, reader, parts, options)
+        if (l2 !== null) return l2
+      }
       yield* requireRegistered(reader, loaded)
       const resolver = options.resolver === null
         ? zeroAddress

@@ -11,12 +11,9 @@ import type * as AuthorizationError from "./AuthorizationError.ts"
 import type * as ConfigError from "./ConfigError.ts"
 import type * as Ensforge from "./Ensforge.ts"
 import type * as InputError from "./InputError.ts"
-import * as deployWrite from "./internal/resolver/deployWrite.ts"
 import * as reads from "./internal/resolver/get.ts"
-import * as linkWrite from "./internal/resolver/link.ts"
-import * as setWrite from "./internal/resolver/set.ts"
-import * as upgradeWrite from "./internal/resolver/upgrade.ts"
 import { run } from "./internal/run.ts"
+import * as writes from "./internal/write/write.ts"
 import type * as NameError from "./NameError.ts"
 import type * as Records from "./Records.ts"
 import type * as ResolverError from "./ResolverError.ts"
@@ -332,7 +329,10 @@ export declare namespace set {
    */
   export interface Options {
     readonly name: string
-    /** The resolver's address; `"default"`, the deployment's public resolver (ENSv1 names); `null` removes it. */
+    /**
+     * The resolver's address; `"default"`, the deployment's public resolver (ENSv1 names) or the namespace's current
+     * resolver (Basenames and Linea names); `null` removes it.
+     */
     readonly resolver: Address | "default" | null
     /** Accept an address without code, such as a resolver deployed later at a known address. */
     readonly allowNonContract?: boolean | undefined
@@ -364,6 +364,14 @@ export declare namespace set {
  *   name pointed at it resolves nothing.
  * - An account that may not change the name's resolver fails with `AuthorizationError` before anything is signed.
  * - The name must be registered: an expired, reserved or unregistered name fails with `NameError`.
+ * - A Basenames or Linea name is pointed at a resolver on its L2, so the plan's `chainId` is the L2's and the client
+ *   must reach it. Names of other L2 namespaces fail with `NameError` (`NameExternal`).
+ *
+ * **Gotchas**
+ *
+ * - Linea names resolve from Ethereum only through Linea's PublicResolver: any other resolver fails with
+ *   `ConfigError` (`UnsupportedOnDeployment`).
+ * - A Linea name that burned `cannotSetResolver` fails with `AuthorizationError` (`FuseBurned`).
  *
  * **Example** (Removing a resolver)
  *
@@ -391,7 +399,10 @@ export declare namespace set {
  * @since 1.3.0
  */
 export const set = (options: set.Options): Write.Write<void, set.ErrorType> =>
-  setWrite.set(options) as Write.Write<void, set.ErrorType>
+  writes.lazy(
+    "Resolver.set",
+    () => import("./internal/resolver/set.ts").then((planner) => planner.set(options))
+  ) as Write.Write<void, set.ErrorType>
 
 /**
  * Types of `Resolver.link`.
@@ -455,7 +466,10 @@ export declare namespace link {
  * @since 1.3.0
  */
 export const link = (options: link.Options): Write.Write<void, link.ErrorType> =>
-  linkWrite.link(options) as Write.Write<void, link.ErrorType>
+  writes.lazy(
+    "Resolver.link",
+    () => import("./internal/resolver/link.ts").then((planner) => planner.link(options))
+  ) as Write.Write<void, link.ErrorType>
 
 /**
  * Types of `Resolver.deploy`.
@@ -557,7 +571,10 @@ export declare namespace deploy {
  * @since 1.3.0
  */
 export const deploy = (options: deploy.Options = {}): Write.Write<deploy.Value, deploy.ErrorType> =>
-  deployWrite.deploy(options) as Write.Write<deploy.Value, deploy.ErrorType>
+  writes.lazy(
+    "Resolver.deploy",
+    () => import("./internal/resolver/deployWrite.ts").then((planner) => planner.deploy(options))
+  ) as Write.Write<deploy.Value, deploy.ErrorType>
 
 /**
  * Types of `Resolver.upgrade`.
@@ -617,4 +634,7 @@ export declare namespace upgrade {
  * @since 1.3.0
  */
 export const upgrade = (options: upgrade.Options): Write.Write<void, upgrade.ErrorType> =>
-  upgradeWrite.upgrade(options) as Write.Write<void, upgrade.ErrorType>
+  writes.lazy(
+    "Resolver.upgrade",
+    () => import("./internal/resolver/upgrade.ts").then((planner) => planner.upgrade(options))
+  ) as Write.Write<void, upgrade.ErrorType>

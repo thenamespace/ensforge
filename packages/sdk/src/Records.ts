@@ -431,7 +431,9 @@ export interface Changes {
  * - `resolver` writes the records to that resolver, then points the name at it, in one step. `"default"` is ENSv1's
  *   public resolver, for ENSv1 names.
  * - `clear: true` deletes every record before the new ones are written. Alone, it is the clear.
- * - A name in an L2 namespace is written on its L2, to its resolver there.
+ * - A name in an L2 namespace is written on its L2, to its resolver there. A Basenames or Linea name also takes
+ *   `resolver` there (`"default"`: the namespace's current resolver); other L2 namespaces fail with `NameError`
+ *   (`NameExternal`) for it. Linea names take only Linea's PublicResolver.
  * - An ERC-7884 resolver that takes writes through its gateway gets an off-chain step: the signer signs the write
  *   (EIP-712) and ensforge posts it to the gateway.
  * - Before signing it refuses with `AuthorizationError` (`NotOwner`, `MissingRoles`, `FuseBurned`) when the signer

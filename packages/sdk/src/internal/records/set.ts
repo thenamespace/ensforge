@@ -4,16 +4,16 @@ import * as Option from "effect/Option"
 import { type Address, getAddress, type Hex, isAddress, isAddressEqual } from "viem"
 
 import type * as AuthorizationError from "../../AuthorizationError.ts"
-import * as ConfigError from "../../ConfigError.ts"
 import type * as EnsforgeError from "../../EnsforgeError.ts"
 import * as InputError from "../../InputError.ts"
-import * as NameError from "../../NameError.ts"
+import type * as NameError from "../../NameError.ts"
 import type * as Plan from "../../Plan.ts"
 import type * as Records from "../../Records.ts"
 import * as ResolverError from "../../ResolverError.ts"
 import { load } from "../name/load.ts"
 import { l2LocationOf } from "../name/location.ts"
-import { type Parts, parts as toParts } from "../name/parts.ts"
+import { parts as toParts } from "../name/parts.ts"
+import * as V1Calls from "../name/v1Calls.ts"
 import { requestedResolver, requireRegistered, setResolverCall } from "../name/write.ts"
 import { authorize } from "../permission/check.ts"
 import type { Operation } from "../permission/evaluate.ts"
@@ -80,36 +80,6 @@ const nothingToWrite = (options: Records.set.Options, context: EnsforgeError.Con
     ...context
   })
 
-// Where the records go when the name lives in an L2 namespace: its resolver on the L2, read there.
-const l2Target = Effect.fnUntraced(function*(reader: Reader, parts: Parts, options: Records.set.Options) {
-  const location = yield* l2LocationOf(reader, parts)
-  if (location === null) return null
-  if (options.resolver !== undefined) {
-    return yield* new ConfigError.ConfigError({
-      reason: new ConfigError.UnsupportedOnDeployment({
-        feature: "Changing the resolver of an L2 name",
-        detail: "write the records to its current resolver, without `resolver`"
-      }),
-      ...reader.context,
-      chainId: location.chainId
-    })
-  }
-
-  const l2 = yield* Effect.fromResult(on(reader, location.chainId))
-  const { readL2State } = yield* Effect.promise(() => import("../namespace/l2State.ts"))
-  const state = yield* readL2State(l2, location, parts)
-  if (state.status !== "registered") {
-    return yield* new NameError.NameError({
-      reason: state.status === "grace" || state.status === "expired"
-        ? new NameError.NameExpired(state.expiry === null ? {} : { expiry: state.expiry })
-        : new NameError.NameNotRegistered({ detail: `on chain ${location.chainId}` }),
-      ...l2.context
-    })
-  }
-
-  return { reader: l2, resolver: state.resolver }
-})
-
 /**
  * Plans `Records.set`: the records go to the name's resolver (or the one `resolver` names, which the name is then
  * pointed at) in one `multicall`, after the checks that refuse before signing: the name's state, the resolver's code
@@ -140,12 +110,23 @@ export const plan = Effect.fnUntraced(function*(
   // The registry holding the name knows its own resolver; the Universal Resolver would also return a wildcard, or
   // ENSv1's read-only bridge for names still on ENSv1.
   const loaded = yield* load(reader, parts)
-  const l2 = loaded.kind === "available" ? yield* l2Target(reader, parts, options) : null
+  // A name in an L2 namespace takes its records on its L2, and a new resolver there for Basenames and Linea names.
+  const l2Write = loaded.kind === "available" && (yield* l2LocationOf(reader, parts)) !== null
+    ? yield* Effect.promise(() => import("../namespace/l2Write.ts"))
+    : undefined
+  const l2 = l2Write === undefined ? null : yield* l2Write.l2Target(reader, parts)
   if (l2 === null) yield* requireRegistered(reader, loaded)
+  const fork = l2Write !== undefined && l2 !== null && options.resolver !== undefined
+    ? yield* l2Write.forkOf(l2, "resolvers")
+    : undefined
 
   let target = l2?.reader ?? reader
-  const current = l2 === null ? loaded.state.resolver : l2.resolver
-  let resolver = options.resolver === undefined ? current : yield* requestedResolver(reader, loaded, options.resolver)
+  const current = l2 === null ? loaded.state.resolver : l2.state.resolver
+  let resolver = options.resolver === undefined
+    ? current
+    : l2Write !== undefined && l2 !== null && fork !== undefined
+    ? yield* l2Write.forkResolver(l2, fork, options.resolver)
+    : yield* requestedResolver(reader, loaded, options.resolver)
   if (resolver === null) {
     return yield* new ResolverError.ResolverError({
       reason: new ResolverError.ResolverNotFound({ ensName: parts.name }),
@@ -154,7 +135,11 @@ export const plan = Effect.fnUntraced(function*(
   }
 
   const switching = options.resolver !== undefined && (current === null || !isAddressEqual(current, resolver))
-  const resolverChange = switching ? yield* setResolverCall(reader, loaded, resolver) : undefined
+  const resolverChange = !switching
+    ? undefined
+    : fork === undefined
+    ? yield* setResolverCall(reader, loaded, resolver)
+    : V1Calls.setResolver(fork.to, parts.node, resolver)
   const writeTarget = yield* readWriteTarget(target, resolver, parts.node)
   if (!writeTarget.deployed) {
     return yield* new ResolverError.ResolverError({
@@ -223,6 +208,10 @@ export const plan = Effect.fnUntraced(function*(
     ...(resolverChange === undefined ? [] : ["setResolver" as const]),
     ...(yield* recordOperations({ ...options, clear }, abiTypes, context))
   ]
+  // On an L2 the resolver checks the signer itself; only the resolver switch is checked before signing.
+  if (account !== undefined && l2Write !== undefined && l2 !== null && fork !== undefined && switching) {
+    yield* l2Write.requireControl(l2.reader, fork, parts, account, "cannotSetResolver")
+  }
   if (account !== undefined && l2 === null && handler._tag === "Unhandled") {
     yield* authorize(
       { ...reader, context: { ...context, account } },
