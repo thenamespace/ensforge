@@ -111,6 +111,8 @@ export interface Event {
  *   `ChainError` (`LogRangeTooLarge`) instead of sending more.
  * - Fails with `InputError` (`InvalidName`) for an invalid name, and with `InputError` (`InvalidArgument`) when
  *   `fromBlock` is after `toBlock`. A numeric `toBlock` is checked before any request.
+ * - Registrations, renewals and transfers are part of the history: from the `.eth` registrars and controllers of
+ *   both protocols, and from ENSv2's renewer of ENSv1 names, whose event carries the payment.
  * - A name's whole history, or an address's, needs an indexer: public RPCs limit log ranges.
  *
  * **Example** (Reading a name's recent events)
@@ -124,6 +126,7 @@ export interface Event {
  * ```
  *
  * @see watch
+ * @see Indexer.getHistory for a name's whole history, from an indexer
  * @stability stable
  * @category reading
  * @since 1.3.0

@@ -61,7 +61,8 @@ const canonical = (id: bigint): bigint => id ^ (id & BigInt(0xffffffff))
 const set = (addresses: ReadonlyArray<Address | null | undefined>): Array<Address> =>
   Arr.filter(Arr.map(addresses, nonZero), Predicate.isNotNull)
 
-// ENSv1: the registry, the `.eth` registrar and controllers, the NameWrapper, the resolver and the DNS registrar.
+// ENSv1: the registry, the `.eth` registrar, its controllers and ENSv2's renewer, the NameWrapper, the resolver and the
+// DNS registrar.
 const v1Queries = (scanner: Scanner, loaded: Loaded): Array<LogQuery> => {
   const v1 = scanner.reader.ens.deployment.v1?.contracts
   if (v1 === undefined) return []
@@ -70,6 +71,7 @@ const v1Queries = (scanner: Scanner, loaded: Loaded): Array<LogQuery> => {
   const dot = parts.name.indexOf(".")
   const parent = namehash(dot === -1 ? "" : parts.name.slice(dot + 1))
   const resolvers = set([loaded.data.v1?.resolver, loaded.state.resolver])
+  const renewer = scanner.reader.ens.deployment.v2?.migration.ethRenewerV1
   const registrars = parts.isEth2ld
     ? [
       {
@@ -80,7 +82,11 @@ const v1Queries = (scanner: Scanner, loaded: Loaded): Array<LogQuery> => {
       {
         address: set([v1.ethRegistrarController, v1.wrappedEthRegistrarController]),
         topics: [topics("NameRegistered", "NameRenewed"), parts.labelhash]
-      }
+      },
+      // ENSv2's renewer of ENSv1 names keys its own event, with the payment, by the label's version-0 ENSv2 token id.
+      ...(renewer === undefined
+        ? []
+        : [{ address: [renewer], topics: [topics("NameRenewed"), word(canonical(BigInt(parts.labelhash)))] }])
     ]
     : []
 
@@ -120,7 +126,8 @@ const v2Logs = Effect.fnUntraced(function*(
     { address: set([state.subregistry]), topics: [topics("ParentUpdated", "RegistryCreated", "Upgraded")] }
   ])
 
-  const ids = new Set<bigint>([BigInt(parts.labelhash)])
+  // The label's version-0 token id keys the entry an ENSv1 name is reserved under before it migrates.
+  const ids = new Set<bigint>([BigInt(parts.labelhash), canonical(BigInt(parts.labelhash))])
   if (state.tokenId !== null) ids.add(state.tokenId)
   const recordIds = new Set<Hex>()
   for (const log of first) {
@@ -178,7 +185,7 @@ const v2Logs = Effect.fnUntraced(function*(
       : [{ address: [registry], topics: [topics("EACRolesChanged"), word(state.resource)] }]),
     ...(parts.isEth2ld
       ? [{
-        address: set([v2.contracts.ethRegistrar, v2.migration.ethRenewerV1]),
+        address: [v2.contracts.ethRegistrar],
         topics: [topics("NameRegistered", "NameRenewed"), idTopics]
       }]
       : []),

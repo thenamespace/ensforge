@@ -1,6 +1,6 @@
 import { assert } from "@effect/vitest"
 import { Abis, Roles } from "@ensforge/contracts"
-import { Ensforge, Event, Name } from "@ensforge/sdk/effect"
+import { Ensforge, Event, Name, Registration, Write } from "@ensforge/sdk/effect"
 import { DevnetTest } from "devnet/vitest/effect"
 import * as Effect from "effect/Effect"
 import * as Queue from "effect/Queue"
@@ -22,9 +22,10 @@ import { accounts } from "../../devnet/accounts.ts"
 import { toDeployment } from "../../devnet/deployment.ts"
 import { factAddress } from "../../devnet/fixtures/Fixture.ts"
 import { Mainnet } from "../../devnet/index.ts"
+import { passingWaits, registrant } from "../registration/registration.test-utils.ts"
 import { mainnetClient } from "./reads.test-utils.ts"
 
-// The devnet's cached state keeps no logs of the setup, so each test writes the history it reads, on a fixture name.
+// The devnet's cached state keeps no logs of the setup, so each test writes the history it reads.
 const summary = (events: ReadonlyArray<Event.Event>) =>
   events.map((event) => [event.type, event.action, event.event, event.protocol, event.name])
 
@@ -148,6 +149,57 @@ DevnetTest.layer(Mainnet)("Event reads on the Mainnet devnet", (it) => {
         }),
       { meta: { cases: ["W24"] } }
     )
+
+    it.effect("reads an ENSv2 name's registration, renewal and transfer history as ensforge wrote it", () =>
+      Effect.gen(function*() {
+        const { l1, layer } = yield* registrant()
+        const name = "history-v2.eth"
+        const duration = Registration.years(1)
+        const fromBlock = (yield* l1.use((client) => client.getBlockNumber())) + 1n
+        const history = Event.get({ name, fromBlock, types: ["registration", "renewal", "expiry", "transfer"] })
+
+        const events = yield* Effect.gen(function*() {
+          yield* passingWaits((onStep) => Write.send(Registration.register({ names: name, duration }), { onStep }))
+          yield* Write.send(Registration.renew({ names: name, duration }))
+          yield* Write.send(Name.transfer({ name, to: accounts.bob.address }))
+
+          return yield* history
+        }).pipe(Effect.provide(layer))
+
+        assert.deepStrictEqual(events.map((event) => [event.type, event.action, event.event, event.protocol]), [
+          ["registration", "registration_granted", "LabelRegistered", "v2"],
+          ["transfer", "token_transferred", "TransferSingle", "v2"],
+          ["registration", "registration_granted", "NameRegistered", "v2"],
+          ["expiry", "expiry_changed", "ExpiryUpdated", "v2"],
+          ["renewal", "registration_renewed", "NameRenewed", "v2"],
+          ["transfer", "token_transferred", "TransferSingle", "v2"]
+        ])
+        assert.isTrue(events.every((event) => event.name === name))
+      }))
+
+    it.effect("reads an ENSv1 name's renewal through the ENSv2 renewer, with the reservation and the payment", () =>
+      Effect.gen(function*() {
+        const { l1, layer } = yield* registrant()
+        const { name } = yield* l1.fixtures.byId("v1.unwrapped.grace")
+        const fromBlock = (yield* l1.use((client) => client.getBlockNumber())) + 1n
+
+        const [result, events] = yield* Effect.gen(function*() {
+          const renewal = yield* Write.send(Registration.renew({ names: name, duration: Registration.years(1) }))
+
+          return [renewal, yield* Event.get({ name, fromBlock })] as const
+        }).pipe(Effect.provide(layer))
+
+        // The renewer extends the name's ENSv2 reservation, then renews it on ENSv1 through the registrar and a
+        // controller, and records the payment in its own event.
+        assert.deepStrictEqual(summary(events), [
+          ["expiry", "expiry_changed", "ExpiryUpdated", "v2", name],
+          ["renewal", "registration_renewed", "NameRenewed", "v1", name],
+          ["renewal", "registration_renewed", "NameRenewed", "v2", name],
+          ["renewal", "registration_renewed", "NameRenewed", "v1", name],
+          ["renewal", "registration_renewed", "NameRenewed", "v1", name]
+        ])
+        assert.strictEqual(events[2]?.args["amount"], result.value.paid)
+      }))
 
     it.effect("splits ranges the provider rejects, and fails with LogRangeTooLarge at the request budget", () =>
       Effect.gen(function*() {
