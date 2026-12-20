@@ -285,7 +285,8 @@ export declare namespace setToken {
  * **Details**
  *
  * - The token is the NameWrapper's for a wrapped name, the BaseRegistrar's for an unwrapped `.eth` second-level name,
- *   and the L2 token of a Basenames or Linea name. Other names fail with `NameError` (`UnsupportedProtocol`).
+ *   and the token of a name in an L2 namespace, approved on its L2. Other names, Basenames subnames among them, fail
+ *   with `NameError` (`UnsupportedProtocol`).
  * - The signer must hold the token or be its holder's operator; the token's approved address cannot approve another.
  *
  * **Gotchas**
@@ -1544,13 +1545,16 @@ export interface Proof {
  * - `none`: it is imported and owned by the address in its `_ens` TXT record.
  * - `claim`: import it, or import it again to move it to the address in its TXT record.
  * - `set-txt-record`: add a TXT record `_ens.<name>` with the value `a=<address>` to the DNS zone.
- * - `proof-invalid`: the TXT record exists, but its DNSSEC proof does not verify on-chain.
+ * - `proof-invalid`: the TXT record exists, but its DNSSEC proof does not verify on-chain, or was signed before the
+ *   proof the name was last imported with, which the DNS registrar refuses.
+ * - `unsupported`: the DNS registrar imports no names under the name's parent, which is not on its public suffix
+ *   list (such as a TLD ENS does not support).
  *
  * @stability stable
  * @category models
  * @since 1.3.0
  */
-export type ImportAction = "none" | "claim" | "set-txt-record" | "proof-invalid";
+export type ImportAction = "none" | "claim" | "set-txt-record" | "proof-invalid" | "unsupported";
 /**
  * Whether a DNS name is imported into ENS, and what it needs to be.
  *
@@ -1638,7 +1642,8 @@ export interface GatewayOptions extends GatewayParameters {
  *
  * - It compares the name's ENSv1 registry owner with the address in its `_ens` TXT record, and verifies the record's
  *   DNSSEC proof against the deployment's DNSSEC oracle. `action` is the next step.
- * - A proof that does not verify is `action: "proof-invalid"`, not an error.
+ * - A proof that does not verify, or is older than the one the name was imported with, is `action: "proof-invalid"`,
+ *   not an error. A name whose parent is not on the DNS registrar's public suffix list is `action: "unsupported"`.
  * - Gasless DNS names (`ENS1` TXT records) resolve without importing; see `Dns.getOffchainResolver`.
  * - Fails with `InputError` (`InvalidName`) for a name outside DNS, such as a `.eth` name, and with `ConfigError`
  *   (`UnsupportedOnDeployment`) without a DNSSEC gateway, before any request. Fails with `GatewayError` when no
@@ -2646,6 +2651,8 @@ export interface Event {
  *   `ChainError` (`LogRangeTooLarge`) instead of sending more.
  * - Fails with `InputError` (`InvalidName`) for an invalid name, and with `InputError` (`InvalidArgument`) when
  *   `fromBlock` is after `toBlock`. A numeric `toBlock` is checked before any request.
+ * - Registrations, renewals and transfers are part of the history: from the `.eth` registrars and controllers of
+ *   both protocols, and from ENSv2's renewer of ENSv1 names, whose event carries the payment.
  * - A name's whole history, or an address's, needs an indexer: public RPCs limit log ranges.
  *
  * **Example** (Reading a name's recent events)
@@ -2659,6 +2666,7 @@ export interface Event {
  * ```
  *
  * @see watch
+ * @see Indexer.getHistory for a name's whole history, from an indexer
  * @stability stable
  * @category reading
  * @since 1.3.0
@@ -9304,7 +9312,7 @@ export declare namespace transfer {
     type ErrorType = InputError.InputError | NameError.NameError | AuthorizationError.AuthorizationError | ConfigError.ConfigError | IndexerError.IndexerError | ResolverError.ResolverError;
 }
 /**
- * Transfers a name to another account, on ENSv1, ENSv2, or the L2 of a Basenames or Linea name.
+ * Transfers a name to another account, on ENSv1, ENSv2, or the L2 of a name in an L2 namespace.
  *
  * **Details**
  *
@@ -9321,8 +9329,9 @@ export declare namespace transfer {
  *   PermissionedResolver, or when the resolver may serve other names.
  * - `setEthAddress` that the sender cannot write warns `ETH_ADDRESS_NOT_SET`; the transfer still goes ahead.
  * - `to` that is the zero address, the current holder, or a name without an ETH address fails with `InputError`.
- * - Basenames and Linea names move on their L2, as their ENSv1 forks do. `unsafe`, `delegates: "revoke"` and
- *   `records: "handover"` fail there with `ConfigError` (`UnsupportedOnDeployment`).
+ * - Basenames and Linea names move on their L2, as their ENSv1 forks do. Celonames, Durin and Namespace names move
+ *   their registry's ERC-721 token on their L2, sent by its holder, an operator or its approved address. `unsafe`,
+ *   `delegates: "revoke"` and `records: "handover"` fail on every L2 with `ConfigError` (`UnsupportedOnDeployment`).
  *
  * **Gotchas**
  *
@@ -11228,6 +11237,66 @@ export declare function get(ens: Ensforge.Ensforge, options: get.Options & {
 }): Promise<string>;
 export declare function get(ens: Ensforge.Ensforge, options: get.Options): Promise<string | null>;
 /**
+ * Types of `PrimaryName.getMany`.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+export declare namespace getMany {
+    /**
+     * What `PrimaryName.getMany` reads: `PrimaryName.get`'s parameters for a list of addresses, without `strict`.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    type Parameters = Ensforge.Ensforge.ReadOptions & Pick<get.Parameters, "coin" | "verify"> & {
+        /** The addresses to read the primary names of. */
+        readonly addresses: ReadonlyArray<string>;
+    };
+    /**
+     * Options for `PrimaryName.getMany`.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    type Options = Parameters & {
+        /** Aborts the read: it rejects with `signal.reason` and stops its RPC requests. */
+        readonly signal?: AbortSignal | undefined;
+    };
+}
+/**
+ * Reads the primary names of many addresses at once (ENSIP-19), each checked to resolve back to its address.
+ *
+ * **Details**
+ *
+ * - The answer is aligned with `addresses`: one entry per address, in order, duplicates included. An address without a
+ *   valid primary name has `null`, as `PrimaryName.get` answers.
+ * - The reads run concurrently, so their contract reads join the client's multicall batch.
+ * - `coin`, `verify` and the block options apply to every address.
+ * - Fails with `InputError` (`InvalidAddress`, `InvalidCoinType`) when any input is invalid, before any request. Other
+ *   failures, such as an RPC error, fail the whole read.
+ *
+ * **Example** (Showing names for a list of addresses)
+ *
+ * ```ts
+ * import { Ensforge, PrimaryName } from "@ensforge/sdk"
+ * import { mainnet } from "viem/chains"
+ *
+ * const ens = Ensforge.make({ chain: mainnet })
+ * const names = await PrimaryName.getMany(ens, {
+ *   addresses: ["0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045", "0x225f137127d9067788314bc7fcc1f36746a3c3B5"]
+ * })
+ * ```
+ *
+ * @see `PrimaryName.get`
+ * @stability stable
+ * @category reading
+ * @since 1.3.0
+ */
+export declare function getMany(ens: Ensforge.Ensforge, options: getMany.Options): Promise<ReadonlyArray<string | null>>;
+/**
  * Types of `PrimaryName.set`.
  *
  * @stability stable
@@ -11480,8 +11549,8 @@ export declare namespace signClaim {
  *   `chainIds`; testnets share another.
  * - It expires `expiresIn` seconds (at most one hour) after the latest block of the earliest of those chains: read on
  *   the chains the client reaches, and on the ENS chain for the others.
- * - The account signs the registrar's message (EIP-191), without switching chains. A smart account signs as itself
- *   (ERC-1271), and must be deployed on each L2.
+ * - The account signs the registrar's message (EIP-191), without switching chains. A smart account signs as itself:
+ *   with ERC-1271 where it is deployed, or with an ERC-6492 signature where it is not yet.
  * - `address` names a contract the signer owns (Ownable): the claim names the signer as `owner`, and each registrar
  *   checks the ownership.
  * - Before signing, it checks that the name resolves back to the address on each chain (`verify`).
@@ -11928,9 +11997,9 @@ export interface Changes {
  *   (`NameExternal`) for it. Linea names take only Linea's PublicResolver.
  * - An ERC-7884 resolver that takes writes through its gateway gets an off-chain step: the signer signs the write
  *   (EIP-712) and ensforge posts it to the gateway.
- * - Before signing it refuses with `AuthorizationError` (`NotOwner`, `MissingRoles`, `FuseBurned`) when the signer
- *   may not write the records, and with `ResolverError` (`ResolverNotFound`, `ResolverNotDeployed`,
- *   `ResolverProfileUnsupported`) when the resolver cannot take them. Bad input fails with `InputError`
+ * - Before signing it refuses with `AuthorizationError` (`NotOwner`, `MissingRoles`, `FuseBurned`) when the sender
+ *   (the route's account with `via`, else the signer) may not write the records, and with `ResolverError`
+ *   (`ResolverNotFound`, `ResolverNotDeployed`, `ResolverProfileUnsupported`) when the resolver cannot take them. Bad input fails with `InputError`
  *   (`InvalidName`, `InvalidAddress`, `InvalidCoinType`, `InvalidContentHash`, `InvalidRecordValue`).
  *
  * **Gotchas**
@@ -14811,7 +14880,8 @@ export declare namespace update {
  * - ENSv2: `owner` fails with `NameError` (`UnsupportedProtocol`); use `Name.transfer`. `expiry` needs the `renew`
  *   role at the registry's root, and never reduces the expiry.
  * - A Basenames or Linea subname changes on its L2: its holder's calls first, else its parent's. A Basenames subname
- *   has no expiry: `expiry` fails with `ConfigError` (`UnsupportedOnDeployment`).
+ *   has no expiry: `expiry` fails with `ConfigError` (`UnsupportedOnDeployment`). Celonames, Durin and Namespace
+ *   subnames fail with `NameError` (`NameExternal`): their namespace's app changes them. Move one with `Name.transfer`.
  *
  * **Example** (Moving a subname's resolver)
  *
@@ -14867,7 +14937,8 @@ export declare namespace remove {
  *   `SUBNAMES_UNCHECKED`. The indexer may lag the chain.
  * - The parent removing a wrapped subname under an unwrapped parent warns `WRAPPER_TOKEN_STRANDED`.
  * - ENSv2: `unregister` drops the subname's subregistry, so its subnames stop resolving.
- * - A Basenames or Linea subname is removed on its L2: by its parent, else by its holder.
+ * - A Basenames or Linea subname is removed on its L2: by its parent, else by its holder. Celonames, Durin and
+ *   Namespace subnames fail with `NameError` (`NameExternal`).
  *
  * **Example** (Removing a subname)
  *
@@ -17225,29 +17296,63 @@ import { Ensforge } from "./Ensforge.ts";
  */
 export type HcaExecutor<E = never> = Root.HcaExecutor<E>;
 /**
- * What an executor can do; see `HcaExecutor.HcaExecutor.Capabilities` in the Promise API.
+ * Types of `HcaExecutor.HcaExecutor`; see the Promise API.
  *
  * @stability stable
- * @category models
  * @since 1.3.0
  */
-export type Capabilities = Root.HcaExecutor.Capabilities;
+export declare namespace HcaExecutor {
+    /**
+     * What an executor can do; see `HcaExecutor.HcaExecutor.Capabilities` in the Promise API.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    type Capabilities = Root.HcaExecutor.Capabilities;
+    /**
+     * One execution the route asks an executor to run; see `HcaExecutor.HcaExecutor.Request` in the Promise API.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    type Request = Root.HcaExecutor.Request;
+    /**
+     * The gas refund an executor quotes; see `HcaExecutor.HcaExecutor.QuotedRefund` in the Promise API.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    type QuotedRefund = Root.HcaExecutor.QuotedRefund;
+    /**
+     * The failures of executor `X`.
+     *
+     * @stability stable
+     * @category type-level
+     * @since 1.3.0
+     */
+    type Error<X> = Root.HcaExecutor.Error<X>;
+}
 /**
- * One execution the route asks an executor to run; see `HcaExecutor.HcaExecutor.Request` in the Promise API.
+ * The parts of a Rhinestone SDK instance `HcaExecutor.rhinestone` uses; see `HcaExecutor.RhinestoneSdk` in the
+ * Promise API.
  *
  * @stability stable
  * @category models
  * @since 1.3.0
  */
-export type Request = Root.HcaExecutor.Request;
+export type RhinestoneSdk = Root.RhinestoneSdk;
 /**
- * The gas refund an executor quotes; see `HcaExecutor.HcaExecutor.QuotedRefund` in the Promise API.
+ * A Rhinestone SDK account, as `RhinestoneSdk.createAccount` returns it; see `HcaExecutor.RhinestoneAccount` in the
+ * Promise API.
  *
  * @stability stable
  * @category models
  * @since 1.3.0
  */
-export type QuotedRefund = Root.HcaExecutor.QuotedRefund;
+export type RhinestoneAccount = Root.RhinestoneAccount;
 /**
  * Checks whether a value is an HCA executor.
  *
@@ -17623,6 +17728,22 @@ export declare namespace Indexer {
      */
     type PromiseAdapter = Root.Indexer.PromiseAdapter;
 }
+/**
+ * A strict read fails instead of answering `null`.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type StrictOption = Root.StrictOption;
+/**
+ * A contract as reads take it: an address, on the client's chain unless `chainId` says otherwise.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type ContractInput = Root.ContractInput;
 /**
  * Checks whether a value is an indexer.
  *
@@ -18528,6 +18649,38 @@ export type Estimate = Plan_.Estimate;
  */
 export type Storage = Plan_.Storage;
 /**
+ * What a plan changes, so caches of those names and addresses can be dropped once it is sent.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type Touches = Plan_.Touches;
+/**
+ * A read a step checks right before it is sent; see `Plan.Precondition` in the Promise API.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type Precondition = Plan_.Precondition;
+/**
+ * A record write an ERC-7884 resolver hands to its gateway; see `Plan.OffchainWrite` in the Promise API.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type OffchainWrite = Plan_.OffchainWrite;
+/**
+ * The code of a plan warning; see `Plan.WarningCode` in the Promise API.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type WarningCode = Plan_.WarningCode;
+/**
  * Checks whether a value has the shape of a plan.
  *
  * @stability stable
@@ -18626,6 +18779,15 @@ export declare const get: {
     }): Effect.Effect<string, EnsforgeError.EnsforgeError, Ensforge>;
     (options: Root.get.Parameters): Effect.Effect<string | null, EnsforgeError.EnsforgeError, Ensforge>;
 };
+/**
+ * Reads the primary names of many addresses at once (ENSIP-19), aligned with the addresses; see `PrimaryName.getMany`
+ * in the Promise API.
+ *
+ * @stability stable
+ * @category reading
+ * @since 1.3.0
+ */
+export declare const getMany: (options: Root.getMany.Parameters) => Effect.Effect<ReadonlyArray<string | null>, EnsforgeError.EnsforgeError, Ensforge>;
 /**
  * Sets or clears a primary name, or relays a signed claim; see `PrimaryName.set` in the Promise API. Send it with
  * `Write.send`.
@@ -19484,13 +19646,21 @@ import type * as Root from "../Ensforge.ts";
 import type * as RootWagmi from "../Wagmi.ts";
 import { Ensforge } from "./Ensforge.ts";
 /**
+ * A wagmi config, the value `createConfig` returns; see `Wagmi.Config` in the Promise API.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type Config = RootWagmi.Config;
+/**
  * Makes an ensforge client from a wagmi config; see `Wagmi.fromConfig` in the Promise API.
  *
  * @stability stable
  * @category constructors
  * @since 1.3.0
  */
-export declare const fromConfig: (config: RootWagmi.Config, options?: RootWagmi.fromConfig.Options) => Effect.Effect<Root.Ensforge, ConfigError.ConfigError>;
+export declare const fromConfig: (config: Config, options?: RootWagmi.fromConfig.Options) => Effect.Effect<Root.Ensforge, ConfigError.ConfigError>;
 /**
  * A layer that makes the client with `fromConfig`.
  *
@@ -19508,7 +19678,7 @@ export declare const fromConfig: (config: RootWagmi.Config, options?: RootWagmi.
  * @category layers
  * @since 1.3.0
  */
-export declare const layer: (config: RootWagmi.Config, options?: RootWagmi.fromConfig.Options) => Layer.Layer<Ensforge, ConfigError.ConfigError>;
+export declare const layer: (config: Config, options?: RootWagmi.fromConfig.Options) => Layer.Layer<Ensforge, ConfigError.ConfigError>;
 ```
 
 ## effect/WalletError.d.ts

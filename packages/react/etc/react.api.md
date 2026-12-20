@@ -1391,6 +1391,19 @@ import { type ReadConfig, type ReadResult } from "./ReadHooks.ts";
  * @since 1.3.0
  */
 export declare const usePrimaryName: (options: PromisePrimaryName.get.Parameters | undefined, config?: ReadConfig | undefined) => ReadResult<string | null, EnsforgeError.EnsforgeError>;
+/**
+ * Reads the primary names of many addresses at once, aligned with `addresses`: `null` for an address without one.
+ *
+ * **Details**
+ *
+ * - A write that changes one of the addresses or returned names reads them again.
+ *
+ * @see `PrimaryName.getMany`
+ * @stability stable
+ * @category hooks
+ * @since 1.3.0
+ */
+export declare const usePrimaryNames: (options: PromisePrimaryName.getMany.Parameters | undefined, config?: ReadConfig | undefined) => ReadResult<ReadonlyArray<string | null>, EnsforgeError.EnsforgeError>;
 ```
 
 ## PrimaryNameReads.d.ts
@@ -1412,6 +1425,19 @@ import * as Read from "./Read.ts";
  * @since 1.3.0
  */
 export declare const get: Read.Read<PromisePrimaryName.get.Parameters, string | null, EnsforgeError.EnsforgeError>;
+/**
+ * Reads the primary names of many addresses, each verified against its forward address, aligned with the addresses.
+ *
+ * **Details**
+ *
+ * The `Read` of `PrimaryName.getMany` in `@ensforge/sdk/effect`, keyed by its span name,
+ * `"PrimaryName.getMany"`.
+ *
+ * @stability stable
+ * @category constants
+ * @since 1.3.0
+ */
+export declare const getMany: Read.Read<PromisePrimaryName.getMany.Parameters, ReadonlyArray<string | null>, EnsforgeError.EnsforgeError>;
 ```
 
 ## PrimaryNameWriteHooks.d.ts
