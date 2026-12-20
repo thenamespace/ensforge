@@ -64,7 +64,6 @@ React or an application runtime.
 | `pnpm bundle-size`        | Bundle each package's `bundle/budgets.json` scenarios from its build and check them |
 | `pnpm api-snapshot`       | Write each package's API report, `etc/<name>.api.md`, from its build (`--check`)    |
 | `pnpm type-cost`          | Type-check each `typeperf/` scenario against the build and check it (`--update`)    |
-| `pnpm mutation`           | Run Stryker on `mutation/targets.json` targets (`--target`, `--dry-run`, `--list`)  |
 | `pnpm network-watch`      | Compare the profiles with upstream and the chains, and run canary reads (weekly)    |
 | `pnpm release:build`      | The publish build: `stripInternal` on, clean build, then `check:dist`               |
 | `pnpm changeset`          | Record a change to a published package                                              |
@@ -80,8 +79,7 @@ oldest Node the packages support. `Devnet state` builds `.devnet/cache` (`node s
 the Actions cache. Three `Chain` shards per Node run the chain tests on it with `DEVNET_CACHE=frozen`, split by the
 durations `main` recorded (`node scripts/bin.ts test-shards`). `Required` is the one check the ruleset needs. `.github/workflows/weekly-watch.yml` runs `network-watch` every Monday with the
 `ENSFORGE_MAINNET_RPC_URL` and `ENSFORGE_SEPOLIA_RPC_URL` secrets, and keeps one `network-watch` issue open while it
-finds drift. `.github/workflows/nightly.yml` runs the fuzz lane with a random seed and one `mutation` job per
-target every night.
+finds drift. `.github/workflows/nightly.yml` runs the fuzz lane with a random seed every night.
 
 ## Validation
 

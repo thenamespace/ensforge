@@ -14,7 +14,6 @@
 **/.cache
 **/coverage
 **/reports
-.stryker-tmp
 .vscode
 research
 out

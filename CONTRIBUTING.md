@@ -100,10 +100,6 @@ private packages need no changeset.
   deliberate, and commit the new `baseline.json`.
 - `pnpm api-parity` fails when a module of `@ensforge/sdk` exports a name in its Promise API (`src/<Module>.ts`) but
   not in its Effect API (`src/effect/<Module>.ts`), or the other way round.
-- `pnpm mutation` runs Stryker over the targets in each package's `mutation/targets.json`: the files to mutate, the
-  unit and chain tests that must kill the mutants, and the score below which the run fails. `--target <name>` runs
-  one, `--list` prints them, and `--dry-run` only runs the tests once. Reports go to `reports/mutation/<target>/`.
-  Stryker works in a copy under `.stryker-tmp/`, so the sources are never changed. CI runs every target nightly.
 - `pnpm test:services` runs the services lane: the bigname indexer in Docker, indexing the devnet, compared with the
   chain through ensforge (`packages/sdk/test/services/`). It also tests the writes whose checks need an indexer, and
   React's indexer hooks (`packages/react/test/services/`). It

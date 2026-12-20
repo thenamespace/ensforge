@@ -13,7 +13,6 @@ import { devnetCapture } from "./commands/devnetCapture.ts"
 import { devnetState } from "./commands/devnetState.ts"
 import { distTypes } from "./commands/distTypes.ts"
 import { lint } from "./commands/lint.ts"
-import { mutation } from "./commands/mutation.ts"
 import { networkWatch } from "./commands/networkWatch.ts"
 import { openapi } from "./commands/openapi.ts"
 import { packCheck } from "./commands/packCheck.ts"
@@ -38,7 +37,6 @@ export const cli = Command.make("scripts").pipe(
     devnetState,
     distTypes,
     lint,
-    mutation,
     networkWatch,
     openapi,
     packCheck,

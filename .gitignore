@@ -103,8 +103,6 @@ storybook-static/
 # Vitest browser-mode screenshot baselines (__screenshots__/) are committed; only failures are not.
 coverage/
 .nyc_output/
-.stryker-tmp/
-stryker-setup-*.js
 reports/
 test-results/
 playwright-report/

@@ -24,8 +24,6 @@ catalog:
   "@ensdomains/address-encoder": "3.0.0"
   "@interfere/landmines": "0.4.0"
   "@oxlint/plugins": "1.98.0"
-  "@stryker-mutator/core": "10.2.0"
-  "@stryker-mutator/vitest-runner": "10.2.0"
   "@types/madge": "5.0.3"
   "@types/node": "26.6.12"
   "@types/react": "19.3.4"
