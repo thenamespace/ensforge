@@ -53,7 +53,7 @@ describe("Write", () => {
 
       assert.strictEqual(error._tag, "WalletError")
       assert.strictEqual(error.reason._tag, "WalletNotConfigured")
-    }))
+    }), { meta: { cases: ["M:D12"] } })
 
   it.effect("refuses a plan prepared for another account", () =>
     Effect.gen(function*() {

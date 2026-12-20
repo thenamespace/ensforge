@@ -269,5 +269,41 @@ DevnetTest.layer(Mainnet)("Name.transfer on ENSv2 on the Mainnet devnet", (it) =
         }),
       { meta: { cases: ["A09"] } }
     )
+
+    it.effect(
+      "refuses a transfer planned before the seller revoked a delegate's role, before any transaction",
+      () =>
+        Effect.gen(function*() {
+          const { l1, layer } = yield* signerOn(accounts.alice)
+          const fixture = yield* l1.fixtures.byId("v2.regenerated")
+          const tokenId = BigInt(String(fixture.facts["tokenId"]))
+
+          // Carol holds a role on the name, so the plan moves it with `unsafeTransfer`.
+          const plan = yield* Write.prepare(Name.transfer({ name: fixture.name, to: accounts.bob.address })).pipe(
+            Effect.provide(layer)
+          )
+          // The front-run: revoking a role in the regeneration set burns the token and mints it under a new ID.
+          yield* l1.send({
+            account: accounts.alice,
+            to: l1.ensV2.ethRegistry.address,
+            data: encodeFunctionData({
+              abi: Abis.v2.permissionedRegistry,
+              functionName: "revokeRoles",
+              args: [tokenId, Roles.registry.setSubregistry, accounts.carol.address]
+            })
+          })
+          const nonce = yield* l1.use((client) => client.getTransactionCount({ address: accounts.alice.address }))
+          const error = yield* Effect.flip(Write.send(plan)).pipe(Effect.provide(layer))
+          const after = yield* l1.use((client) => client.getTransactionCount({ address: accounts.alice.address }))
+          const state = yield* Name.get({ name: fixture.name }).pipe(Effect.provide(layer))
+
+          assert.deepStrictEqual(selectorOf(plan), [unsafeTransfer])
+          assert.deepInclude(error, { _tag: "PlanError", planId: plan.id })
+          assert.strictEqual(error.reason._tag, "PlanStale")
+          assert.strictEqual(after, nonce)
+          assert.strictEqual(state.owner, accounts.alice.address)
+        }),
+      { meta: { cases: ["W25"] } }
+    )
   })
 })

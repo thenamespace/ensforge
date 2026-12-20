@@ -12,15 +12,18 @@ import type { ExplainInput } from "./explain.ts"
 
 /**
  * `PlanStale` for a plan whose ENSv2 token transfer no longer matches the name's token. Granting or revoking roles
- * regenerates a name's token id, so a transfer of the old id reverts as `ERC1155InsufficientBalance` although the
- * account still owns the name. Other registry calls take any version of the id and cannot go stale this way.
+ * regenerates a name's token id, so a transfer of the old id reverts although the account still owns the name:
+ * `safeTransferFrom` as `ERC1155InsufficientBalance`, and `unsafeTransfer`, which sends from the old id's owner (none),
+ * as `ERC1155MissingApprovalForAll`. Other registry calls take any version of the id and cannot go stale this way.
  *
  * @internal
  */
 export const staleTransfer = (
   { context, error, plan, reader, revert }: ExplainInput
 ): Effect.Effect<Option.Option<EnsforgeError.EnsforgeError>> => {
-  if (revert.errorName !== "ERC1155InsufficientBalance") return Effect.succeed(Option.none())
+  if (revert.errorName !== "ERC1155InsufficientBalance" && revert.errorName !== "ERC1155MissingApprovalForAll") {
+    return Effect.succeed(Option.none())
+  }
 
   const transfers = Arr.getSomes(plan.calls.map((call) =>
     Option.flatMap(
