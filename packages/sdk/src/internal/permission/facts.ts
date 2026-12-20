@@ -50,10 +50,23 @@ export interface Facts {
   /** The NameWrapper fuses burned on the name; `0` when it is not wrapped. */
   readonly fuses: number
   readonly nameWrapper: Address | null
-  /** ENSv1: the name's controller (registry manager, or NameWrapper owner) approved the account for all its names. */
+  readonly baseRegistrar: Address | null
+  /**
+   * The name's controller (ENSv1 registry manager or NameWrapper owner; ENSv2 token holder, read only for `transfer`)
+   * approved the account for all its names.
+   */
   readonly operator: boolean
+  /**
+   * ENSv1 `.eth` second-level name: the registrant approved the account on the BaseRegistrar, for all its names or for
+   * this token. Read only for `transfer` and `reclaim`.
+   */
+  readonly registrarOperator: boolean
+  /** ENSv2: the holder's roles on the name's token, where the registry checks `canTransferAdmin`. Read for `transfer`. */
+  readonly holderRoles: bigint
   /** ENSv2: the account's roles on the name's token and at its registry's root. */
   readonly roles: bigint
+  /** ENSv2: the account's roles at the root of the name's registry only, which root-only roles such as `renew` need. */
+  readonly rootRoles: bigint
   /** The resolver records are checked on; `null` when there is none, or no record operation. */
   readonly resolver: ResolverFacts | null
 }
@@ -164,7 +177,9 @@ const readOperator = (reader: Reader, state: RegistryState, account: Address, na
 
 // ENSv2: the account's roles on the name's token and at its registry's root, which every name role also accepts.
 const readRoles = (reader: Reader, state: RegistryState, account: Address) => {
-  if (state.protocol !== "v2" || state.registry === null) return Effect.succeed(BigInt(0))
+  if (state.protocol !== "v2" || state.registry === null) {
+    return Effect.succeed({ roles: BigInt(0), rootRoles: BigInt(0) })
+  }
 
   const registry = {
     address: state.registry,
@@ -180,7 +195,47 @@ const readRoles = (reader: Reader, state: RegistryState, account: Address) => {
         ? Effect.succeed(BigInt(0))
         : readContract(reader, { ...registry, args: [state.resource, account] })
     ], { concurrency: "unbounded" }),
-    ([root, token]) => root | token
+    ([root, token]) => ({ roles: root | token, rootRoles: root })
+  )
+}
+
+// What moving the name's token needs: the registrant's BaseRegistrar approvals (ENSv1), or the holder's ERC-1155
+// approval and token roles (ENSv2).
+const readHolderFacts = (
+  reader: Reader,
+  state: RegistryState,
+  account: Address,
+  operations: ReadonlyArray<Operation>
+) => {
+  const none = Effect.succeed({ registrarOperator: false, v2Operator: false, holderRoles: BigInt(0) })
+  if (!Arr.some(operations, (operation) => operation === "transfer" || operation === "reclaim")) return none
+
+  const baseRegistrar = reader.ens.deployment.v1?.contracts.baseRegistrar
+  if (state.protocol === "v1" && state.registrant !== null && state.tokenId !== null && baseRegistrar !== undefined) {
+    const registrar = { address: baseRegistrar, abi: Abis.v1.baseRegistrar, contractKind: "registrar" } as const
+
+    return Effect.map(
+      Effect.all([
+        readContract(reader, { ...registrar, functionName: "isApprovedForAll", args: [state.registrant, account] }),
+        readContract(reader, { ...registrar, functionName: "getApproved", args: [state.tokenId] })
+      ], { concurrency: "unbounded" }),
+      ([all, approved]) => ({
+        registrarOperator: all || sameAddress(approved, account),
+        v2Operator: false,
+        holderRoles: BigInt(0)
+      })
+    )
+  }
+
+  if (state.protocol !== "v2" || state.registry === null || state.owner === null || state.resource === null) return none
+  const registry = { address: state.registry, abi: Abis.v2.permissionedRegistry, contractKind: "registry" } as const
+
+  return Effect.map(
+    Effect.all([
+      readContract(reader, { ...registry, functionName: "isApprovedForAll", args: [state.owner, account] }),
+      readContract(reader, { ...registry, functionName: "roles", args: [state.resource, state.owner] })
+    ], { concurrency: "unbounded" }),
+    ([v2Operator, holderRoles]) => ({ registrarOperator: false, v2Operator, holderRoles })
   )
 }
 
@@ -207,11 +262,24 @@ export const readFacts = Effect.fnUntraced(function*(
 
   const facts = yield* Effect.all({
     operator: onName ? readOperator(reader, state, account, nameWrapper) : Effect.succeed(false),
-    roles: onName ? readRoles(reader, state, account) : Effect.succeed(BigInt(0)),
+    roles: onName ? readRoles(reader, state, account) : Effect.succeed({ roles: BigInt(0), rootRoles: BigInt(0) }),
+    holder: readHolderFacts(reader, state, account, operations),
     resolver: !onRecords || resolverAddress === null
       ? Effect.succeed(null)
       : readResolverFacts(reader, loaded, account, operations, resolverAddress, resolver?.description)
   }, { concurrency: "unbounded" })
 
-  return { account, state, fuses: state.wrapped ? data.v1?.wrapper.fuses ?? 0 : 0, nameWrapper, ...facts }
+  const { holder: { v2Operator, ...holder }, operator, roles, ...rest } = facts
+
+  return {
+    account,
+    state,
+    fuses: state.wrapped ? data.v1?.wrapper.fuses ?? 0 : 0,
+    nameWrapper,
+    baseRegistrar: reader.ens.deployment.v1?.contracts.baseRegistrar ?? null,
+    operator: operator || v2Operator,
+    ...holder,
+    ...rest,
+    ...roles
+  }
 })

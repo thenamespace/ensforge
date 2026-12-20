@@ -9,11 +9,15 @@ import type * as Context from "./Context.ts"
 import { days, durations } from "./durations.ts"
 import { factAddress, type Fixture } from "./Fixture.ts"
 
-// `abi.encode(LibMigration.Data)`, the migration controllers' transfer data: the struct `finishERC1155Migration`
-// takes a list of.
 const [, { components: migrationFields }] =
   getAbiItem({ abi: Abis.v2.unlockedMigrationController, name: "finishERC1155Migration" }).inputs
-const migrationData = (label: string, owner: Address, resolver: Address) =>
+/**
+ * `abi.encode(LibMigration.Data)`, the migration controllers' transfer data: the struct `finishERC1155Migration` takes
+ * a list of.
+ *
+ * @internal
+ */
+export const migrationData = (label: string, owner: Address, resolver: Address) =>
   encodeAbiParameters([{ type: "tuple", components: migrationFields }], [{
     label,
     owner,
@@ -21,9 +25,13 @@ const migrationData = (label: string, owner: Address, resolver: Address) =>
     resolver
   }])
 
-// Premigration (mainnet phase 2) reserves the name on ENSv2, which migration then claims. Before the launch the
-// ENSv2 deployer owns the BatchRegistrar.
-const registerAndReserve = Effect.fnUntraced(function*(c: Context.Context, options: {
+/**
+ * Registers an ENSv1 `.eth` name and reserves it on ENSv2, as premigration (mainnet phase 2) does; migration then
+ * claims it. Before the launch the ENSv2 deployer owns the BatchRegistrar.
+ *
+ * @internal
+ */
+export const registerAndReserve = Effect.fnUntraced(function*(c: Context.Context, options: {
   readonly label: string
   readonly wrapped?: boolean
   readonly fuses?: number
@@ -46,7 +54,12 @@ const registerAndReserve = Effect.fnUntraced(function*(c: Context.Context, optio
   return name
 })
 
-const checkMigrated = Effect.fnUntraced(function*(c: Context.Context, label: string) {
+/**
+ * Checks that alice's `label.eth` migrated to ENSv2.
+ *
+ * @internal
+ */
+export const checkMigrated = Effect.fnUntraced(function*(c: Context.Context, label: string) {
   const v2 = yield* c.v2
 
   const status = yield* c.read(v2.ethRegistry, "getStatus", [labelId(label)])

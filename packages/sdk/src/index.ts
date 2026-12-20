@@ -192,6 +192,12 @@ export * as Role from "./Role.ts"
  * @stability stable
  * @since 1.3.0
  */
+export * as Subname from "./Subname.ts"
+
+/**
+ * @stability stable
+ * @since 1.3.0
+ */
 export * as WalletError from "./WalletError.ts"
 
 /**

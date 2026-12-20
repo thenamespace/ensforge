@@ -169,8 +169,21 @@ const fromV1 = (data: NameData, v1: V1Data, wrapped: boolean, v1Registers: boole
   }
 }
 
+// A migrated parent's WrapperRegistry refuses a child it holds as "migratable", one the NameWrapper still records as
+// emancipated, and answers its resolver with the ENSv1 bridge until it migrates. Which children count depends on the
+// implementation: contracts-v2 v2.0.2 (`b3f3a9c`) also counts an abandoned child, its holder unwrapped and its
+// registry owner cleared, until its NameWrapper expiry passes. The resolver it answers says which rule it runs.
+/** @internal */
+export const awaitsMigration = (data: NameData, deployment: Deployments.Profile): boolean => {
+  const bridge = deployment.v2?.migration.ensV1Resolver
+  const v2 = data.v2
+
+  return bridge !== undefined && v2 !== undefined && v2.state.status === RegistryStatus.available
+    && v2.resolver !== undefined && isAddressEqual(v2.resolver, bridge)
+}
+
 // A registry row whose owner was cleared still exists and keeps its resolver: ENSv1 serves its records.
-const unregistered = (data: NameData, migrated: boolean): Fields => ({
+const unregistered = (data: NameData, migrated: boolean, deployment: Deployments.Profile): Fields => ({
   protocol: data.v2 !== undefined || data.v1 === undefined ? "v2" : "v1",
   status: "available",
   owner: null,
@@ -186,7 +199,7 @@ const unregistered = (data: NameData, migrated: boolean): Fields => ({
   ttl: null,
   wrapped: false,
   migrated: false,
-  available: true,
+  available: !awaitsMigration(data, deployment),
   renewable: false
 })
 
@@ -208,7 +221,7 @@ export const toRegistryState = (data: NameData, kind: Name.Kind, deployment: Dep
     ? fromV2(data, data.v2, kind)
     : onV1 && data.v1 !== undefined
     ? fromV1(data, data.v1, kind === "v1-wrapped", v1Registers)
-    : unregistered(data, isMigrated(data.v1, deployment))
+    : unregistered(data, isMigrated(data.v1, deployment), deployment)
 
   return { name: data.parts.name, kind, ...fields, reachable }
 }

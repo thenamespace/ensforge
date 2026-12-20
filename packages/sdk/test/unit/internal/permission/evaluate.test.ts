@@ -1,18 +1,20 @@
 import { assert, describe, it } from "@effect/vitest"
 import * as Fuses from "@ensforge/contracts/Fuses"
 import * as Roles from "@ensforge/contracts/Roles"
+import type { V1Data } from "@ensforge/sdk/internal/name/read"
 import type { RegistryState } from "@ensforge/sdk/internal/name/state"
 import { explainDenied } from "@ensforge/sdk/internal/permission/check"
-import { type Check, evaluate, type Operation } from "@ensforge/sdk/internal/permission/evaluate"
+import { type Check, evaluate, type Operation, parentReach } from "@ensforge/sdk/internal/permission/evaluate"
 import type { Facts, ResolverFacts } from "@ensforge/sdk/internal/permission/facts"
 import * as Option from "effect/Option"
-import type { Address } from "viem"
+import { type Address, zeroAddress } from "viem"
 
 const me: Address = "0x0000000000000000000000000000000000000001"
 const owner: Address = "0x0000000000000000000000000000000000000002"
 const registry: Address = "0x0000000000000000000000000000000000000003"
 const resolver: Address = "0x0000000000000000000000000000000000000005"
 const nameWrapper: Address = "0x0000000000000000000000000000000000000006"
+const baseRegistrar: Address = "0x0000000000000000000000000000000000000008"
 const resource = BigInt(7)
 
 const state: RegistryState = {
@@ -43,7 +45,10 @@ interface Overrides {
   readonly fuses?: number
   readonly operator?: boolean
   readonly roles?: bigint
+  readonly rootRoles?: bigint
   readonly resolver?: ResolverFacts | null
+  readonly registrarOperator?: boolean
+  readonly holderRoles?: bigint
 }
 
 const factsOf = (overrides: Overrides = {}): Facts => ({
@@ -51,8 +56,12 @@ const factsOf = (overrides: Overrides = {}): Facts => ({
   state: { ...state, ...overrides.state },
   fuses: overrides.fuses ?? 0,
   nameWrapper,
+  baseRegistrar,
   operator: overrides.operator ?? false,
+  registrarOperator: overrides.registrarOperator ?? false,
+  holderRoles: overrides.holderRoles ?? BigInt(0),
   roles: overrides.roles ?? BigInt(0),
+  rootRoles: overrides.rootRoles ?? BigInt(0),
   resolver: overrides.resolver ?? null
 })
 
@@ -149,6 +158,42 @@ describe("evaluate", () => {
     }
   })
 
+  it("transfers an ENSv2 name as its holder or operator while the holder keeps canTransferAdmin on the token", () => {
+    const cases = [
+      [{ holderRoles: Roles.registry.canTransferAdmin }, `allowed via owner on ${registry}`],
+      [{ holderRoles: Roles.registry.canTransferAdmin, state: { owner } }, `NotOwner on ${registry}`],
+      [
+        { holderRoles: Roles.registry.canTransferAdmin, state: { owner }, operator: true },
+        `allowed via operator on ${registry}`
+      ],
+      [
+        { rootRoles: Roles.registry.canTransferAdmin, roles: Roles.registry.canTransferAdmin },
+        `TransferDisallowed on ${registry}`
+      ]
+    ] as const
+
+    for (const [overrides, expected] of cases) {
+      assert.strictEqual(check(overrides, "transfer"), expected)
+    }
+  })
+
+  it("moves and reclaims a .eth name's registrar token as its registrant or the registrant's operator", () => {
+    const unwrapped = { protocol: "v1", kind: "v1-unwrapped", manager: me, registrant: owner } as const
+    const cases = [
+      [{ state: unwrapped }, `NotOwner on ${baseRegistrar}`],
+      [{ state: unwrapped, operator: true }, `NotOwner on ${baseRegistrar}`],
+      [{ state: unwrapped, registrarOperator: true }, `allowed via operator on ${baseRegistrar}`],
+      [{ state: { ...unwrapped, registrant: me } }, `allowed via owner on ${baseRegistrar}`]
+    ] as const
+
+    for (const [overrides, expected] of cases) {
+      assert.strictEqual(check(overrides, "transfer"), expected)
+      assert.strictEqual(check(overrides, "reclaim"), expected)
+    }
+    assert.strictEqual(check({ state: unwrapped }, "setManager"), `allowed via owner on ${registry}`)
+    assert.strictEqual(check({ state: { ...unwrapped, registrant: null } }, "reclaim"), "unsupported")
+  })
+
   describe("records", () => {
     it("leaves a name without a writable resolver to the write's own checks", () => {
       assert.strictEqual(check({ resolver: null }, text), "unsupported")
@@ -214,6 +259,38 @@ describe("evaluate", () => {
   })
 })
 
+describe("subname operations", () => {
+  it("renews an ENSv2 name only with renew at its registry's root (#505)", () => {
+    assert.strictEqual(check({ roles: Roles.registry.renew }, "renew"), `MissingRoles renew on ${registry}`)
+    assert.strictEqual(
+      check({ roles: Roles.registry.renew, rootRoles: Roles.registry.renew }, "renew"),
+      `allowed via roles on ${registry}`
+    )
+  })
+
+  it("clears a wrapped name's record as its holder until any fuse of the fields it writes is burned", () => {
+    const wrapped = { protocol: "v1", kind: "v1-wrapped", wrapped: true } as const
+
+    assert.strictEqual(check({ state: wrapped }, "clearRecord"), `allowed via owner on ${nameWrapper}`)
+    for (const fuse of ["cannotUnwrap", "cannotTransfer", "cannotSetResolver", "cannotSetTtl"] as const) {
+      assert.strictEqual(
+        check({ state: wrapped, fuses: Fuses.nameWrapper[fuse] }, "clearRecord"),
+        `FuseBurned on ${nameWrapper}`
+      )
+    }
+  })
+
+  it("extends a wrapped name's expiry as its holder only with canExtendExpiry", () => {
+    const wrapped = { protocol: "v1", kind: "v1-wrapped", wrapped: true } as const
+
+    assert.strictEqual(check({ state: wrapped }, "renew"), `FuseBurned on ${nameWrapper}`)
+    assert.strictEqual(
+      check({ state: wrapped, fuses: Fuses.nameWrapper.canExtendExpiry }, "renew"),
+      `allowed via owner on ${nameWrapper}`
+    )
+  })
+})
+
 describe("explainDenied", () => {
   it("explains the first denied check as an AuthorizationError at its contract, past the ones it cannot judge", () => {
     const facts = factsOf({ resolver: permissioned() })
@@ -237,5 +314,55 @@ describe("explainDenied", () => {
     ]
 
     assert.isTrue(Option.isNone(explainDenied(checks, {})))
+  })
+})
+
+describe("parentReach", () => {
+  const now = BigInt(1_000_000)
+  const later = now + BigInt(86_400)
+  const earlier = now - BigInt(86_400)
+  const pcc = Fuses.nameWrapper.parentCannotControl
+  const ccs = Fuses.nameWrapper.cannotCreateSubdomain
+
+  // `getData` as the NameWrapper answers it: an expired name's fuses are cleared, an emancipated one's holder too.
+  const child = (registryOwner: Address, wrapper: V1Data["wrapper"]): V1Data => ({
+    registry,
+    registryOwner,
+    resolver: zeroAddress,
+    ttl: BigInt(0),
+    wrapper,
+    registrar: undefined
+  })
+  const reach = (subname: V1Data, parentFuses: number) => {
+    const blocked = parentReach(subname, parentFuses, now)
+
+    return Option.isNone(blocked) ? "reaches" : blocked.value.detail ?? ""
+  }
+
+  it("lets the parent recreate an expired subname without a holder unless the parent burned cannotCreateSubdomain", () => {
+    const cases = [
+      ["never wrapped", child(owner, { owner: zeroAddress, fuses: 0, expiry: BigInt(0) })],
+      ["stale PCC, expired", child(owner, { owner: zeroAddress, fuses: 0, expiry: earlier })],
+      ["expired emancipated (W0)", child(nameWrapper, { owner: zeroAddress, fuses: 0, expiry: earlier })],
+      ["expired, registry owner cleared", child(zeroAddress, { owner, fuses: 0, expiry: earlier })]
+    ] as const
+
+    for (const [label, subname] of cases) {
+      assert.strictEqual(reach(subname, 0), "reaches", label)
+      assert.strictEqual(reach(subname, ccs), "the parent burned cannotCreateSubdomain", label)
+    }
+  })
+
+  it("refuses a subname that burned parentCannotControl until its expiry, also once its holder unwrapped it", () => {
+    const live = child(nameWrapper, { owner, fuses: pcc, expiry: later })
+    const stale = child(owner, { owner: zeroAddress, fuses: pcc, expiry: later })
+
+    assert.match(reach(live, ccs), /parentCannotControl, which protects it from its parent until /u)
+    assert.match(reach(stale, 0), /parentCannotControl/u)
+  })
+
+  it("reaches a held subname that never burned parentCannotControl, whatever the parent burned", () => {
+    assert.strictEqual(reach(child(nameWrapper, { owner, fuses: 0, expiry: later }), ccs), "reaches")
+    assert.strictEqual(reach(child(nameWrapper, { owner, fuses: 0, expiry: earlier }), ccs), "reaches")
   })
 })
