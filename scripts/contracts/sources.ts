@@ -138,6 +138,10 @@ export const entries: { readonly [key: string]: Entry } = {
     summary: "The DNSSEC oracle (`DNSSECImpl`) that verifies signed DNS record sets.",
     source: dns("DNSSECImpl")
   },
+  "v1/publicSuffixList": {
+    summary: "The public suffix list (`SimplePublicSuffixList`) the DNS registrar imports names under.",
+    source: records("ens-contracts:deployments/mainnet/SimplePublicSuffixList.json")
+  },
   "v1/ensRegistry": {
     summary: "The ENS registry: owner, resolver and TTL of every ENSv1 name.",
     source: v1("ENSRegistry")

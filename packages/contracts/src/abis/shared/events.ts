@@ -2000,6 +2000,19 @@ export const events = [
     anonymous: false,
     inputs: [
       {
+        indexed: false,
+        internalType: "bytes",
+        name: "suffix",
+        type: "bytes"
+      }
+    ],
+    name: "SuffixAdded",
+    type: "event"
+  },
+  {
+    anonymous: false,
+    inputs: [
+      {
         indexed: true,
         internalType: "bytes32",
         name: "label",
