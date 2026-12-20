@@ -8,6 +8,7 @@ import {
   http,
   keccak256,
   type PrivateKeyAccount,
+  publicActions,
   toHex,
   type TypedDataDefinition
 } from "viem"
@@ -36,6 +37,7 @@ export const devnetWallet = (
 ) => {
   const requests: Array<string> = []
   const client = createWalletClient({ account, chain: chain.chain, transport: http(chain.rpcUrl, { retryCount: 0 }) })
+    .extend(publicActions)
   const node = (method: string, params: ReadonlyArray<unknown> = []) =>
     client.request({ method, params } as never) as Promise<unknown>
   const chainId = toHex(options.chainId ?? chain.chainId)
@@ -49,7 +51,12 @@ export const devnetWallet = (
       value: hexToBigInt(call.value ?? "0x0"),
       ...(call.gas === undefined ? {} : { gas: hexToBigInt(call.gas) })
     })
-  const receipt = (hash: Hex) => node("eth_getTransactionReceipt", [hash]) as Promise<{ readonly status: Hex }>
+  // A loaded node can answer `null` for a receipt it just mined, so the wallet waits for it as a real one would.
+  const receipt = async (hash: Hex) => {
+    await client.waitForTransactionReceipt({ hash, pollingInterval: 50 })
+
+    return node("eth_getTransactionReceipt", [hash]) as Promise<{ readonly status: Hex }>
+  }
 
   const handlers: Record<string, (params: ReadonlyArray<any>) => Promise<unknown>> = {
     eth_chainId: async () => chainId,
