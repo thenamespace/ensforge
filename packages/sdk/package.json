@@ -69,7 +69,13 @@
   },
   "peerDependencies": {
     "effect": "^4.2.1",
-    "viem": "^2.57.0"
+    "viem": "^2.57.0",
+    "wagmi": ">=3.0.0 <4"
+  },
+  "peerDependenciesMeta": {
+    "wagmi": {
+      "optional": true
+    }
   },
   "devDependencies": {
     "@effect/platform-node": "catalog:",
@@ -79,7 +85,8 @@
     "devnet": "catalog:",
     "effect": "catalog:",
     "msw": "catalog:",
-    "viem": "catalog:"
+    "viem": "catalog:",
+    "wagmi": "catalog:"
   },
   "engines": {
     "node": ">=22.19.0"

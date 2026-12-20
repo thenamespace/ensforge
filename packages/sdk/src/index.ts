@@ -6,7 +6,7 @@
  * @since 1.3.0
  */
 
-// @barrel(*.ts): Auto-generated exports. Do not edit manually.
+// @barrel(*.ts, !Wagmi.ts): Auto-generated exports. Do not edit manually.
 
 /**
  * @stability stable

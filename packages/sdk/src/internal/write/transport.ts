@@ -49,10 +49,15 @@ export const capabilitiesOf = (
   Effect.tryPromise(() =>
     getCapabilities(transport.signer.wallet, { account: transport.signer.account, chainId: transport.chainId })
   ).pipe(
-    Effect.map((capabilities) => ({
-      atomic: capabilities.atomic?.status === "supported",
-      paymaster: capabilities.paymasterService?.supported === true
-    })),
+    // viem reads the chain's entry out of the wallet's answer: a wallet that lists other chains only gives none.
+    Effect.map((capabilities) => {
+      const chain: Partial<typeof capabilities> | undefined = capabilities
+
+      return {
+        atomic: chain?.atomic?.status === "supported",
+        paymaster: chain?.paymasterService?.supported === true
+      }
+    }),
     Effect.orElseSucceed(() => ({ atomic: false, paymaster: false }))
   )
 
