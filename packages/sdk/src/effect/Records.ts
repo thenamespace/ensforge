@@ -10,7 +10,8 @@ import type * as CoinType from "../CoinType.ts"
 import type * as ContentHash from "../ContentHash.ts"
 import type * as EnsforgeError from "../EnsforgeError.ts"
 import * as reads from "../internal/records/get.ts"
-import type * as Root from "../Records.ts"
+import * as Root from "../Records.ts"
+import type * as Write from "../Write.ts"
 import { Ensforge } from "./Ensforge.ts"
 
 /**
@@ -48,6 +49,34 @@ export type Records<S extends Selection = Selection> = Root.Records<S>
  * @since 1.3.0
  */
 export type ReadParameters = Root.ReadParameters
+
+/**
+ * Records to write; `null` deletes a record.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type Changes = Root.Changes
+
+/**
+ * Writes records of a name in one transaction; see `Records.set` in the Promise API. Send it with `Write.send`.
+ *
+ * **Example** (Updating a profile)
+ *
+ * ```ts import.meta.vitest
+ * import { Records } from "@ensforge/sdk/effect"
+ *
+ * const write = Records.set({ name: "nick.eth", texts: { url: "https://nick.eth.limo" } })
+ *
+ * write.operation // => "Records.set"
+ * ```
+ *
+ * @stability stable
+ * @category writing
+ * @since 1.3.0
+ */
+export const set: (options: Root.set.Options) => Write.Write<void, Root.set.ErrorType> = Root.set
 
 /**
  * Reads a selection of records of a name in one request; see `Records.get` in the Promise API.

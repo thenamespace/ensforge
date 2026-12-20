@@ -4,13 +4,21 @@
  * @stability stable
  * @since 1.3.0
  */
+import * as Effect from "effect/Effect"
 import type { Abi, Address, Hex } from "viem"
 
+import type * as AuthorizationError from "./AuthorizationError.ts"
 import type * as CoinType from "./CoinType.ts"
 import type * as ContentHash from "./ContentHash.ts"
 import type * as Ensforge from "./Ensforge.ts"
+import type * as EnsforgeError from "./EnsforgeError.ts"
+import type * as InputError from "./InputError.ts"
 import * as reads from "./internal/records/get.ts"
 import { run } from "./internal/run.ts"
+import * as writes from "./internal/write/write.ts"
+import type * as NameError from "./NameError.ts"
+import type * as ResolverError from "./ResolverError.ts"
+import type * as Write from "./Write.ts"
 
 /**
  * Which records `Records.get` reads. Each key adds the matching field to the result.
@@ -376,4 +384,145 @@ export function getAvatar(
   options: getAvatar.Parameters & SignalOption
 ): Promise<string | null> {
   return run(reads.getAvatar(ens, options), options)
+}
+
+/**
+ * Records to write. `null` deletes a record; a record left out stays as it is.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export interface Changes {
+  /** Text records by key. */
+  readonly texts?: Readonly<Record<string, string | null>> | undefined
+  /** Address records by coin symbol (`"eth"`, `"btc"`) or decimal coin type (`"2147492101"`). */
+  readonly addresses?: Readonly<Record<string, string | null>> | undefined
+  /** The content hash as a URI, such as `ipfs://<cid>` (ENSIP-7). */
+  readonly contentHash?: string | null | undefined
+  /**
+   * The ABI record (ENSIP-4). An `Abi` is stored as JSON (content type 1, the default), zlib-compressed JSON (2) or
+   * CBOR (4); a URI (8) is a string; hex is stored as given. `null` deletes the record of `contentType`, or every
+   * content type the resolver holds when `contentType` is left out.
+   */
+  readonly abi?: {
+    readonly contentType?: bigint | undefined
+    readonly value: Abi | Hex | string | null
+  } | undefined
+  /** The SECP256k1 public key. PermissionedResolvers do not store one. */
+  readonly pubkey?: { readonly x: Hex; readonly y: Hex } | null | undefined
+  /** The `name` record (ENSIP-3), which reverse resolution reads. */
+  readonly nameRecord?: string | null | undefined
+  /** ERC-165 interface implementers by 4-byte interface ID. */
+  readonly interfaces?: Readonly<Record<Hex, Address | null>> | undefined
+  /** Data records (ENSIP-24) by key. */
+  readonly data?: Readonly<Record<string, Hex | null>> | undefined
+}
+
+/**
+ * Writes records of a name in one transaction, to its resolver or to another one it then points the name at.
+ *
+ * **Details**
+ *
+ * - Making the write reads nothing and never fails. Every check runs when it is prepared, simulated or sent.
+ * - Every record goes in one `multicall` on the resolver. ENSv1 resolvers and the ENSv2 PermissionedResolver both
+ *   work; the kind is read on chain.
+ * - The records go to the resolver the name's registry holds, never to a wildcard resolver of a parent.
+ * - `resolver` writes the records to that resolver, then points the name at it, in one step. `"default"` is ENSv1's
+ *   public resolver, for ENSv1 names.
+ * - `clear: true` deletes every record before the new ones are written. Alone, it is the clear.
+ * - A name in an L2 namespace is written on its L2, to its resolver there.
+ * - An ERC-7884 resolver that takes writes through its gateway gets an off-chain step: the signer signs the write
+ *   (EIP-712) and ensforge posts it to the gateway.
+ * - Before signing it refuses with `AuthorizationError` (`NotOwner`, `MissingRoles`, `FuseBurned`) when the signer
+ *   may not write the records, and with `ResolverError` (`ResolverNotFound`, `ResolverNotDeployed`,
+ *   `ResolverProfileUnsupported`) when the resolver cannot take them. Bad input fails with `InputError`
+ *   (`InvalidName`, `InvalidAddress`, `InvalidCoinType`, `InvalidContentHash`, `InvalidRecordValue`).
+ *
+ * **Gotchas**
+ *
+ * - A PermissionedResolver has no public key records. `clear` there links the name to a fresh record set (it needs
+ *   the `link` role).
+ * - Switching to a resolver that already holds records for the name starts it on a fresh record set, as
+ *   `clear: true` would; `clear: false` keeps them. A resolver that cannot clear keeps them, with the warning
+ *   `RECORDS_MAY_REMAIN`.
+ * - A resolver that keeps its records off-chain through EIP-3668 or ERC-5559 takes no writes: sending fails with
+ *   `ResolverError` `ResolverOffchain`.
+ *
+ * **Example** (Updating a profile)
+ *
+ * ```ts import.meta.vitest
+ * import { Records, Write } from "@ensforge/sdk"
+ *
+ * const write = Records.set({
+ *   name: "nick.eth",
+ *   texts: { url: "https://nick.eth.limo", description: null },
+ *   addresses: { eth: "0x225f137127d9067788314bc7fcc1f36746a3c3B5" }
+ * })
+ *
+ * write.operation // => "Records.set"
+ * Write.isWrite(write) // => true
+ * ```
+ *
+ * @stability stable
+ * @category writing
+ * @since 1.3.0
+ */
+export const set = (options: set.Options): Write.Write<void, set.ErrorType> =>
+  // Reads fail with `ChainError` and `ConfigError` too, which every send names (`Write.SendError`).
+  writes.make<void, EnsforgeError.EnsforgeError>({
+    operation: "Records.set",
+    // The planner loads with the first write, so reads never pay for it.
+    plan: (context) =>
+      Effect.flatMap(
+        Effect.promise(() => import("./internal/records/set.ts")),
+        (planner) => planner.plan(options, context)
+      ),
+    value: () => undefined,
+    explain: [(input) =>
+      Effect.flatMap(
+        Effect.promise(() => import("./internal/records/set.ts")),
+        (planner) => planner.explainRevert(options)(input)
+      )],
+    contractKind: "resolver"
+  }) as Write.Write<void, set.ErrorType>
+
+/**
+ * Types of `Records.set`.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+export declare namespace set {
+  /**
+   * Options for `Records.set`.
+   *
+   * @stability stable
+   * @category models
+   * @since 1.3.0
+   */
+  export interface Options extends Changes {
+    readonly name: string
+    /**
+     * Delete every record before writing the new ones.
+     *
+     * @default true when `resolver` switches to one that already holds records for the name
+     */
+    readonly clear?: boolean | undefined
+    /** Write to this resolver and point the name at it. `"default"` is ENSv1's public resolver. */
+    readonly resolver?: Address | "default" | undefined
+  }
+
+  /**
+   * What `Records.set` fails with beyond the failures every send can have (`Write.SendError`).
+   *
+   * @stability stable
+   * @category models
+   * @since 1.3.0
+   */
+  export type ErrorType =
+    | InputError.InputError
+    | NameError.NameError
+    | ResolverError.ResolverError
+    | AuthorizationError.AuthorizationError
 }
