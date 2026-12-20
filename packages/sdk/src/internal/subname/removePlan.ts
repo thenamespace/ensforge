@@ -50,6 +50,13 @@ export const remove = (options: Subname.remove.Options): Write.Write<void, Ensfo
       const signer = yield* senderOf(context, reader)
       const subject = yield* load(reader, parts)
       const { child } = subject
+      // A parent ENS's registries do not hold may be a Basenames or Linea name, whose subname is removed on its L2.
+      if (subject.parent.kind === "available") {
+        const { removeSubnamePlan } = yield* Effect.promise(() => import("../namespace/l2Subname.ts"))
+        const l2 = yield* removeSubnamePlan(context, reader, parts.child, parts.parent)
+        if (l2 !== null) return l2
+      }
+
       const touches = { names: [parts.child.name], addresses: [] }
 
       if (child.state.protocol === "v2") {

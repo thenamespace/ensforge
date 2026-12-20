@@ -194,6 +194,8 @@ export declare namespace update {
  * - An emancipated subname that expired fails with `NameError` (`NameExpired`): create it again instead.
  * - ENSv2: `owner` fails with `NameError` (`UnsupportedProtocol`); use `Name.transfer`. `expiry` needs the `renew`
  *   role at the registry's root, and never reduces the expiry.
+ * - A Basenames or Linea subname changes on its L2: its holder's calls first, else its parent's. A Basenames subname
+ *   has no expiry: `expiry` fails with `ConfigError` (`UnsupportedOnDeployment`).
  *
  * **Example** (Moving a subname's resolver)
  *
@@ -262,6 +264,7 @@ export declare namespace remove {
  *   `SUBNAMES_UNCHECKED`. The indexer may lag the chain.
  * - The parent removing a wrapped subname under an unwrapped parent warns `WRAPPER_TOKEN_STRANDED`.
  * - ENSv2: `unregister` drops the subname's subregistry, so its subnames stop resolving.
+ * - A Basenames or Linea subname is removed on its L2: by its parent, else by its holder.
  *
  * **Example** (Removing a subname)
  *

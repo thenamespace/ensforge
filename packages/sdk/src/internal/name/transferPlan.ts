@@ -11,7 +11,6 @@ import * as InputError from "../../InputError.ts"
 import type * as Name from "../../Name.ts"
 import * as NameError from "../../NameError.ts"
 import type * as Plan from "../../Plan.ts"
-import * as Role from "../../Role.ts"
 import type * as Write from "../../Write.ts"
 import { sameAddress } from "../address.ts"
 import { authorize } from "../permission/check.ts"
@@ -19,6 +18,7 @@ import type { NameOperation } from "../permission/evaluate.ts"
 import { permissionExplainer } from "../permission/explainer.ts"
 import { make as makePlan } from "../plan/plan.ts"
 import { delegatesOf, regeneratedTokenId } from "../registry/delegates.ts"
+import { namesOf } from "../role/table.ts"
 import { readContract } from "../rpc/readContract.ts"
 import type { Reader } from "../rpc/reader.ts"
 import { make as makeWrite, type PlanContext } from "../write/write.ts"
@@ -161,7 +161,7 @@ const v2Move = Effect.fnUntraced(function*(
     warnings.push({
       code: "ROLES_RETAINED",
       message: `Other accounts keep ${
-        Arr.join(Role.toNames(delegates.retained, "registry"), ", ")
+        Arr.join(namesOf(delegates.retained, "registry"), ", ")
       } on ${parts.name} after the transfer.`
     })
   }
@@ -213,6 +213,12 @@ export const transfer = (options: Name.transfer.Options): Write.Write<void, Ensf
       const target = yield* loadTarget(context, options.name, operation)
       const { reader, loaded, parts } = target
       const to = yield* recipientOf(context, reader, options.to)
+      // Basenames and Linea names move on their L2.
+      if (loaded.kind === "available") {
+        const { transferPlan } = yield* Effect.promise(() => import("../namespace/l2Transfer.ts"))
+        const l2 = yield* transferPlan(context, reader, parts, to, options)
+        if (l2 !== null) return l2
+      }
       yield* requireHeld(reader, loaded)
 
       const sender = yield* context.sender
