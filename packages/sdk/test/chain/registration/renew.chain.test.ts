@@ -1,5 +1,5 @@
 import { assert } from "@effect/vitest"
-import { Name, Registration, Write } from "@ensforge/sdk/effect"
+import { Name, Registration, Wrapper, Write } from "@ensforge/sdk/effect"
 import { ChainClock, Devnet } from "devnet/effect"
 import { DevnetTest } from "devnet/vitest/effect"
 import * as Deferred from "effect/Deferred"
@@ -8,6 +8,7 @@ import * as Exit from "effect/Exit"
 import * as Fiber from "effect/Fiber"
 import { type Address, erc20Abi } from "viem"
 
+import { accounts } from "../../devnet/accounts.ts"
 import { Mainnet } from "../../devnet/index.ts"
 import { expiryOf, registrant } from "./registration.test-utils.ts"
 
@@ -50,11 +51,44 @@ DevnetTest.layer(Mainnet)("Registration.renew on the Mainnet devnet", (it) => {
           const result = yield* Write.send(Registration.renew({ names: fixture.name, duration })).pipe(
             Effect.provide(layer)
           )
+          // ETHRenewerV1 syncs the NameWrapper after every renewal; an unwrapped name must stay unwrapped.
+          const [state, fuses] = yield* Effect.all([
+            Name.get({ name: fixture.name }),
+            Wrapper.getFuses({ name: fixture.name })
+          ]).pipe(Effect.provide(layer))
 
           assert.strictEqual(quote.items[0]?.route, "v1-renewer")
           assert.deepStrictEqual(result.value.names, [{ name: fixture.name, expiry: expiry + duration }])
+          assert.deepInclude(state, { kind: "v1-unwrapped", wrapped: false, expiry: expiry + duration })
+          assert.isNull(fuses)
         }),
-      { meta: { cases: ["G12", "M:A5"] } }
+      { meta: { cases: ["G12", "G13", "M:A5"] } }
+    )
+
+    it.effect(
+      "renews a wrapped ENSv1 name through ETHRenewerV1 on the registrar and the NameWrapper alike",
+      () =>
+        Effect.gen(function*() {
+          const { l1, layer } = yield* registrant()
+          const fixture = yield* l1.fixtures.byId("v1.wrapped")
+          const expiry = BigInt(String(fixture.facts["expiry"]))
+          const wrapperExpiry = BigInt(String(fixture.facts["wrapperExpiry"]))
+
+          const result = yield* Write.send(Registration.renew({ names: fixture.name, duration })).pipe(
+            Effect.provide(layer)
+          )
+          const [state, fuses] = yield* Effect.all([
+            Name.get({ name: fixture.name }),
+            Wrapper.getFuses({ name: fixture.name })
+          ]).pipe(Effect.provide(layer))
+
+          assert.deepStrictEqual(result.value.names, [{ name: fixture.name, expiry: expiry + duration }])
+          assert.strictEqual(state.expiry, expiry + duration)
+          // The NameWrapper keeps the registrar's expiry plus the 90-day grace period, so the holder keeps the token.
+          assert.strictEqual(fuses?.expiry, wrapperExpiry + duration)
+          assert.strictEqual(fuses?.owner, accounts.alice.address)
+        }),
+      { meta: { cases: ["G13"] } }
     )
 
     it.effect(

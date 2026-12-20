@@ -6,9 +6,9 @@ import * as Ref from "effect/Ref"
 import * as Schema from "effect/Schema"
 import { type Address, decodeFunctionData, encodeAbiParameters, type Hex, isAddressEqual } from "viem"
 
+import { gatewayAnswer, servedProof } from "../../fixtures/builders/dnssec.ts"
 import type { Entry } from "../../fixtures/Fixture.ts"
 import { l2Chains } from "../l2Namespaces.ts"
-import { gatewayAnswer, txtProof } from "./dnssec.ts"
 import { GatewayError } from "./GatewayError.ts"
 import { l2Answers, type L2Chain, offchainAnswer } from "./l2Answers.ts"
 import { dnsDecode, type Lookup, resolveCall, signed } from "./lookups.ts"
@@ -27,7 +27,8 @@ type Answer = (lookup: Lookup) => Effect.Effect<Hex, DevnetError.DevnetError>
 export interface Sources {
   readonly l1: Chain.Handle
   readonly l2: { readonly [chain in keyof typeof l2Chains]?: L2Chain }
-  readonly dnsFixtures: ReadonlyArray<Entry>
+  /** The facts of the fixtures that publish DNS zones. */
+  readonly dnsFixtures: ReadonlyArray<Entry["facts"]>
   readonly registry: Address
   readonly nameWrapper: Address
   readonly offchainDatabase: Address
@@ -35,7 +36,7 @@ export interface Sources {
 
 /**
  * Every route's handler. Answers the families' resolvers verify are signed by `gatewaySigner` and expire an hour
- * after Ethereum's clock; Linea's and the primary names' gateway resolvers take the answer as it is.
+ * after Ethereum's clock; Linea's gateway resolver takes the answer as it is.
  *
  * @internal
  */
@@ -122,7 +123,8 @@ export const routeHandlers = (sources: Sources, state: Ref.Ref<State>): { readon
           (result) => Effect.flatMap(now, (at) => signed(lookup, result, at + 3600n))
         )
     ),
-    // `<address>.<coin type>.reverse`: the name the chain's L2ReverseRegistrar holds for the address.
+    // `<address>.<coin type>.reverse`: the name the chain's L2ReverseRegistrar holds for the address, signed for the
+    // resolver to verify.
     l2PrimaryNames: lookups("l2PrimaryNames", (lookup) =>
       Effect.gen(function*() {
         const [address = "", coinType = ""] = resolveCall(lookup.data).name.split(".")
@@ -140,21 +142,14 @@ export const routeHandlers = (sources: Sources, state: Ref.Ref<State>): { readon
             })
           )
 
-        return encodeAbiParameters([{ type: "string" }], [primary])
+        return yield* signed(lookup, encodeAbiParameters([{ type: "string" }], [primary]), (yield* now) + 3600n)
       })),
-    // ENSIP-17's gateway: a DNSSEC proof of the TXT records the DNS fixtures publish (their `dnsTxt` facts).
+    // ENSIP-17's gateway: a DNSSEC proof of the TXT records the DNS fixtures publish (`zoneFacts`).
     dns: lookups("dns", (lookup) =>
       Effect.gen(function*() {
         const [wireName] = decodeFunctionData({ abi: Abis.shared.dnssecGateway, data: lookup.data }).args
-        const name = dnsDecode(wireName)
-        const texts = sources.dnsFixtures.filter((entry) => entry.name === name).map((entry) =>
-          String(entry.facts["dnsTxt"])
-        )
-        if (texts.length === 0) {
-          return yield* new GatewayError({ route: "dns", message: `no TXT records for ${name}`, status: 404 })
-        }
 
-        return gatewayAnswer(txtProof(name, texts, Number(yield* now) - 3600))
+        return gatewayAnswer(servedProof(sources.dnsFixtures, dnsDecode(wireName), Number(yield* now)))
       })),
     // Blockful's gateway: a POST with an EIP-712 signature is a write; anything else is a read.
     offchainDatabase: (request) =>

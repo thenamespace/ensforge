@@ -1,7 +1,9 @@
 import { assert } from "@effect/vitest"
+import { Abis } from "@ensforge/contracts"
 import { Records } from "@ensforge/sdk/effect"
 import { DevnetTest } from "devnet/vitest/effect"
 import * as Effect from "effect/Effect"
+import { keccak256, slice, stringToHex } from "viem"
 
 import { accounts } from "../../devnet/accounts.ts"
 import { factAddress } from "../../devnet/fixtures/Fixture.ts"
@@ -222,4 +224,36 @@ DevnetTest.layer(Mainnet)("Records reads on the Mainnet devnet", (it) => {
       assert.isNull(avatar)
       assert.deepStrictEqual([error._tag, error.reason._tag], ["ResolverError", "RecordNotFound"])
     }))
+  it.effect(
+    "reads the same records from a resolver that advertises ERC-7996 multicall and from one that does not",
+    () =>
+      Effect.gen(function*() {
+        const { l1, layer } = yield* mainnetClient
+        const v1 = yield* l1.fixtures.byId("records.v1")
+        const v2 = yield* l1.fixtures.byId("records.v2")
+        const feature = slice(keccak256(stringToHex("eth.ens.resolver.extended.multicall")), 0, 4)
+        const supports = (fixture: typeof v1) =>
+          l1.use((client) =>
+            client.readContract({
+              address: factAddress(fixture.facts, "resolver"),
+              abi: Abis.v2.permissionedResolver,
+              functionName: "supportsFeature",
+              args: [feature]
+            })
+          ).pipe(Effect.orElseSucceed(() => false))
+        const read = (name: string) => Records.get({ name, texts: Object.keys(texts), contentHash: true })
+
+        const [advertised, plain, multicall, separate] = yield* Effect.all([
+          supports(v2),
+          supports(v1),
+          read(v2.name).pipe(Effect.provide(layer)),
+          read(v1.name).pipe(Effect.provide(layer))
+        ])
+
+        assert.deepStrictEqual([advertised, plain], [true, false])
+        assert.deepStrictEqual([multicall.texts, multicall.contentHash], [separate.texts, separate.contentHash])
+        assert.strictEqual(multicall.texts["url"], texts.url)
+      }),
+    { meta: { cases: ["R30"] } }
+  )
 })

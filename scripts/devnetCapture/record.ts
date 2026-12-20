@@ -1,15 +1,22 @@
+import { Abis, Deployments } from "@ensforge/contracts"
+import * as Dns from "@ensforge/sdk/Dns"
+import * as Ensforge from "@ensforge/sdk/Ensforge"
+import * as Name from "@ensforge/sdk/Name"
+import * as Resolver from "@ensforge/sdk/Resolver"
 import * as Effect from "effect/Effect"
 import {
+  bytesToHex,
   ccipRequest,
   type Chain,
   ContractFunctionExecutionError,
   createPublicClient,
   custom,
   type EIP1193RequestFn,
+  encodeFunctionData,
   type Hex,
   http
 } from "viem"
-import { normalize } from "viem/ens"
+import { normalize, packetToBytes } from "viem/ens"
 
 import { SetupError } from "../errors.ts"
 
@@ -32,8 +39,9 @@ export interface Recording {
 }
 
 /**
- * Resolves each of `names`' address on `chain` at its finalized block, through viem and the Universal Resolver, and
- * records the calls and the gateway answers. A resolution that reverts is recorded like one that succeeds: the
+ * Resolves each of `names`' address on `chain` at its finalized block, through viem and the Universal Resolver, reads
+ * each with ensforge's `Name.get` and `Resolver.get`, and DNS names with `Dns.getStatus`, and records the calls and
+ * the gateway answers, DNSSEC proofs included. A resolution that reverts is recorded like one that succeeds: the
  * failure is what some tests replay. Errors never carry `url`.
  */
 export const record = Effect.fnUntraced(function*(options: {
@@ -89,6 +97,48 @@ export const record = Effect.fnUntraced(function*(options: {
           }
         ),
       catch: failed(`resolving ${name}`)
+    })
+  }
+
+  // ensforge's own reads touch more than the Universal Resolver: the registry, the NameWrapper, the registrar and the
+  // resolver's interfaces. Recording their calls too lets `Captured` serve them; a read that fails is recorded alike.
+  const ens = Ensforge.make({ chain, transports: { [chain.id]: custom({ request }) }, publicRpc: false })
+  yield* Effect.tryPromise({
+    try: () =>
+      Promise.allSettled(options.names.flatMap((name) => [
+        Name.get(ens, { name, blockNumber: block.number }),
+        Resolver.get(ens, { name, blockNumber: block.number })
+      ])),
+    catch: failed("reading with ensforge")
+  })
+
+  // DNS names: the DNSSEC gateway's proof of each `_ens` TXT record, posted as `Dns.getStatus` posts it, and the
+  // calls `Dns.getStatus` makes to check it (the registry, the DNS registrar, its suffix list and the oracle).
+  const deployment = Deployments.get({ chainId: chain.id })
+  const provider = deployment?.v2?.dns?.gatewayProvider
+  const dnsNames = options.names.filter((name) => !name.endsWith(".eth"))
+  if (deployment?.v2 !== undefined && provider !== undefined && dnsNames.length > 0) {
+    const sender = deployment.v2.contracts.universalResolver
+    const urls = yield* Effect.tryPromise({
+      try: () =>
+        client.readContract({ address: provider, abi: Abis.v2.dnssecGatewayProvider, functionName: "gateways" }),
+      catch: failed("reading the DNSSEC gateways")
+    })
+    for (const name of dnsNames) {
+      const data = encodeFunctionData({
+        abi: Abis.shared.dnssecGateway,
+        functionName: "resolve",
+        args: [bytesToHex(packetToBytes(`_ens.${name}`)), 16]
+      })
+      const response = yield* Effect.tryPromise({
+        try: () => ccipRequest({ data, sender, urls: [...urls] }),
+        catch: failed(`fetching the DNSSEC proof of _ens.${name}`)
+      })
+      answers.set(`${sender}:${data}`, { urls: [...urls], sender, data, response })
+    }
+    yield* Effect.tryPromise({
+      try: () => Promise.allSettled(dnsNames.map((name) => Dns.getStatus(ens, { name }))),
+      catch: failed("reading DNS names with ensforge")
     })
   }
 

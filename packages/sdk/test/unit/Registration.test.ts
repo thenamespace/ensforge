@@ -106,6 +106,21 @@ describe("Registration", () => {
       assert.strictEqual(error.reason._tag, reason)
     }))
 
+  it.effect("refuses a TLD or the root as a name to check, price, register or renew", () =>
+    Effect.gen(function*() {
+      const reasons = yield* Effect.forEach(["eth", "com", ""], (name) =>
+        Effect.forEach([
+          Effect.asVoid(Registration.isAvailable({ name })),
+          Effect.asVoid(Registration.getPrice({ name, duration })),
+          Effect.asVoid(Write.prepare(Registration.register({ names: name, duration }))),
+          Effect.asVoid(Write.prepare(Registration.renew({ names: name, duration })))
+        ], (action) => Effect.flip(action).pipe(Effect.map((error) => error.reason._tag)))).pipe(
+          Effect.provide(layer)
+        )
+
+      assert.deepStrictEqual(reasons, Array(3).fill(Array(4).fill("InvalidName")))
+    }), { meta: { cases: ["H14"] } })
+
   it.effect("refuses registration and renewal on a deployment without ENSv2", () =>
     Effect.gen(function*() {
       const v1Only = Ensforge.layer({

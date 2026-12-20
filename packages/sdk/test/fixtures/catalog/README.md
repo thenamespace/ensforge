@@ -32,6 +32,17 @@ Where sources disagree, ensforge documents and tests one meaning:
   caps at the parent's expiry): `v1.wrapped.sub.expired-emancipated`.
 - **Re-registration creates a new resource** (O15, O17), as the contracts-v2 tests show; its
   indexing doc says otherwise.
+- **DNS proofs** (D01, D02, D03, D11, D12): ensforge reads ENSIP-17 gateways, not DNS over HTTPS, and lets
+  the deployment's DNSSEC oracle verify. A lowercase `a=0x…` owner counts, as DNSRegistrar parses it
+  (D01). A missing record (NXDOMAIN, no TXT) is an empty proof: `set-txt-record`, or `null` (D02).
+  Records that do not parse fail with `GatewayResponseInvalid`. A proof the oracle refuses
+  (expired, not yet valid, unknown algorithm, wildcard expansion) or one older than the imported
+  proof is `action: "proof-invalid"`, not an error (D03, D11). Records of another name in a valid
+  proof are ignored (D12).
+- **`ENS1` records** (D05, X07): the first record whose resolver can answer wins. With none, a read is
+  all `null`, or `ResolverNotFound` when strict. ENSv2's DNS TLD resolver passes a non-CCIP-aware
+  resolver's lookup on with another sender, so ensforge fails with `OffchainLookupInvalid` instead of
+  following it.
 
 Verified on chain while seeding (the self-checks failed until these were encoded):
 

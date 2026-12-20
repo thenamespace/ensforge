@@ -97,15 +97,19 @@ DevnetTest.layer(Mainnet)("Write modes on the Mainnet devnet", (it) => {
         assert.deepStrictEqual(sent(requests), [])
       }))
 
-    it.effect("asks a wallet on another chain to switch, and fails with ChainMismatch when it refuses", () =>
-      Effect.gen(function*() {
-        const { layer, requests, writes } = yield* withWallet({ atomic: false, chainId: 10 })
+    it.effect(
+      "asks a wallet on another chain to switch, and fails with ChainMismatch when it refuses",
+      () =>
+        Effect.gen(function*() {
+          const { layer, requests, writes } = yield* withWallet({ atomic: false, chainId: 10 })
 
-        const error = yield* Effect.flip(Write.send(writes).pipe(Effect.provide(layer)))
+          const error = yield* Effect.flip(Write.send(writes).pipe(Effect.provide(layer)))
 
-        assert.deepInclude(error.reason, { _tag: "ChainMismatch", actualChainId: 10 })
-        assert.include(requests, "wallet_switchEthereumChain")
-        assert.deepStrictEqual(sent(requests), [])
-      }))
+          assert.deepInclude(error.reason, { _tag: "ChainMismatch", actualChainId: 10 })
+          assert.include(requests, "wallet_switchEthereumChain")
+          assert.deepStrictEqual(sent(requests), [])
+        }),
+      { meta: { cases: ["A10"] } }
+    )
   })
 })

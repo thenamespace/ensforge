@@ -15,11 +15,13 @@ import {
   type Hex,
   http,
   isAddressEqual,
-  namehash
+  namehash,
+  serializeErc6492Signature
 } from "viem"
 import { toAccount } from "viem/accounts"
 
 import { accounts } from "../../devnet/accounts.ts"
+import walletFactory from "../../devnet/artifacts/mocks/MockERC6492WalletFactory.json" with { type: "json" }
 import mockOwnable from "../../devnet/artifacts/mocks/MockOwnable.json" with { type: "json" }
 import mockWallet from "../../devnet/artifacts/mocks/MockSmartContractWallet.json" with { type: "json" }
 import { factAddress } from "../../devnet/fixtures/Fixture.ts"
@@ -142,6 +144,51 @@ DevnetTest.layer(L2)("PrimaryName.set and signClaim on the L2 devnet", (it) => {
           assert.strictEqual(byOwner.signed.claim.owner, user.address)
         }),
       { meta: { cases: ["P34", "P35", "P36", "P21", "P09"] } }
+    )
+
+    it.effect(
+      "relays a claim signed by a smart account not deployed yet (ERC-6492)",
+      () =>
+        Effect.gen(function*() {
+          const op = yield* Devnet.chain(L2, "optimism")
+          const relayer = yield* l2Client({ client: { account: accounts.carol } })
+          const user = accounts.user
+          const factory = yield* op.deploy({
+            label: "test.erc6492WalletFactory",
+            artifact: { abi: walletFactory.abi as Abi, bytecode: walletFactory.bytecode as Hex },
+            args: []
+          })
+          const predicted = yield* op.use((client) =>
+            client.readContract({
+              address: factory.address,
+              abi: walletFactory.abi as Abi,
+              functionName: "predictAddress",
+              args: [user.address]
+            }) as Promise<Address>
+          )
+          const deployment = encodeFunctionData({
+            abi: walletFactory.abi as Abi,
+            functionName: "createWallet",
+            args: [user.address]
+          })
+          const undeployed = messageSigner(predicted, (message) =>
+            user.signMessage({ message }).then((signature) =>
+              serializeErc6492Signature({ address: factory.address, data: deployment, signature })
+            ))
+          const name = yield* pointRecordsName(predicted)
+          const signer = yield* l2Client({ client: { account: undeployed } })
+
+          const signed = yield* PrimaryName.signClaim({ name, chainIds: [optimism.chainId] }).pipe(
+            Effect.provide(signer.layer)
+          )
+          yield* Write.send(PrimaryName.set(signed)).pipe(Effect.provide(relayer.layer))
+          const read = yield* PrimaryName.get({ address: predicted, coin: optimism }).pipe(
+            Effect.provide(relayer.layer)
+          )
+
+          assert.strictEqual(read, name)
+        }),
+      { meta: { cases: ["P21"] } }
     )
 
     it.effect(

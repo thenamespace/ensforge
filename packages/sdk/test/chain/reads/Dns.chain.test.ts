@@ -101,60 +101,76 @@ DevnetTest.layer(Mainnet)("DNS reads on the Mainnet devnet", (it) => {
       assert.isTrue(Option.isNone(read))
     }))
 
-  it.effect("reads a name's DNS record sets and zonehash from its resolver, owner names in any case", () =>
-    Effect.gen(function*() {
-      const { l1, layer } = yield* mainnetClient
-      const fixture = yield* l1.fixtures.byId("dns.imported")
-      const resolver = factAddress(fixture.facts, "resolver")
-      const node = namehash(fixture.name)
-      const text = stringToHex("v=spf1 -all")
-      // One TXT record in wire format: the owner name, TYPE 16, CLASS IN, a TTL of 3600, then the data.
-      const record = concat([
-        bytesToHex(packetToBytes(fixture.name)),
-        numberToHex(16, { size: 2 }),
-        numberToHex(1, { size: 2 }),
-        numberToHex(3600, { size: 4 }),
-        numberToHex(size(text) + 1, { size: 2 }),
-        numberToHex(size(text), { size: 1 }),
-        text
-      ])
-      const zonehash = keccak256(record)
-      const write = (functionName: "setDNSRecords" | "setZonehash", value: `0x${string}`) =>
-        l1.send({
-          account: accounts.alice,
-          to: resolver,
-          data: encodeFunctionData({ abi: Abis.v1.publicResolver, functionName, args: [node, value] })
+  it.effect(
+    "reads a name's DNS record sets and zonehash from its resolver, owner names in any case, until cleared",
+    () =>
+      Effect.gen(function*() {
+        const { l1, layer } = yield* mainnetClient
+        const fixture = yield* l1.fixtures.byId("dns.imported")
+        const resolver = factAddress(fixture.facts, "resolver")
+        const node = namehash(fixture.name)
+        const text = stringToHex("v=spf1 -all")
+        // One TXT record in wire format: the owner name, TYPE 16, CLASS IN, a TTL of 3600, then the data.
+        const record = concat([
+          bytesToHex(packetToBytes(fixture.name)),
+          numberToHex(16, { size: 2 }),
+          numberToHex(1, { size: 2 }),
+          numberToHex(3600, { size: 4 }),
+          numberToHex(size(text) + 1, { size: 2 }),
+          numberToHex(size(text), { size: 1 }),
+          text
+        ])
+        const zonehash = keccak256(record)
+        const write = (functionName: "setDNSRecords" | "setZonehash", value: `0x${string}`) =>
+          l1.send({
+            account: accounts.alice,
+            to: resolver,
+            data: encodeFunctionData({ abi: Abis.v1.publicResolver, functionName, args: [node, value] })
+          })
+
+        // The same RRset with no data, which clears it (ENSIP-6).
+        const clear = concat([
+          bytesToHex(packetToBytes(fixture.name)),
+          numberToHex(16, { size: 2 }),
+          numberToHex(1, { size: 2 }),
+          numberToHex(3600, { size: 4 }),
+          numberToHex(0, { size: 2 })
+        ])
+
+        const [before, after, cleared] = yield* Effect.gen(function*() {
+          const query = {
+            name: fixture.name,
+            records: [{ name: fixture.name.toUpperCase(), type: 16 }, { name: fixture.name, type: 1 }]
+          }
+          const before = yield* Dns.getRecords(query)
+          yield* write("setDNSRecords", record)
+          yield* write("setZonehash", zonehash)
+          const after = yield* Dns.getRecords(query)
+          yield* write("setDNSRecords", clear)
+
+          return [before, after, yield* Dns.getRecords(query)] as const
+        }).pipe(Snapshot.isolated(Mainnet), Effect.provide(layer))
+
+        assert.deepStrictEqual(before, {
+          resolver,
+          zonehash: null,
+          records: [
+            { name: fixture.name.toUpperCase(), type: 16, data: null },
+            { name: fixture.name, type: 1, data: null }
+          ]
         })
-
-      const [before, after] = yield* Effect.gen(function*() {
-        const query = {
-          name: fixture.name,
-          records: [{ name: fixture.name.toUpperCase(), type: 16 }, { name: fixture.name, type: 1 }]
-        }
-        const before = yield* Dns.getRecords(query)
-        yield* write("setDNSRecords", record)
-        yield* write("setZonehash", zonehash)
-
-        return [before, yield* Dns.getRecords(query)] as const
-      }).pipe(Snapshot.isolated(Mainnet), Effect.provide(layer))
-
-      assert.deepStrictEqual(before, {
-        resolver,
-        zonehash: null,
-        records: [
-          { name: fixture.name.toUpperCase(), type: 16, data: null },
-          { name: fixture.name, type: 1, data: null }
-        ]
-      })
-      assert.deepStrictEqual(after, {
-        resolver,
-        zonehash,
-        records: [
-          { name: fixture.name.toUpperCase(), type: 16, data: record },
-          { name: fixture.name, type: 1, data: null }
-        ]
-      })
-    }))
+        assert.deepStrictEqual(after, {
+          resolver,
+          zonehash,
+          records: [
+            { name: fixture.name.toUpperCase(), type: 16, data: record },
+            { name: fixture.name, type: 1, data: null }
+          ]
+        })
+        assert.deepStrictEqual(cleared.records, before.records)
+      }),
+    { meta: { cases: ["K32"] } }
+  )
 
   it.effect("reads every queried record set as missing for a name without a resolver", () =>
     Effect.gen(function*() {

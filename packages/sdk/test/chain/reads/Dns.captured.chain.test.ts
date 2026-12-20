@@ -1,8 +1,10 @@
 import { assert } from "@effect/vitest"
 import { Dns, Ensforge } from "@ensforge/sdk/effect"
+import { parseSignedSet } from "@ensforge/sdk/internal/dns/wire"
 import { Devnet } from "devnet/effect"
 import { DevnetTest } from "devnet/vitest/effect"
 import * as Effect from "effect/Effect"
+import * as Result from "effect/Result"
 import { http } from "viem"
 
 import { Captured } from "../../devnet/index.ts"
@@ -34,6 +36,30 @@ DevnetTest.layer(Captured)("DNS reads against mainnet's and Sepolia's real contr
           assert.deepStrictEqual(gregskril, { resolver: "0x35b920d4329C5797727Af8b15358b43509e5E237", context: null })
         }),
       { meta: { cases: ["M:F3"] } }
+    )
+
+    it.effect(
+      "verifies a real _ens proof against mainnet's DNSSEC oracle across the root KSK rollover, both KSKs published",
+      () =>
+        Effect.gen(function*() {
+          const mainnet = yield* capturedClient("mainnet")
+
+          const [status, proof] = yield* Effect.all([
+            Dns.getStatus({ name: "ens.domains" }),
+            Dns.getProof({ name: "ens.domains" })
+          ]).pipe(Effect.provide(mainnet))
+          // The secure entry points (flags 257) among the root's DNSKEYs, by key tag (RFC 4034, appendix B).
+          const rootKeys = Result.getOrThrow(parseSignedSet(proof.rrsets[0]!.rrset)).records
+          const ksks = rootKeys.filter((key) => key.data[0] === 1 && key.data[1] === 1).map((key) => {
+            const sum = key.data.reduce((total, byte, index) => total + (index % 2 === 0 ? byte << 8 : byte), 0)
+
+            return (sum + (sum >> 16)) & 0xffff
+          })
+
+          assert.includeMembers(ksks, [20326, 38696])
+          assert.deepStrictEqual([status.proofValid, status.action], [true, "none"])
+        }),
+      { meta: { cases: ["D13"] } }
     )
   })
 })

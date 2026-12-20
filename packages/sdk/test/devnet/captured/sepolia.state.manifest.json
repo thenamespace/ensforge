@@ -14,17 +14,17 @@
   "fork": null,
   "head": {
     "number": "0",
-    "timestamp": "1797769428",
+    "timestamp": "1797786324",
     "baseFeePerGas": "0"
   },
-  "accounts": 33,
-  "sha256": "b40b1f220f0c265b1a4eb29f5b6ea91a8c09475f7a4f0d4a9a0b9b13802cdeae",
-  "bytes": 271258,
+  "accounts": 43,
+  "sha256": "9d0b5543bd3b091123298969f16027ae1b8cb7ff2e556dde8f5b2632cc4d5a77",
+  "bytes": 418830,
   "modules": {
     "layer": {
       "format": 1,
-      "staticKey": "4305d7bb9913b12e9240cdaef90040c5d54f89a83953144760b4c0cea3bcd090",
-      "resolvedKey": "f32d7876c20cbd4502548e4b6a6f18a4a435af214b1d778a538b59e3e9917858",
+      "staticKey": "a346747abde24f57d572a49195b311f8bc3f32be053896b1f1868c261cf1c67d",
+      "resolvedKey": "09c39e9f608cea493f97ce716147e5bc01394e9e9f4cfed89e1abf4623976b01",
       "module": "sepoliaState",
       "chain": "sepolia",
       "entry": {
@@ -32,11 +32,11 @@
           "source": {
             "chainId": 11155111,
             "blockNumber": {
-              "$bigint": "12376186"
+              "$bigint": "12377513"
             }
           },
-          "accounts": 21,
-          "slots": 35,
+          "accounts": 31,
+          "slots": 51,
           "universalResolver": {
             "$contract": {
               "address": "0xeEeEEEeE14D718C2B47D9923Deab1335E144EeEe",

@@ -91,6 +91,8 @@ describe("Name", () => {
       is2ld: false,
       isSubname: false
     })
+    // ensjs answers `""` for the parent of a TLD; ensforge says it has none, like the root.
+    assert.strictEqual(Name.parseUnsafe("eth").parent, null)
     assert.deepStrictEqual(Name.parseUnsafe("Pay.Nick.eth"), {
       labels: ["pay", "nick", "eth"],
       label: "pay",

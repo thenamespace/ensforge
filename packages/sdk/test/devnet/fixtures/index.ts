@@ -2,6 +2,8 @@ import { accounts } from "./accounts.ts"
 import { approvals } from "./approvals.ts"
 import { contractNamer } from "./contractNamer.ts"
 import { dns } from "./dns.ts"
+import { dnsZones } from "./dnsZones.ts"
+import { fallbackLoop } from "./fallbackLoop.ts"
 import type { Fixture, L2Fixture } from "./Fixture.ts"
 import { hierarchy } from "./hierarchy.ts"
 import { migration } from "./migration.ts"
@@ -11,6 +13,8 @@ import { migrationSubnames } from "./migrationSubnames.ts"
 import { namespaceNames } from "./namespaceNames.ts"
 import { namespaceParents } from "./namespaceParents.ts"
 import { namespaceRegistries } from "./namespaceRegistries.ts"
+import { noExpiry } from "./noExpiry.ts"
+import { offchainNames } from "./offchainNames.ts"
 import { ownershipV1 } from "./ownershipV1.ts"
 import { ownershipV2 } from "./ownershipV2.ts"
 import { permissions } from "./permissions.ts"
@@ -47,6 +51,7 @@ export const allFixtures: ReadonlyArray<Fixture> = [
   ...contractNamer,
   ...hierarchy,
   ...dns,
+  ...dnsZones,
   ...registration,
   ...migration,
   ...migrationRuns,
@@ -55,7 +60,10 @@ export const allFixtures: ReadonlyArray<Fixture> = [
   ...subnames,
   ...accounts,
   ...permissions,
-  ...namespaceParents
+  ...namespaceParents,
+  ...offchainNames,
+  ...fallbackLoop,
+  ...noExpiry
 ]
 
 /**

@@ -107,7 +107,8 @@ export class L2 extends Devnet.make("ens-l2").add({
     chains: ["l1"],
     tokens: { USDC: { decimals: 6, name: "USD Coin" }, DAI: { decimals: 18, name: "Dai Stablecoin" } }
   }),
-  ensCanonical({ chains: ["l1"] }),
+  // The L2 reverse registrars check ERC-6492 signatures through the canonical UniversalSigValidator.
+  ensCanonical({ chains: ["l1", "base", "optimism", "linea", "celo"] }),
   ensV1({ chains: ["l1"], network: "mainnet" }),
   mocks({ chains: ["l1"] }),
   ensV2({ chains: ["l1"], network: "mainnet" }),

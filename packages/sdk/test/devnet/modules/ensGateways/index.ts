@@ -131,7 +131,7 @@ const start = Effect.fnUntraced(function*(context: Module.StartContext) {
     routeHandlers({
       l1,
       l2,
-      dnsFixtures: seeded.filter((entry) => entry.tags["kind"] === "dns" && entry.facts["dnsTxt"] !== undefined),
+      dnsFixtures: seeded.flatMap((entry) => entry.facts["dnsRecords"] === undefined ? [] : [entry.facts]),
       registry: v1.registry.address,
       nameWrapper: v1.nameWrapper.address,
       offchainDatabase: mocks.resolvers.offchainDatabase.address
@@ -185,6 +185,8 @@ const start = Effect.fnUntraced(function*(context: Module.StartContext) {
   }
 
   yield* send(undefined, mocks.resolvers.gateway, "setUrl", [at("l2PrimaryNames")])
+  // The L2 primary names' resolver verifies its answers, as mainnet's verifies its proofs of L2 state.
+  yield* send(undefined, mocks.resolvers.gateway, "setSigner", [gatewaySigner.address])
   yield* send(moduleDeployer("mocks"), mocks.resolvers.offchainDatabase, "setUrl", [at("offchainDatabase")])
 
   if (v2 !== undefined) {
@@ -229,7 +231,7 @@ const start = Effect.fnUntraced(function*(context: Module.StartContext) {
 /**
  * Serves the gateways ENS resolution reaches on the devnet, on 127.0.0.1, and points the resolvers at them before
  * the baseline: the L2 families' CCIP-Read gateways (answered from the L2 chains' state and signed by
- * `gatewaySigner`), L2 primary names, ENSIP-17's DNSSEC gateway (proofs of the DNS fixtures' TXT records) and an
+ * `gatewaySigner`), L2 primary names, ENSIP-17's DNSSEC gateway (proofs of the DNS fixtures' zones) and an
  * ERC-7884 database that takes signed writes. Tests make a route hang, fail or answer a tampered result with
  * `gateways.override`. Enable it on every chain it reads: Ethereum, and the L2 chains where they exist.
  *

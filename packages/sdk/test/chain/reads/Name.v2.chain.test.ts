@@ -103,6 +103,48 @@ DevnetTest.layer(Mainnet)("Name reads of ENSv2 registries, migration and DNS on 
     { meta: { cases: ["O30"] } }
   )
 
+  it.effect(
+    "fails once with ResolverNotFound for an ENSv1 name whose ENSv1 resolver bridges back to ENSv2",
+    () =>
+      Effect.gen(function*() {
+        const { l1, layer } = yield* mainnetClient
+        const fixture = yield* l1.fixtures.byId("v2.reserved.fallback-loop")
+
+        const [state, info, records] = yield* Effect.all([
+          Name.get({ name: fixture.name }),
+          Resolver.get({ name: fixture.name, strict: true }),
+          Effect.flip(Records.get({ name: fixture.name, texts: ["url"], strict: true }))
+        ]).pipe(Effect.provide(layer))
+
+        assert.deepStrictEqual([state.kind, state.owner, state.reachable], [
+          "v1-unwrapped",
+          accounts.alice.address,
+          true
+        ])
+        // The ENSv1 bridge finds the ENSv2 bridge as the name's ENSv1 resolver and gives up: one typed error, no loop.
+        assert.deepStrictEqual([info.address, info.kind], [l1.ensV2.ensV2Resolver.address, "ens-v2-resolver"])
+        assert.deepInclude(records, { _tag: "ResolverError" })
+        assert.strictEqual(records.reason._tag, "ResolverNotFound")
+      }),
+    { meta: { cases: ["O24"] } }
+  )
+
+  it.effect("reports no expiry for an ENSv2 name registered until MAX_EXPIRY", () =>
+    Effect.gen(function*() {
+      const { l1, layer } = yield* mainnetClient
+      const fixture = yield* l1.fixtures.byId("v2.subname.no-expiry")
+
+      const state = yield* Name.get({ name: fixture.name }).pipe(Effect.provide(layer))
+
+      // `type(uint64).max` is "never", not a date in the year 584 billion.
+      assert.deepStrictEqual([state.status, state.owner, state.expiry, state.gracePeriodEnd], [
+        "registered",
+        accounts.bob.address,
+        null,
+        null
+      ])
+    }), { meta: { cases: ["T13"] } })
+
   it.effect("reads the token ID a role change regenerated and the resource it kept", () =>
     Effect.gen(function*() {
       const { l1, layer } = yield* mainnetClient

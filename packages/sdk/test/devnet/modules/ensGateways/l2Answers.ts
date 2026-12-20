@@ -15,6 +15,7 @@ import {
 } from "viem"
 
 import type { L2 } from "../../fixtures/L2Context.ts"
+import { GatewayError } from "./GatewayError.ts"
 import { type Lookup, resolveCall } from "./lookups.ts"
 
 /**
@@ -120,8 +121,27 @@ const offchainRecord = (data: Hex): Hex => {
 }
 
 /**
- * Namespace's off-chain database (resolution type 9999, route 1): every name is `offchainAddress`.
+ * The text record Namespace's off-chain database cannot serve: its lookup fails with HTTP 503, as a gateway's does
+ * when one backend is down, so a batched read loses that key only.
  *
  * @internal
  */
-export const offchainAnswer: Answer = (lookup) => Effect.sync(() => offchainRecord(resolveCall(lookup.data).data))
+export const unavailableKey = "unavailable"
+
+/**
+ * Namespace's off-chain database (resolution type 9999, route 1): every name is `offchainAddress`, and the text record
+ * `unavailableKey` fails.
+ *
+ * @internal
+ */
+export const offchainAnswer = (lookup: Lookup): Effect.Effect<Hex, GatewayError> => {
+  const { data } = resolveCall(lookup.data)
+  const call = decodeFunctionData({ abi: Abis.v1.publicResolver, data })
+  if (call.functionName === "text" && call.args[1] === unavailableKey) {
+    return Effect.fail(
+      new GatewayError({ route: "namespace.offchain", message: `${unavailableKey} is unavailable`, status: 503 })
+    )
+  }
+
+  return Effect.sync(() => offchainRecord(data))
+}

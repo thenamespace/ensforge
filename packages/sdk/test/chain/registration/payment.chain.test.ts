@@ -10,6 +10,7 @@ import { type Abi, type Address, decodeFunctionData, encodeFunctionData, erc20Ab
 import { accounts } from "../../devnet/accounts.ts"
 import blacklistToken from "../../devnet/artifacts/mocks/MockERC20Blacklist.json" with { type: "json" }
 import { Mainnet } from "../../devnet/index.ts"
+import { mainnetClient } from "../reads/reads.test-utils.ts"
 import { expiryOf, funds, passingWaits, registrant } from "./registration.test-utils.ts"
 
 const duration = Registration.years(1)
@@ -205,6 +206,38 @@ DevnetTest.layer(Mainnet)("Registration payments on the Mainnet devnet", (it) =>
       { meta: { cases: ["G09"] } }
     )
   })
+
+  // The devnet's oracle charges $8 a year for five code points or more, as 253,679 units of 10^-12 dollars a
+  // second, less 12.5% from two years, 31.25% from three and 43.75% from six. A DAI unit is 10^-18 dollars and a
+  // USDC unit 10^-6, rounded up.
+  it.effect(
+    "quotes the oracle's duration discounts exactly, and rounds USDC amounts up",
+    () =>
+      Effect.gen(function*() {
+        const { l1, layer } = yield* mainnetClient
+        const { name: renewed } = yield* l1.fixtures.byId("v2.registered")
+        const quotes = yield* Effect.forEach([1, 2, 3, 6], (years) =>
+          Effect.all([
+            Registration.getPrice({ name: "tier-check.eth", duration: Registration.years(years), paymentToken: "dai" }),
+            Registration.getPrice({
+              name: "tier-check.eth",
+              duration: Registration.years(years),
+              paymentToken: "usdc"
+            }),
+            Registration.getRenewalPrice({ names: renewed, duration: Registration.years(years), paymentToken: "usdc" })
+          ]).pipe(Effect.map(([dai, usdc, renewal]) => [dai.total, usdc.total, renewal.total]))).pipe(
+            Effect.provide(layer)
+          )
+
+        assert.deepStrictEqual(quotes, [
+          [8_000_020_944_000_000_000n, 8_000_021n, 8_000_021n],
+          [14_000_036_652_000_000_000n, 14_000_037n, 14_000_037n],
+          [16_500_043_197_000_000_000n, 16_500_044n, 16_500_044n],
+          [27_000_070_686_000_000_000n, 27_000_071n, 27_000_071n]
+        ])
+      }),
+    { meta: { cases: ["G26", "G27"] } }
+  )
 })
 
 // Sets a payment token's price ratio as the oracle's owner; `0, 0` removes the token.

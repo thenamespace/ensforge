@@ -1,6 +1,6 @@
 import { assert } from "@effect/vitest"
 import { Abis } from "@ensforge/contracts"
-import { Ensforge, Name, Records } from "@ensforge/sdk/effect"
+import { Dns, Ensforge, Name, Records } from "@ensforge/sdk/effect"
 import { DevnetTest } from "devnet/vitest/effect"
 import * as Effect from "effect/Effect"
 import { encodeFunctionData, http, namehash, numberToHex } from "viem"
@@ -84,6 +84,36 @@ DevnetTest.layer(Mainnet)("Read options on the Mainnet devnet", (it) => {
 
       assert.deepStrictEqual(actual, expected)
     }), { meta: { cases: ["M:F6", "M:F7"] } })
+
+  it.effect(
+    "reads ENSv2 names the same on an ENSv2-only deployment, and refuses what only ENSv1 has before any request",
+    () =>
+      Effect.gen(function*() {
+        const { l1, layer } = yield* mainnetClient
+        const fixture = yield* l1.fixtures.byId("records.v2")
+        const { v1: _, ...deployment } = toDeployment(l1)
+        const v2Only = Ensforge.layer({
+          chain: l1.chain,
+          transports: { [l1.chainId]: http(l1.rpcUrl) },
+          deployment,
+          publicRpc: false
+        })
+        const read = Effect.all([
+          Records.get({ name: fixture.name, texts: ["url"], addresses: ["eth"], contentHash: true }),
+          Name.get({ name: fixture.name })
+        ])
+
+        const [expected, actual, error] = yield* Effect.all([
+          read.pipe(Effect.provide(layer)),
+          read.pipe(Effect.provide(v2Only)),
+          Effect.flip(Dns.getStatus({ name: "example.com" })).pipe(Effect.provide(v2Only))
+        ])
+
+        assert.deepStrictEqual(actual, expected)
+        assert.deepStrictEqual([error._tag, error.reason._tag], ["ConfigError", "UnsupportedOnDeployment"])
+      }),
+    { meta: { cases: ["M:F9"] } }
+  )
 
   it.effect(
     "fails with CcipReadDisabled for a name only CCIP-Read answers, with ccipRead: false",

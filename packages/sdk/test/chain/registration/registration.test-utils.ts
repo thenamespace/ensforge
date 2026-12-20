@@ -10,7 +10,7 @@ import { http } from "viem"
 import type { PrivateKeyAccount } from "viem/accounts"
 
 import { toDeployment } from "../../devnet/deployment.ts"
-import { Mainnet } from "../../devnet/index.ts"
+import { Mainnet, type Sepolia } from "../../devnet/index.ts"
 
 /**
  * A plenty of either payment token, in its smallest unit: a million USDC or a millionth of a million DAI.
@@ -44,18 +44,24 @@ export const registrant = Effect.fnUntraced(function*(account?: PrivateKeyAccoun
 })
 
 /**
- * Runs a send, moving the devnet's clock past every chain-time wait the send reports, so commitment ages pass
- * without real sleeps.
+ * Runs a send, moving `devnet`'s clock (the Mainnet devnet's by default) past every chain-time wait the send reports,
+ * so commitment ages pass without real sleeps.
  *
  * @internal
  */
-export const passingWaits = Effect.fnUntraced(function*<A, E, R>(
-  send: (onStep: (event: PromiseWrite.Write.Event) => void) => Effect.Effect<A, E, R>
+export const passingWaits = Effect.fnUntraced(function*<
+  A,
+  E,
+  R,
+  D extends typeof Mainnet | typeof Sepolia = typeof Mainnet
+>(
+  send: (onStep: (event: PromiseWrite.Write.Event) => void) => Effect.Effect<A, E, R>,
+  devnet: D = Mainnet as D
 ) {
   const waits = yield* Queue.unbounded<bigint>()
   const mover = yield* Effect.forkChild(
     Effect.forever(
-      Effect.flatMap(Queue.take(waits), (seconds) => ChainClock.advance(Mainnet, { seconds: Number(seconds) }))
+      Effect.flatMap(Queue.take(waits), (seconds) => ChainClock.advance(devnet, { seconds: Number(seconds) }))
     )
   )
   const result = yield* send((event) => {

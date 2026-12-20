@@ -14,17 +14,17 @@
   "fork": null,
   "head": {
     "number": "0",
-    "timestamp": "1797769559",
+    "timestamp": "1797786455",
     "baseFeePerGas": "0"
   },
-  "accounts": 36,
-  "sha256": "e538e5069f22b71c574a5b4edcb6e70cafb74c8b9f7a343580c930ce5d7e58d5",
-  "bytes": 339297,
+  "accounts": 47,
+  "sha256": "ed48d98713b034fc02c0e5b5790ba6326161765158770248cbdd00ff646864c2",
+  "bytes": 553344,
   "modules": {
     "layer": {
       "format": 1,
-      "staticKey": "8cf236497dcbd2ea8cd0093eef25f7684894d33151d59d31a097643086956a3e",
-      "resolvedKey": "759d250fb67c63d5da209ff82d95655d5788565bcdc37aba3d0342167903cb19",
+      "staticKey": "39002f45f826dfc81ba276c70cf2e4955499194c8f615b7b85b3bddde4b236d6",
+      "resolvedKey": "7ec84568b609b1774f238e6cf4bfc61d687399a2c3c3cab82a8565b37ee77a2d",
       "module": "mainnetState",
       "chain": "mainnet",
       "entry": {
@@ -32,11 +32,11 @@
           "source": {
             "chainId": 1,
             "blockNumber": {
-              "$bigint": "26671579"
+              "$bigint": "26672980"
             }
           },
-          "accounts": 25,
-          "slots": 48,
+          "accounts": 36,
+          "slots": 86,
           "universalResolver": {
             "$contract": {
               "address": "0xeEeEEEeE14D718C2B47D9923Deab1335E144EeEe",

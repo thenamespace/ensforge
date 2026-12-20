@@ -1,6 +1,6 @@
 import { assert } from "@effect/vitest"
 import { Deployments } from "@ensforge/contracts"
-import { Ensforge, Records } from "@ensforge/sdk/effect"
+import { Ensforge, Name, Records, Resolver } from "@ensforge/sdk/effect"
 import { Devnet } from "devnet/effect"
 import { DevnetTest } from "devnet/vitest/effect"
 import * as Effect from "effect/Effect"
@@ -56,6 +56,28 @@ DevnetTest.layer(Captured)("Resolution against mainnet's and Sepolia's real cont
     )
 
     it.effect(
+      "reports an ENSv1 name's real resolver from Resolver.get, not ENSv2's ENSv1 bridge",
+      () =>
+        Effect.gen(function*() {
+          const layer = yield* capturedClient("mainnet")
+
+          const [info, records] = yield* Effect.all([
+            Resolver.get({ name: "raffy.eth", strict: true }),
+            Records.get({ name: "raffy.eth", addresses: ["eth"] })
+          ]).pipe(Effect.provide(layer))
+
+          // raffy.eth's own resolver on mainnet, which the Universal Resolver reaches through ENSv2's ENSv1 bridge.
+          assert.deepStrictEqual([info.address, info.serving, records.resolver], [
+            "0x84c5AdB77dd9f362A1a3480009992d8d47325dc3",
+            true,
+            "0x84c5AdB77dd9f362A1a3480009992d8d47325dc3"
+          ])
+          assert.notStrictEqual(info.address, Deployments.mainnet.v2.migration.ensV1Resolver)
+        }),
+      { meta: { cases: ["R31"] } }
+    )
+
+    it.effect(
       "unwraps the Universal Resolver's ResolverError for a DNS name without an ENS1 record into ResolverNotFound",
       () =>
         Effect.gen(function*() {
@@ -87,6 +109,27 @@ DevnetTest.layer(Captured)("Resolution against mainnet's and Sepolia's real cont
           assert.deepStrictEqual([records.texts.url, records.addresses.eth], [null, null])
         }),
       { meta: { cases: ["M:F2"] } }
+    )
+
+    it.effect(
+      "places a name under an off-chain provider's resolver with that provider, and reads its records",
+      () =>
+        Effect.gen(function*() {
+          const layer = yield* capturedClient("mainnet")
+
+          const [location, address] = yield* Effect.all([
+            Name.getLocation({ name: "jesse.cb.id" }),
+            Records.getAddress({ name: "jesse.cb.id", strict: true })
+          ]).pipe(Effect.provide(layer))
+
+          assert.deepStrictEqual(location, {
+            kind: "offchain",
+            provider: Deployments.offchainProviders.coinbase,
+            parent: "cb.id"
+          })
+          assert.strictEqual(address, "0x849151d7D0bF1F34b70d5caD5149D28CC2308bf1")
+        }),
+      { meta: { cases: ["N22"] } }
     )
   })
 })
