@@ -1,0 +1,68 @@
+{
+  "seed": 4,
+  "failure": "step 7 ({\"kind\":\"subname\",\"name\":3,\"actor\":0,\"remove\":true}): alice Subname.remove({\"name\":\"sub.records-v1.eth\"}) failed NAME_NOT_REGISTERED; expected NAME_EXPIRED",
+  "commands": [
+    {
+      "kind": "primary",
+      "name": 0,
+      "actor": 0,
+      "clear": false,
+      "coin": "default"
+    },
+    {
+      "kind": "renew",
+      "name": 0,
+      "actor": 0,
+      "years": 1
+    },
+    {
+      "kind": "wait",
+      "name": 3,
+      "boundary": "graceEnd",
+      "offset": 1
+    },
+    {
+      "kind": "transfer",
+      "name": 0,
+      "actor": 0,
+      "to": 0
+    },
+    {
+      "kind": "wrapper",
+      "name": 0,
+      "actor": 0,
+      "action": "unwrap",
+      "fuse": 0
+    },
+    {
+      "kind": "transfer",
+      "name": 0,
+      "actor": 0,
+      "to": 0
+    },
+    {
+      "kind": "operator",
+      "actor": 0,
+      "operator": 0,
+      "approved": false
+    },
+    {
+      "kind": "subname",
+      "name": 3,
+      "actor": 0,
+      "remove": true
+    },
+    {
+      "kind": "transfer",
+      "name": 0,
+      "actor": 0,
+      "to": 0
+    },
+    {
+      "kind": "wait",
+      "name": 0,
+      "boundary": "day",
+      "offset": 1
+    }
+  ]
+}

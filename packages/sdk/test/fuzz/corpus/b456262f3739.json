@@ -1,0 +1,66 @@
+{
+  "seed": 2,
+  "failure": "step 6 ({\"kind\":\"renew\",\"name\":0,\"actor\":5,\"years\":2}): Permission.check(fuzzbeta.eth, \"transfer\", carol) is allowed (operator), but simulating the write fails: planning failed INVALID_ARGUMENT",
+  "commands": [
+    {
+      "kind": "operator",
+      "actor": 4,
+      "operator": 2,
+      "approved": true
+    },
+    {
+      "kind": "subname",
+      "name": 0,
+      "actor": 0,
+      "remove": false
+    },
+    {
+      "kind": "operator",
+      "actor": 0,
+      "operator": 0,
+      "approved": false
+    },
+    {
+      "kind": "operator",
+      "actor": 0,
+      "operator": 0,
+      "approved": false
+    },
+    {
+      "kind": "subname",
+      "name": 0,
+      "actor": 0,
+      "remove": false
+    },
+    {
+      "kind": "subname",
+      "name": 0,
+      "actor": 0,
+      "remove": false
+    },
+    {
+      "kind": "renew",
+      "name": 0,
+      "actor": 5,
+      "years": 2
+    },
+    {
+      "kind": "migrate",
+      "name": 0,
+      "actor": 0
+    },
+    {
+      "kind": "transfer",
+      "name": 0,
+      "actor": 0,
+      "to": 0
+    },
+    {
+      "kind": "register",
+      "name": 0,
+      "actor": 0,
+      "years": 1,
+      "url": false
+    }
+  ]
+}
