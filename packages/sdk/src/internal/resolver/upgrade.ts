@@ -1,26 +1,21 @@
 import * as Abis from "@ensforge/contracts/Abis"
 import * as Effect from "effect/Effect"
-import { encodeFunctionData, getAddress, isAddress, isAddressEqual, sliceHex, zeroHash } from "viem"
-import { getStorageAt } from "viem/actions"
+import { encodeFunctionData, getAddress, isAddress, isAddressEqual, zeroAddress } from "viem"
 
 import * as ConfigError from "../../ConfigError.ts"
 import type * as EnsforgeError from "../../EnsforgeError.ts"
 import * as InputError from "../../InputError.ts"
 import type * as Resolver from "../../Resolver.ts"
 import type * as Write from "../../Write.ts"
-import { fromViem } from "../errors/fromViem.ts"
 import { load } from "../name/load.ts"
 import { parts as toParts } from "../name/parts.ts"
 import { make as makePlan } from "../plan/plan.ts"
+import { implementationOf } from "../rpc/implementation.ts"
 import { readContractOrUndefined } from "../rpc/readContract.ts"
-import { blockOf } from "../rpc/reader.ts"
 import { make as makeWrite } from "../write/write.ts"
 import { requirePermissionedResolver } from "./permissioned.ts"
 
 const operation = "Resolver.upgrade"
-
-// ERC-1967's implementation slot: `bytes32(uint256(keccak256("eip1967.proxy.implementation")) - 1)`.
-const implementationSlot = "0x360894a13ba1a3210667c828492db98dca3e2076cc3735a920a3ca505d382bbc"
 
 /** @internal */
 export const upgrade = (options: Resolver.upgrade.Options): Write.Write<void, EnsforgeError.EnsforgeError> =>
@@ -51,11 +46,7 @@ export const upgrade = (options: Resolver.upgrade.Options): Write.Write<void, En
 
       const loaded = yield* load(reader, parts)
       const resolver = yield* requirePermissionedResolver(reader, loaded, "upgrades")
-      const word = yield* Effect.tryPromise({
-        try: () => getStorageAt(reader.client, { address: resolver, slot: implementationSlot, ...blockOf(reader) }),
-        catch: (cause) => fromViem(cause, { ...reader.context, contract: resolver, functionName: "eth_getStorageAt" })
-      })
-      const current = getAddress(sliceHex(word ?? zeroHash, 12))
+      const current = (yield* implementationOf(reader, resolver)) ?? zeroAddress
       if (isAddressEqual(current, target)) {
         return yield* new InputError.InputError({
           reason: new InputError.InvalidArgument({

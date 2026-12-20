@@ -1,5 +1,5 @@
 import * as Effect from "effect/Effect"
-import { type Address, maxUint256 } from "viem"
+import type { Address } from "viem"
 import { getCode } from "viem/actions"
 
 import * as ConfigError from "../../ConfigError.ts"
@@ -7,11 +7,11 @@ import type * as EnsforgeError from "../../EnsforgeError.ts"
 import * as InputError from "../../InputError.ts"
 import type * as Plan from "../../Plan.ts"
 import type * as Resolver from "../../Resolver.ts"
-import * as Role from "../../Role.ts"
 import * as WalletError from "../../WalletError.ts"
 import type * as Write from "../../Write.ts"
 import { requireAddress } from "../address.ts"
 import { fromViem } from "../errors/fromViem.ts"
+import { grantsOf } from "../grants.ts"
 import { load } from "../name/load.ts"
 import { parts as toParts } from "../name/parts.ts"
 import { requireRegistered, setResolverCall } from "../name/write.ts"
@@ -21,7 +21,7 @@ import { make as makePlan } from "../plan/plan.ts"
 import { recordCalls } from "../records/write/calls.ts"
 import { blockOf } from "../rpc/reader.ts"
 import { make as makeWrite } from "../write/write.ts"
-import { deployPermissionedResolver, type Grant, randomSalt, writersOf } from "./deploy.ts"
+import { deployPermissionedResolver, randomSalt, writersOf } from "./deploy.ts"
 
 const operation = "Resolver.deploy"
 
@@ -69,21 +69,7 @@ export const deploy = (
       const owner = options.owner === undefined
         ? signer
         : yield* Effect.fromResult(requireAddress(options.owner, "owner", reader.context))
-      const grants = yield* Effect.forEach(options.grants ?? [], (grant) =>
-        Effect.gen(function*(): Effect.fn.Return<Grant, EnsforgeError.EnsforgeError> {
-          const account = yield* Effect.fromResult(requireAddress(grant.account, "grants.account", reader.context))
-          if (typeof grant.roles !== "bigint") {
-            return { account, roleBitmap: yield* Effect.fromResult(Role.from(grant.roles, "resolver")) }
-          }
-          if (grant.roles < BigInt(0) || grant.roles > maxUint256) {
-            return yield* new InputError.InputError({
-              reason: new InputError.InvalidRoles({ input: grant.roles, detail: "a role bitmap is a uint256" }),
-              ...reader.context
-            })
-          }
-
-          return { account, roleBitmap: grant.roles }
-        }))
+      const grants = yield* grantsOf(options.grants ?? [], "resolver", reader.context)
 
       const records = parts === undefined || options.records === undefined
         ? []
@@ -99,8 +85,7 @@ export const deploy = (
       // CREATE2 cannot deploy twice at one address. A random salt never collides; a chosen one may.
       if (options.salt !== undefined) {
         const code = yield* Effect.tryPromise({
-          try: () =>
-            getCode(reader.client, { address: deployment.address, ...blockOf(reader) }),
+          try: () => getCode(reader.client, { address: deployment.address, ...blockOf(reader) }),
           catch: (cause) =>
             fromViem(cause, { ...reader.context, contract: deployment.address, functionName: "eth_getCode" })
         })

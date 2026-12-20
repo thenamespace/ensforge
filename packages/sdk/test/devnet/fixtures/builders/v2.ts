@@ -127,12 +127,14 @@ export const mountUserRegistry = Effect.fnUntraced(function*(c: Context.Context,
   readonly owner: PrivateKeyAccount
   /** Tells several registries of one parent apart; the parent name by default. */
   readonly salt?: string | undefined
+  /** The UserRegistry implementation; the current one by default. */
+  readonly implementation?: Address | undefined
 }) {
   const v2 = yield* c.v2
   const account = { account: options.owner }
 
   const registry = yield* deployProxy(c, {
-    implementation: v2.userRegistryImplementation.address,
+    implementation: options.implementation ?? v2.userRegistryImplementation.address,
     salt: BigInt(keccak256(stringToHex(`registry:${options.salt ?? options.parent}`))),
     data: encodeFunctionData({
       abi: Abis.v2.userRegistry,

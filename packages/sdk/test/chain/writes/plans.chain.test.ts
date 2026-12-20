@@ -1,7 +1,7 @@
 import { assert } from "@effect/vitest"
 import { Abis, Roles } from "@ensforge/contracts"
 import { Plan } from "@ensforge/sdk"
-import { Ensforge, Write } from "@ensforge/sdk/effect"
+import { Ensforge, Registry, Write } from "@ensforge/sdk/effect"
 import { make as makeReader } from "@ensforge/sdk/internal/rpc/reader"
 import { operationHandler } from "@ensforge/sdk/internal/write/erc7884"
 import { Devnet } from "devnet/effect"
@@ -83,6 +83,37 @@ DevnetTest.layer(Mainnet)("Write plans on the Mainnet devnet", (it) => {
               abi: Abis.v2.permissionedRegistry,
               functionName: "grantRoles",
               args: [tokenId, Roles.registry.setResolver, accounts.bob.address]
+            })
+          })
+          const nonce = yield* l1.use((client) => client.getTransactionCount({ address: accounts.alice.address }))
+
+          const error = yield* Effect.flip(Write.send(plan).pipe(Effect.provide(layer)))
+          const after = yield* l1.use((client) => client.getTransactionCount({ address: accounts.alice.address }))
+
+          assert.deepInclude(error, { _tag: "PlanError", planId: plan.id })
+          assert.strictEqual(error.reason._tag, "PlanStale")
+          assert.strictEqual(after, nonce)
+        }),
+      { meta: { cases: ["T16", "M:E5"] } }
+    )
+
+    it.effect(
+      "refuses a subregistry attach prepared before another subregistry was attached, before any transaction",
+      () =>
+        Effect.gen(function*() {
+          const { l1, layer } = yield* ensforgeOn()
+          const name = yield* l1.fixtures.byId("v2.registered")
+          const { value } = yield* Write.send(Registry.deploy()).pipe(Effect.provide(layer))
+          const plan = yield* Write.prepare(Registry.attach({ name: name.name, registry: value.registry })).pipe(
+            Effect.provide(layer)
+          )
+          yield* l1.send({
+            account: accounts.alice,
+            to: l1.ensV2.ethRegistry.address,
+            data: encodeFunctionData({
+              abi: Abis.v2.permissionedRegistry,
+              functionName: "setSubregistry",
+              args: [BigInt(String(name.facts["tokenId"])), value.registry]
             })
           })
           const nonce = yield* l1.use((client) => client.getTransactionCount({ address: accounts.alice.address }))

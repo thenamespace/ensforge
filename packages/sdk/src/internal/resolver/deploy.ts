@@ -5,16 +5,7 @@ import * as VerifiableProxy from "@ensforge/contracts/VerifiableProxy"
 import { type Address, bytesToHex, encodeFunctionData, type Hex, isAddressEqual } from "viem"
 
 import type * as Plan from "../../Plan.ts"
-
-/**
- * An account and the roles it gets on a new PermissionedResolver, at its root.
- *
- * @internal
- */
-export interface Grant {
-  readonly account: Address
-  readonly roleBitmap: bigint
-}
+import type { Grant } from "../grants.ts"
 
 /**
  * The accounts that get every role on a PermissionedResolver `sender` deploys for `owner`. A route's account (an HCA)
