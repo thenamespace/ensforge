@@ -58,7 +58,7 @@ React or an application runtime.
 | `pnpm pack:check`         | Pack each package and check it with publint and attw                                |
 | `pnpm bundle-size`        | Bundle each package's `bundle/budgets.json` scenarios from its build and check them |
 | `pnpm api-snapshot`       | Write each package's API report, `etc/<name>.api.md`, from its build (`--check`)    |
-| `pnpm network-watch`      | Compare the deployment profiles with upstream and the chains (reads only, weekly)   |
+| `pnpm network-watch`      | Compare the profiles with upstream and the chains, and run canary reads (weekly)    |
 | `pnpm release:build`      | The publish build: `stripInternal` on, clean build, then `check:dist`               |
 | `pnpm changeset`          | Record a change to a published package                                              |
 

@@ -1,5 +1,5 @@
 # Read-only weekly comparison of @ensforge/contracts with upstream releases, the chains and Namespace's
-# addresses. Opens one issue on drift, comments on it while the drift remains, and closes it once the watch
+# addresses, with canary reads through the sdk and the indexers' freshness and OpenAPI specs. Opens one issue on drift, comments on it while the drift remains, and closes it once the watch
 # is clean. A check that could not run (an RPC or GitHub failed) also reaches the issue; the report says so.
 name: Weekly network watch
 

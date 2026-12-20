@@ -1,5 +1,6 @@
 import { assert, describe, it } from "@effect/vitest"
 import { Deployments } from "@ensforge/contracts"
+import * as ChainError from "@ensforge/sdk/ChainError"
 import { HttpRequestError } from "viem"
 
 import { failureMessage, namespaceAddresses, profileAddresses } from "../../networkWatch/chain.ts"
@@ -48,5 +49,15 @@ describe("failureMessage", () => {
     const message = failureMessage(error)
 
     assert.strictEqual(message, "HTTP request failed. (HTTP 429)")
+  })
+
+  it("keeps an ensforge error's code and short message, never the URL", () => {
+    const error = new ChainError.ChainError({
+      reason: new ChainError.RpcRequestFailed({ url: "https://rpc.example/secret-key", status: 503 })
+    })
+
+    const message = failureMessage(error)
+
+    assert.strictEqual(message, "RPC_REQUEST_FAILED: The RPC request failed")
   })
 })

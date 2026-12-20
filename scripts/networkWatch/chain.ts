@@ -1,4 +1,5 @@
 import { Abis, Deployments } from "@ensforge/contracts"
+import * as EnsforgeError from "@ensforge/sdk/EnsforgeError"
 import * as Effect from "effect/Effect"
 import {
   type Address,
@@ -107,14 +108,16 @@ export const namespaceAddresses = (network: "mainnet" | "testnet"): ReadonlyArra
  * and the report becomes a public issue: only the short message and the HTTP status are kept.
  */
 export const failureMessage = (error: unknown): string => {
+  // The short message of an ensforge error carries no request details.
+  if (EnsforgeError.isEnsforgeError(error)) return `${error.code}: ${error.shortMessage}`
   if (!(error instanceof BaseError)) return "the read failed"
 
   const status = "status" in error && typeof error.status === "number" ? ` (HTTP ${error.status})` : ""
   return `${error.shortMessage}${status}`
 }
 
-// One read: a drift finding when `check` returns a message, an unreachable one when the read fails.
-const read = <A>(
+/** One read: a drift finding when `check` returns a message, an unreachable one when the read fails. */
+export const read = <A>(
   area: Area,
   label: string,
   run: () => Promise<A>,

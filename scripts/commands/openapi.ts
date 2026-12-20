@@ -189,11 +189,12 @@ const refresh = Effect.fn("openapi.refresh")(function*() {
   yield* Console.log(`openapi: snapshots written to ${folder}; review the diff, then run check`)
 }, Effect.catchTag("PlatformError", (cause) => SetupError.make({ message: String(cause) })))
 
-const check = Effect.fn("openapi.check")(function*(live: boolean) {
+/** The decoded fields the specs do not declare: the snapshots, or the live specs with `live`. */
+export const specFindings = Effect.fn("openapi.specFindings")(function*(live: boolean) {
   const fs = yield* FileSystem.FileSystem
   const fields = componentFields(yield* wireSchemas())
 
-  const problems: Array<string> = []
+  const findings: Array<Finding> = []
   for (const id of ids) {
     const spec = live
       ? (yield* fetchSpec(indexers[id][0])).spec
@@ -201,14 +202,20 @@ const check = Effect.fn("openapi.check")(function*(live: boolean) {
         Effect.flatMap(decodeSpec),
         Effect.mapError((cause) => SetupError.make({ message: `${folder}/${id}.json: ${cause}` }))
       )
-    for (const { fatal, line } of missingFields(id, spec, fields)) {
-      if (fatal) problems.push(line)
-      else yield* Console.log(`note: ${line}`)
-    }
+    findings.push(...missingFields(id, spec, fields))
   }
+
+  return { components: Object.keys(fields).length, findings }
+})
+
+const check = Effect.fn("openapi.check")(function*(live: boolean) {
+  const { components, findings } = yield* specFindings(live)
+
+  for (const { line } of findings.filter(({ fatal }) => !fatal)) yield* Console.log(`note: ${line}`)
+  const problems = findings.filter(({ fatal }) => fatal).map(({ line }) => line)
   if (problems.length > 0) return yield* CheckFailed.make({ check: "openapi", problems })
 
-  yield* Console.log(`openapi: ok (${Object.keys(fields).length} components, ${live ? "live specs" : "snapshots"})`)
+  yield* Console.log(`openapi: ok (${components} components, ${live ? "live specs" : "snapshots"})`)
 })
 
 /** `openapi check | drift | refresh`: the indexer wire Schemas against the pinned or live OpenAPI specs. */

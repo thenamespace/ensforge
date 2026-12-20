@@ -1,7 +1,16 @@
 import * as Arr from "effect/Array"
 
 /** What a watch area checks. */
-export type Area = "upstream" | "code" | "proxies" | "controllers" | "factories" | "l2" | "namespace" | "canary"
+export type Area =
+  | "upstream"
+  | "code"
+  | "proxies"
+  | "controllers"
+  | "factories"
+  | "l2"
+  | "namespace"
+  | "canary"
+  | "indexer"
 
 /**
  * One result of the watch that needs a person. `drift` means the profiles no longer match upstream or the chains.

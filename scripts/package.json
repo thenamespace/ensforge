@@ -6,6 +6,7 @@
   "dependencies": {
     "@effect/platform-node": "catalog:",
     "@ensforge/contracts": "workspace:^",
+    "@ensforge/sdk": "workspace:^",
     "effect": "catalog:",
     "glob": "catalog:",
     "madge": "catalog:",
@@ -17,6 +18,7 @@
   "devDependencies": {
     "@effect/vitest": "catalog:",
     "@oxlint/plugins": "catalog:",
-    "@types/madge": "catalog:"
+    "@types/madge": "catalog:",
+    "typescript": "catalog:"
   }
 }
