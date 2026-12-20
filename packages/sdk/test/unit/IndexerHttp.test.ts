@@ -71,6 +71,27 @@ describe("Indexer HTTP", () => {
       assert.include(error.message, "slow down")
     }))
 
+  it.effect("sends the same request again when bigname answers stale", () =>
+    Effect.gen(function*() {
+      const server = yield* makeFakeIndexer()
+      server.once("/v1/status", {
+        status: 409,
+        body: { error: { code: "stale", message: "retry with the same cursor" } }
+      })
+      server.on("/v1/status", { body: status })
+
+      const read = yield* Indexer.getStatus().pipe(
+        Effect.provide(layerWith(IndexerBigname.make({ url: server.url }))),
+        Effect.forkChild
+      )
+      yield* Queue.take(server.received)
+      yield* TestClock.adjust("250 millis")
+      const answer = yield* Fiber.join(read)
+
+      assert.strictEqual(answer.status, "ready")
+      assert.strictEqual(server.requests.length, 2)
+    }))
+
   it.effect("fails at once on a request the indexer rejects", () =>
     Effect.gen(function*() {
       const server = yield* makeFakeIndexer()

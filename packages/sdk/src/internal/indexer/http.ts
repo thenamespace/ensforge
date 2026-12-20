@@ -193,7 +193,11 @@ const attempt = (config: HttpConfig, request: HttpRequest, url: string, body: st
           : response.status === 408 || response.status >= 500
           ? new IndexerError.IndexerUnavailable(failed)
           : new IndexerError.IndexerRequestRejected(failed))
-        if (!retryableStatuses.includes(response.status)) return { _tag: "Failure", reason, delay: undefined }
+        // bigname answers `stale` when a publication lands between admitting a read and running it, and asks for the
+        // same request again.
+        if (!retryableStatuses.includes(response.status) && error?.code !== "stale") {
+          return { _tag: "Failure", reason, delay: undefined }
+        }
 
         return { _tag: "Failure", reason, delay: retryAfter(response.headers.get("retry-after"), now) ?? -1 }
       })
@@ -221,8 +225,8 @@ export const retryAfter = (header: string | null, now: number): number | undefin
  *
  * **Details**
  *
- * - Retries `408`, `429`, `502` to `504`, timeouts and network failures up to `retryCount` times. It waits for
- *   `Retry-After` when the answer has one, and backs off from 250 ms, doubling, otherwise.
+ * - Retries `408`, `429`, `502` to `504`, bigname's `stale`, timeouts and network failures up to `retryCount` times.
+ *   It waits for `Retry-After` when the answer has one, and backs off from 250 ms, doubling, otherwise.
  * - A `404`, or bigname's `not_found` code, fails with `IndexerNotFound`.
  * - With the ETag cache, a `304` answers the cached body.
  *

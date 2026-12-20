@@ -52,13 +52,13 @@ export const snapshot = (query: Indexer.Query.Snapshot): Params => ({
 /** @internal */
 export const paging = (query: Indexer.Query.List): Params => ({
   page_size: query.limit,
-  cursor: query.cursor,
-  include: include(query.includeTotal === true && "total_count")
+  cursor: query.cursor
 })
 
 /** @internal */
 export const addressNames = (query: Indexer.Query.GetNamesForAddress): Params => ({
   ...paging(query),
+  include: include(query.includeTotal === true && "total_count"),
   namespace: query.namespace,
   relation: query.relation === undefined || query.relation === "any" ? query.relation : snakeList(query.relation),
   coin_type: query.coinType,
@@ -89,6 +89,7 @@ const historyFilters = (query: Indexer.Query.HistoryFilters): Params => ({
   ...paging(query),
   type: query.types,
   exclude_type: query.excludeTypes,
+  kind: query.kinds,
   record_key: query.recordKey,
   from_timestamp: seconds(query.from),
   to_timestamp: seconds(query.to),
@@ -173,7 +174,7 @@ export const permissions = (query: Indexer.Query.GetPermissions): Params => ({
   registration_id: query.registrationId,
   address: query.address,
   registry: contract(query.registry),
-  include: include(query.includeLineage === true && "lineage", query.includeTotal === true && "total_count")
+  include: include(query.includeLineage === true && "lineage")
 })
 
 /** @internal */

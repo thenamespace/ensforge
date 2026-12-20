@@ -38,7 +38,7 @@ export interface Options {
    */
   readonly timeout?: number | undefined
   /**
-   * Retries of unavailable, rate-limited and timed-out requests. `Retry-After` is honoured.
+   * Retries of unavailable, rate-limited, stale and timed-out requests. `Retry-After` is honoured.
    *
    * @default 2
    */

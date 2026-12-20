@@ -142,7 +142,10 @@ export interface Page<A> extends Meta {
   /** Pass it as `cursor` for the next page; `null` on the last page. */
   readonly cursor: string | null
   readonly hasMore: boolean
-  /** The total across pages, when asked for with `includeTotal` and the indexer can count. */
+  /**
+   * The total across pages, when the indexer counts it: subnames up to 10,000, an address's names up to 1,000, and
+   * with `includeTotal`, an address's names up to 10,000 and history.
+   */
   readonly totalCount: number | null
 }
 
@@ -293,7 +296,7 @@ export interface IndexedEvent {
   readonly type: Event.Type
   /** What happened; present when the event data was asked for (`includeData`). */
   readonly action: Event.Action | null
-  /** The indexer's event kind, such as `NameRegistered`. */
+  /** The indexer's event kind, such as `RegistrationGranted`. */
   readonly kind: string | null
   /** The name the event is about; `null` when the indexer does not say. */
   readonly name: string | null

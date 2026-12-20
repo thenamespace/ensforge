@@ -235,8 +235,6 @@ export declare namespace Query {
     readonly limit?: number | undefined
     /** The previous page's `cursor`. */
     readonly cursor?: string | undefined
-    /** Count every row (`totalCount`), which is slower. */
-    readonly includeTotal?: boolean | undefined
   }
 
   /**
@@ -266,6 +264,8 @@ export declare namespace Query {
    */
   export interface GetNamesForAddress extends List {
     readonly address: Address
+    /** Count every row (`totalCount`) up to 10,000, which is slower; up to 1,000 are counted without it. */
+    readonly includeTotal?: boolean | undefined
     /** Every namespace the indexer serves when unset. */
     readonly namespace?: IndexerModel.Namespace | undefined
     /**
@@ -343,6 +343,10 @@ export declare namespace Query {
   export interface HistoryFilters extends List {
     readonly types?: ReadonlyArray<Event.Type> | undefined
     readonly excludeTypes?: ReadonlyArray<Event.Type> | undefined
+    /** The indexer's raw event kinds (`IndexedEvent.kind`), such as `RecordChanged`; they narrow `types`. */
+    readonly kinds?: ReadonlyArray<string> | undefined
+    /** Count every row (`totalCount`), which is slower. */
+    readonly includeTotal?: boolean | undefined
     /** A record key, such as `avatar`, `text:url` or `addr:60`. */
     readonly recordKey?: string | undefined
     /** Inclusive time bounds (Unix seconds or dates). */
@@ -384,7 +388,7 @@ export declare namespace Query {
         readonly name: string
         readonly namespace: IndexerModel.Namespace
         readonly address?: undefined
-        /** Also the registrations of its children. */
+        /** Also the registrations of its children. bigname refuses it for `eth` and `base.eth`. */
         readonly includeChildRegistrations?: boolean | undefined
         readonly relation?: undefined
       }
@@ -1018,7 +1022,7 @@ export declare namespace getHistory {
       | {
         readonly name: string
         readonly address?: undefined
-        /** Also the registrations of its children. */
+        /** Also the registrations of its children. bigname refuses it for `eth` and `base.eth`. */
         readonly includeChildRegistrations?: boolean | undefined
         readonly relation?: undefined
       }
