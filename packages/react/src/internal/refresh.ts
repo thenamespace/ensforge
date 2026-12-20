@@ -59,7 +59,12 @@ export const refreshAfterWrite = (
 
         return indexed != null && indexed >= block ? Effect.void : Effect.fail("behind" as const)
       }),
-      Effect.retry({ schedule: Schedule.spaced("2 seconds"), times: 30 }),
+      // Only a lagging indexer, or one failing for now, is worth asking again; one without a status is not.
+      Effect.retry({
+        schedule: Schedule.spaced("2 seconds"),
+        times: 30,
+        while: (error) => error === "behind" || error.isRetryable
+      }),
       Effect.catch(() => Effect.sleep("5 seconds"))
     )
     invalidate(registry, client, { ...subjects, indexer: true })
