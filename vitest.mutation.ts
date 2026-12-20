@@ -16,11 +16,14 @@ const alias = [
 ]
 
 // `node scripts/bin.ts mutation` hands this config to Stryker: the projects of `vitest.config.ts`, with the aliases.
+// Stryker counts a failed test as a killed mutant, so a chain test that times out on a busy machine would inflate the
+// score: tests get 30 s here, and Stryker's own `timeoutMS` still catches mutants that loop.
 export default defineConfig({
   test: {
     ...config.test,
+    testTimeout: 30_000,
     projects: (config.test?.projects ?? []).map((project) =>
-      mergeConfig(project as ViteUserConfig, { resolve: { alias } })
+      mergeConfig(project as ViteUserConfig, { resolve: { alias }, test: { testTimeout: 30_000 } })
     )
   }
 })

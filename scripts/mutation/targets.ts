@@ -72,9 +72,10 @@ export const readTargets = Effect.fn("readTargets")(function*(root: string) {
 export const strykerConfig = (
   shared: Readonly<Record<string, unknown>>,
   target: Target,
-  options: { readonly dryRun: boolean }
+  options: { readonly dryRun: boolean; readonly concurrency?: number | undefined }
 ): Record<string, unknown> => ({
   ...shared,
+  ...(options.concurrency === undefined ? {} : { concurrency: options.concurrency }),
   mutate: target.mutate,
   testFiles: target.tests,
   thresholds: { high: 100, low: target.threshold, break: target.threshold },

@@ -15,7 +15,12 @@ import { Tools } from "../services/Tools.ts"
 const Shared = Schema.fromJsonString(Schema.Record(Schema.String, Schema.Unknown))
 
 const run = Effect.fn("mutation")(
-  function*(options: { readonly target: Option.Option<string>; readonly dryRun: boolean; readonly list: boolean }) {
+  function*(options: {
+    readonly target: Option.Option<string>
+    readonly dryRun: boolean
+    readonly list: boolean
+    readonly concurrency: Option.Option<number>
+  }) {
     const fs = yield* FileSystem.FileSystem
     const path = yield* Path.Path
     const tools = yield* Tools
@@ -49,7 +54,14 @@ const run = Effect.fn("mutation")(
       yield* fs.makeDirectory(reports, { recursive: true })
       yield* fs.writeFileString(
         config,
-        JSON.stringify(strykerConfig(shared, target, { dryRun: options.dryRun }), null, 2)
+        JSON.stringify(
+          strykerConfig(shared, target, {
+            dryRun: options.dryRun,
+            concurrency: Option.getOrUndefined(options.concurrency)
+          }),
+          null,
+          2
+        )
       )
 
       // Stryker exits non-zero when the tests fail without mutants or the score is under the target's threshold.
@@ -63,7 +75,7 @@ const run = Effect.fn("mutation")(
 )
 
 /**
- * `mutation [--target <name>] [--dry-run] [--list]`: runs Stryker over the targets in
+ * `mutation [--target <name>] [--dry-run] [--concurrency <n>] [--list]`: runs Stryker over the targets in
  * `packages/<package>/mutation/targets.json`, writing reports to `reports/mutation/<target>/`.
  */
 export const mutation = Command.make(
@@ -76,6 +88,10 @@ export const mutation = Command.make(
     dryRun: Flag.Boolean("dry-run").pipe(
       Flag.withDefault(false),
       Flag.withDescription("Run the target's tests once against the instrumented code, with no mutant active")
+    ),
+    concurrency: Flag.Int("concurrency").pipe(
+      Flag.optional,
+      Flag.withDescription("Test runners Stryker starts at once (default: stryker.config.json's)")
     ),
     list: Flag.Boolean("list").pipe(
       Flag.withDefault(false),

@@ -65,12 +65,12 @@ describe("strykerConfig", () => {
     const config = strykerConfig(
       { testRunner: "vitest", concurrency: 4 },
       { name: "codecs", mutate: ["packages/sdk/src/a.ts"], tests: ["packages/sdk/test/a.test.ts"], threshold: 85 },
-      { dryRun: true }
+      { dryRun: true, concurrency: 2 }
     )
 
     assert.deepStrictEqual(config, {
       testRunner: "vitest",
-      concurrency: 4,
+      concurrency: 2,
       mutate: ["packages/sdk/src/a.ts"],
       testFiles: ["packages/sdk/test/a.test.ts"],
       thresholds: { high: 100, low: 85, break: 85 },
