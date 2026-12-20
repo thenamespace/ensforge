@@ -174,6 +174,12 @@ export * as ResolverError from "./ResolverError.ts"
  * @stability stable
  * @since 1.3.0
  */
+export * as Role from "./Role.ts"
+
+/**
+ * @stability stable
+ * @since 1.3.0
+ */
 export * as WalletError from "./WalletError.ts"
 
 /**

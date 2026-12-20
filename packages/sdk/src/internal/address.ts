@@ -15,3 +15,11 @@ export const nonZero = (address: Address | null | undefined): Address | null =>
  */
 export const isOneOf = (address: Address, addresses: ReadonlyArray<Address | undefined>): boolean =>
   addresses.some((candidate) => candidate !== undefined && isAddressEqual(candidate, address))
+
+/**
+ * Whether `address` is `other`; no address is never anyone.
+ *
+ * @internal
+ */
+export const sameAddress = (address: Address | null | undefined, other: Address): boolean =>
+  address !== undefined && address !== null && isAddressEqual(address, other)

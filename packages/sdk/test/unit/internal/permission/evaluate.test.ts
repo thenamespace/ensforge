@@ -1,0 +1,241 @@
+import { assert, describe, it } from "@effect/vitest"
+import * as Fuses from "@ensforge/contracts/Fuses"
+import * as Roles from "@ensforge/contracts/Roles"
+import type { RegistryState } from "@ensforge/sdk/internal/name/state"
+import { explainDenied } from "@ensforge/sdk/internal/permission/check"
+import { type Check, evaluate, type Operation } from "@ensforge/sdk/internal/permission/evaluate"
+import type { Facts, ResolverFacts } from "@ensforge/sdk/internal/permission/facts"
+import * as Option from "effect/Option"
+import type { Address } from "viem"
+
+const me: Address = "0x0000000000000000000000000000000000000001"
+const owner: Address = "0x0000000000000000000000000000000000000002"
+const registry: Address = "0x0000000000000000000000000000000000000003"
+const resolver: Address = "0x0000000000000000000000000000000000000005"
+const nameWrapper: Address = "0x0000000000000000000000000000000000000006"
+const resource = BigInt(7)
+
+const state: RegistryState = {
+  name: "name.eth",
+  kind: "v2-native",
+  protocol: "v2",
+  status: "registered",
+  owner: me,
+  manager: null,
+  registrant: null,
+  registry,
+  subregistry: null,
+  resolver: null,
+  expiry: null,
+  gracePeriodEnd: null,
+  tokenId: resource,
+  resource,
+  ttl: null,
+  wrapped: false,
+  migrated: false,
+  reachable: true,
+  available: false,
+  renewable: true
+}
+
+interface Overrides {
+  readonly state?: Partial<RegistryState>
+  readonly fuses?: number
+  readonly operator?: boolean
+  readonly roles?: bigint
+  readonly resolver?: ResolverFacts | null
+}
+
+const factsOf = (overrides: Overrides = {}): Facts => ({
+  account: me,
+  state: { ...state, ...overrides.state },
+  fuses: overrides.fuses ?? 0,
+  nameWrapper,
+  operator: overrides.operator ?? false,
+  roles: overrides.roles ?? BigInt(0),
+  resolver: overrides.resolver ?? null
+})
+
+const outcome = (check: Check): string => {
+  switch (check._tag) {
+    case "Allowed":
+      return `allowed via ${check.authority} on ${check.contract}`
+    case "Denied":
+      return check.reason._tag === "MissingRoles"
+        ? `MissingRoles ${check.reason.roleNames.join("+")} on ${check.contract}`
+        : `${check.reason._tag} on ${check.contract}`
+    case "Unsupported":
+      return "unsupported"
+    case "Unknown":
+      return `unknown on ${check.contract}`
+  }
+}
+
+const check = (overrides: Overrides, operation: Operation) => outcome(evaluate(factsOf(overrides), operation))
+
+const permissioned = (rootRoles = BigInt(0), resourceRoles = new Map<bigint, bigint>()): ResolverFacts => ({
+  _tag: "Roles",
+  address: resolver,
+  rootRoles,
+  resourceRoles
+})
+
+const nodeBased = (overrides: Partial<Extract<ResolverFacts, { _tag: "Owner" }>> = {}): ResolverFacts => ({
+  _tag: "Owner",
+  address: resolver,
+  owner: me,
+  operator: false,
+  delegate: false,
+  ...overrides
+})
+
+const text = { record: "text", key: "url" } as const
+
+describe("evaluate", () => {
+  it("leaves names that are not registered to the write's own checks", () => {
+    for (const status of ["available", "grace", "expired", "reserved", "external"] as const) {
+      assert.strictEqual(check({ state: { status } }, "setResolver"), "unsupported", status)
+      assert.strictEqual(check({ state: { status }, resolver: nodeBased() }, text), "unsupported", status)
+    }
+  })
+
+  it("sets an ENSv2 name's resolver with the setResolver role on its token or registry root", () => {
+    const cases = [
+      [BigInt(0), `MissingRoles setResolver on ${registry}`],
+      [Roles.registry.setSubregistry, `MissingRoles setResolver on ${registry}`],
+      [Roles.registry.setResolver, `allowed via roles on ${registry}`]
+    ] as const
+
+    for (const [roles, expected] of cases) {
+      assert.strictEqual(check({ roles }, "setResolver"), expected)
+    }
+  })
+
+  it("names the role and the resource an ENSv2 refusal misses", () => {
+    const denied = evaluate(factsOf(), "setResolver")
+
+    assert.deepInclude(denied._tag === "Denied" ? denied.reason : undefined, {
+      roles: Roles.registry.setResolver,
+      roleNames: ["setResolver"],
+      resource
+    })
+  })
+
+  it("sets a wrapped name's resolver as its owner or an operator until cannotSetResolver is burned", () => {
+    const wrapped = { protocol: "v1", kind: "v1-wrapped", wrapped: true } as const
+    const cases = [
+      [{ state: wrapped }, `allowed via owner on ${nameWrapper}`],
+      [{ state: { ...wrapped, owner } }, `NotOwner on ${nameWrapper}`],
+      [{ state: { ...wrapped, owner }, operator: true }, `allowed via operator on ${nameWrapper}`],
+      [{ state: wrapped, fuses: Fuses.nameWrapper.cannotSetResolver }, `FuseBurned on ${nameWrapper}`],
+      [{ state: wrapped, fuses: Fuses.nameWrapper.cannotSetTtl }, `allowed via owner on ${nameWrapper}`]
+    ] as const
+
+    for (const [overrides, expected] of cases) {
+      assert.strictEqual(check(overrides, "setResolver"), expected)
+    }
+  })
+
+  it("sets an unwrapped name's resolver as its registry owner or an operator, not as the registrant", () => {
+    const unwrapped = { protocol: "v1", kind: "v1-unwrapped", registrant: me } as const
+    const cases = [
+      [{ state: { ...unwrapped, manager: me, owner } }, `allowed via owner on ${registry}`],
+      [{ state: { ...unwrapped, manager: owner } }, `NotOwner on ${registry}`],
+      [{ state: { ...unwrapped, manager: owner }, operator: true }, `allowed via operator on ${registry}`]
+    ] as const
+
+    for (const [overrides, expected] of cases) {
+      assert.strictEqual(check(overrides, "setResolver"), expected)
+    }
+  })
+
+  describe("records", () => {
+    it("leaves a name without a writable resolver to the write's own checks", () => {
+      assert.strictEqual(check({ resolver: null }, text), "unsupported")
+      assert.strictEqual(check({ resolver: { _tag: "Closed", address: resolver } }, text), "unsupported")
+    })
+
+    it("needs the record's PermissionedResolver role at the root or on the record's resource", () => {
+      const url = Roles.resolverResource({ text: "url" })
+      const cases = [
+        [permissioned(), `MissingRoles setText on ${resolver}`],
+        [permissioned(Roles.resolver.setAddr), `MissingRoles setText on ${resolver}`],
+        [permissioned(Roles.resolver.setText), `allowed via roles on ${resolver}`],
+        [permissioned(BigInt(0), new Map([[url, Roles.resolver.setText]])), `allowed via roles on ${resolver}`],
+        [
+          permissioned(BigInt(0), new Map([[Roles.resolverResource({ text: "avatar" }), Roles.resolver.setText]])),
+          `MissingRoles setText on ${resolver}`
+        ]
+      ] as const
+
+      for (const [facts, expected] of cases) {
+        assert.strictEqual(check({ resolver: facts }, text), expected)
+      }
+    })
+
+    it("maps each record to its PermissionedResolver role", () => {
+      const cases = [
+        [{ record: "data", key: "k" }, "setData"],
+        [{ record: "address", coinType: BigInt(60) }, "setAddr"],
+        [{ record: "abi", contentType: BigInt(1) }, "setAbi"],
+        [{ record: "interface", interfaceId: "0x01ffc9a7" }, "setInterface"],
+        [{ record: "contentHash" }, "setContenthash"],
+        [{ record: "name" }, "setName"],
+        [{ record: "link" }, "link"]
+      ] as const
+
+      for (const [operation, role] of cases) {
+        assert.strictEqual(check({ resolver: permissioned() }, operation), `MissingRoles ${role} on ${resolver}`)
+        assert.strictEqual(
+          check({ resolver: permissioned(Roles.resolver[role]) }, operation),
+          `allowed via roles on ${resolver}`
+        )
+      }
+      assert.strictEqual(
+        check({ resolver: permissioned(Roles.enhancedAccessControl.allRoles) }, { record: "pubkey" }),
+        "unsupported"
+      )
+    })
+
+    it("lets the owner, an operator or a delegate write to a resolver that authorizes by node", () => {
+      const cases = [
+        [nodeBased(), `allowed via owner on ${resolver}`],
+        [nodeBased({ owner }), `NotOwner on ${resolver}`],
+        [nodeBased({ owner: null }), `NotOwner on ${resolver}`],
+        [nodeBased({ owner, operator: true }), `allowed via operator on ${resolver}`],
+        [nodeBased({ owner, delegate: true }), `allowed via delegate on ${resolver}`],
+        [nodeBased({ owner, operator: undefined, delegate: undefined }), `unknown on ${resolver}`]
+      ] as const
+
+      for (const [facts, expected] of cases) {
+        assert.strictEqual(check({ resolver: facts }, text), expected)
+      }
+    })
+  })
+})
+
+describe("explainDenied", () => {
+  it("explains the first denied check as an AuthorizationError at its contract, past the ones it cannot judge", () => {
+    const facts = factsOf({ resolver: permissioned() })
+    const checks = [
+      evaluate(factsOf({ state: { status: "expired" } }), "setResolver"),
+      evaluate(facts, text),
+      evaluate(facts, "setResolver")
+    ]
+
+    const error = Option.getOrUndefined(explainDenied(checks, { account: me }))
+
+    assert.strictEqual(error?.reason._tag, "MissingRoles")
+    assert.strictEqual(error?.contract, resolver)
+    assert.strictEqual(error?.account, me)
+  })
+
+  it("explains nothing when every check passes or cannot be judged", () => {
+    const checks = [
+      evaluate(factsOf({ roles: Roles.registry.setResolver }), "setResolver"),
+      { _tag: "Unknown", contract: resolver } as const
+    ]
+
+    assert.isTrue(Option.isNone(explainDenied(checks, {})))
+  })
+})

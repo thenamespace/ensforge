@@ -1,4 +1,3 @@
-import * as Roles from "@ensforge/contracts/Roles"
 import * as Predicate from "effect/Predicate"
 import { type Address, type Hex, hexToBytes, isAddress, isAddressEqual, isHex } from "viem"
 
@@ -11,6 +10,7 @@ import * as InputError from "../../InputError.ts"
 import * as NameError from "../../NameError.ts"
 import * as RegistrationError from "../../RegistrationError.ts"
 import * as ResolverError from "../../ResolverError.ts"
+import * as Role from "../../Role.ts"
 import * as WalletError from "../../WalletError.ts"
 
 /**
@@ -76,12 +76,8 @@ const hexAt = (args: ReadonlyArray<unknown>, index: number): Hex | undefined => 
   return isHex(value) ? value : undefined
 }
 
-const roleNames = (bitmap: bigint, kind: ContractKind | undefined): ReadonlyArray<string> => {
-  const roles = kind === "registry" ? Roles.registry : kind === "resolver" ? Roles.resolver : undefined
-  if (roles === undefined) return []
-
-  return Object.entries(roles).filter(([, bit]) => (bitmap & bit) === bit).map(([role]) => role)
-}
+const roleNames = (bitmap: bigint, kind: ContractKind | undefined): ReadonlyArray<string> =>
+  kind === "registry" || kind === "resolver" ? Role.toNames(bitmap, kind) : []
 
 const missingRoles: Mapper = (args, where) => {
   const roles = bigintAt(args, 1) ?? BigInt(0)
