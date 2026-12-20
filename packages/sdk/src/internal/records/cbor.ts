@@ -12,6 +12,7 @@ import * as InputError from "../../InputError.ts"
 // byte strings, tags, simple values and integers outside the safe range.
 
 const scratch = new DataView(new ArrayBuffer(8))
+const maxDepth = 64
 const textDecoder = new TextDecoder("utf-8", { ignoreBOM: true })
 
 const unsupported = (input: unknown, detail: string) =>
@@ -177,8 +178,12 @@ export const decode = (bytes: Uint8Array): Result.Result<unknown, InputError.Inv
 
   const isBreak = () => bytes[offset] === 0xff
 
-  const item = (): Result.Result<unknown, InputError.InvalidRecordValue> =>
+  const item = (depth: number): Result.Result<unknown, InputError.InvalidRecordValue> =>
     Result.gen(function*() {
+      // Each level of nesting is a call: a record nested deeper than ABIs are would overflow the stack (ensjs 5.1
+      // stops at the same depth).
+      if (depth > maxDepth) return yield* invalid(`nested deeper than ${maxDepth} levels`)
+
       const initial = bytes[offset]
       if (initial === undefined) return yield* invalid("not enough data")
       offset++
@@ -205,7 +210,7 @@ export const decode = (bytes: Uint8Array): Result.Result<unknown, InputError.Inv
           const length = indefinite ? 0 : yield* argument(minor)
           for (;;) {
             if (indefinite ? isBreak() : items.length === length) break
-            items.push(yield* item())
+            items.push(yield* item(depth + 1))
           }
           if (indefinite) yield* take(1)
 
@@ -217,11 +222,11 @@ export const decode = (bytes: Uint8Array): Result.Result<unknown, InputError.Inv
           const length = indefinite ? 0 : yield* argument(minor)
           for (let count = 0;; count++) {
             if (indefinite ? isBreak() : count === length) break
-            const key = yield* item()
+            const key = yield* item(depth + 1)
             if (!Predicate.isString(key)) return yield* invalid("map keys must be strings")
             // An own `__proto__` key, as `JSON.parse` makes it, not the prototype.
             Object.defineProperty(map, key, {
-              value: yield* item(),
+              value: yield* item(depth + 1),
               configurable: true,
               enumerable: true,
               writable: true
@@ -258,5 +263,5 @@ export const decode = (bytes: Uint8Array): Result.Result<unknown, InputError.Inv
       }
     })
 
-  return Result.flatMap(item(), (value) => offset === bytes.length ? Result.succeed(value) : invalid("trailing bytes"))
+  return Result.flatMap(item(0), (value) => offset === bytes.length ? Result.succeed(value) : invalid("trailing bytes"))
 }

@@ -1,5 +1,6 @@
 import * as Abis from "@ensforge/contracts/Abis"
 import * as Effect from "effect/Effect"
+import * as Base64 from "effect/encoding/Base64"
 import * as Predicate from "effect/Predicate"
 import * as Result from "effect/Result"
 import * as Str from "effect/String"
@@ -44,7 +45,17 @@ const fetchJson = (
   context: EnsforgeError.Context
 ): Effect.Effect<unknown, GatewayError.GatewayError> => {
   const failed = (reason: GatewayError.Reason) => new GatewayError.GatewayError({ reason, ...context })
-  const invalid = (cause: unknown) => failed(new GatewayError.GatewayResponseInvalid({ url: redactUrl(url), cause }))
+  // A body that is not JSON is the server's fault; a request that fails or times out may pass on a retry.
+  const invalid = (cause: unknown) =>
+    failed(
+      cause instanceof SyntaxError
+        ? new GatewayError.GatewayResponseInvalid({
+          url: redactUrl(url),
+          detail: "the NFT metadata is not JSON",
+          cause
+        })
+        : new GatewayError.GatewayRequestFailed({ url: redactUrl(url), detail: "the NFT metadata did not load", cause })
+    )
 
   return Effect.tryPromise({
     // The interruption signal and the timeout both cancel the request and its body, so the body is read here.
@@ -60,6 +71,28 @@ const fetchJson = (
         : Effect.fail(failed(new GatewayError.GatewayRequestFailed({ url: redactUrl(url), status: response.status })))
     )
   )
+}
+
+const inlineJson = /^data:application\/json((?:;[^,;]*)*),(.*)$/isu
+
+// Metadata a token URI holds itself, as on-chain NFTs return it: a `data:application/json` URL or the bare JSON.
+// `undefined` for a URI to fetch, and `{ json: undefined }` for inline metadata that does not parse. `fetch` would
+// read a plain data URL wrong: it ends the body at a `#`, as in SVG colours, and percent-decodes what was not encoded.
+const inlineMetadata = (uri: string): { readonly json: unknown } | undefined => {
+  const value = Str.trim(uri)
+  const match = inlineJson.exec(value)
+  if (match === null && !Str.startsWith("{")(value)) return undefined
+
+  const [, parameters = "", body = value] = match ?? []
+  // Base64 JSON, raw JSON, or percent-encoded JSON, in that order.
+  const json = /;base64$/iu.test(parameters)
+    ? Result.flatMap(Base64.decodeString(body), (text) => Result.try(() => JSON.parse(text) as unknown))
+    : Result.orElse(
+      Result.try(() => JSON.parse(body) as unknown),
+      () => Result.try(() => JSON.parse(decodeURIComponent(body)) as unknown)
+    )
+
+  return { json: Result.getOrUndefined(json) }
 }
 
 // The image of NFT metadata: `image`, `image_url`, or an inline SVG in `image_data`.
@@ -124,13 +157,17 @@ export const resolveAvatar = Effect.fnUntraced(function*(
   if (!owned) return null
 
   // ERC-1155 metadata URIs may hold `{id}`: the token ID as 64 lowercase hex digits.
-  const metadataUrl = toHttpUrl(
-    Str.replaceAll("{id}", Str.slice(2)(toHex(tokenId, { size: 32 })))(uri),
-    options.gateways
-  )
-  if (metadataUrl === undefined) return null
+  const metadataUri = Str.replaceAll("{id}", Str.slice(2)(toHex(tokenId, { size: 32 })))(uri)
+  const inline = inlineMetadata(metadataUri)
+  let metadata = inline?.json
+  if (inline === undefined) {
+    const metadataUrl = toHttpUrl(metadataUri, options.gateways)
+    if (metadataUrl === undefined) return null
 
-  const image = imageOf(yield* fetchJson(metadataUrl, options.timeout, reader.context))
+    metadata = yield* fetchJson(metadataUrl, options.timeout, reader.context)
+  }
+
+  const image = imageOf(metadata)
 
   return image === undefined ? null : toHttpUrl(image, options.gateways) ?? null
 })

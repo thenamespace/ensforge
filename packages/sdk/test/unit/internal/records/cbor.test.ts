@@ -136,6 +136,18 @@ describe("cbor", () => {
     for (const data of cases) assert.isTrue(Result.isFailure(Cbor.decode(hexToBytes(data as Hex))), data)
   })
 
+  it(
+    "refuses items nested deeper than 64 levels instead of overflowing the stack",
+    { meta: { cases: ["K27"] } },
+    () => {
+      const nested = (depth: number) => Uint8Array.from([...new Uint8Array(depth).fill(0x81), 0x00])
+
+      assert.isTrue(Result.isSuccess(Cbor.decode(nested(64))))
+      assert.isTrue(Result.isFailure(Cbor.decode(nested(65))))
+      assert.isTrue(Result.isFailure(Cbor.decode(nested(200_000))))
+    }
+  )
+
   it.prop("encodes JSON values as cborg does", { value: Value }, ({ value }) => {
     assert.strictEqual(encoded(value), bytesToHex(cborg.encode(value)))
   })
