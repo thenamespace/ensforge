@@ -7,6 +7,8 @@
 export const nameDifferences: Readonly<Record<string, string>> = {
   "migration.run.grace: owner 0x9965507D1a55bcC2695C58ba16FB37d819B0A4dc, chain null":
     "A registrar token has no holder once it expires; bigname keeps the registrant through grace (as `v1.unwrapped.grace`).",
+  "primary.offchain-forward: not indexed":
+    "A subname only a CCIP-Read gateway answers for: no event creates it on chain, so bigname has nothing to index.",
   "resolver.registry-reverts: chain error CONTRACT_REVERTED":
     "The name's ENSv2 registry reverts: ensforge fails `Name.get`, bigname serves what it indexed.",
   "v1.subname.deleted: resolver undefined, chain 0x7d297986ECCf231EeE90FBFdd936E467C254A50f":
