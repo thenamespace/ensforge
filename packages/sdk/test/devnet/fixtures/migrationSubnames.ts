@@ -3,21 +3,63 @@ import * as Effect from "effect/Effect"
 import { labelhash, namehash, zeroAddress } from "viem"
 
 import { accounts } from "../accounts.ts"
-import { v1Subname, wrappedSubname, wrapperData } from "./builders/v1.ts"
-import { days } from "./durations.ts"
+import { registerV1, v1Subname, wrappedSubname, wrapperData } from "./builders/v1.ts"
+import { days, durations } from "./durations.ts"
 import { clockJump, type Fixture } from "./Fixture.ts"
 import { registerAndReserve } from "./migration.ts"
 
 const fuse = Fuses.nameWrapper
 
+// alice's unwrapped `<label>.eth` with alice's `sub`, bob's `deep.sub` and alice's `unheard`, created by labelhash.
+// bigname learns `sub` and `deep` from ENSv2 registrations elsewhere, and never `unheard`. The services lane runs its
+// files on one chain without reverts, so each test that discovers or migrates such a tree gets its own.
+const hiddenLabelTree = (
+  options: { readonly id: string; readonly label: string; readonly cases: ReadonlyArray<string> }
+) =>
+  ({
+    id: options.id,
+    cases: options.cases,
+    tags: { kind: "v1-unwrapped", subnames: "hidden-label", depth: "3" },
+    prelaunch: Effect.fnUntraced(function*(c) {
+      const name = yield* registerV1(c, { label: options.label, owner: accounts.alice, duration: durations.active })
+      const sub = yield* v1Subname(c, {
+        parent: name.name,
+        label: "sub",
+        parentOwner: accounts.alice,
+        owner: accounts.alice.address
+      })
+      const deep = yield* v1Subname(c, {
+        parent: sub.name,
+        label: "deep",
+        parentOwner: accounts.alice,
+        owner: accounts.bob.address
+      })
+      const hidden = yield* v1Subname(c, {
+        parent: name.name,
+        label: "unheard",
+        parentOwner: accounts.alice,
+        owner: accounts.alice.address
+      })
+
+      return { name: name.name, owner: accounts.alice.address, sub: sub.name, deep: deep.name, hidden: hidden.name }
+    }),
+    check: Effect.fnUntraced(function*(c, facts) {
+      const owner = yield* c.read(c.v1.registry, "owner", [namehash(String(facts["deep"]))])
+
+      yield* c.expect("deep owner", owner, accounts.bob.address)
+    })
+  }) satisfies Fixture
+
 /**
- * ENSv1 names whose subnames a migration recreates on ENSv2: an unwrapped tree several levels deep, a locked family
- * with every kind of child, a locked name that burned `cannotCreateSubdomain`, and a locked name with an abandoned
- * emancipated child.
+ * ENSv1 names whose subnames a migration recreates on ENSv2: an unwrapped tree several levels deep, two trees with a
+ * subname bigname knows only by its labelhash, a locked family with every kind of child, a locked name that burned
+ * `cannotCreateSubdomain`, and a locked name with an abandoned emancipated child.
  *
  * @internal
  */
 export const migrationSubnames: ReadonlyArray<Fixture> = [
+  hiddenLabelTree({ id: "migration.sub.discovered", label: "ms-discovered", cases: ["M22"] }),
+  hiddenLabelTree({ id: "migration.sub.hidden", label: "ms-hidden", cases: ["M15"] }),
   {
     id: "migration.sub.tree",
     cases: ["M19"],
