@@ -53,7 +53,7 @@
   },
   "Every write": {
     "source": "import { PrimaryName, Records, Resolver, Write } from \"@ensforge/sdk\"\nexport const writes = [Records.set, Resolver.set, Resolver.link, Resolver.deploy, Resolver.upgrade, PrimaryName.set, PrimaryName.signClaim, Write.send, Write.resume, Write.via]",
-    "bytes": 92500
+    "bytes": 87300
   },
   "Registration.getPrice": {
     "source": "import { Registration } from \"@ensforge/sdk\"\nexport const read = Registration.getPrice",
@@ -62,5 +62,25 @@
   "Registration.register with Write.send": {
     "source": "import { Registration, Write } from \"@ensforge/sdk\"\nexport const write = [Registration.register, Write.send]",
     "bytes": 62600
+  },
+  "Subname.create with Write.send": {
+    "source": "import { Subname, Write } from \"@ensforge/sdk\"\nexport const write = [Subname.create, Write.send]",
+    "bytes": 71800
+  },
+  "Name.transfer with Write.send": {
+    "source": "import { Name, Write } from \"@ensforge/sdk\"\nexport const write = [Name.transfer, Write.send]",
+    "bytes": 74000
+  },
+  "Registry.get": {
+    "source": "import { Registry } from \"@ensforge/sdk\"\nexport const read = Registry.get",
+    "bytes": 44600
+  },
+  "Registry.deploy with Write.send": {
+    "source": "import { Registry, Write } from \"@ensforge/sdk\"\nexport const write = [Registry.deploy, Write.send]",
+    "bytes": 68400
+  },
+  "Wrapper.encodeFuses": {
+    "source": "import { Wrapper } from \"@ensforge/sdk\"\nexport const encode = Wrapper.encodeFuses",
+    "bytes": 6700
   }
 }

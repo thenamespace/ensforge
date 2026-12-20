@@ -5331,6 +5331,28 @@ export declare class InvalidRoles extends InvalidRoles_base<EnsforgeError.Reason
     readonly hint: string;
     get message(): string;
 }
+declare const InvalidFuses_base: new <A extends Record<string, any> = {}>(args: import("effect/Types").VoidIfEmpty<{ readonly [P in keyof A as P extends "_tag" ? never : P]: A[P]; }>) => import("effect/Cause").YieldableError & {
+    readonly _tag: "InvalidFuses";
+} & Readonly<A>;
+/**
+ * A fuse name the NameWrapper does not define.
+ *
+ * **Details**
+ *
+ * Code `INVALID_FUSES`. Retrying fails the same way.
+ *
+ * @stability stable
+ * @category errors
+ * @since 1.3.0
+ */
+export declare class InvalidFuses extends InvalidFuses_base<EnsforgeError.ReasonFields & {
+    readonly input: unknown;
+}> {
+    readonly code = "INVALID_FUSES";
+    readonly isRetryable: boolean;
+    readonly hint: string;
+    get message(): string;
+}
 declare const SaltTaken_base: new <A extends Record<string, any> = {}>(args: import("effect/Types").VoidIfEmpty<{ readonly [P in keyof A as P extends "_tag" ? never : P]: A[P]; }>) => import("effect/Cause").YieldableError & {
     readonly _tag: "SaltTaken";
 } & Readonly<A>;
@@ -5425,7 +5447,7 @@ export declare class InvalidArgument extends InvalidArgument_base<EnsforgeError.
  * @category models
  * @since 1.3.0
  */
-export type Reason = InvalidName | InvalidAddress | InvalidCoinType | InvalidContentHash | InvalidRecordValue | InvalidDuration | InvalidExpiry | InvalidRoles | SaltTaken | UpgradeNotApproved | RecordsUnknown | InvalidArgument;
+export type Reason = InvalidName | InvalidAddress | InvalidCoinType | InvalidContentHash | InvalidRecordValue | InvalidDuration | InvalidExpiry | InvalidRoles | InvalidFuses | SaltTaken | UpgradeNotApproved | RecordsUnknown | InvalidArgument;
 declare const InputError_base: new <A extends Record<string, any> = {}>(args: import("effect/Types").VoidIfEmpty<{ readonly [P in keyof A as P extends "_tag" ? never : P]: A[P]; }>) => import("effect/Cause").YieldableError & {
     readonly _tag: "InputError";
 } & Readonly<A>;
@@ -5498,8 +5520,14 @@ import type * as Deployments from "@ensforge/contracts/Deployments";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import type { Address, Hex } from "viem";
+import type * as AuthorizationError from "./AuthorizationError.ts";
+import type * as ConfigError from "./ConfigError.ts";
 import type * as Ensforge from "./Ensforge.ts";
+import type * as IndexerError from "./IndexerError.ts";
 import type * as InputError from "./InputError.ts";
+import type * as NameError from "./NameError.ts";
+import type * as ResolverError from "./ResolverError.ts";
+import type * as Write from "./Write.ts";
 /**
  * A name in ENSIP-15 normal form, checked by decoding: `Schema.decodeUnknownSync(Name.Normalized)("nick.eth")`.
  *
@@ -6197,6 +6225,255 @@ export declare namespace getLabel {
         readonly signal?: AbortSignal | undefined;
     };
 }
+/**
+ * Types of `Name.transfer`.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+export declare namespace transfer {
+    /**
+     * What `Name.transfer` moves, and how.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    interface Options {
+        readonly name: string;
+        /** The recipient: an address, or a name whose ETH address receives it. Surrounding whitespace is ignored. */
+        readonly to: string;
+        /**
+         * What moves on an unwrapped `.eth` second-level name: `"owner"` moves the registrar token and points the manager
+         * at `to` too; `"registrant"` moves the registrar token only, and the manager stays.
+         *
+         * @default "owner"
+         */
+        readonly role?: "owner" | "registrant" | undefined;
+        /**
+         * ENSv2: `"auto"` sends a safe transfer when the registry allows one and `unsafeTransfer` otherwise, with
+         * `TRANSFER_UNSAFE`; `false` refuses instead; `true` always sends `unsafeTransfer`.
+         *
+         * @default "auto"
+         */
+        readonly unsafe?: boolean | "auto" | undefined;
+        /**
+         * ENSv2: roles other accounts hold on the name. `"keep"` leaves them, with `ROLES_RETAINED`; `"revoke"` revokes
+         * what the sender may revoke first, which needs an indexer to find the holders.
+         *
+         * @default "keep"
+         */
+        readonly delegates?: "keep" | "revoke" | undefined;
+        /** Writes `to` as the name's ETH address on its resolver first, while the sender still controls the records. */
+        readonly setEthAddress?: boolean | undefined;
+        /**
+         * ENSv2: the sender's roles on the name's PermissionedResolver. `"keep"` leaves them, with
+         * `RECORD_CONTROL_RETAINED`; `"handover"` grants them to `to` and revokes the sender's, only for a resolver that
+         * serves this name alone.
+         *
+         * @default "keep"
+         */
+        readonly records?: "keep" | "handover" | undefined;
+    }
+    /**
+     * What planning `Name.transfer` fails with.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    type ErrorType = InputError.InputError | NameError.NameError | AuthorizationError.AuthorizationError | ConfigError.ConfigError | IndexerError.IndexerError | ResolverError.ResolverError;
+}
+/**
+ * Transfers a name to another account, on ENSv1 or ENSv2.
+ *
+ * **Details**
+ *
+ * - ENSv1: a wrapped name moves its NameWrapper token, a `.eth` second-level name its registrar token (with the
+ *   manager unless `role: "registrant"`), and a subname its registry record.
+ * - ENSv2: a safe transfer needs an emancipated registry and the holder as the only holder of the name's roles. Else
+ *   `unsafe: "auto"` sends `unsafeTransfer` with `TRANSFER_UNSAFE`, and `unsafe: false` fails with `NameError`
+ *   (`RegistryNotEmancipated`) or `AuthorizationError` (`TransferDisallowed`).
+ * - A token regenerated by a role change, including the revocations of `delegates: "revoke"`, never passes the
+ *   registry's safe-transfer check, so `"auto"` sends it unsafely.
+ * - `delegates: "revoke"` fails with `ConfigError` (`IndexerNotConfigured`) on a client without an indexer, and with
+ *   `IndexerError` (`IndexerBehind`) when the holders the indexer lists do not account for the roles on chain.
+ * - `records: "handover"` fails with `InputError` (`InvalidArgument`) when the sender holds no roles on the name's
+ *   PermissionedResolver, or when the resolver may serve other names.
+ * - `setEthAddress` that the sender cannot write warns `ETH_ADDRESS_NOT_SET`; the transfer still goes ahead.
+ * - `to` that is the zero address, the current holder, or a name without an ETH address fails with `InputError`.
+ *
+ * **Gotchas**
+ *
+ * - Without an indexer, `records: "handover"` cannot see names that point at the resolver without records of their
+ *   own; the plan warns `RESOLVER_SHARING_UNCHECKED`, and those names would be handed over too.
+ * - An ENSv2 subname's owner changes only through a transfer: `Subname.update` cannot set it.
+ *
+ * **Example** (Planning a transfer)
+ *
+ * ```ts import.meta.vitest
+ * import { Name, Write } from "@ensforge/sdk"
+ *
+ * const write = Name.transfer({ name: "alice.eth", to: "0x000000000000000000000000000000000000dEaD" })
+ *
+ * write.operation // => "Name.transfer"
+ * Write.isWrite(write) // => true
+ * ```
+ *
+ * **Example** (Revoking delegates and handing over the records)
+ *
+ * ```ts
+ * import { Ensforge, IndexerBigname, Name, Write } from "@ensforge/sdk"
+ * import { mainnet } from "viem/chains"
+ *
+ * const ens = Ensforge.make({ chain: mainnet, wallet: walletClient, indexer: IndexerBigname.make() })
+ * await Write.send(ens, Name.transfer({ name: "alice.eth", to: "bob.eth", delegates: "revoke", records: "handover" }))
+ * ```
+ *
+ * @stability stable
+ * @category writing
+ * @since 1.3.0
+ */
+export declare const transfer: (options: transfer.Options) => Write.Write<void, transfer.ErrorType>;
+/**
+ * Types of `Name.setManager`.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+export declare namespace setManager {
+    /**
+     * What `Name.setManager` changes.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    interface Options {
+        readonly name: string;
+        /** The new manager: the ENSv1 registry owner of the name. */
+        readonly manager: string;
+    }
+    /**
+     * What planning `Name.setManager`, `Name.reclaim` and `Name.setTtl` fail with.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    type ErrorType = InputError.InputError | NameError.NameError | AuthorizationError.AuthorizationError | ConfigError.ConfigError;
+}
+/**
+ * Sets the manager of an unwrapped ENSv1 name: the account its registry record names, which sets its resolver, TTL
+ * and subnames.
+ *
+ * **Details**
+ *
+ * - A `.eth` second-level name's registrant reclaims it for the manager on the registrar. A manager that is not the
+ *   registrant hands the registry record on directly.
+ * - ENSv2 names have no manager, and the NameWrapper manages wrapped names: both fail with `NameError`
+ *   (`UnsupportedProtocol`).
+ * - An account that may do neither fails with `AuthorizationError` before anything is signed.
+ *
+ * **Example** (Planning a manager change)
+ *
+ * ```ts import.meta.vitest
+ * import { Name } from "@ensforge/sdk"
+ *
+ * const write = Name.setManager({ name: "alice.eth", manager: "0x000000000000000000000000000000000000dEaD" })
+ *
+ * write.operation // => "Name.setManager"
+ * ```
+ *
+ * @stability stable
+ * @category writing
+ * @since 1.3.0
+ */
+export declare const setManager: (options: setManager.Options) => Write.Write<void, setManager.ErrorType>;
+/**
+ * Types of `Name.reclaim`.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+export declare namespace reclaim {
+    /**
+     * What `Name.reclaim` changes.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    interface Options {
+        readonly name: string;
+        /** The new manager; the sender when unset. */
+        readonly owner?: string | undefined;
+    }
+}
+/**
+ * Reclaims an unwrapped `.eth` second-level name as its registrant: points its ENSv1 registry record at `owner`.
+ *
+ * **Details**
+ *
+ * - Use it after receiving a registrar token without its registry record, or to take the name back from a manager.
+ * - Any other name fails with `NameError` (`UnsupportedProtocol`): only the `.eth` registrar has registrants.
+ *
+ * **Example** (Planning a reclaim)
+ *
+ * ```ts import.meta.vitest
+ * import { Name } from "@ensforge/sdk"
+ *
+ * Name.reclaim({ name: "alice.eth" }).operation // => "Name.reclaim"
+ * ```
+ *
+ * @stability stable
+ * @category writing
+ * @since 1.3.0
+ */
+export declare const reclaim: (options: reclaim.Options) => Write.Write<void, setManager.ErrorType>;
+/**
+ * Types of `Name.setTtl`.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+export declare namespace setTtl {
+    /**
+     * What `Name.setTtl` changes.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    interface Options {
+        readonly name: string;
+        /** How long resolvers may cache the name's records, in seconds. */
+        readonly ttl: bigint;
+    }
+}
+/**
+ * Sets the TTL of an ENSv1 name, in its registry record or through the NameWrapper.
+ *
+ * **Details**
+ *
+ * - A Basenames or Linea name is changed in its L2's registry, and the plan runs on that chain.
+ * - ENSv2 names have no TTL: they fail with `NameError` (`UnsupportedProtocol`).
+ * - A TTL below 0 or above 2^64 - 1 fails with `InputError` (`InvalidArgument`).
+ * - A wrapped name whose owner burned `cannotSetTtl` fails with `AuthorizationError` (`FuseBurned`).
+ *
+ * **Example** (Planning a TTL change)
+ *
+ * ```ts import.meta.vitest
+ * import { Name } from "@ensforge/sdk"
+ *
+ * Name.setTtl({ name: "alice.eth", ttl: BigInt(3600) }).operation // => "Name.setTtl"
+ * ```
+ *
+ * @stability stable
+ * @category writing
+ * @since 1.3.0
+ */
+export declare const setTtl: (options: setTtl.Options) => Write.Write<void, setManager.ErrorType>;
 ```
 
 ## NameError.d.ts
@@ -6781,8 +7058,36 @@ export interface Step {
     readonly from?: "signer" | undefined;
     /** A gas limit for the step's transaction, when the planner knows better than an estimate. */
     readonly gas?: bigint | undefined;
+    /**
+     * `true` when the step's calls must land together, because the state between them must never be mined alone: it
+     * is sent as one atomic EIP-5792 bundle, or through a route. A wallet without atomic bundles fails before sending.
+     */
+    readonly atomic?: true | undefined;
     /** A write the resolver's gateway takes instead of a transaction (ERC-7884). Such a step has no calls. */
     readonly offchain?: OffchainWrite | undefined;
+    /** Reads the step was planned against. Sending checks them right before the step, and fails if one changed. */
+    readonly preconditions?: ReadonlyArray<Precondition> | undefined;
+}
+/**
+ * A read a step was planned against: `data` called on `to`, on the plan's chain, returned `result`.
+ *
+ * **Details**
+ *
+ * Sending runs the read right before the step and fails with `PlanError` (`PlanStale`) when it returns something
+ * else, such as a subregistry another account attached after the plan was prepared. A step submitted before a resume
+ * is not checked again.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export interface Precondition {
+    /** What the read checks, for the `PlanStale` error. */
+    readonly description: string;
+    readonly to: Address;
+    readonly data: Hex;
+    /** The return data the step needs. */
+    readonly result: Hex;
 }
 /**
  * A record write an ERC-7884 resolver hands to its gateway: the signer signs `message` over `domain` (EIP-712), and
@@ -6857,12 +7162,23 @@ export interface Warning {
  * - `NAME_NORMALIZED`: normalization changed a name, and the plan writes the normalized one.
  * - `COMMITMENT_RECOMMITTED`: a registration's earlier commitment expired, so the plan commits again.
  * - `NAME_ALREADY_RENEWED`: a name already expires at or after the renewal's `until`, so it is not renewed.
+ * - `WRAPPER_TOKEN_STRANDED`: the parent rewrites a wrapped subname in the registry, so its NameWrapper token stays
+ *   with its holder and controls nothing.
+ * - `SUBNAMES_UNCHECKED`: no indexer is configured, so ensforge could not check the name for subnames.
+ * - `REGISTRY_PARENT_UNSET`: the registry is attached without `setParent`, because the name's label is unknown.
+ * - `REGISTRY_UPGRADE_AVAILABLE`: the registry runs an older implementation than the deployment's latest.
+ * - `ROLES_RETAINED`: other accounts keep roles on a transferred ENSv2 name.
+ * - `TRANSFER_UNSAFE`: an ENSv2 transfer uses `unsafeTransfer`, because the registry refuses a safe one; the message
+ *   says why.
+ * - `RECORD_CONTROL_RETAINED`: the sender keeps its roles on a transferred name's resolver.
+ * - `ETH_ADDRESS_NOT_SET`: a transfer with `setEthAddress` cannot write the recipient's ETH address; the message says
+ *   why.
  *
  * @stability stable
  * @category models
  * @since 1.3.0
  */
-export type WarningCode = "RECORDS_MAY_REMAIN" | "DEFAULT_PRIMARY_NAME_ETHEREUM_ONLY" | "PRIMARY_NAME_ROUTED_TO_SIGNER" | "RESOLVER_ROLES_PARTIAL" | "RESOLVER_SHARING_UNCHECKED" | "NAME_NORMALIZED" | "COMMITMENT_RECOMMITTED" | "NAME_ALREADY_RENEWED";
+export type WarningCode = "RECORDS_MAY_REMAIN" | "DEFAULT_PRIMARY_NAME_ETHEREUM_ONLY" | "PRIMARY_NAME_ROUTED_TO_SIGNER" | "RESOLVER_ROLES_PARTIAL" | "RESOLVER_SHARING_UNCHECKED" | "NAME_NORMALIZED" | "COMMITMENT_RECOMMITTED" | "NAME_ALREADY_RENEWED" | "WRAPPER_TOKEN_STRANDED" | "SUBNAMES_UNCHECKED" | "REGISTRY_PARENT_UNSET" | "REGISTRY_UPGRADE_AVAILABLE" | "ROLES_RETAINED" | "TRANSFER_UNSAFE" | "RECORD_CONTROL_RETAINED" | "ETH_ADDRESS_NOT_SET";
 /**
  * A cost of sending the plan, beyond the calls' own values.
  *
@@ -8189,7 +8505,9 @@ export interface Changes {
  * - `resolver` writes the records to that resolver, then points the name at it, in one step. `"default"` is ENSv1's
  *   public resolver, for ENSv1 names.
  * - `clear: true` deletes every record before the new ones are written. Alone, it is the clear.
- * - A name in an L2 namespace is written on its L2, to its resolver there.
+ * - A name in an L2 namespace is written on its L2, to its resolver there. A Basenames or Linea name also takes
+ *   `resolver` there (`"default"`: the namespace's current resolver); other L2 namespaces fail with `NameError`
+ *   (`NameExternal`) for it. Linea names take only Linea's PublicResolver.
  * - An ERC-7884 resolver that takes writes through its gateway gets an off-chain step: the signer signs the write
  *   (EIP-712) and ensforge posts it to the gateway.
  * - Before signing it refuses with `AuthorizationError` (`NotOwner`, `MissingRoles`, `FuseBurned`) when the signer
@@ -9169,6 +9487,434 @@ export declare const isRegistrationError: (u: unknown) => u is RegistrationError
 export {};
 ```
 
+## Registry.d.ts
+
+```ts
+/**
+ * ENSv2 registries: what a registry is, its parent and canonical name, and whether it can be upgraded; and the writes
+ * that deploy, attach, describe and upgrade them.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+import type { Address } from "viem";
+import type * as AuthorizationError from "./AuthorizationError.ts";
+import type * as ConfigError from "./ConfigError.ts";
+import type * as Ensforge from "./Ensforge.ts";
+import type * as InputError from "./InputError.ts";
+import type * as NameError from "./NameError.ts";
+import type * as Role from "./Role.ts";
+import type * as WalletError from "./WalletError.ts";
+import type * as Write from "./Write.ts";
+/**
+ * What an ENSv2 registry is.
+ *
+ * **Details**
+ *
+ * - `root`: the root registry, which holds top-level names.
+ * - `eth`: the `.eth` registry.
+ * - `user`: a registry that holds a name's subnames, such as one from `Registry.deploy`.
+ * - `wrapper`: the registry of a name migrated from the NameWrapper.
+ * - `unknown`: any other contract, or an address without code.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type Kind = "root" | "eth" | "user" | "wrapper" | "unknown";
+/**
+ * Why a registry cannot be upgraded to the deployment's latest implementation.
+ *
+ * **Details**
+ *
+ * - `up-to-date`: it already runs the latest implementation.
+ * - `not-approved`: the latest implementation does not accept the current one (`canUpgradeFrom`), or the registry is
+ *   emancipated and its upgrade set does not list the latest one. Registries created before contracts-v2 #505 stay on
+ *   their implementation (KL-23).
+ * - `unauthorized`: the account read with lacks the `upgrade` root role.
+ * - `not-upgradeable`: ensforge knows no upgrade target for this kind of registry, or it is not a proxy.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type UpgradeBlocker = "up-to-date" | "not-approved" | "unauthorized" | "not-upgradeable";
+/**
+ * An ENSv2 registry.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export interface Info {
+    readonly address: Address;
+    readonly kind: Kind;
+    /** The implementation behind the proxy; `null` when the registry is not a proxy. */
+    readonly implementation: Address | null;
+    /** The registry above it and the label it sits under, as `setParent` recorded them. */
+    readonly parent: {
+        readonly registry: Address;
+        readonly label: string;
+    } | null;
+    /** The name whose subnames the registry holds, such as `nick.eth`; `null` when no name reaches it. */
+    readonly canonicalName: string | null;
+    /** The ERC-1155 metadata URI. */
+    readonly uri: string | null;
+    /** The contract that renders token metadata instead of `uri`. */
+    readonly renderer: Address | null;
+    /** No root role holder can take subnames back: unregister them, repoint them or move their control. */
+    readonly emancipated: boolean;
+    readonly upgrade: {
+        /** The deployment's latest implementation for this kind of registry. */
+        readonly latest: Address | null;
+        readonly eligible: boolean;
+        readonly blocker: UpgradeBlocker | null;
+    };
+}
+/**
+ * A registry, given by address or as a name's subregistry: the registry that holds the name's subnames. Exactly one of
+ * `name` and `registry`.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type Target = {
+    readonly name: string;
+    readonly registry?: undefined;
+} | {
+    readonly registry: Address;
+    readonly name?: undefined;
+};
+/**
+ * Aborts a Promise read: it rejects with `signal.reason` and stops its requests.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export interface SignalOption {
+    readonly signal?: AbortSignal | undefined;
+}
+/**
+ * Types of `Registry.get`.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+export declare namespace get {
+    /**
+     * What `Registry.get` reads.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    type Parameters = Ensforge.Ensforge.BlockOptions & Target & {
+        /** Checks whether this account may upgrade the registry: `upgrade.blocker` is `unauthorized` when not. */
+        readonly account?: Address | undefined;
+        /** Fail with `NameError` (`RegistryNotFound`) instead of answering `null` when the name has no subregistry. */
+        readonly strict?: boolean | undefined;
+    };
+}
+/**
+ * Describes an ENSv2 registry: its kind, implementation, parent, canonical name, metadata URI and upgrade status.
+ *
+ * **Details**
+ *
+ * - With `name`, it describes the name's subregistry, which holds its subnames. It returns `null` when the name has
+ *   none, and fails with `NameError` (`RegistryNotFound`) instead with `strict`.
+ * - The kind comes from the deployment's addresses and ERC-165: an address that is no registry is `unknown`.
+ * - With `account`, `upgrade.blocker` also says whether that account may upgrade it.
+ *
+ * **Example** (Describing a name's subregistry)
+ *
+ * ```ts
+ * import { Ensforge, Registry } from "@ensforge/sdk"
+ * import { mainnet } from "viem/chains"
+ *
+ * const ens = Ensforge.make({ chain: mainnet })
+ * const registry = await Registry.get(ens, { name: "nick.eth" })
+ * console.log(registry?.kind, registry?.upgrade.eligible)
+ * ```
+ *
+ * @stability stable
+ * @category reading
+ * @since 1.3.0
+ */
+export declare function get(ens: Ensforge.Ensforge, options: get.Parameters & SignalOption & {
+    readonly strict: true;
+}): Promise<Info>;
+export declare function get(ens: Ensforge.Ensforge, options: get.Parameters & SignalOption): Promise<Info | null>;
+/**
+ * Types of `Registry.deploy`.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+export declare namespace deploy {
+    /**
+     * What `Registry.deploy` deploys.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    interface Options {
+        /** Gets every root role of the registry. The signer by default. */
+        readonly owner?: Address | undefined;
+        /** More accounts and the registry roles they get at its root, as names or a bitmap. */
+        readonly grants?: ReadonlyArray<{
+            readonly account: Address;
+            readonly roles: ReadonlyArray<Role.RegistryName> | bigint;
+        }> | undefined;
+        /**
+         * Leaves the owner without the roles that take subnames back (`Role.registryBitmaps.unemancipated`), so subnames
+         * are safe from it. `false` by default.
+         */
+        readonly emancipated?: boolean | undefined;
+        /** An ENSv2 name to make the new registry the subregistry of, in the same plan. */
+        readonly attachTo?: string | undefined;
+        /** Replace the subregistry `attachTo` already has. */
+        readonly replace?: boolean | undefined;
+        /** Picks the registry's address with the deploying account. Random by default. */
+        readonly salt?: bigint | undefined;
+    }
+    /**
+     * What `Registry.deploy` returns once sent.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    interface Value {
+        /** The new registry's address. */
+        readonly registry: Address;
+    }
+    /**
+     * What planning `Registry.deploy` fails with.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    type ErrorType = InputError.InputError | NameError.NameError | AuthorizationError.AuthorizationError | ConfigError.ConfigError | WalletError.WalletError;
+}
+/**
+ * Deploys an ENSv2 UserRegistry through the VerifiableFactory, optionally as a name's subregistry.
+ *
+ * **Details**
+ *
+ * - The registry's address is known before sending: it is in `plan.deploys`, and the result's `value.registry`.
+ * - `owner` gets every root role but `wasReserved`; with `emancipated`, none of the roles that take subnames back.
+ * - With `attachTo`, the plan also makes the registry the name's subregistry and records its parent (`setParent`).
+ *   When the deploying account is not the owner, it also gets the root `setParent` role for that call.
+ * - A name that already has a subregistry fails with `NameError` (`SubregistryExists`) unless `replace`.
+ * - Fails with `ConfigError` (`UnsupportedOnDeployment`) on a deployment without ENSv2.
+ *
+ * **Gotchas**
+ *
+ * - `SubregistryExists` is checked when the plan is made, and checked again right before the step is sent when the
+ *   name's label is known.
+ * - The address depends on the deploying account and `salt`: send the plan from the account it was prepared for. A
+ *   `salt` that account already used fails with `InputError` (`SaltTaken`).
+ *
+ * **Example** (A registry for a name's subnames)
+ *
+ * ```ts import.meta.vitest
+ * import { Registry } from "@ensforge/sdk"
+ *
+ * const write = Registry.deploy({ attachTo: "alice.eth" })
+ *
+ * write.operation // => "Registry.deploy"
+ * ```
+ *
+ * **Example** (Reading the new address)
+ *
+ * ```ts
+ * import { Ensforge, Registry, Write } from "@ensforge/sdk"
+ * import { mainnet } from "viem/chains"
+ *
+ * const ens = Ensforge.make({ chain: mainnet, wallet: walletClient })
+ * const { value } = await Write.send(ens, Registry.deploy({ attachTo: "alice.eth" }))
+ * console.log(value.registry)
+ * ```
+ *
+ * @stability stable
+ * @category writing
+ * @since 1.3.0
+ */
+export declare const deploy: (options?: deploy.Options) => Write.Write<deploy.Value, deploy.ErrorType>;
+/**
+ * Types of `Registry.attach`.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+export declare namespace attach {
+    /**
+     * What `Registry.attach` changes.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    interface Options {
+        readonly name: string;
+        /** The registry to hold the name's subnames; `null` detaches the current one. */
+        readonly registry: Address | null;
+        /** Records the name as the registry's parent (`setParent`). `true` by default. */
+        readonly setParent?: boolean | undefined;
+        /** Replace the subregistry the name already has. */
+        readonly replace?: boolean | undefined;
+    }
+    /**
+     * What planning `Registry.attach` fails with.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    type ErrorType = InputError.InputError | NameError.NameError | AuthorizationError.AuthorizationError | ConfigError.ConfigError;
+}
+/**
+ * Makes a registry the subregistry of an ENSv2 name, or detaches it.
+ *
+ * **Details**
+ *
+ * - The registry must be a user or wrapper registry: an address that is no registry, the root registry and the `.eth`
+ *   registry fail with `InputError` (`InvalidAddress`).
+ * - A name that already has another subregistry fails with `NameError` (`SubregistryExists`) unless `replace`.
+ * - `setParent` records the name as the registry's parent, so its canonical name is known. A name known only by its
+ *   labelhash takes its label from the LabelStore; when not even that knows it, the plan skips `setParent` and warns
+ *   `REGISTRY_PARENT_UNSET`.
+ * - A registry on an older implementation warns `REGISTRY_UPGRADE_AVAILABLE`.
+ * - An ENSv1 name fails with `NameError` (`UnsupportedProtocol`).
+ *
+ * **Gotchas**
+ *
+ * - One registry may sit under several names. Its subnames then resolve under each of them, and only the parent it
+ *   records is canonical.
+ *
+ * **Example** (Attaching a registry)
+ *
+ * ```ts import.meta.vitest
+ * import { Registry } from "@ensforge/sdk"
+ *
+ * const write = Registry.attach({ name: "alice.eth", registry: "0x5FbDB2315678afecb367f032d93F642f64180aa3" })
+ *
+ * write.operation // => "Registry.attach"
+ * ```
+ *
+ * @stability stable
+ * @category writing
+ * @since 1.3.0
+ */
+export declare const attach: (options: attach.Options) => Write.Write<void, attach.ErrorType>;
+/**
+ * Types of `Registry.setUri`.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+export declare namespace setUri {
+    /**
+     * What `Registry.setUri` changes.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    type Options = Target & {
+        /** The ERC-1155 metadata URI of the registry's tokens. */
+        readonly uri: string;
+        /** The contract that renders token metadata instead; `null` removes it. The current one stays when unset. */
+        readonly renderer?: Address | null | undefined;
+    };
+    /**
+     * What planning `Registry.setUri` fails with.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    type ErrorType = InputError.InputError | NameError.NameError | AuthorizationError.AuthorizationError | ConfigError.ConfigError;
+}
+/**
+ * Sets the metadata URI of a registry's tokens, and optionally the contract that renders it.
+ *
+ * **Details**
+ *
+ * - It needs the registry's root `setUri` role: otherwise `AuthorizationError` (`MissingRoles`) before signing.
+ * - A name without a subregistry fails with `NameError` (`RegistryNotFound`).
+ *
+ * **Example** (Setting a URI)
+ *
+ * ```ts import.meta.vitest
+ * import { Registry } from "@ensforge/sdk"
+ *
+ * Registry.setUri({ name: "alice.eth", uri: "https://alice.dev/{id}.json" }).operation // => "Registry.setUri"
+ * ```
+ *
+ * @stability stable
+ * @category writing
+ * @since 1.3.0
+ */
+export declare const setUri: (options: setUri.Options) => Write.Write<void, setUri.ErrorType>;
+/**
+ * Types of `Registry.upgrade`.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+export declare namespace upgrade {
+    /**
+     * What `Registry.upgrade` changes.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    type Options = Target & {
+        /** The implementation to run. The deployment's latest one for the registry's kind by default. */
+        readonly implementation?: Address | undefined;
+    };
+    /**
+     * What planning `Registry.upgrade` fails with.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    type ErrorType = InputError.InputError | NameError.NameError | AuthorizationError.AuthorizationError | ConfigError.ConfigError;
+}
+/**
+ * Upgrades a registry to another implementation.
+ *
+ * **Details**
+ *
+ * - The target must accept an upgrade from the registry's current implementation (`canUpgradeFrom`), and an
+ *   emancipated registry's upgrade set must list it: otherwise `InputError` (`UpgradeNotApproved`). Registries created
+ *   before contracts-v2 #505 stay on their implementation (KL-23).
+ * - It needs the registry's root `upgrade` role: otherwise `AuthorizationError` (`MissingRoles`) before signing.
+ * - Upgrading to the implementation it already runs is `InputError` (`InvalidArgument`).
+ * - The upgrade calls nothing after it, so it never trips `NestedUpgradeNotAllowed`.
+ *
+ * **Example** (Upgrading to the latest implementation)
+ *
+ * ```ts import.meta.vitest
+ * import { Registry } from "@ensforge/sdk"
+ *
+ * Registry.upgrade({ name: "alice.eth" }).operation // => "Registry.upgrade"
+ * ```
+ *
+ * @stability stable
+ * @category writing
+ * @since 1.3.0
+ */
+export declare const upgrade: (options: upgrade.Options) => Write.Write<void, upgrade.ErrorType>;
+```
+
 ## Resolver.d.ts
 
 ```ts
@@ -9469,7 +10215,10 @@ export declare namespace set {
      */
     interface Options {
         readonly name: string;
-        /** The resolver's address; `"default"`, the deployment's public resolver (ENSv1 names); `null` removes it. */
+        /**
+         * The resolver's address; `"default"`, the deployment's public resolver (ENSv1 names) or the namespace's current
+         * resolver (Basenames and Linea names); `null` removes it.
+         */
         readonly resolver: Address | "default" | null;
         /** Accept an address without code, such as a resolver deployed later at a known address. */
         readonly allowNonContract?: boolean | undefined;
@@ -9494,6 +10243,14 @@ export declare namespace set {
  *   name pointed at it resolves nothing.
  * - An account that may not change the name's resolver fails with `AuthorizationError` before anything is signed.
  * - The name must be registered: an expired, reserved or unregistered name fails with `NameError`.
+ * - A Basenames or Linea name is pointed at a resolver on its L2, so the plan's `chainId` is the L2's and the client
+ *   must reach it. Names of other L2 namespaces fail with `NameError` (`NameExternal`).
+ *
+ * **Gotchas**
+ *
+ * - Linea names resolve from Ethereum only through Linea's PublicResolver: any other resolver fails with
+ *   `ConfigError` (`UnsupportedOnDeployment`).
+ * - A Linea name that burned `cannotSetResolver` fails with `AuthorizationError` (`FuseBurned`).
  *
  * **Example** (Removing a resolver)
  *
@@ -10195,6 +10952,249 @@ export declare const has: {
 export declare const toNames: <const T extends Target>(bitmap: bigint, target: T) => ReadonlyArray<NameOf<T>>;
 ```
 
+## Subname.d.ts
+
+```ts
+/**
+ * Subnames: the writes that create, update and remove the names under a name you hold, on ENSv1 and ENSv2.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+import type { Address } from "viem";
+import type * as AuthorizationError from "./AuthorizationError.ts";
+import type * as ConfigError from "./ConfigError.ts";
+import type * as IndexerError from "./IndexerError.ts";
+import type * as InputError from "./InputError.ts";
+import type * as NameError from "./NameError.ts";
+import type * as Records from "./Records.ts";
+import type * as ResolverError from "./ResolverError.ts";
+import type * as Role from "./Role.ts";
+import type * as WalletError from "./WalletError.ts";
+import type * as Wrapper from "./Wrapper.ts";
+import type * as Write from "./Write.ts";
+/**
+ * Types of `Subname.create`.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+export declare namespace create {
+    /**
+     * What `Subname.create` creates.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    interface Options {
+        /** The subname, such as `app.alice.eth`. Its label must be known: not `[labelhash]`. */
+        readonly name: string;
+        /** Who holds the subname. The signer by default. */
+        readonly owner?: Address | undefined;
+        /**
+         * The subname's resolver: an address, `"parent"` for the parent's own resolver, or `null` for none. By default a
+         * new PermissionedResolver granting the owner every role, or ENSv1's public resolver on a deployment without
+         * ENSv2.
+         */
+        readonly resolver?: Address | "parent" | null | undefined;
+        /** Records to write for the subname. They need a resolver. */
+        readonly records?: Omit<Records.Changes, "pubkey"> | undefined;
+        /**
+         * When the subname expires, in seconds since the epoch. ENSv2: never by default. Wrapped ENSv1: the parent's
+         * expiry by default, and at most that.
+         */
+        readonly expiry?: bigint | undefined;
+        /** NameWrapper fuses to burn on the subname, under a wrapped ENSv1 parent. */
+        readonly fuses?: ReadonlyArray<Wrapper.Fuse> | undefined;
+        /** ENSv2: the owner's roles on the subname's token, as names or a bitmap. The registration roles by default. */
+        readonly roles?: ReadonlyArray<Role.RegistryName> | bigint | undefined;
+        /**
+         * ENSv2: when the parent has no subregistry yet, deploy it emancipated: the parent's holder keeps no power to
+         * take its subnames back.
+         */
+        readonly emancipate?: boolean | undefined;
+        /** Update the subname when it exists instead of failing with `NameError` (`NameNotAvailable`). */
+        readonly upsert?: boolean | undefined;
+    }
+    /**
+     * What planning `Subname.create` fails with.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    type ErrorType = InputError.InputError | NameError.NameError | ResolverError.ResolverError | AuthorizationError.AuthorizationError | ConfigError.ConfigError | WalletError.WalletError;
+}
+/**
+ * Creates a subname under a name the signer holds, or updates it with `upsert`.
+ *
+ * **Details**
+ *
+ * - ENSv2: the subname is registered in the parent's subregistry. A parent without one gets a new UserRegistry,
+ *   deployed and attached in the same plan (`plan.deploys` lists it).
+ * - An ENSv2 subname gets the registration roles, never expires, and gets its own PermissionedResolver granting the
+ *   owner every role, unless options say otherwise.
+ * - ENSv1: the parent's registry or NameWrapper writes the subname. On a deployment without ENSv2 it gets ENSv1's
+ *   public resolver by default.
+ * - Records on an existing resolver for another owner: the subname is created for the signer, gets its records, and
+ *   is then handed to `owner`; fuses burn last, since `cannotTransfer` would block the hand-over.
+ * - An upsert changes only what it is given. An ENSv1 subname keeps its owner unless `owner` is given; an existing
+ *   ENSv2 subname refuses `owner`, `roles` and `emancipate` with `NameError` (`UnsupportedProtocol`).
+ * - Under a migrated locked parent, a subname the NameWrapper still records as emancipated fails with `NameError`
+ *   (`NameRequiresMigration`) until its NameWrapper expiry passes.
+ *
+ * **Gotchas**
+ *
+ * - An ENSv2 subname's owner changes only through `Name.transfer`.
+ * - An ENSv2 subname that never expires cannot get an expiry later.
+ * - Changing an ENSv2 subname's expiry needs the `renew` role at its registry's root on contracts-v2 v2.0.2.
+ * - A parent whose subregistry is set while the plan waits fails it with `PlanError` (`PlanStale`) instead of
+ *   replacing that subregistry.
+ *
+ * **Example** (A subname with records)
+ *
+ * ```ts import.meta.vitest
+ * import { Subname, Write } from "@ensforge/sdk"
+ *
+ * const write = Subname.create({ name: "app.alice.eth", records: { texts: { url: "https://alice.dev" } } })
+ *
+ * write.operation // => "Subname.create"
+ * Write.isWrite(write) // => true
+ * ```
+ *
+ * **Example** (A subname for someone else)
+ *
+ * ```ts
+ * import { Ensforge, Subname, Write } from "@ensforge/sdk"
+ * import { mainnet } from "viem/chains"
+ *
+ * const ens = Ensforge.make({ chain: mainnet, wallet: walletClient })
+ * await Write.send(ens, Subname.create({ name: "bob.alice.eth", owner: "0xB0b…", resolver: "parent" }))
+ * ```
+ *
+ * @stability stable
+ * @category writing
+ * @since 1.3.0
+ */
+export declare const create: (options: create.Options) => Write.Write<void, create.ErrorType>;
+/**
+ * Types of `Subname.update`.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+export declare namespace update {
+    /**
+     * What `Subname.update` changes. Whatever is left out keeps its current value.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    interface Options {
+        readonly name: string;
+        /** ENSv1: the subname's new holder. */
+        readonly owner?: Address | undefined;
+        /** The subname's resolver; `null` removes it. */
+        readonly resolver?: Address | null | undefined;
+        /** A later expiry, in seconds since the epoch: wrapped ENSv1 and ENSv2 subnames. */
+        readonly expiry?: bigint | undefined;
+    }
+    /**
+     * What planning `Subname.update` fails with.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    type ErrorType = InputError.InputError | NameError.NameError | ResolverError.ResolverError | AuthorizationError.AuthorizationError | ConfigError.ConfigError | WalletError.WalletError;
+}
+/**
+ * Changes a subname's owner, resolver or expiry, from its parent or as its holder.
+ *
+ * **Details**
+ *
+ * - ENSv1: ensforge picks the call sequence the NameWrapper and the registry accept for the signer: the parent's
+ *   route first, then the holder's. Without one it fails before signing with the first requirement the signer misses.
+ * - Under an unwrapped parent, a resolver change keeps a wrapped subname wrapped. An owner change by the parent alone
+ *   rewrites it in the registry, and the plan warns `WRAPPER_TOKEN_STRANDED`: the holder's token controls nothing.
+ * - Under a wrapped parent, only the holder changes an unwrapped subname: the parent fails with `NameError`
+ *   (`NameNotWrapped`).
+ * - An emancipated subname that expired fails with `NameError` (`NameExpired`): create it again instead.
+ * - ENSv2: `owner` fails with `NameError` (`UnsupportedProtocol`); use `Name.transfer`. `expiry` needs the `renew`
+ *   role at the registry's root, and never reduces the expiry.
+ *
+ * **Example** (Moving a subname's resolver)
+ *
+ * ```ts import.meta.vitest
+ * import { Subname } from "@ensforge/sdk"
+ *
+ * Subname.update({ name: "app.alice.eth", resolver: null }).operation // => "Subname.update"
+ * ```
+ *
+ * @stability stable
+ * @category writing
+ * @since 1.3.0
+ */
+export declare const update: (options: update.Options) => Write.Write<void, update.ErrorType>;
+/**
+ * Types of `Subname.remove`.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+export declare namespace remove {
+    /**
+     * What `Subname.remove` removes.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    interface Options {
+        readonly name: string;
+        /** Remove an ENSv1 subname even when the indexer lists subnames under it. */
+        readonly allowOrphanedSubnames?: boolean | undefined;
+    }
+    /**
+     * What planning `Subname.remove` fails with.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    type ErrorType = InputError.InputError | NameError.NameError | AuthorizationError.AuthorizationError | ConfigError.ConfigError | IndexerError.IndexerError | WalletError.WalletError;
+}
+/**
+ * Removes a subname: its owner and resolver are cleared, or, on ENSv2, it is unregistered.
+ *
+ * **Details**
+ *
+ * - ENSv1: the parent's route first, then the holder's. Under a wrapped parent, a subname the NameWrapper does not
+ *   hold is wrapped to the signer and deleted in one step, which needs a wallet with atomic EIP-5792 batches (or a
+ *   route): otherwise `WalletError` (`WalletBatchUnsupported`) before anything is sent.
+ * - ENSv1 subnames of the subname keep resolving once it is gone. With an indexer, a subname that has subnames fails
+ *   with `NameError` (`NameHasSubnames`) unless `allowOrphanedSubnames`; without one, the plan warns
+ *   `SUBNAMES_UNCHECKED`. The indexer may lag the chain.
+ * - The parent removing a wrapped subname under an unwrapped parent warns `WRAPPER_TOKEN_STRANDED`.
+ * - ENSv2: `unregister` drops the subname's subregistry, so its subnames stop resolving.
+ *
+ * **Example** (Removing a subname)
+ *
+ * ```ts import.meta.vitest
+ * import { Subname } from "@ensforge/sdk"
+ *
+ * Subname.remove({ name: "app.alice.eth" }).operation // => "Subname.remove"
+ * ```
+ *
+ * @stability stable
+ * @category writing
+ * @since 1.3.0
+ */
+export declare const remove: (options: remove.Options) => Write.Write<void, remove.ErrorType>;
+```
+
 ## WalletError.d.ts
 
 ```ts
@@ -10360,7 +11360,7 @@ declare const WalletBatchUnsupported_base: new <A extends Record<string, any> = 
     readonly _tag: "WalletBatchUnsupported";
 } & Readonly<A>;
 /**
- * The wallet lacks EIP-5792 atomic batches, which `mode: "batch"` needs.
+ * The wallet lacks EIP-5792 atomic batches, which `mode: "batch"` and a plan step that must land as one batch need.
  *
  * **Details**
  *
@@ -10435,6 +11435,145 @@ export declare class WalletError extends WalletError_base<{
  */
 export declare const isWalletError: (u: unknown) => u is WalletError;
 export {};
+```
+
+## Wrapper.d.ts
+
+```ts
+import * as Result from "effect/Result";
+import * as InputError from "./InputError.ts";
+/**
+ * The single fuses of the NameWrapper in ens-contracts v1.7.0, as bits. The masks `parentControlled` and
+ * `userSettable`, and `canDoEverything` (no fuse), are left out.
+ *
+ * **Example** (A fuse bit)
+ *
+ * ```ts import.meta.vitest
+ * import { Wrapper } from "@ensforge/sdk"
+ *
+ * Wrapper.fuses.cannotUnwrap // => 1
+ * Wrapper.fuses.parentCannotControl // => 65536
+ * ```
+ *
+ * @stability stable
+ * @category constants
+ * @since 1.3.0
+ */
+export declare const fuses: {
+    readonly cannotUnwrap: 1;
+    readonly cannotBurnFuses: 2;
+    readonly cannotTransfer: 4;
+    readonly cannotSetResolver: 8;
+    readonly cannotSetTtl: 16;
+    readonly cannotCreateSubdomain: 32;
+    readonly cannotApprove: 64;
+    readonly parentCannotControl: 65536;
+    readonly isDotEth: 131072;
+    readonly canExtendExpiry: 262144;
+};
+/**
+ * The name of a NameWrapper fuse.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type Fuse = keyof typeof fuses;
+/**
+ * The fuse mask with every fuse in `names` burned.
+ *
+ * **Details**
+ *
+ * Fails with `InputError` (`InvalidFuses`) for a name the table does not define. Whether the NameWrapper lets a
+ * caller burn a fuse is the write's check, not this one's.
+ *
+ * **Example** (Building a fuse mask)
+ *
+ * ```ts import.meta.vitest
+ * import { Wrapper } from "@ensforge/sdk"
+ * import { Result } from "effect"
+ *
+ * Result.getOrThrow(Wrapper.encodeFuses(["cannotUnwrap", "cannotSetResolver"])) // => 9
+ * Result.getOrThrow(Wrapper.encodeFuses([])) // => 0
+ * Result.isFailure(Wrapper.encodeFuses(["cannotFly"] as never)) // => true
+ * ```
+ *
+ * @see encodeFusesUnsafe
+ * @stability stable
+ * @category constructors
+ * @since 1.3.0
+ */
+export declare const encodeFuses: (names: ReadonlyArray<Fuse>) => Result.Result<number, InputError.InputError>;
+/**
+ * The fuse mask with every fuse in `names` burned, throwing for a name the table does not define.
+ *
+ * **Gotchas**
+ *
+ * - Throws `InputError` (`InvalidFuses`) for an unknown name.
+ *
+ * **Example** (Locking a name)
+ *
+ * ```ts import.meta.vitest
+ * import { Wrapper } from "@ensforge/sdk"
+ *
+ * Wrapper.encodeFusesUnsafe(["parentCannotControl", "cannotUnwrap"]) // => 65537
+ * ```
+ *
+ * @see encodeFuses
+ * @stability stable
+ * @category constructors
+ * @since 1.3.0
+ */
+export declare const encodeFusesUnsafe: (names: ReadonlyArray<Fuse>) => number;
+/**
+ * Checks whether a fuse mask has every fuse in `names` burned.
+ *
+ * **Details**
+ *
+ * A name the table does not define is never burned.
+ *
+ * **Example** (Checking fuses)
+ *
+ * ```ts import.meta.vitest
+ * import { Wrapper } from "@ensforge/sdk"
+ * import { pipe } from "effect"
+ *
+ * const mask = Wrapper.fuses.cannotUnwrap | Wrapper.fuses.parentCannotControl
+ *
+ * Wrapper.hasFuse(mask, "cannotUnwrap") // => true
+ * Wrapper.hasFuse(mask, ["cannotUnwrap", "cannotTransfer"]) // => false
+ * pipe(mask, Wrapper.hasFuse("parentCannotControl")) // => true
+ * ```
+ *
+ * @stability stable
+ * @category predicates
+ * @since 1.3.0
+ */
+export declare const hasFuse: {
+    (names: Fuse | ReadonlyArray<Fuse>): (self: number) => boolean;
+    (self: number, names: Fuse | ReadonlyArray<Fuse>): boolean;
+};
+/**
+ * The names of the fuses a mask has burned, in the order of the table.
+ *
+ * **Details**
+ *
+ * Bits the table does not define are left out: compare `encodeFuses(decodeFuses(mask))` with the mask to find them.
+ *
+ * **Example** (Reading a fuse mask)
+ *
+ * ```ts import.meta.vitest
+ * import { Wrapper } from "@ensforge/sdk"
+ *
+ * Wrapper.decodeFuses(65537) // => ["cannotUnwrap", "parentCannotControl"]
+ * Wrapper.decodeFuses(0) // => []
+ * ```
+ *
+ * @stability stable
+ * @category converting
+ * @since 1.3.0
+ */
+export declare const decodeFuses: (mask: number) => ReadonlyArray<Fuse>;
 ```
 
 ## Write.d.ts
@@ -12276,6 +13415,42 @@ export declare const getLocation: (options: Root.getLocation.Parameters) => Effe
  * @since 1.3.0
  */
 export declare const getLabel: (options: Root.getLabel.Parameters) => Effect.Effect<string | null, EnsforgeError.EnsforgeError, Ensforge>;
+/**
+ * Transfers a name to another account, on ENSv1 or ENSv2; see `Name.transfer` in the Promise API. The same write as
+ * there: send it with `Write.send`.
+ *
+ * @stability stable
+ * @category writing
+ * @since 1.3.0
+ */
+export declare const transfer: typeof Root.transfer;
+/**
+ * Sets the manager of an unwrapped ENSv1 name; see `Name.setManager` in the Promise API. The same write as there:
+ * send it with `Write.send`.
+ *
+ * @stability stable
+ * @category writing
+ * @since 1.3.0
+ */
+export declare const setManager: typeof Root.setManager;
+/**
+ * Reclaims an unwrapped `.eth` second-level name as its registrant; see `Name.reclaim` in the Promise API. The same
+ * write as there: send it with `Write.send`.
+ *
+ * @stability stable
+ * @category writing
+ * @since 1.3.0
+ */
+export declare const reclaim: typeof Root.reclaim;
+/**
+ * Sets the TTL of an ENSv1 name; see `Name.setTtl` in the Promise API. The same write as there: send it with
+ * `Write.send`.
+ *
+ * @stability stable
+ * @category writing
+ * @since 1.3.0
+ */
+export declare const setTtl: typeof Root.setTtl;
 ```
 
 ## effect/NameError.d.ts
@@ -12912,6 +14087,99 @@ export declare const makeCommitmentUnsafe: typeof Root.makeCommitmentUnsafe;
 export * from "../RegistrationError.ts";
 ```
 
+## effect/Registry.d.ts
+
+```ts
+/**
+ * ENSv2 registries: what a registry is, its parent and canonical name, and whether it can be upgraded; and the writes
+ * that deploy, attach, describe and upgrade them.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+import * as Effect from "effect/Effect";
+import type * as EnsforgeError from "../EnsforgeError.ts";
+import * as Root from "../Registry.ts";
+import { Ensforge } from "./Ensforge.ts";
+/**
+ * What an ENSv2 registry is; see `Registry.Kind` in the Promise API.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type Kind = Root.Kind;
+/**
+ * Why a registry cannot be upgraded; see `Registry.UpgradeBlocker` in the Promise API.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type UpgradeBlocker = Root.UpgradeBlocker;
+/**
+ * An ENSv2 registry.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type Info = Root.Info;
+/**
+ * A registry, given by address or as a name's subregistry.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type Target = Root.Target;
+/**
+ * Describes an ENSv2 registry; see `Registry.get` in the Promise API.
+ *
+ * @stability stable
+ * @category reading
+ * @since 1.3.0
+ */
+export declare const get: {
+    (options: Root.get.Parameters & {
+        readonly strict: true;
+    }): Effect.Effect<Info, EnsforgeError.EnsforgeError, Ensforge>;
+    (options: Root.get.Parameters): Effect.Effect<Info | null, EnsforgeError.EnsforgeError, Ensforge>;
+};
+/**
+ * Deploys an ENSv2 UserRegistry, optionally as a name's subregistry; see `Registry.deploy` in the Promise API. The same write as there: send it with `Write.send`.
+ *
+ * @stability stable
+ * @category writing
+ * @since 1.3.0
+ */
+export declare const deploy: typeof Root.deploy;
+/**
+ * Makes a registry the subregistry of an ENSv2 name, or detaches it; see `Registry.attach` in the Promise API. The same write as there: send it with `Write.send`.
+ *
+ * @stability stable
+ * @category writing
+ * @since 1.3.0
+ */
+export declare const attach: typeof Root.attach;
+/**
+ * Sets the metadata URI of a registry's tokens; see `Registry.setUri` in the Promise API. The same write as there: send it with `Write.send`.
+ *
+ * @stability stable
+ * @category writing
+ * @since 1.3.0
+ */
+export declare const setUri: typeof Root.setUri;
+/**
+ * Upgrades a registry to another implementation; see `Registry.upgrade` in the Promise API. The same write as there: send it with `Write.send`.
+ *
+ * @stability stable
+ * @category writing
+ * @since 1.3.0
+ */
+export declare const upgrade: typeof Root.upgrade;
+```
+
 ## effect/Resolver.d.ts
 
 ```ts
@@ -13059,6 +14327,19 @@ export * from "../ResolverError.ts";
 export * from "../Role.ts";
 ```
 
+## effect/Subname.d.ts
+
+```ts
+/**
+ * Subnames: the writes that create, update and remove the names under a name you hold, on ENSv1 and ENSv2. The same
+ * writes as the Promise API: send them with `Write.send`.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+export * from "../Subname.ts";
+```
+
 ## effect/WalletError.d.ts
 
 ```ts
@@ -13069,6 +14350,19 @@ export * from "../Role.ts";
  * @since 1.3.0
  */
 export * from "../WalletError.ts";
+```
+
+## effect/Wrapper.d.ts
+
+```ts
+/**
+ * The ENSv1 NameWrapper: its fuses by name, and fuse masks built from and read as fuse names. The same values as the
+ * Promise API.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+export * from "../Wrapper.ts";
 ```
 
 ## effect/Write.d.ts
@@ -13387,6 +14681,11 @@ export * as RegistrationError from "./RegistrationError.ts";
  * @stability stable
  * @since 1.3.0
  */
+export * as Registry from "./Registry.ts";
+/**
+ * @stability stable
+ * @since 1.3.0
+ */
 export * as Resolver from "./Resolver.ts";
 /**
  * @stability stable
@@ -13402,7 +14701,17 @@ export * as Role from "./Role.ts";
  * @stability stable
  * @since 1.3.0
  */
+export * as Subname from "./Subname.ts";
+/**
+ * @stability stable
+ * @since 1.3.0
+ */
 export * as WalletError from "./WalletError.ts";
+/**
+ * @stability stable
+ * @since 1.3.0
+ */
+export * as Wrapper from "./Wrapper.ts";
 /**
  * @stability stable
  * @since 1.3.0
@@ -13554,6 +14863,11 @@ export * as RegistrationError from "./RegistrationError.ts";
  * @stability stable
  * @since 1.3.0
  */
+export * as Registry from "./Registry.ts";
+/**
+ * @stability stable
+ * @since 1.3.0
+ */
 export * as Resolver from "./Resolver.ts";
 /**
  * @stability stable
@@ -13569,7 +14883,17 @@ export * as Role from "./Role.ts";
  * @stability stable
  * @since 1.3.0
  */
+export * as Subname from "./Subname.ts";
+/**
+ * @stability stable
+ * @since 1.3.0
+ */
 export * as WalletError from "./WalletError.ts";
+/**
+ * @stability stable
+ * @since 1.3.0
+ */
+export * as Wrapper from "./Wrapper.ts";
 /**
  * @stability stable
  * @since 1.3.0
