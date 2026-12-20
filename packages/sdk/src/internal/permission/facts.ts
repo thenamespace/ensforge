@@ -7,6 +7,7 @@ import type * as EnsforgeError from "../../EnsforgeError.ts"
 import { nonZero, sameAddress } from "../address.ts"
 import type { Loaded } from "../name/load.ts"
 import type { RegistryState } from "../name/state.ts"
+import { rootOnlyRenewal } from "../registry/renewal.ts"
 import { describe, type Description } from "../resolver/describe.ts"
 import { readContract, readContractOrUndefined } from "../rpc/readContract.ts"
 import type { Reader } from "../rpc/reader.ts"
@@ -36,6 +37,8 @@ export type ResolverFacts =
     readonly owner: Address | null
     readonly operator: boolean | undefined
     readonly delegate: boolean | undefined
+    /** A PublicResolver the deployment names, which always lets the owner write, approvals or not. */
+    readonly publicResolver: boolean
   }
   | { readonly _tag: "Closed"; readonly address: Address }
 
@@ -57,16 +60,23 @@ export interface Facts {
    */
   readonly operator: boolean
   /**
-   * ENSv1 `.eth` second-level name: the registrant approved the account on the BaseRegistrar, for all its names or for
-   * this token. Read only for `transfer` and `reclaim`.
+   * ENSv1 `.eth` second-level name: the registrant approved the account on the BaseRegistrar for all its names. Read
+   * only for `transfer`, `reclaim` and `approve`.
    */
   readonly registrarOperator: boolean
+  /** ENSv1 `.eth` second-level name: the account is the BaseRegistrar token's approved address. */
+  readonly registrarApproved: boolean
   /** ENSv2: the holder's roles on the name's token, where the registry checks `canTransferAdmin`. Read for `transfer`. */
   readonly holderRoles: bigint
   /** ENSv2: the account's roles on the name's token and at its registry's root. */
   readonly roles: bigint
   /** ENSv2: the account's roles at the root of the name's registry only, which root-only roles such as `renew` need. */
   readonly rootRoles: bigint
+  /**
+   * ENSv2: the name's registry checks `renew` at its root only (contracts-v2 #505). Read only for `renew`; registries on
+   * an earlier implementation also accept it on the name (KL-23).
+   */
+  readonly rootOnlyRenewal: boolean
   /** The resolver records are checked on; `null` when there is none, or no record operation. */
   readonly resolver: ResolverFacts | null
 }
@@ -82,9 +92,13 @@ export interface ResolverTarget {
   readonly description?: Description | undefined
 }
 
-// The owner a node-authorized resolver checks: PublicResolverV2 the name's owner in ENSv2's registries, so no one for
-// a name still on ENSv1; ENSv1 resolvers the registry owner, or the NameWrapper's owner of a wrapped name.
-const resolverOwner = (reader: Reader, loaded: Loaded, description: Description): Address | null => {
+/**
+ * The owner a node-authorized resolver checks: PublicResolverV2 the name's owner in ENSv2's registries, so no one for
+ * a name still on ENSv1; ENSv1 resolvers the registry owner, or the NameWrapper's owner of a wrapped name.
+ *
+ * @internal
+ */
+export const resolverOwner = (reader: Reader, loaded: Loaded, description: Description): Address | null => {
   if (description.kind === "public-resolver-v2") return loaded.state.protocol === "v2" ? loaded.state.owner : null
 
   const v1 = loaded.data.v1
@@ -150,7 +164,13 @@ const readResolverFacts = Effect.fnUntraced(function*(
       })
     }, { concurrency: "unbounded" })
 
-  return { _tag: "Owner", address, owner, ...approvals }
+  return {
+    _tag: "Owner",
+    address,
+    owner,
+    ...approvals,
+    publicResolver: description.kind === "public-resolver" || description.kind === "public-resolver-v2"
+  }
 })
 
 // ENSv1: whether the name's controller approved the account for all its names, on the contract that holds it.
@@ -207,8 +227,17 @@ const readHolderFacts = (
   account: Address,
   operations: ReadonlyArray<Operation>
 ) => {
-  const none = Effect.succeed({ registrarOperator: false, v2Operator: false, holderRoles: BigInt(0) })
-  if (!Arr.some(operations, (operation) => operation === "transfer" || operation === "reclaim")) return none
+  const none = Effect.succeed({
+    registrarOperator: false,
+    registrarApproved: false,
+    v2Operator: false,
+    holderRoles: BigInt(0)
+  })
+  const moves = Arr.some(
+    operations,
+    (operation) => operation === "transfer" || operation === "reclaim" || operation === "approve"
+  )
+  if (!moves) return none
 
   const baseRegistrar = reader.ens.deployment.v1?.contracts.baseRegistrar
   if (state.protocol === "v1" && state.registrant !== null && state.tokenId !== null && baseRegistrar !== undefined) {
@@ -220,7 +249,8 @@ const readHolderFacts = (
         readContract(reader, { ...registrar, functionName: "getApproved", args: [state.tokenId] })
       ], { concurrency: "unbounded" }),
       ([all, approved]) => ({
-        registrarOperator: all || sameAddress(approved, account),
+        registrarOperator: all,
+        registrarApproved: sameAddress(approved, account),
         v2Operator: false,
         holderRoles: BigInt(0)
       })
@@ -235,7 +265,7 @@ const readHolderFacts = (
       readContract(reader, { ...registry, functionName: "isApprovedForAll", args: [state.owner, account] }),
       readContract(reader, { ...registry, functionName: "roles", args: [state.resource, state.owner] })
     ], { concurrency: "unbounded" }),
-    ([v2Operator, holderRoles]) => ({ registrarOperator: false, v2Operator, holderRoles })
+    ([v2Operator, holderRoles]) => ({ registrarOperator: false, registrarApproved: false, v2Operator, holderRoles })
   )
 }
 
@@ -264,6 +294,9 @@ export const readFacts = Effect.fnUntraced(function*(
     operator: onName ? readOperator(reader, state, account, nameWrapper) : Effect.succeed(false),
     roles: onName ? readRoles(reader, state, account) : Effect.succeed({ roles: BigInt(0), rootRoles: BigInt(0) }),
     holder: readHolderFacts(reader, state, account, operations),
+    rootOnlyRenewal: state.protocol === "v2" && state.registry !== null && Arr.contains(operations, "renew")
+      ? rootOnlyRenewal(reader, state.registry)
+      : Effect.succeed(true),
     resolver: !onRecords || resolverAddress === null
       ? Effect.succeed(null)
       : readResolverFacts(reader, loaded, account, operations, resolverAddress, resolver?.description)

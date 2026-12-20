@@ -11,7 +11,7 @@ import * as NameError from "../../NameError.ts"
 import type * as Plan from "../../Plan.ts"
 import type * as Write from "../../Write.ts"
 import { requireAddress } from "../address.ts"
-import { authorize, checkLoaded, explainDenied } from "../permission/check.ts"
+import { authorize, checkLoaded, explainDenied, managerCheck } from "../permission/check.ts"
 import { permissionExplainer } from "../permission/explainer.ts"
 import { make as makePlan } from "../plan/plan.ts"
 import type { Reader } from "../rpc/reader.ts"
@@ -131,13 +131,9 @@ export const setManager = (options: Name.setManager.Options): Write.Write<void, 
         "reclaim",
         "setManager"
       ])
-      const byRegistrant = loaded.state.registrant !== null
-        && (checks === undefined || checks[0]?._tag === "Allowed" || checks[1]?._tag !== "Allowed")
-      if (checks !== undefined) {
-        const denied = explainDenied([checks[byRegistrant ? 0 : 1]].filter((check) => check !== undefined), {
-          ...reader.context,
-          account: sender
-        })
+      const { byRegistrant, check } = managerCheck(loaded.state.registrant, checks?.[0], checks?.[1])
+      if (check !== undefined) {
+        const denied = explainDenied([check], { ...reader.context, account: sender })
         if (Option.isSome(denied)) return yield* denied.value
       }
 

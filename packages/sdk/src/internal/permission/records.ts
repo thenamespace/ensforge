@@ -83,7 +83,14 @@ export const evaluateRecord = (facts: Facts, operation: RecordOperation): Check 
       const role = Roles.resolver[name]
       const resource = recordResource(operation)
       const held = resolver.rootRoles | (resolver.resourceRoles.get(resource) ?? BigInt(0))
-      if ((held & role) === role) return { _tag: "Allowed", authority: "roles", contract: resolver.address }
+      if ((held & role) === role) {
+        return {
+          _tag: "Allowed",
+          authority: "roles",
+          contract: resolver.address,
+          resource: (resolver.rootRoles & role) === role ? undefined : resource
+        }
+      }
 
       return {
         _tag: "Denied",
@@ -92,8 +99,10 @@ export const evaluateRecord = (facts: Facts, operation: RecordOperation): Check 
       }
     }
     case "Owner": {
-      // A resolver without the PublicResolver approval functions has a permission model ensforge cannot read.
-      if (resolver.operator === undefined && resolver.delegate === undefined) {
+      // A resolver without the PublicResolver approval functions has a permission model ensforge cannot read, unless
+      // it is an early PublicResolver: those let the owner write, and other accounts only through an `authorisations`
+      // table (February 2020) ensforge does not read.
+      if (resolver.operator === undefined && resolver.delegate === undefined && !resolver.publicResolver) {
         return { _tag: "Unknown", contract: resolver.address }
       }
 

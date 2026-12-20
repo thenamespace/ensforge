@@ -21,6 +21,10 @@ import { evaluateRecord, type RecordOperation } from "./records.ts"
  * - `setManager`: an unwrapped ENSv1 name's registry owner hands it on (`setOwner`).
  * - `reclaim`: a `.eth` second-level name's registrant acts on the BaseRegistrar (`reclaim`); its `transfer` moves
  *   the registrar token, with the same authority.
+ * - `approve`: the name's token approval (`approve`): a wrapped name's NameWrapper owner until `cannotApprove` is
+ *   burned, or a `.eth` second-level name's registrant on the BaseRegistrar.
+ * - `unwrap`, `burnFuses`: a wrapped name's NameWrapper owner unwraps it or burns its own fuses (`setFuses`), until
+ *   `cannotUnwrap` or `cannotBurnFuses` is burned.
  *
  * @internal
  */
@@ -35,6 +39,9 @@ export type NameOperation =
   | "setManager"
   | "reclaim"
   | "setSubregistry"
+  | "unwrap"
+  | "burnFuses"
+  | "approve"
 
 /**
  * A change the permission engine checks: to the name, or to one of its records on its resolver.
@@ -44,12 +51,12 @@ export type NameOperation =
 export type Operation = NameOperation | RecordOperation
 
 /**
- * Why the account may make a change: it owns the name, the owner approved it for all names (`operator`) or for this
- * name on a resolver (`delegate`), or it holds the roles.
+ * Why the account may make a change: it owns the name, the owner approved it for all names (`operator`), for the
+ * name's token (`approved`) or for this name on a resolver (`delegate`), or it holds the roles.
  *
  * @internal
  */
-export type Authority = "owner" | "operator" | "delegate" | "roles"
+export type Authority = "owner" | "operator" | "approved" | "delegate" | "roles"
 
 /**
  * The engine's answer for one operation.
@@ -62,7 +69,13 @@ export type Authority = "owner" | "operator" | "delegate" | "roles"
  * @internal
  */
 export type Check =
-  | { readonly _tag: "Allowed"; readonly authority: Authority; readonly contract: Address }
+  | {
+    readonly _tag: "Allowed"
+    readonly authority: Authority
+    readonly contract: Address
+    /** The resource the roles were found on, for `roles`; absent for root roles and other authorities. */
+    readonly resource?: bigint | undefined
+  }
   | {
     readonly _tag: "Denied"
     readonly reason:
@@ -83,8 +96,8 @@ const asOwner = (facts: Facts, owner: Address | null, contract: Address): Check 
   return { _tag: "Denied", contract, reason: new AuthorizationError.NotOwner(owner === null ? {} : { owner }) }
 }
 
-// ENSv2 checks `renew` at the registry's root only (contracts-v2 v2.0.2, #505); the other roles on the name's token
-// too.
+// ENSv2 checks `renew` at the registry's root only (contracts-v2 v2.0.2, #505), unless the registry runs an earlier
+// implementation (`Facts.rootOnlyRenewal`, KL-23); the other roles on the name's token too.
 const v2Roles = {
   setResolver: { role: Roles.registry.setResolver, rootOnly: false },
   unregister: { role: Roles.registry.unregister, rootOnly: false },
@@ -113,9 +126,14 @@ const evaluateV2 = (facts: Facts, operation: NameOperation, registry: Address): 
     return { _tag: "Unsupported", detail: `${operation} does not apply to an ENSv2 name` }
   }
 
-  const { role, rootOnly } = v2Roles[operation as keyof typeof v2Roles]
+  const { role, rootOnly: always } = v2Roles[operation as keyof typeof v2Roles]
+  const rootOnly = operation === "renew" ? facts.rootOnlyRenewal : always
   const held = rootOnly ? facts.rootRoles : facts.roles
-  if ((held & role) === role) return { _tag: "Allowed", authority: "roles", contract: registry }
+  if ((held & role) === role) {
+    const resource = rootOnly || (facts.rootRoles & role) === role ? undefined : facts.state.resource ?? undefined
+
+    return { _tag: "Allowed", authority: "roles", contract: registry, resource }
+  }
 
   return {
     _tag: "Denied",
@@ -136,7 +154,10 @@ const guardingFuses = {
   transfer: ["cannotTransfer"],
   // `setRecord` to the zero address unwraps the name, after checking the fuses of every field it writes.
   clearRecord: ["cannotUnwrap", "cannotTransfer", "cannotSetResolver", "cannotSetTtl"],
-  manageSubnames: []
+  manageSubnames: [],
+  unwrap: ["cannotUnwrap"],
+  burnFuses: ["cannotBurnFuses"],
+  approve: ["cannotApprove"]
 } as const satisfies Partial<Record<NameOperation, ReadonlyArray<keyof typeof Fuses.nameWrapper>>>
 
 // Wrapped ENSv1: the NameWrapper owner or an operator, until the owner burns the fuse that guards the change. An
@@ -185,11 +206,13 @@ export const evaluate = (facts: Facts, operation: Operation): Check => {
   if (state.registry === null) return { _tag: "Unsupported", detail: "no registry holds the name" }
   if (state.protocol === "v2") return evaluateV2(facts, operation, state.registry)
   if (!state.wrapped) {
-    if (operation === "renew" || operation === "unregister") {
+    if (operation === "renew" || operation === "unregister" || operation === "unwrap" || operation === "burnFuses") {
       return { _tag: "Unsupported", detail: `${operation} does not apply to an unwrapped ENSv1 name` }
     }
     // A `.eth` second-level name's registrar token moves, and is reclaimed, by its registrant.
-    if (operation === "reclaim" || (operation === "transfer" && state.registrant !== null)) {
+    if (
+      operation === "reclaim" || operation === "approve" || (operation === "transfer" && state.registrant !== null)
+    ) {
       if (state.registrant === null || facts.baseRegistrar === null) {
         return { _tag: "Unsupported", detail: "only a .eth second-level name has a registrant" }
       }
@@ -197,6 +220,10 @@ export const evaluate = (facts: Facts, operation: Operation): Check => {
         return { _tag: "Allowed", authority: "owner", contract: facts.baseRegistrar }
       }
       if (facts.registrarOperator) return { _tag: "Allowed", authority: "operator", contract: facts.baseRegistrar }
+      // ERC-721 lets the token's approved address move and reclaim it, but not approve another.
+      if (facts.registrarApproved && operation !== "approve") {
+        return { _tag: "Allowed", authority: "approved", contract: facts.baseRegistrar }
+      }
 
       return {
         _tag: "Denied",

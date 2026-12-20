@@ -31,6 +31,24 @@ export const checkLoaded = Effect.fnUntraced(function*(
 })
 
 /**
+ * Who sets an unwrapped name's manager, as `Name.setManager` does it: a `.eth` second-level name's registrant reclaims
+ * it for the new manager, unless only the registry owner may act, who then hands the record on (`setOwner`). The answer
+ * is the check of the path taken.
+ *
+ * @internal
+ */
+export const managerCheck = (
+  registrant: Address | null,
+  reclaim: Check | undefined,
+  setManager: Check | undefined
+): { readonly byRegistrant: boolean; readonly check: Check | undefined } => {
+  const byRegistrant = registrant !== null &&
+    (reclaim === undefined || reclaim._tag === "Allowed" || setManager?._tag !== "Allowed")
+
+  return { byRegistrant, check: byRegistrant ? reclaim : setManager }
+}
+
+/**
  * The `AuthorizationError` of the first denied check, or none when the engine finds no authorization problem: the
  * failure, if any, has another cause.
  *

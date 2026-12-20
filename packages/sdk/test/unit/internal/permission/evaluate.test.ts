@@ -48,7 +48,9 @@ interface Overrides {
   readonly rootRoles?: bigint
   readonly resolver?: ResolverFacts | null
   readonly registrarOperator?: boolean
+  readonly registrarApproved?: boolean
   readonly holderRoles?: bigint
+  readonly rootOnlyRenewal?: boolean
 }
 
 const factsOf = (overrides: Overrides = {}): Facts => ({
@@ -59,9 +61,11 @@ const factsOf = (overrides: Overrides = {}): Facts => ({
   baseRegistrar,
   operator: overrides.operator ?? false,
   registrarOperator: overrides.registrarOperator ?? false,
+  registrarApproved: overrides.registrarApproved ?? false,
   holderRoles: overrides.holderRoles ?? BigInt(0),
   roles: overrides.roles ?? BigInt(0),
   rootRoles: overrides.rootRoles ?? BigInt(0),
+  rootOnlyRenewal: overrides.rootOnlyRenewal ?? true,
   resolver: overrides.resolver ?? null
 })
 
@@ -95,6 +99,7 @@ const nodeBased = (overrides: Partial<Extract<ResolverFacts, { _tag: "Owner" }>>
   owner: me,
   operator: false,
   delegate: false,
+  publicResolver: false,
   ...overrides
 })
 
@@ -194,6 +199,40 @@ describe("evaluate", () => {
     assert.strictEqual(check({ state: { ...unwrapped, registrant: null } }, "reclaim"), "unsupported")
   })
 
+  it("lets a .eth name's token-approved address move and reclaim it, but not approve another", () => {
+    const unwrapped = { protocol: "v1", kind: "v1-unwrapped", manager: me, registrant: owner } as const
+
+    assert.strictEqual(
+      check({ state: unwrapped, registrarApproved: true }, "transfer"),
+      `allowed via approved on ${baseRegistrar}`
+    )
+    assert.strictEqual(
+      check({ state: unwrapped, registrarApproved: true }, "reclaim"),
+      `allowed via approved on ${baseRegistrar}`
+    )
+    assert.strictEqual(check({ state: unwrapped, registrarApproved: true }, "approve"), `NotOwner on ${baseRegistrar}`)
+    assert.strictEqual(
+      check({ state: unwrapped, registrarOperator: true }, "approve"),
+      `allowed via operator on ${baseRegistrar}`
+    )
+  })
+
+  it("guards a wrapped name's unwrap, own fuses and token approval with their fuses", () => {
+    const wrapped = { protocol: "v1", kind: "v1-wrapped", wrapped: true } as const
+    const cases = [
+      ["unwrap", Fuses.nameWrapper.cannotUnwrap],
+      ["burnFuses", Fuses.nameWrapper.cannotBurnFuses],
+      ["approve", Fuses.nameWrapper.cannotApprove]
+    ] as const
+
+    for (const [operation, fuse] of cases) {
+      assert.strictEqual(check({ state: wrapped }, operation), `allowed via owner on ${nameWrapper}`, operation)
+      assert.strictEqual(check({ state: wrapped, fuses: fuse }, operation), `FuseBurned on ${nameWrapper}`, operation)
+      assert.strictEqual(check({ state: { ...wrapped, owner } }, operation), `NotOwner on ${nameWrapper}`, operation)
+      assert.strictEqual(check({}, operation), "unsupported", operation)
+    }
+  })
+
   describe("records", () => {
     it("leaves a name without a writable resolver to the write's own checks", () => {
       assert.strictEqual(check({ resolver: null }, text), "unsupported")
@@ -249,7 +288,16 @@ describe("evaluate", () => {
         [nodeBased({ owner: null }), `NotOwner on ${resolver}`],
         [nodeBased({ owner, operator: true }), `allowed via operator on ${resolver}`],
         [nodeBased({ owner, delegate: true }), `allowed via delegate on ${resolver}`],
-        [nodeBased({ owner, operator: undefined, delegate: undefined }), `unknown on ${resolver}`]
+        [nodeBased({ owner, operator: undefined, delegate: undefined }), `unknown on ${resolver}`],
+        // An early PublicResolver without approvals lets its owner write, and no one else ensforge can tell.
+        [
+          nodeBased({ operator: undefined, delegate: undefined, publicResolver: true }),
+          `allowed via owner on ${resolver}`
+        ],
+        [
+          nodeBased({ owner, operator: undefined, delegate: undefined, publicResolver: true }),
+          `NotOwner on ${resolver}`
+        ]
       ] as const
 
       for (const [facts, expected] of cases) {
@@ -266,6 +314,14 @@ describe("subname operations", () => {
       check({ roles: Roles.registry.renew, rootRoles: Roles.registry.renew }, "renew"),
       `allowed via roles on ${registry}`
     )
+  })
+
+  it("renews an ENSv2 name with renew on its token when its registry predates #505 (KL-23)", () => {
+    assert.strictEqual(
+      check({ roles: Roles.registry.renew, rootOnlyRenewal: false }, "renew"),
+      `allowed via roles on ${registry}`
+    )
+    assert.strictEqual(check({ rootOnlyRenewal: false }, "renew"), `MissingRoles renew on ${registry}`)
   })
 
   it("clears a wrapped name's record as its holder until any fuse of the fields it writes is burned", () => {

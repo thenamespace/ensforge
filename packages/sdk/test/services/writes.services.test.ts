@@ -61,7 +61,8 @@ DevnetTest.layer(Indexed)("writes that ask bigname before signing", (it) => {
           assert.isFalse(delegated)
           assert.strictEqual(state.owner, accounts.bob.address)
         }),
-      { meta: { cases: ["M:A24"] } }
+      // The revoke regenerates the token: the transfer after it moves the new ID, not the one read at plan time.
+      { meta: { cases: ["M:A24", "W25"] } }
     )
 
     it.effect("refuses handing over a resolver that another name points at, as the indexer lists it", () =>

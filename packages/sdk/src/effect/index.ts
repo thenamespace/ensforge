@@ -132,6 +132,12 @@ export * as NameError from "./NameError.ts"
  * @stability stable
  * @since 1.3.0
  */
+export * as Permission from "./Permission.ts"
+
+/**
+ * @stability stable
+ * @since 1.3.0
+ */
 export * as Plan from "./Plan.ts"
 
 /**
