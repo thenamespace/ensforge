@@ -117,7 +117,6 @@ const start = Effect.fnUntraced(function*(context: Module.StartContext) {
   const v2 = outputs<V2>("ensV2")
   const mocks = outputs<Contracts["mocks"]>("mocks")!
   const families = outputs<Families>("l2Families")
-  // The Effect surface wraps the selection helpers in effects; the manifest is there as data.
   const seeded = outputs<{ readonly manifest: Manifest }>("fixtures")?.manifest.fixtures ?? []
   const l2 = Object.fromEntries(
     Object.keys(l2Chains).filter((chain) => context.chains.includes(chain)).map((chain): [string, L2Chain] => [

@@ -6,8 +6,7 @@ import { exclude } from "./vitest.config.ts"
 
 // The services lane: bigname in Docker, indexing the `Indexed` devnet. Its own config keeps it out of `pnpm test`.
 // Indexers cannot follow `evm_revert`, so nothing reverts (`isolation: "none"`), and one slot runs the files one after
-// another, each with its own stack. `pnpm test:services` sets `DEVNET_CACHE=off`: a cached layer has no block history,
-// and bigname indexes the events the setup emitted. Each project starts its own devnet, one group after the other.
+// another, each with its own stack. Each project starts its own devnet, one group after the other.
 const indexed = (config: string) =>
   devnet({ config, export: "Indexed", slots: 1, isolation: "none", startupTimeout: 600_000 })
 
@@ -41,7 +40,7 @@ export default defineConfig({
           name: "@ensforge/react/services",
           root: "packages/react",
           include: ["test/services/**/*.services.test.tsx"],
-          environment: "./test/chainEnvironment.ts",
+          environment: "jsdom",
           setupFiles: [...shared.setupFiles, "./test/actEnvironment.ts"],
           sequence: { concurrent: false, groupOrder: 2 }
         }

@@ -1,11 +1,9 @@
-import { NodeHttpServer } from "@effect/platform-node"
+import { Module } from "devnet/effect"
 import * as Effect from "effect/Effect"
 import * as HttpServerRequest from "effect/http/HttpServerRequest"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
-import * as NetAddress from "effect/net/NetAddress"
 import * as Ref from "effect/Ref"
 import * as Schema from "effect/Schema"
-import { createServer } from "node:http"
 import { bytesToHex, type Hex, hexToBytes } from "viem"
 
 import { GatewayError } from "./GatewayError.ts"
@@ -99,13 +97,6 @@ export const serve = Effect.fnUntraced(function*(
   handlers: { readonly [route in Route]: Handler },
   state: Ref.Ref<State>
 ) {
-  // A hanging route never answers, so shutdown interrupts its requests at once instead of waiting for them.
-  const server = yield* NodeHttpServer.make(() => createServer(), {
-    port: 0,
-    host: "127.0.0.1",
-    disablePreemptiveShutdown: true
-  }).pipe(Effect.orDie)
-
   const app = Effect.gen(function*() {
     const request = yield* HttpServerRequest.HttpServerRequest
     const [first = "", ...path] = new URL(request.url, "http://gateway").pathname.slice(1).split("/")
@@ -141,7 +132,5 @@ export const serve = Effect.fnUntraced(function*(
     )
   })
 
-  yield* server.serve(app)
-
-  return `${NetAddress.formatUrlUnsafe(server.address)}/`
+  return `${yield* Module.serve(app)}/`
 })

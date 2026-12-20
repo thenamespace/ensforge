@@ -100,7 +100,6 @@ export default defineConfig({
         plugins: [devnet({ config: "../sdk/test/devnet/index.ts", export: "Mainnet" })],
         test: {
           ...react,
-          environment: "./test/chainEnvironment.ts",
           include: ["test/chain/**/*.chain.test.tsx"],
           sequence: { ...react.sequence, groupOrder: 6 }
         }

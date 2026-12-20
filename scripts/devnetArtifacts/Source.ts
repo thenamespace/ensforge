@@ -22,9 +22,9 @@ export type Source =
   /** ensforge's own contracts under `packages/sdk/test/devnet/contracts`, compiled with solc 0.8.27. */
   | { readonly kind: "local"; readonly file: string; readonly contract: string }
   /**
-   * Mainnet runtime code at `address`, placed at the same address on the devnet: canonical singletons, and old ENS
-   * generations no source reproduces. `abi` names the artifact whose ABI covers the code. The code is read with
-   * `ENSFORGE_MAINNET_RPC_URL`; without it the committed code is kept, since code at an address never changes.
+   * Mainnet runtime code at `address`, placed at the same address on the devnet: old ENS generations no source
+   * reproduces. `abi` names the artifact whose ABI covers the code. The code is read with `ENSFORGE_MAINNET_RPC_URL`;
+   * without it the committed code is kept, since code at an address never changes.
    */
   | { readonly kind: "runtime"; readonly address: Address; readonly abi?: string }
   /**

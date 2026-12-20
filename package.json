@@ -37,7 +37,7 @@
     "test": "vitest run",
     "test:docs": "vitest run --config vitest.docs.ts",
     "test:fuzz": "ENSFORGE_FUZZ=on vitest run --project @ensforge/sdk/fuzz",
-    "test:services": "DEVNET_CACHE=off vitest run --config vitest.services.ts",
+    "test:services": "vitest run --config vitest.services.ts",
     "test:types": "tstyche",
     "test:watch": "vitest",
     "type-cost": "node scripts/bin.ts type-cost",

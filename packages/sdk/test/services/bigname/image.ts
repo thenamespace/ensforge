@@ -49,8 +49,6 @@ export class ImageError extends Schema.TaggedError<ImageError, { readonly brand:
   message: Schema.String
 }) {}
 
-const repositoryRoot = new URL("../../../../../", import.meta.url)
-
 /** Runs `command`, failing with its output when it cannot start or exits non-zero. */
 const run = Effect.fnUntraced(function*(command: string, args: ReadonlyArray<string>) {
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
@@ -82,7 +80,9 @@ const run = Effect.fnUntraced(function*(command: string, args: ReadonlyArray<str
 export const bignameImage = Effect.fnUntraced(function*(roles: Readonly<Record<string, `0x${string}`>>) {
   const fs = yield* FileSystem.FileSystem
   const path = yield* Path.Path
-  const root = yield* path.fromFileUrl(repositoryRoot)
+  // `import.meta.dirname`, not a `new URL(…, import.meta.url)`: React's services project runs this in jsdom, whose
+  // client transform rewrites such URLs of a test's own modules into served ones.
+  const root = path.resolve(import.meta.dirname, "../../../../..")
   const dockerfile = path.join(root, "packages/sdk/test/services/bigname/Dockerfile")
   const checkout = path.join(root, ".cache", `bigname-${bignameSource.tag}`)
 

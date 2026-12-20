@@ -5,7 +5,6 @@ import { tokens } from "devnet/modules/tokens"
 
 import { captureChain, capturedChain, captureOf } from "./modules/captures.ts"
 import { cutover } from "./modules/cutover.ts"
-import { ensCanonical } from "./modules/ensCanonical.ts"
 import { ensGateways } from "./modules/ensGateways/index.ts"
 import { ensV1 } from "./modules/ensV1/index.ts"
 import { ensV2 } from "./modules/ensV2/index.ts"
@@ -29,13 +28,12 @@ const l1 = Chain.ethereum({ chainId: 31337, anvil: { mining: { mode: "auto" } } 
  * @internal
  */
 export class Mainnet extends Devnet.make("ens-mainnet").add({ l1 }).enable(
-  canonical({ chains: ["l1"], include: ["multicall3", "permit2"] }),
+  canonical({ chains: ["l1"], include: ["multicall3", "permit2", "universalSigValidator"] }),
   aa({ chains: ["l1"], entryPoints: ["0.7"], accounts: ["simple"] }),
   tokens({
     chains: ["l1"],
     tokens: { USDC: { decimals: 6, name: "USD Coin" }, DAI: { decimals: 18, name: "Dai Stablecoin" } }
   }),
-  ensCanonical({ chains: ["l1"] }),
   ensV1({ chains: ["l1"], network: "mainnet" }),
   mocks({ chains: ["l1"] }),
   ensV2({ chains: ["l1"], network: "mainnet" }),
@@ -54,13 +52,12 @@ export class Mainnet extends Devnet.make("ens-mainnet").add({ l1 }).enable(
  * @internal
  */
 export class Sepolia extends Devnet.make("ens-sepolia").add({ l1 }).enable(
-  canonical({ chains: ["l1"], include: ["multicall3", "permit2"] }),
+  canonical({ chains: ["l1"], include: ["multicall3", "permit2", "universalSigValidator"] }),
   aa({ chains: ["l1"], entryPoints: ["0.7"], accounts: ["simple"] }),
   tokens({
     chains: ["l1"],
     tokens: { USDC: { decimals: 6, name: "USD Coin" }, DAI: { decimals: 18, name: "Dai Stablecoin" } }
   }),
-  ensCanonical({ chains: ["l1"] }),
   ensV1({ chains: ["l1"], network: "sepolia" }),
   mocks({ chains: ["l1"] }),
   ensV2({ chains: ["l1"], network: "sepolia" }),
@@ -77,8 +74,7 @@ export class Sepolia extends Devnet.make("ens-sepolia").add({ l1 }).enable(
  * @internal
  */
 export class V1Live extends Devnet.make("ens-v1-live").add({ l1 }).enable(
-  canonical({ chains: ["l1"], include: ["multicall3"] }),
-  ensCanonical({ chains: ["l1"] }),
+  canonical({ chains: ["l1"], include: ["multicall3", "universalSigValidator"] }),
   ensV1({ chains: ["l1"], network: "mainnet" }),
   mocks({ chains: ["l1"] }),
   premigration({ chains: ["l1"], profile: "v1Live" }),
@@ -101,14 +97,16 @@ export class L2 extends Devnet.make("ens-l2").add({
   linea: Chain.preset(Family.presets.linea, auto),
   celo: Chain.celo({ chainId: l2Chains.celo, ...auto })
 }).enable(
-  canonical({ chains: ["l1", "base", "optimism", "linea", "celo"], include: ["multicall3", "permit2"] }),
+  // The L2 reverse registrars check ERC-6492 signatures through the UniversalSigValidator.
+  canonical({
+    chains: ["l1", "base", "optimism", "linea", "celo"],
+    include: ["multicall3", "permit2", "universalSigValidator"]
+  }),
   aa({ chains: ["l1"], entryPoints: ["0.7"], accounts: ["simple"] }),
   tokens({
     chains: ["l1"],
     tokens: { USDC: { decimals: 6, name: "USD Coin" }, DAI: { decimals: 18, name: "Dai Stablecoin" } }
   }),
-  // The L2 reverse registrars check ERC-6492 signatures through the canonical UniversalSigValidator.
-  ensCanonical({ chains: ["l1", "base", "optimism", "linea", "celo"] }),
   ensV1({ chains: ["l1"], network: "mainnet" }),
   mocks({ chains: ["l1"] }),
   ensV2({ chains: ["l1"], network: "mainnet" }),

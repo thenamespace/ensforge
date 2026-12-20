@@ -1,6 +1,6 @@
 import { defaultV2BuildInfo, ensContracts, local, type Source, v2Build } from "../Source.ts"
 
-/** Behaviour mocks for states no real contract is in, and the canonical singletons ENS calls. */
+/** Behaviour mocks for states no real contract is in. */
 export const mocks: { readonly [name: string]: Source } = {
   // From the pinned ENS test suites.
   "mocks/DummyShapeshiftResolver": v2Build(
@@ -49,10 +49,5 @@ export const mocks: { readonly [name: string]: Source } = {
   "mocks/OffchainDatabaseResolver": local("OffchainDatabaseResolver.sol", "OffchainDatabaseResolver"),
   "mocks/GatewayResolver": local("GatewayResolver.sol", "GatewayResolver"),
   // Durin's L1Resolver reads the ENS registry at its mainnet address; this forwards there.
-  "mocks/RegistryForwarder": local("RegistryForwarder.sol", "RegistryForwarder"),
-
-  // Canonical singletons devnet's `canonical` module does not place, at their mainnet addresses. ERC-6492's
-  // UniversalSigValidator is what ENS's reverse registrars (`SignatureUtils`) call for signatures of accounts not
-  // deployed yet.
-  "canonical/UniversalSigValidator": { kind: "runtime", address: "0x164af34fAF9879394370C7f09064127C043A35E9" }
+  "mocks/RegistryForwarder": local("RegistryForwarder.sol", "RegistryForwarder")
 }
