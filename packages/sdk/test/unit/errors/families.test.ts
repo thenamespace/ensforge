@@ -1,5 +1,13 @@
 import { assert, describe, it } from "@effect/vitest"
-import { ChainError, EnsforgeError, GatewayError, NameError, RegistrationError, WalletError } from "@ensforge/sdk"
+import {
+  ChainError,
+  EnsforgeError,
+  GatewayError,
+  HcaError,
+  NameError,
+  RegistrationError,
+  WalletError
+} from "@ensforge/sdk"
 import * as Effect from "effect/Effect"
 
 import manifest from "../../../package.json" with { type: "json" }
@@ -63,6 +71,46 @@ describe("error families", () => {
     assert.isFalse(ChainError.isChainError(error))
     assert.isTrue(EnsforgeError.isEnsforgeError(copy))
     assert.isFalse(EnsforgeError.isEnsforgeError(new Error("boom")))
+  })
+
+  it("gives every HCA reason its code, and retries only a bundler's refusal", () => {
+    const hca = "0x7694Dd1EE285ac26BbB8610D69b0187810197ad8"
+    const reasons: ReadonlyArray<HcaError.Reason> = [
+      new HcaError.HcaUnavailable({ chainId: 1 }),
+      new HcaError.HcaNotVerified({ address: hca, problems: ["owner-mismatch"] }),
+      new HcaError.HcaExecutorUnsupported({ needs: ["sessions"], executors: ["owner"] }),
+      new HcaError.HcaActionNotAllowed({ detail: "a subregistry write" }),
+      new HcaError.HcaSessionInvalid({ problem: "expired" }),
+      new HcaError.HcaBundlerRejected({ detail: "AA21" }),
+      new HcaError.HcaPaymasterRejected({}),
+      new HcaError.HcaExecutionFailed({ executor: "bundler" }),
+      new HcaError.HcaExecutionTimeout({ executor: "bundler", reference: "0x01" }),
+      new HcaError.HcaUpgradeNotAllowed({ implementation: hca, reason: "same" }),
+      new HcaError.HcaSdkUnsupported({}),
+      new HcaError.HcaRouteRejected({ violations: ["refund over the cap"] })
+    ]
+
+    const errors = reasons.map((reason) => new HcaError.HcaError({ reason }))
+
+    assert.deepStrictEqual(errors.map((error) => error.code), [
+      "HCA_UNAVAILABLE",
+      "HCA_NOT_VERIFIED",
+      "HCA_EXECUTOR_UNSUPPORTED",
+      "HCA_ACTION_NOT_ALLOWED",
+      "HCA_SESSION_INVALID",
+      "HCA_BUNDLER_REJECTED",
+      "HCA_PAYMASTER_REJECTED",
+      "HCA_EXECUTION_FAILED",
+      "HCA_EXECUTION_TIMEOUT",
+      "HCA_UPGRADE_NOT_ALLOWED",
+      "HCA_SDK_UNSUPPORTED",
+      "HCA_ROUTE_REJECTED"
+    ])
+    assert.deepStrictEqual(errors.filter((error) => error.isRetryable).map((error) => error.code), [
+      "HCA_BUNDLER_REJECTED"
+    ])
+    assert.isTrue(errors.every((error) => HcaError.isHcaError(error) && EnsforgeError.isEnsforgeError(error)))
+    assert.strictEqual(errors[1]!.shortMessage, `The HCA ${hca} is not verified: owner-mismatch`)
   })
 
   it.effect("narrows on the reason with Effect.catchReason", () =>

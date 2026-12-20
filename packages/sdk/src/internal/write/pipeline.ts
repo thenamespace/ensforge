@@ -130,8 +130,21 @@ const sendPrepared = Effect.fnUntraced(function*(
     })
   }
 
+  // Steps a route sent are known only to that route; its plan's account may be the route's too.
+  if (resumed !== undefined && options.via === undefined && Object.keys(resumed.references).length > 0) {
+    return yield* new PlanError.PlanError({ reason: new PlanError.PlanRouteRequired({}), ...context })
+  }
+
   const signer = yield* resolveSigner(ens, plan.chainId, options.account)
-  if (plan.account !== undefined && !isAddressEqual(plan.account, signer.address)) {
+  // A route that acts as another account (`sender`, such as the signer's HCA) prepares plans for that account.
+  const sender = options.via === undefined ? undefined : routeOf(options.via).sender
+  const routedAs = plan.account === undefined || sender === undefined || isAddressEqual(plan.account, signer.address)
+    ? undefined
+    : yield* Effect.flatMap(routeContext(ens, plan.chainId, signer.address), (viaContext) => sender(viaContext, ens))
+  if (
+    plan.account !== undefined && !isAddressEqual(plan.account, signer.address) &&
+    (routedAs === undefined || !isAddressEqual(plan.account, routedAs))
+  ) {
     return yield* new PlanError.PlanError({
       reason: new PlanError.PlanAccountMismatch({ expected: plan.account, actual: signer.address }),
       ...context

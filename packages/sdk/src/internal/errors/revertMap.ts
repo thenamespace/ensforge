@@ -2,10 +2,12 @@ import * as Predicate from "effect/Predicate"
 import { type Address, type Hex, hexToBytes, isAddress, isAddressEqual, isHex } from "viem"
 
 import * as AuthorizationError from "../../AuthorizationError.ts"
+import * as ChainError from "../../ChainError.ts"
 import * as ConfigError from "../../ConfigError.ts"
 import * as DnsError from "../../DnsError.ts"
 import type * as EnsforgeError from "../../EnsforgeError.ts"
 import * as GatewayError from "../../GatewayError.ts"
+import * as HcaError from "../../HcaError.ts"
 import * as InputError from "../../InputError.ts"
 import * as NameError from "../../NameError.ts"
 import * as RegistrationError from "../../RegistrationError.ts"
@@ -19,7 +21,7 @@ import { namesOf } from "../role/table.ts"
  *
  * @internal
  */
-export type ContractKind = "registry" | "resolver" | "wrapper" | "registrar"
+export type ContractKind = "registry" | "resolver" | "wrapper" | "registrar" | "hca"
 
 /**
  * What the translation knows about the reverted call.
@@ -51,6 +53,8 @@ const config = (reason: ConfigError.Reason) => (context: EnsforgeError.Context) 
   new ConfigError.ConfigError({ reason, ...context })
 const dns = (reason: DnsError.Reason) => (context: EnsforgeError.Context) =>
   new DnsError.DnsError({ reason, ...context })
+const hca = (reason: HcaError.Reason) => (context: EnsforgeError.Context) =>
+  new HcaError.HcaError({ reason, ...context })
 const gateway = (reason: GatewayError.Reason) => (context: EnsforgeError.Context) =>
   new GatewayError.GatewayError({ reason, ...context })
 const input = (reason: InputError.Reason) => (context: EnsforgeError.Context) =>
@@ -208,6 +212,53 @@ export const revertMap: { readonly [errorName: string]: Mapper } = {
     ),
   UnauthorizedNamer: notApproved,
   NotApprovedOperator: notApproved,
+  // contracts-v2 #508: the factory's own check of a new HCA now reverts in the VerifiableFactory (D5). Raised by any
+  // proxy deployment; only an HCA deployment knows it is one.
+  InitializationFailed: (args, where) => (context) =>
+    where.contractKind === "hca"
+      ? hca(
+        new HcaError.HcaNotVerified({
+          problems: ["untrusted-implementation"],
+          detail: "the HCA factory could not initialize the account",
+          cause: where.cause
+        })
+      )(context)
+      : new ChainError.ChainError({
+        reason: new ChainError.ContractReverted({ errorName: "InitializationFailed", args, cause: where.cause }),
+        ...context
+      }),
+  // Factories deployed before #508 check the account themselves.
+  UnexpectedHCAImplementation: (_, where) =>
+    hca(
+      new HcaError.HcaNotVerified({
+        problems: ["untrusted-implementation"],
+        detail: "the HCA factory deployed another implementation than asked",
+        cause: where.cause
+      })
+    ),
+  UnexpectedHCAOwner: (_, where) =>
+    hca(new HcaError.HcaNotVerified({ problems: ["owner-mismatch"], cause: where.cause })),
+  HCAOwnerUnavailable: (args, where) => {
+    const address = args[0]
+
+    return hca(
+      new HcaError.HcaNotVerified({
+        address: Predicate.isString(address) && isAddress(address, { strict: false }) ? address : undefined,
+        problems: ["owner-unavailable"],
+        cause: where.cause
+      })
+    )
+  },
+  HCAImplementationNotApproved: (_, where) => (context) =>
+    hca(
+      new HcaError.HcaUnavailable({
+        chainId: context.chainId ?? 0,
+        detail: "the HCA factory no longer deploys the deployment's implementation",
+        cause: where.cause
+      })
+    )(context),
+  CallerNotOwner: (_, where) =>
+    authorization(new AuthorizationError.NotOwner({ detail: "only the HCA's owner may call it", cause: where.cause })),
   HCADeploymentNotTrusted: (_, where) =>
     authorization(
       new AuthorizationError.NotApproved({ detail: "the sender is not an HCA the adapter trusts", cause: where.cause })
@@ -454,6 +505,9 @@ export const requireMap: { readonly [message: string]: Mapper } = {
   "ERC721: approve caller is not token owner or approved for all": notOwner,
   // BaseRegistrar transfers, including wrapping a .eth name by sending its token.
   "ERC721: caller is not token owner or approved": notOwner,
+  // NameWrapper (ERC1155Fuse) transfers by an account that is neither the holder nor its operator, such as
+  // MigrationHelper after the holder revoked its approval.
+  "ERC1155: caller is not owner nor approved": notApproved,
   // ReverseRegistrar.setNameForAddr: the address itself, its operator, a controller, or a contract's Ownable owner.
   "ReverseRegistrar: Caller is not a controller or authorised by address or the address itself": notApproved,
   // viem's local batch gateway answers a failed gateway request without an HTTP status as `Error(shortMessage)` of

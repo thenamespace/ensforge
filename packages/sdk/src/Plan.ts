@@ -228,6 +228,8 @@ export interface Warning {
  *   them.
  * - `SUBNAMES_MIGRATE_SEPARATELY`: an emancipated wrapped subname is not recreated: its holder migrates it.
  * - `SUBNAME_EXPIRY_EXTENDED`: a recreated subname's NameWrapper expiry has passed, so it gets none on ENSv2.
+ * - `HCA_FUNDING`: tokens move from the owner's wallet to the HCA to pay for the write.
+ * - `HCA_WRAPPER_APPROVAL`: the HCA becomes the owner's NameWrapper operator, which lasts after the write.
  *
  * @stability stable
  * @category models
@@ -262,6 +264,8 @@ export type WarningCode =
   | "SUBNAMES_NOT_RECREATED"
   | "SUBNAMES_MIGRATE_SEPARATELY"
   | "SUBNAME_EXPIRY_EXTENDED"
+  | "HCA_FUNDING"
+  | "HCA_WRAPPER_APPROVAL"
 
 /**
  * A cost of sending the plan, beyond the calls' own values.
@@ -287,7 +291,8 @@ export interface Fee {
  * @since 1.3.0
  */
 export interface Deployment {
-  readonly contract: "resolver" | "registry"
+  /** `hca`: the signer's HCA, which `Hca.deploy` and HCA routes deploy. */
+  readonly contract: "resolver" | "registry" | "hca"
   readonly address: Address
 }
 

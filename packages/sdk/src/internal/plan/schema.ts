@@ -67,7 +67,9 @@ const warningCodes = [
   "MANAGER_NOT_PRESERVED",
   "SUBNAMES_NOT_RECREATED",
   "SUBNAMES_MIGRATE_SEPARATELY",
-  "SUBNAME_EXPIRY_EXTENDED"
+  "SUBNAME_EXPIRY_EXTENDED",
+  "HCA_FUNDING",
+  "HCA_WRAPPER_APPROVAL"
 ] as const satisfies ReadonlyArray<Plan.WarningCode>
 
 const Requirement = Schema.Union([
@@ -89,7 +91,9 @@ const PlanSchema = Schema.Struct({
   calls: Schema.Array(Call),
   requirements: Schema.Array(Requirement),
   warnings: Schema.Array(Schema.Struct({ code: Schema.Literals(warningCodes), message: Schema.String })),
-  deploys: Schema.Array(Schema.Struct({ contract: Schema.Literals(["resolver", "registry"]), address: Address })),
+  deploys: Schema.Array(
+    Schema.Struct({ contract: Schema.Literals(["resolver", "registry", "hca"]), address: Address })
+  ),
   fees: Schema.optional(
     Schema.Array(
       Schema.Struct({

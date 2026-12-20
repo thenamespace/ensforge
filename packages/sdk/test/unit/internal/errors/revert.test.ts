@@ -109,6 +109,38 @@ describe("fromRevert", () => {
     assert.deepInclude(foreign.reason, { _tag: "OffchainLookupInvalid", sender: registry })
   })
 
+  it("reads the VerifiableFactory's InitializationFailed as an unverified HCA only during an HCA deploy (D5)", () => {
+    const data = encode("InitializationFailed")
+
+    const deploy = fromRevert({ data }, { contractKind: "hca" }, { operation: "Hca.deploy" })
+    const other = fromRevert({ data }, { contractKind: "resolver" }, { operation: "Resolver.deploy" })
+
+    assert.strictEqual(deploy._tag, "HcaError")
+    assert.deepInclude(deploy.reason, { _tag: "HcaNotVerified", code: "HCA_NOT_VERIFIED" })
+    assert.strictEqual(other._tag, "ChainError")
+    assert.deepInclude(other.reason, { _tag: "ContractReverted", errorName: "InitializationFailed" })
+  })
+
+  it("maps the HCA contracts' refusals to their families", () => {
+    const tags = [
+      encode("HCAImplementationNotApproved", [resolver]),
+      encode("UnexpectedHCAImplementation", [resolver, registry]),
+      encode("HCAOwnerUnavailable", [resolver]),
+      encode("CallerNotOwner")
+    ].map((data) => {
+      const error = fromRevert({ data }, { contractKind: "hca" }, { chainId: 1 })
+
+      return [error._tag, error.reason._tag]
+    })
+
+    assert.deepStrictEqual(tags, [
+      ["HcaError", "HcaUnavailable"],
+      ["HcaError", "HcaNotVerified"],
+      ["HcaError", "HcaNotVerified"],
+      ["AuthorizationError", "NotOwner"]
+    ])
+  })
+
   it("keeps the data of a revert no ENS contract declares", () => {
     const data = "0xdeadbeef01"
 

@@ -84,6 +84,36 @@ export * as GatewayError from "./GatewayError.ts"
  * @stability stable
  * @since 1.3.0
  */
+export * as Hca from "./Hca.ts"
+
+/**
+ * @stability stable
+ * @since 1.3.0
+ */
+export * as HcaError from "./HcaError.ts"
+
+/**
+ * @stability stable
+ * @since 1.3.0
+ */
+export * as HcaExecutor from "./HcaExecutor.ts"
+
+/**
+ * @stability stable
+ * @since 1.3.0
+ */
+export * as HcaGovernance from "./HcaGovernance.ts"
+
+/**
+ * @stability stable
+ * @since 1.3.0
+ */
+export * as HcaSession from "./HcaSession.ts"
+
+/**
+ * @stability stable
+ * @since 1.3.0
+ */
 export * as Indexer from "./Indexer.ts"
 
 /**

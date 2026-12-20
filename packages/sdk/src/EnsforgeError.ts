@@ -18,6 +18,7 @@ import type { ChainError } from "./ChainError.ts"
 import type { ConfigError } from "./ConfigError.ts"
 import type { DnsError } from "./DnsError.ts"
 import type { GatewayError } from "./GatewayError.ts"
+import type { HcaError } from "./HcaError.ts"
 import type { IndexerError } from "./IndexerError.ts"
 import type { InputError } from "./InputError.ts"
 import * as internal from "./internal/errors/ensforgeError.ts"
@@ -60,6 +61,7 @@ export type EnsforgeError =
   | ConfigError
   | DnsError
   | GatewayError
+  | HcaError
   | IndexerError
   | InputError
   | MigrationError
