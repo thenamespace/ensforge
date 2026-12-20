@@ -1,0 +1,166 @@
+# The nightly lanes, too slow for pull requests: the fuzz lane with a random seed and a larger budget, and Stryker over
+# every mutation target (`node scripts/bin.ts mutation`), one job per target. A manual run can pick one target or only
+# dry-run them.
+name: Nightly
+
+on:
+  schedule:
+    - cron: "0 3 * * *"
+  workflow_dispatch:
+    inputs:
+      target:
+        description: One mutation target (empty runs every target)
+        default: ""
+      dry-run:
+        description: Run each target's tests once without mutants
+        type: boolean
+        default: false
+
+permissions: {}
+
+env:
+  # devnet needs anvil 1.10.1 or later, and its cached chain state is keyed on the anvil build.
+  FOUNDRY_VERSION: v1.10.1
+
+concurrency:
+  group: nightly-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  # The devnet state the fuzz lane and the chain tests of the mutation targets start from, under CI's cache key. A
+  # miss builds it here and saves it for the next run.
+  devnet-state:
+    name: Devnet state
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: ${{ env.FOUNDRY_VERSION }}
+      - uses: ./.github/actions/setup
+        with:
+          cache: pnpm
+      - id: cache
+        uses: actions/cache/restore@v6.1.0
+        with:
+          path: .devnet/cache
+          key: >-
+            devnet-state-${{ env.FOUNDRY_VERSION }}-${{ hashFiles('packages/sdk/test/devnet/**',
+            'packages/contracts/src/**', 'pnpm-lock.yaml', 'patches/**') }}
+      - if: steps.cache.outputs.cache-hit != 'true'
+        run: node scripts/bin.ts devnet-state --force
+      - run: node scripts/bin.ts devnet-state --check
+      - if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6.1.0
+        with:
+          path: .devnet/cache
+          key: ${{ steps.cache.outputs.cache-primary-key }}
+
+  fuzz:
+    name: Fuzz
+    needs: devnet-state
+    if: github.event_name == 'schedule' || inputs.target == ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    env:
+      DEVNET_CACHE: frozen
+      # The seed is printed at the start of the run; rerun a failure with `ENSFORGE_FUZZ_SEED=<seed> pnpm test:fuzz`.
+      ENSFORGE_FUZZ_SEED: random
+      ENSFORGE_FUZZ_RUNS: "200"
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: ${{ env.FOUNDRY_VERSION }}
+      - uses: ./.github/actions/setup
+        with:
+          cache: pnpm
+      - uses: actions/cache/restore@v6.1.0
+        with:
+          path: .devnet/cache
+          key: >-
+            devnet-state-${{ env.FOUNDRY_VERSION }}-${{ hashFiles('packages/sdk/test/devnet/**',
+            'packages/contracts/src/**', 'pnpm-lock.yaml', 'patches/**') }}
+          fail-on-cache-miss: true
+      - run: pnpm test:fuzz
+
+  # The matrix of the mutation jobs: every target `mutation --list` prints, or the one a manual run names.
+  targets:
+    name: Mutation targets
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      targets: ${{ steps.list.outputs.targets }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          cache: pnpm
+      - id: list
+        env:
+          TARGET: ${{ inputs.target }}
+        run: |
+          if [ -n "$TARGET" ]; then
+            targets=$(jq -cn --arg target "$TARGET" '[$target]')
+          else
+            targets=$(node scripts/bin.ts mutation --list | cut -f1 | jq -Rsc 'split("\n") | map(select(. != ""))')
+          fi
+          echo "targets=$targets" >> "$GITHUB_OUTPUT"
+
+  mutation:
+    name: Mutation (${{ matrix.target }})
+    needs: [devnet-state, targets]
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    permissions:
+      contents: read
+    env:
+      DEVNET_CACHE: frozen
+    strategy:
+      fail-fast: false
+      matrix:
+        target: ${{ fromJSON(needs.targets.outputs.targets) }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: ${{ env.FOUNDRY_VERSION }}
+      - uses: ./.github/actions/setup
+        with:
+          cache: pnpm
+      - uses: actions/cache/restore@v6.1.0
+        with:
+          path: .devnet/cache
+          key: >-
+            devnet-state-${{ env.FOUNDRY_VERSION }}-${{ hashFiles('packages/sdk/test/devnet/**',
+            'packages/contracts/src/**', 'pnpm-lock.yaml', 'patches/**') }}
+          fail-on-cache-miss: true
+      - env:
+          TARGET: ${{ matrix.target }}
+          DRY_RUN: ${{ inputs.dry-run }}
+        run: |
+          flags=()
+          if [ "$DRY_RUN" = true ]; then flags=(--dry-run); fi
+          node scripts/bin.ts mutation --target "$TARGET" "${flags[@]}"
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: mutation-${{ matrix.target }}
+          path: reports/mutation/${{ matrix.target }}/
+          retention-days: 14
+          if-no-files-found: ignore

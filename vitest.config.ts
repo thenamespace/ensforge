@@ -73,6 +73,12 @@ const declared = [
   "**/*.captured.chain.test.ts"
 ]
 
+// The fuzz lane draws a random seed here, before the workers start, so that every file runs with the one seed printed.
+if (process.env["ENSFORGE_FUZZ"] === "on" && process.env["ENSFORGE_FUZZ_SEED"] === "random") {
+  process.env["ENSFORGE_FUZZ_SEED"] = String(1 + Math.floor(Math.random() * (2 ** 31 - 1)))
+  console.info(`ENSFORGE_FUZZ_SEED=${process.env["ENSFORGE_FUZZ_SEED"]}`)
+}
+
 export default defineConfig({
   test: {
     passWithNoTests: true,
@@ -98,7 +104,12 @@ export default defineConfig({
           include: ["test/chain/**/*.chain.test.tsx"],
           sequence: { ...react.sequence, groupOrder: 6 }
         }
-      })
+      }),
+      // The fuzz lane runs on the Mainnet devnet with a budget from the environment. Only `pnpm test:fuzz` sets
+      // `ENSFORGE_FUZZ`, so `pnpm test` and CI's Unit and Chain jobs never see the project.
+      ...(process.env["ENSFORGE_FUZZ"] === "on"
+        ? [chain("fuzz", "Mainnet", ["test/fuzz/**/*.fuzz.test.ts"], 7, 2)]
+        : [])
     ]
   }
 })

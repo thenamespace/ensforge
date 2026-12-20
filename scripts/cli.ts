@@ -1,5 +1,6 @@
 import * as Command from "effect/cli/Command"
 
+import { apiParity } from "./commands/apiParity.ts"
 import { apiSnapshot } from "./commands/apiSnapshot.ts"
 import { bundleSize } from "./commands/bundleSize.ts"
 import { circular } from "./commands/circular.ts"
@@ -12,16 +13,19 @@ import { devnetCapture } from "./commands/devnetCapture.ts"
 import { devnetState } from "./commands/devnetState.ts"
 import { distTypes } from "./commands/distTypes.ts"
 import { lint } from "./commands/lint.ts"
+import { mutation } from "./commands/mutation.ts"
 import { networkWatch } from "./commands/networkWatch.ts"
 import { openapi } from "./commands/openapi.ts"
 import { packCheck } from "./commands/packCheck.ts"
 import { releaseCommand } from "./commands/release.ts"
 import { testShards } from "./commands/testShards.ts"
+import { typeCost } from "./commands/typeCost.ts"
 
 /** `node scripts/bin.ts <command>`: the repository's tooling, run from the repository root. */
 export const cli = Command.make("scripts").pipe(
   Command.withDescription("Repository tooling for ensforge, run from the repository root"),
   Command.withSubcommands([
+    apiParity,
     apiSnapshot,
     bundleSize,
     circular,
@@ -34,10 +38,12 @@ export const cli = Command.make("scripts").pipe(
     devnetState,
     distTypes,
     lint,
+    mutation,
     networkWatch,
     openapi,
     packCheck,
     releaseCommand,
-    testShards
+    testShards,
+    typeCost
   ])
 )

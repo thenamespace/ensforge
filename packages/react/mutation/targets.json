@@ -1,0 +1,13 @@
+{
+  "react-atoms": {
+    "mutate": [
+      "src/internal/readAtom.ts",
+      "src/internal/freshness.ts",
+      "src/internal/subjects.ts",
+      "src/internal/refresh.ts",
+      "src/internal/writeAtom.ts"
+    ],
+    "tests": ["test/unit/**/*.test.{ts,tsx}", "test/chain/**/*.chain.test.tsx"],
+    "threshold": 80
+  }
+}

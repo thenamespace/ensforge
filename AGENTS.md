@@ -46,8 +46,10 @@ React or an application runtime.
 | `pnpm test:types`         | Type tests (`packages/*/typetest/*.tst.ts`) with tstyche                            |
 | `pnpm test:docs`          | Run the `ts import.meta.vitest` examples in TSDoc                                   |
 | `pnpm test:services`      | Run the services lane: bigname in Docker against the devnet (not in `pnpm check`)   |
+| `pnpm test:fuzz`          | Run the fuzz lane on the devnet: properties, write sequences, viem differential     |
 | `pnpm docs:check`         | Check TSDoc against the documentation rules                                         |
 | `pnpm circular`           | Fail on import cycles between modules                                               |
+| `pnpm api-parity`         | Fail when a module of the sdk exports different names in its Promise and Effect API |
 | `pnpm coverage:ledger`    | Check the case ids tests and fixtures declare against the edge-case catalog         |
 | `pnpm openapi check`      | Check the indexer wire Schemas against the pinned OpenAPI snapshots (`drift`: live) |
 | `pnpm openapi refresh`    | Re-pin the bigname and Goldsky OpenAPI snapshots from their live specs              |
@@ -61,6 +63,8 @@ React or an application runtime.
 | `pnpm pack:check`         | Pack each package and check it with publint and attw                                |
 | `pnpm bundle-size`        | Bundle each package's `bundle/budgets.json` scenarios from its build and check them |
 | `pnpm api-snapshot`       | Write each package's API report, `etc/<name>.api.md`, from its build (`--check`)    |
+| `pnpm type-cost`          | Type-check each `typeperf/` scenario against the build and check it (`--update`)    |
+| `pnpm mutation`           | Run Stryker on `mutation/targets.json` targets (`--target`, `--dry-run`, `--list`)  |
 | `pnpm network-watch`      | Compare the profiles with upstream and the chains, and run canary reads (weekly)    |
 | `pnpm release:build`      | The publish build: `stripInternal` on, clean build, then `check:dist`               |
 | `pnpm changeset`          | Record a change to a published package                                              |
@@ -76,21 +80,22 @@ oldest Node the packages support. `Devnet state` builds `.devnet/cache` (`node s
 the Actions cache. Three `Chain` shards per Node run the chain tests on it with `DEVNET_CACHE=frozen`, split by the
 durations `main` recorded (`node scripts/bin.ts test-shards`). `Required` is the one check the ruleset needs. `.github/workflows/weekly-watch.yml` runs `network-watch` every Monday with the
 `ENSFORGE_MAINNET_RPC_URL` and `ENSFORGE_SEPOLIA_RPC_URL` secrets, and keeps one `network-watch` issue open while it
-finds drift.
+finds drift. `.github/workflows/nightly.yml` runs the fuzz lane with a random seed and one `mutation` job per
+target every night.
 
 ## Validation
 
 Use the narrowest validation that covers the change, then `pnpm check` before pushing:
 
-| Change                         | Validation                                                                    |
-| ------------------------------ | ----------------------------------------------------------------------------- |
-| Source or tests                | `pnpm lint:fix`, `pnpm format`, `pnpm test <file>`, `pnpm typecheck`          |
-| Public API                     | Also `pnpm docs:check`, `pnpm api-snapshot` after a build, and `pnpm codegen` |
-| Type-level behaviour           | `pnpm test:types <file>`, `pnpm typecheck`                                    |
-| TSDoc examples                 | `pnpm test:docs <file>`, `pnpm docs:check`                                    |
-| Exports, `package.json`, build | `pnpm build`, `pnpm check:dist`, `pnpm bundle-size`, `pnpm pack:check`        |
-| Workflows                      | `uvx zizmor --offline --config .github/zizmor.yml .github`, `actionlint`      |
-| Docs only                      | `pnpm format`                                                                 |
+| Change                         | Validation                                                                                   |
+| ------------------------------ | -------------------------------------------------------------------------------------------- |
+| Source or tests                | `pnpm lint:fix`, `pnpm format`, `pnpm test <file>`, `pnpm typecheck`                         |
+| Public API                     | Also `pnpm docs:check`, `pnpm api-parity`, `pnpm api-snapshot` after a build, `pnpm codegen` |
+| Type-level behaviour           | `pnpm test:types <file>`, `pnpm typecheck`, `pnpm type-cost` after a build                   |
+| TSDoc examples                 | `pnpm test:docs <file>`, `pnpm docs:check`                                                   |
+| Exports, `package.json`, build | `pnpm build`, `pnpm check:dist`, `pnpm bundle-size`, `pnpm pack:check`                       |
+| Workflows                      | `uvx zizmor --offline --config .github/zizmor.yml .github`, `actionlint`                     |
+| Docs only                      | `pnpm format`                                                                                |
 
 `pnpm codegen` is needed when a module is added or removed. Review the diff of the API report: it is the public
 API.
@@ -139,6 +144,11 @@ Every repository script is a command of the Effect CLI in `scripts/`: `scripts/c
 - Add a command with its first real use, not before.
 - Size budgets live in a package's `bundle/budgets.json`: `{ "<scenario>": { "source", "bytes" } }`. `bytes` caps
   the gzipped code an app loads up front for `source`. `bundle-size` also prints what loads on demand.
+- Type-cost baselines live in a package's `typeperf/baseline.json`: the type instantiations each `typeperf/*.ts`
+  scenario costs, checked on its own against the build. `type-cost` fails 2% over a baseline; `--update` records a
+  deliberate change in the same commit.
+- `api-parity` reads the sdk's modules with the TypeScript API (`typescript/sync`). Names allowed in one API only
+  are listed with their reasons in `scripts/commands/apiParity.ts`.
 
 ## Dependencies
 
@@ -209,15 +219,16 @@ races, and test file names (`*.test.ts`, fixtures `*.fixture.ts`, helpers `*.tes
   `V1Live` and `Sepolia` for names ending in `.v1.chain.test.ts` and `.sepolia.chain.test.ts`, and `Captured` (committed
   mainnet and Sepolia state, with recorded gateway answers served by MSW) for `.captured.chain.test.ts`. They need anvil
   1.10.1. Run them from the repository root, so the plugin and `devnet state build` share `.devnet/cache`.
-- The services lane (`pnpm test:services`, project `@ensforge/sdk/services` in `vitest.services.ts`) runs
-  `packages/sdk/test/services/**/*.services.test.ts` against bigname in Docker, indexing the `Indexed` devnet
-  (`Mainnet` on chain id 1, the only chain id bigname maps to Ethereum mainnet). It needs Docker and anvil 1.10.1.
-  Each file starts its own stack with `Bigname.layer`. Indexers cannot follow `evm_revert`, so nothing reverts. The
-  first run builds bigname from the pinned source (`bigname/image.ts`, a few minutes on a laptop, up to 30 on CI);
-  later runs reuse the image. Differences from the chain by design go in `differences.ts`, a list that only shrinks.
-  Writes whose pre-sign checks need an indexer (subnames, role holders, resolver census) are tested here, never with
-  a fake indexer; a test that writes waits for bigname with `waitForIndexed` and uses fixtures no other test in its
-  file changes.
+- The services lane (`pnpm test:services`, projects `@ensforge/sdk/services` and `@ensforge/react/services` in
+  `vitest.services.ts`) runs `packages/sdk/test/services/**/*.services.test.ts`, and React's
+  `packages/react/test/services/**/*.services.test.tsx` in jsdom, against bigname in Docker, indexing the `Indexed`
+  devnet (`Mainnet` on chain id 1, the only chain id bigname maps to Ethereum mainnet). It needs Docker and anvil
+  1.10.1. Each file starts its own stack with `Bigname.layer`. Indexers cannot follow
+  `evm_revert`, so nothing reverts. The first run builds bigname from the pinned source (`bigname/image.ts`, a few
+  minutes on a laptop, up to 30 on CI); later runs reuse the image. Differences from the chain by design go in
+  `differences.ts`, a list that only shrinks. Writes whose pre-sign checks need an indexer (subnames, role holders,
+  resolver census) are tested here, never with a fake indexer; a test that writes waits for bigname with
+  `waitForIndexed` and uses fixtures no other test in its file changes.
 - A test that covers a catalog case declares it in its options, `{ meta: { cases: ["O08"] } }`, as a literal.
   `pnpm coverage:ledger` fails on unknown ids and on n/a cases that are tagged or seeded.
 - Chain tests read seeded name states from the fixtures (`packages/sdk/test/devnet/fixtures/`), selected with
