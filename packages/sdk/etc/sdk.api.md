@@ -495,8 +495,9 @@ export {};
  *
  * **Details**
  *
- * The helpers that can fail come as pairs: `x` returns a `Result`, `xUnsafe` throws its `InputError`. Both APIs
- * export the same values.
+ * The helpers that can fail come as pairs: `x` returns a `Result`, `xUnsafe` throws its `InputError`.
+ * `encodeAddress` and `decodeAddress` load a non-EVM coin's codec on first use, so they return a `Promise` here and an
+ * `Effect` in the Effect API.
  *
  * @stability stable
  * @since 1.3.0
@@ -670,107 +671,49 @@ export declare const toSymbol: (coinType: CoinType) => string | null;
  * **Details**
  *
  * EVM addresses are their 20 bytes for every EVM coin; a mixed-case EVM address must carry a valid EIP-55 checksum.
- * Other coins use their own encoding. Fails with `InputError` (`InvalidAddress`) for an address the coin rejects, and
- * (`InvalidCoinType`) for a coin without a codec.
- *
- * **Gotchas**
- *
- * - Loads every coin's codec. Record reads and writes load only the codecs they need, so prefer them when the size
- *   of the bundle matters.
+ * Other coins use their own encoding, and load only their own codec. Rejects with `InputError` (`InvalidAddress`) for
+ * an address the coin rejects, and (`InvalidCoinType`) for a coin without a codec.
  *
  * **Example** (Encoding addresses)
  *
  * ```ts import.meta.vitest
  * import { CoinType } from "@ensforge/sdk"
- * import { Result } from "effect"
  *
  * const vitalik = "0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045"
  *
- * Result.getOrThrow(CoinType.encodeAddress(60n, vitalik)) // => "0xd8da6bf26964af9d7eed9e03e53415d37aa96045"
- * Result.isFailure(CoinType.encodeAddress(60n, "0xd8DA6BF26964aF9D7eEd9e03E53415D37aA96045")) // => true
+ * await CoinType.encodeAddress(60n, vitalik) // => "0xd8da6bf26964af9d7eed9e03e53415d37aa96045"
+ * await CoinType.encodeAddress(0n, "1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa") // => "0x76a91462e907b15cbf27d5425399ebf6f0fb50ebb88f1888ac"
  * ```
  *
- * @see encodeAddressUnsafe
  * @stability stable
  * @category encoding
  * @since 1.3.0
  */
-export declare const encodeAddress: (coinType: CoinType, address: string) => Result.Result<Hex, InputError.InputError>;
-/**
- * An address as the bytes an address record stores, throwing when the coin rejects it.
- *
- * **Gotchas**
- *
- * - Throws `InputError` (`InvalidAddress`) for an address the coin rejects, and (`InvalidCoinType`) for a coin
- *   without a codec.
- *
- * **Example** (Bitcoin)
- *
- * ```ts import.meta.vitest
- * import { CoinType } from "@ensforge/sdk"
- *
- * const genesis = "1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa"
- *
- * CoinType.encodeAddressUnsafe(0n, genesis) // => "0x76a91462e907b15cbf27d5425399ebf6f0fb50ebb88f1888ac"
- * ```
- *
- * @see encodeAddress
- * @stability stable
- * @category encoding
- * @since 1.3.0
- */
-export declare const encodeAddressUnsafe: (coinType: CoinType, address: string) => Hex;
+export declare const encodeAddress: (coinType: CoinType, address: string) => Promise<Hex>;
 /**
  * The address an address record's bytes encode.
  *
  * **Details**
  *
- * Succeeds with `null` for an empty record and for the EVM zero address, which ENSv1 resolvers store to delete an
- * address. EVM addresses come back checksummed. Fails with `InputError` (`InvalidAddress`) for bytes the coin cannot
- * decode, and (`InvalidCoinType`) for a coin without a codec.
+ * Resolves to `null` for an empty record and for the EVM zero address, which ENSv1 resolvers store to delete an
+ * address. EVM addresses come back checksummed. Other coins load only their own codec. Rejects with `InputError`
+ * (`InvalidAddress`) for bytes the coin cannot decode, and (`InvalidCoinType`) for a coin without a codec.
  *
  * **Example** (Decoding addresses)
  *
  * ```ts import.meta.vitest
  * import { CoinType } from "@ensforge/sdk"
- * import { Result } from "effect"
  *
- * const bytes = "0xd8da6bf26964af9d7eed9e03e53415d37aa96045"
- *
- * Result.getOrThrow(CoinType.decodeAddress(60n, bytes)) // => "0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045"
- * Result.getOrThrow(CoinType.decodeAddress(60n, "0x")) // => null
+ * await CoinType.decodeAddress(60n, "0xd8da6bf26964af9d7eed9e03e53415d37aa96045") // => "0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045"
+ * await CoinType.decodeAddress(0n, "0x76a91462e907b15cbf27d5425399ebf6f0fb50ebb88f1888ac") // => "1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa"
+ * await CoinType.decodeAddress(60n, "0x") // => null
  * ```
  *
- * @see decodeAddressUnsafe
  * @stability stable
  * @category decoding
  * @since 1.3.0
  */
-export declare const decodeAddress: (coinType: CoinType, data: Hex) => Result.Result<string | null, InputError.InputError>;
-/**
- * The address an address record's bytes encode, throwing when the coin cannot decode them.
- *
- * **Gotchas**
- *
- * - Throws `InputError` (`InvalidAddress`) for bytes the coin cannot decode, and (`InvalidCoinType`) for a coin
- *   without a codec.
- *
- * **Example** (Bitcoin)
- *
- * ```ts import.meta.vitest
- * import { CoinType } from "@ensforge/sdk"
- *
- * const script = "0x76a91462e907b15cbf27d5425399ebf6f0fb50ebb88f1888ac"
- *
- * CoinType.decodeAddressUnsafe(0n, script) // => "1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa"
- * ```
- *
- * @see decodeAddress
- * @stability stable
- * @category decoding
- * @since 1.3.0
- */
-export declare const decodeAddressUnsafe: (coinType: CoinType, data: Hex) => string | null;
+export declare const decodeAddress: (coinType: CoinType, data: Hex) => Promise<string | null>;
 ```
 
 ## ConfigError.d.ts
@@ -6911,12 +6854,15 @@ export interface Warning {
  * - `PRIMARY_NAME_ROUTED_TO_SIGNER`: a route cannot set this primary name, so the signer sends that step.
  * - `RESOLVER_ROLES_PARTIAL`: the account holds only some of the resolver's roles.
  * - `RESOLVER_SHARING_UNCHECKED`: ensforge could not check whether other names share the resolver.
+ * - `NAME_NORMALIZED`: normalization changed a name, and the plan writes the normalized one.
+ * - `COMMITMENT_RECOMMITTED`: a registration's earlier commitment expired, so the plan commits again.
+ * - `NAME_ALREADY_RENEWED`: a name already expires at or after the renewal's `until`, so it is not renewed.
  *
  * @stability stable
  * @category models
  * @since 1.3.0
  */
-export type WarningCode = "RECORDS_MAY_REMAIN" | "DEFAULT_PRIMARY_NAME_ETHEREUM_ONLY" | "PRIMARY_NAME_ROUTED_TO_SIGNER" | "RESOLVER_ROLES_PARTIAL" | "RESOLVER_SHARING_UNCHECKED";
+export type WarningCode = "RECORDS_MAY_REMAIN" | "DEFAULT_PRIMARY_NAME_ETHEREUM_ONLY" | "PRIMARY_NAME_ROUTED_TO_SIGNER" | "RESOLVER_ROLES_PARTIAL" | "RESOLVER_SHARING_UNCHECKED" | "NAME_NORMALIZED" | "COMMITMENT_RECOMMITTED" | "NAME_ALREADY_RENEWED";
 /**
  * A cost of sending the plan, beyond the calls' own values.
  *
@@ -8318,6 +8264,707 @@ export declare namespace set {
 export {};
 ```
 
+## Registration.d.ts
+
+```ts
+import * as Result from "effect/Result";
+import type { Address, Hex } from "viem";
+import type * as AuthorizationError from "./AuthorizationError.ts";
+import type * as Ensforge from "./Ensforge.ts";
+import type * as InputError from "./InputError.ts";
+import type * as NameError from "./NameError.ts";
+import type * as Records from "./Records.ts";
+import type * as RegistrationError from "./RegistrationError.ts";
+import type * as ResolverError from "./ResolverError.ts";
+import type * as Write from "./Write.ts";
+/**
+ * An ERC-20 to pay with: `"usdc"` or `"dai"` as the deployment lists them, or the address of any token the
+ * registrar's price oracle accepts. The ENSv2 registrar takes no ETH.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type PaymentToken = "usdc" | "dai" | Address;
+/**
+ * An ERC-20's metadata. Amounts are in its smallest unit.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export interface TokenInfo {
+    readonly address: Address;
+    readonly symbol: string;
+    readonly decimals: number;
+}
+/**
+ * The contract that renews a name: ENSv2's `ETHRegistrar`, or `ETHRenewerV1` for a name still on ENSv1.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type RenewalRoute = "v2-registrar" | "v1-renewer";
+/**
+ * The price of registering a name: its base rent and the premium of a recently released name.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export interface Price {
+    readonly base: bigint;
+    readonly premium: bigint;
+    readonly total: bigint;
+    readonly token: TokenInfo;
+}
+/**
+ * The price of renewing names, name by name.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export interface RenewalPrice {
+    readonly total: bigint;
+    readonly token: TokenInfo;
+    readonly items: ReadonlyArray<{
+        readonly name: string;
+        readonly route: RenewalRoute;
+        readonly amount: bigint;
+        /** The name's expiry before the renewal. */
+        readonly expiry: bigint;
+        /** Seconds the renewal adds; `0n` for a name that already reaches `until`. */
+        readonly duration: bigint;
+    }>;
+}
+/**
+ * The registrar's parameters, in seconds, and the payment tokens its oracle accepts.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export interface Parameters {
+    readonly registrar: Address;
+    readonly renewer: Address;
+    readonly priceOracle: Address;
+    readonly minCommitmentAge: bigint;
+    readonly maxCommitmentAge: bigint;
+    readonly minDuration: bigint;
+    readonly gracePeriod: bigint;
+    /** The deployment's listed tokens the oracle accepts now. */
+    readonly paymentTokens: ReadonlyArray<TokenInfo>;
+}
+/**
+ * Where a commitment is: `pending` until its minimum age, `ready` to register, `expired` after its maximum age, or
+ * `unknown`, never made or already used. Times are block timestamps.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export interface CommitmentStatus {
+    readonly status: "pending" | "ready" | "expired" | "unknown";
+    readonly committedAt: bigint | null;
+    readonly readyAt: bigint | null;
+    readonly expiresAt: bigint | null;
+}
+/**
+ * Options of `Registration.register` and `Registration.commit`.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export interface RegisterOptions {
+    /** `.eth` second-level names, such as `"alice.eth"`. They are normalized first. */
+    readonly names: string | ReadonlyArray<string>;
+    /** Seconds, such as `Registration.years(1)`. */
+    readonly duration: bigint;
+    /** The names' owner. The signer by default. */
+    readonly owner?: Address | undefined;
+    /**
+     * `"owned"`: the sender's shared PermissionedResolver, the one the ENS app uses for the wallet. `"new"`: a new
+     * PermissionedResolver per name. An address: that resolver. `null`: none. The shared one by default when the
+     * signer owns the names, a new one otherwise.
+     */
+    readonly resolver?: "owned" | "new" | Address | null | undefined;
+    /** Records each name gets. A resolver ensforge deploys gets the owner's ETH address unless `addresses` sets one. */
+    readonly records?: Omit<Records.Changes, "pubkey"> | undefined;
+    /** Makes the one name the signer's primary name. */
+    readonly primaryName?: boolean | undefined;
+    /** USDC by default. */
+    readonly paymentToken?: PaymentToken | undefined;
+    /** A registry for the names' subnames. */
+    readonly subregistry?: Address | undefined;
+    /** 1 to 32 bytes of hex, left padded: an address is the ENS app's tag for it. */
+    readonly referrer?: Hex | undefined;
+    /** The commitment secret: random by default, and returned in the write's value. Pass it to reveal later. */
+    readonly secret?: Hex | undefined;
+}
+/**
+ * Types of `Registration.isAvailable`.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+export declare namespace isAvailable {
+    /**
+     * What `Registration.isAvailable` reads.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    type Parameters = Ensforge.Ensforge.BlockOptions & {
+        readonly name: string;
+    };
+}
+/**
+ * Aborts a Promise read: it rejects with `signal.reason` and stops its requests.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export interface SignalOption {
+    readonly signal?: AbortSignal | undefined;
+}
+/**
+ * Whether a `.eth` name can be registered now.
+ *
+ * **Details**
+ *
+ * A name in its grace period, or still reserved for an ENSv1 name, is not available.
+ *
+ * **Example** (Checking a name)
+ *
+ * ```ts
+ * import { Ensforge, Registration } from "@ensforge/sdk"
+ * import { mainnet } from "viem/chains"
+ *
+ * const ens = Ensforge.make({ chain: mainnet })
+ * const available = await Registration.isAvailable(ens, { name: "alice.eth" })
+ * ```
+ *
+ * @stability stable
+ * @category reading
+ * @since 1.3.0
+ */
+export declare const isAvailable: (ens: Ensforge.Ensforge, options: isAvailable.Parameters & SignalOption) => Promise<boolean>;
+/**
+ * Types of `Registration.getPrice`.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+export declare namespace getPrice {
+    /**
+     * What `Registration.getPrice` prices.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    type Parameters = Ensforge.Ensforge.BlockOptions & {
+        readonly name: string;
+        /** Seconds. */
+        readonly duration: bigint;
+        /** USDC by default. */
+        readonly paymentToken?: PaymentToken | undefined;
+        /** A future block timestamp to price the premium at, as it decays. */
+        readonly at?: bigint | undefined;
+    };
+}
+/**
+ * The price of registering a `.eth` name for `duration`, in the payment token.
+ *
+ * **Details**
+ *
+ * - Now, it is the registrar's own `getRegisterPrice`, the price `register` charges in the next block.
+ * - At a past block, it asks the oracle the registrar used then: the oracle's owner can replace it.
+ * - With `at`, it prices the premium of a released name as it will be at that time.
+ * - Fails with `RegistrationError` (`DurationTooShort`) below the registrar's minimum, and with
+ *   `PaymentTokenUnsupported` for a token the oracle refuses.
+ *
+ * **Example** (A year in DAI)
+ *
+ * ```ts
+ * import { Ensforge, Registration } from "@ensforge/sdk"
+ * import { mainnet } from "viem/chains"
+ *
+ * const ens = Ensforge.make({ chain: mainnet })
+ * const price = await Registration.getPrice(ens, {
+ *   name: "alice.eth",
+ *   duration: Registration.years(1),
+ *   paymentToken: "dai"
+ * })
+ * ```
+ *
+ * @stability stable
+ * @category reading
+ * @since 1.3.0
+ */
+export declare const getPrice: (ens: Ensforge.Ensforge, options: getPrice.Parameters & SignalOption) => Promise<Price>;
+/**
+ * How long a renewal lasts: one duration for every name, or each name up to one expiry.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type RenewalLength = {
+    /** Seconds added to each name's expiry. */
+    readonly duration: bigint;
+    readonly until?: undefined;
+} | {
+    /** The block timestamp every name should expire at, at least. Names already there are not renewed. */
+    readonly until: bigint;
+    readonly duration?: undefined;
+};
+/**
+ * Types of `Registration.getRenewalPrice`.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+export declare namespace getRenewalPrice {
+    /**
+     * What `Registration.getRenewalPrice` prices.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    type Parameters = Ensforge.Ensforge.BlockOptions & RenewalLength & {
+        readonly names: string | ReadonlyArray<string>;
+        /** USDC by default. */
+        readonly paymentToken?: PaymentToken | undefined;
+    };
+}
+/**
+ * The price of renewing names, with each name's route and expiry.
+ *
+ * **Details**
+ *
+ * - A name on ENSv2 renews through the ETHRegistrar, a name still on ENSv1 through ETHRenewerV1.
+ * - It does not apply `renew`'s checks: a duration that would leave a name in grace expired is priced all the same.
+ * - Fails with `NameError` (`NameNotRenewable`) for a name neither registered nor in grace.
+ *
+ * **Example** (Renewing two names to one date)
+ *
+ * ```ts
+ * import { Ensforge, Registration } from "@ensforge/sdk"
+ * import { mainnet } from "viem/chains"
+ *
+ * const ens = Ensforge.make({ chain: mainnet })
+ * const price = await Registration.getRenewalPrice(ens, { names: ["alice.eth", "bob.eth"], until: 1_830_000_000n })
+ * ```
+ *
+ * @stability stable
+ * @category reading
+ * @since 1.3.0
+ */
+export declare const getRenewalPrice: (ens: Ensforge.Ensforge, options: getRenewalPrice.Parameters & SignalOption) => Promise<RenewalPrice>;
+/**
+ * Types of `Registration.getParameters`.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+export declare namespace getParameters {
+    /**
+     * What `Registration.getParameters` reads.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    type Parameters = Ensforge.Ensforge.BlockOptions;
+}
+/**
+ * The registrar's contracts, commitment ages, minimum duration, grace period and accepted payment tokens.
+ *
+ * **Example** (Showing the minimum duration)
+ *
+ * ```ts
+ * import { Ensforge, Registration } from "@ensforge/sdk"
+ * import { mainnet } from "viem/chains"
+ *
+ * const ens = Ensforge.make({ chain: mainnet })
+ * const { minDuration, paymentTokens } = await Registration.getParameters(ens)
+ * ```
+ *
+ * @stability stable
+ * @category reading
+ * @since 1.3.0
+ */
+export declare const getParameters: (ens: Ensforge.Ensforge, options?: getParameters.Parameters & SignalOption) => Promise<Parameters>;
+/**
+ * Types of `Registration.getCommitmentStatus`.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+export declare namespace getCommitmentStatus {
+    /**
+     * What `Registration.getCommitmentStatus` reads.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    type Parameters = Ensforge.Ensforge.BlockOptions & {
+        readonly commitment: Hex;
+    };
+}
+/**
+ * Where a commitment is, with the times it becomes ready and expires.
+ *
+ * **Example** (Waiting for a commitment)
+ *
+ * ```ts
+ * import { Ensforge, Registration } from "@ensforge/sdk"
+ * import { mainnet } from "viem/chains"
+ *
+ * const ens = Ensforge.make({ chain: mainnet })
+ * const { status, readyAt } = await Registration.getCommitmentStatus(ens, { commitment })
+ * ```
+ *
+ * @stability stable
+ * @category reading
+ * @since 1.3.0
+ */
+export declare const getCommitmentStatus: (ens: Ensforge.Ensforge, options: getCommitmentStatus.Parameters & SignalOption) => Promise<CommitmentStatus>;
+/**
+ * Types of `Registration.commit`.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+export declare namespace commit {
+    /**
+     * What `Registration.commit` returns once sent.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    interface Output {
+        /** The secret the commitments hide; `Registration.register` needs it with the same options. */
+        readonly secret: Hex;
+        readonly commitments: ReadonlyArray<Hex>;
+        /** The block timestamp after which the names can be registered. */
+        readonly readyAt: bigint;
+    }
+    /**
+     * What planning `Registration.commit` fails with.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    type ErrorType = InputError.InputError | NameError.NameError | RegistrationError.RegistrationError | ResolverError.ResolverError;
+}
+/**
+ * Commits to registering names, without registering them: reveal later with `Registration.register`, the same
+ * options and the returned `secret`.
+ *
+ * **Details**
+ *
+ * - Making the write reads nothing and never fails. Every check runs when it is prepared, simulated or sent.
+ * - It checks what `register` would: availability, the duration, the resolver and the payment token.
+ * - The commitment includes the resolver: the default shared resolver changes it, so reveal with the same `resolver`
+ *   and the same signer.
+ * - Fails with `RegistrationError` (`CommitmentExists`, with `readyAt`) when every name already has an unexpired
+ *   commitment. An expired one is made again, with `COMMITMENT_RECOMMITTED`.
+ *
+ * **Example** (Commit now, register later)
+ *
+ * ```ts
+ * import { Ensforge, Registration, Write } from "@ensforge/sdk"
+ * import { mainnet } from "viem/chains"
+ *
+ * const ens = Ensforge.make({ chain: mainnet, wallet: walletClient })
+ * const options = { names: "alice.eth", duration: Registration.years(1) }
+ * const { value } = await Write.send(ens, Registration.commit(options))
+ * // Once the chain reaches `value.readyAt`, possibly in another session:
+ * await Write.send(ens, Registration.register({ ...options, secret: value.secret }))
+ * ```
+ *
+ * @stability stable
+ * @category constructors
+ * @since 1.3.0
+ */
+export declare const commit: (options: RegisterOptions) => Write.Write<commit.Output, commit.ErrorType>;
+/**
+ * Types of `Registration.register`.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+export declare namespace register {
+    /**
+     * What `Registration.register` returns once sent.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    interface Output {
+        readonly secret: Hex;
+        readonly commitments: ReadonlyArray<Hex>;
+        /** The registered names, with the token ids and expiries the registry holds after the receipt. */
+        readonly names: ReadonlyArray<{
+            readonly name: string;
+            readonly tokenId: bigint;
+            readonly expiry: bigint;
+        }>;
+        /** What the registrar charged, in the payment token. */
+        readonly paid: bigint;
+    }
+    /**
+     * What planning `Registration.register` fails with.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    type ErrorType = InputError.InputError | NameError.NameError | RegistrationError.RegistrationError | ResolverError.ResolverError | AuthorizationError.AuthorizationError;
+}
+/**
+ * Registers `.eth` names: commits, waits for the commitment's minimum age, then registers them, with records and a
+ * primary name.
+ *
+ * **Details**
+ *
+ * - Making the write reads nothing and never fails. Every check runs when it is prepared, simulated or sent, so a
+ *   registration that cannot succeed fails before the wallet pays.
+ * - The plan waits `MIN_COMMITMENT_AGE + 1` seconds of chain time between the commit and the reveal: a registration
+ *   takes a minute or more.
+ * - A commitment made before with the same options and `secret` is reused: one that is not ready yet is waited for,
+ *   an expired one is made again.
+ * - The approval goes with the commit, so a batching wallet asks once before the wait. A new approval is the price
+ *   plus 2%, as the premium and the oracle can move it; an allowance that covers the price is reused.
+ * - When the signer owns the names, they get its shared resolver, which is deployed once and reused, with their
+ *   records in the reveal. Otherwise each name gets a new resolver, with its records written while it deploys.
+ * - Through `via`, everything after the wait is one execution: the approval, the registrations, records, the primary
+ *   name, and the approval reset to 0.
+ * - The value's `names` and `paid` come from the receipts, so the send waits for them even with `confirmations: 0`.
+ *
+ * **Gotchas**
+ *
+ * - The commitment includes the resolver. The default shared resolver makes it differ from a commitment made with
+ *   `resolver: "new"`, or by ensforge 1.1.
+ * - Keep the returned `secret`, or the prepared `Plan`, to reveal after an interruption: preparing the write again
+ *   draws a new secret.
+ *
+ * **Example** (Registering a name)
+ *
+ * ```ts import.meta.vitest
+ * import { Registration } from "@ensforge/sdk"
+ *
+ * const write = Registration.register({
+ *   names: "alice.eth",
+ *   duration: Registration.years(1),
+ *   records: { texts: { url: "https://alice.dev" } },
+ *   primaryName: true
+ * })
+ *
+ * write.operation // => "Registration.register"
+ * ```
+ *
+ * @stability stable
+ * @category constructors
+ * @since 1.3.0
+ */
+export declare const register: (options: RegisterOptions) => Write.Write<register.Output, register.ErrorType>;
+/**
+ * Types of `Registration.renew`.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+export declare namespace renew {
+    /**
+     * What `Registration.renew` renews.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    type Options = RenewalLength & {
+        readonly names: string | ReadonlyArray<string>;
+        /** USDC by default. */
+        readonly paymentToken?: PaymentToken | undefined;
+        /** 1 to 32 bytes of hex, left padded. */
+        readonly referrer?: Hex | undefined;
+    };
+    /**
+     * What `Registration.renew` returns once sent.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    interface Output {
+        /** The renewed names with their new expiries. */
+        readonly names: ReadonlyArray<{
+            readonly name: string;
+            readonly expiry: bigint;
+        }>;
+        readonly paid: bigint;
+    }
+    /**
+     * What planning `Registration.renew` fails with.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    type ErrorType = InputError.InputError | NameError.NameError | RegistrationError.RegistrationError;
+}
+/**
+ * Renews `.eth` names, for anyone who pays, on ENSv2 or through ETHRenewerV1 for names still on ENSv1.
+ *
+ * **Details**
+ *
+ * - `until` renews each name up to one expiry. A name already there is left out with `NAME_ALREADY_RENEWED`, so a
+ *   retry never pays twice. When every name is, it fails with `NameError` (`NameAlreadyRenewed`).
+ * - A name in grace renews from its old expiry. A renewal that would leave it expired, or expiring within a day,
+ *   fails with `RegistrationError` (`DurationTooShort`).
+ * - Approvals are exact, one per renewing contract: a renewal's price does not drift.
+ * - Each call of at most 25 names is its own step, so a resumed plan does not renew a mined call's names again.
+ *
+ * **Example** (Renewing to a date)
+ *
+ * ```ts import.meta.vitest
+ * import { Registration } from "@ensforge/sdk"
+ *
+ * const write = Registration.renew({ names: ["alice.eth", "bob.eth"], until: 1_830_000_000n })
+ *
+ * write.operation // => "Registration.renew"
+ * ```
+ *
+ * @stability stable
+ * @category constructors
+ * @since 1.3.0
+ */
+export declare const renew: (options: renew.Options) => Write.Write<renew.Output, renew.ErrorType>;
+/**
+ * `n` days, in seconds.
+ *
+ * **Example** (28 days)
+ *
+ * ```ts import.meta.vitest
+ * import { Registration } from "@ensforge/sdk"
+ *
+ * Registration.days(28) // => 2419200n
+ * ```
+ *
+ * @stability stable
+ * @category constructors
+ * @since 1.3.0
+ */
+export declare const days: (n: number | bigint) => bigint;
+/**
+ * `n` years of 365 days, in seconds, as the registrar counts them.
+ *
+ * **Example** (A year)
+ *
+ * ```ts import.meta.vitest
+ * import { Registration } from "@ensforge/sdk"
+ *
+ * Registration.years(1) // => 31536000n
+ * ```
+ *
+ * @stability stable
+ * @category constructors
+ * @since 1.3.0
+ */
+export declare const years: (n: number | bigint) => bigint;
+/**
+ * Types of `Registration.makeCommitment`.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+export declare namespace makeCommitment {
+    /**
+     * What a commitment commits to.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    interface Input {
+        readonly name: string;
+        readonly owner: Address;
+        readonly secret: Hex;
+        /** `null` for no resolver. */
+        readonly resolver: Address | null;
+        readonly duration: bigint;
+        readonly subregistry?: Address | undefined;
+        readonly referrer?: Hex | undefined;
+    }
+}
+/**
+ * The commitment ETHRegistrar stores for a registration, for integrators who commit from elsewhere.
+ *
+ * **Details**
+ *
+ * It checks its input as a registration does: a `.eth` second-level name, addresses, a 32-byte secret, a duration
+ * of at most 100 years, and a referrer of 1 to 32 bytes. A failure is an `InputError`.
+ *
+ * **Example** (A commitment)
+ *
+ * ```ts import.meta.vitest
+ * import { Registration } from "@ensforge/sdk"
+ * import * as Effect from "effect/Effect"
+import * as Result from "effect/Result"
+ *
+ * const commitment = Registration.makeCommitment({
+ *   name: "alice.eth",
+ *   owner: "0x0000000000000000000000000000000000000001",
+ *   secret: "0x0000000000000000000000000000000000000000000000000000000000000002",
+ *   resolver: null,
+ *   duration: Registration.years(1)
+ * })
+ *
+ * Result.isSuccess(commitment) // => true
+ * ```
+ *
+ * @stability stable
+ * @category constructors
+ * @since 1.3.0
+ */
+export declare const makeCommitment: (input: makeCommitment.Input) => Result.Result<Hex, InputError.InputError>;
+/**
+ * `Registration.makeCommitment`, throwing its `InputError`.
+ *
+ * **Example** (A fixed commitment)
+ *
+ * ```ts import.meta.vitest
+ * import { Registration } from "@ensforge/sdk"
+ *
+ * Registration.makeCommitmentUnsafe({
+ *   name: "alice.eth",
+ *   owner: "0x0000000000000000000000000000000000000001",
+ *   secret: "0x0000000000000000000000000000000000000000000000000000000000000002",
+ *   resolver: null,
+ *   duration: Registration.years(1)
+ * }) // => "0x3b3f207513d8ded6b71b6f7e8fb9c01f8c04e995e2dabe32de8aab3279c791f6"
+ * ```
+ *
+ * @stability stable
+ * @category constructors
+ * @since 1.3.0
+ */
+export declare const makeCommitmentUnsafe: (input: makeCommitment.Input) => Hex;
+```
+
 ## RegistrationError.d.ts
 
 ```ts
@@ -8387,6 +9034,8 @@ declare const CommitmentExists_base: new <A extends Record<string, any> = {}>(ar
  */
 export declare class CommitmentExists extends CommitmentExists_base<EnsforgeError.ReasonFields & {
     readonly commitment?: Hex | undefined;
+    /** When the commitment can be revealed, when known: a UI can show when to register. */
+    readonly readyAt?: bigint | undefined;
 }> {
     readonly code = "COMMITMENT_EXISTS";
     readonly isRetryable: boolean;
@@ -9985,7 +10634,10 @@ export declare namespace Write {
      * @since 1.3.0
      */
     interface Result<A> {
-        /** The write's own value, such as a deployed resolver's address. */
+        /**
+         * The write's own value, such as a deployed resolver's address. Some writes read it from their receipts, such as
+         * the names `Registration.register` registered.
+         */
         readonly value: A;
         readonly plan: Plan.Plan;
         /** The last transaction's hash. */
@@ -10175,7 +10827,9 @@ export declare namespace send {
          */
         readonly simulate?: boolean | undefined;
         /**
-         * Confirmations to wait for on the last transaction. `0` resolves once every transaction is submitted.
+         * Confirmations to wait for on the last transaction. `0` resolves once every transaction is submitted, except for
+         * a write whose value is read from its receipts, such as `Registration.register`'s token ids: it still waits for
+         * each receipt.
          *
          * @default 1
          */
@@ -10423,11 +11077,12 @@ export * from "../ChainError.ts";
 ```ts
 /**
  * Coin types (SLIP-44, ENSIP-9, ENSIP-11): the numbers address records are keyed by, and the address encodings of
- * each coin. The same values as the Promise API.
+ * each coin. The same values as the Promise API, except that `encodeAddress` and `decodeAddress` are effects.
  *
  * @stability stable
  * @since 1.3.0
  */
+import type * as Effect from "effect/Effect";
 import type * as Result from "effect/Result";
 import type { Hex } from "viem";
 import * as Root from "../CoinType.ts";
@@ -10505,37 +11160,32 @@ export declare const toChainId: (coinType: CoinType) => number | null;
  */
 export declare const toSymbol: (coinType: CoinType) => string | null;
 /**
- * An address as the bytes an address record stores (ENSIP-9).
+ * An address as the bytes an address record stores (ENSIP-9), loading a non-EVM coin's codec on first use; see
+ * `CoinType.encodeAddress` in the Promise API.
+ *
+ * **Example** (Bitcoin)
+ *
+ * ```ts import.meta.vitest
+ * import { CoinType } from "@ensforge/sdk/effect"
+ * import { Effect } from "effect"
+ *
+ * await Effect.runPromise(CoinType.encodeAddress(0n, "1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa")) // => "0x76a91462e907b15cbf27d5425399ebf6f0fb50ebb88f1888ac"
+ * ```
  *
  * @stability stable
  * @category encoding
  * @since 1.3.0
  */
-export declare const encodeAddress: (coinType: CoinType, address: string) => Result.Result<Hex, InputError.InputError>;
+export declare const encodeAddress: (coinType: CoinType, address: string) => Effect.Effect<Hex, InputError.InputError>;
 /**
- * An address as the bytes an address record stores, throwing when the coin rejects it.
- *
- * @stability stable
- * @category encoding
- * @since 1.3.0
- */
-export declare const encodeAddressUnsafe: (coinType: CoinType, address: string) => Hex;
-/**
- * The address an address record's bytes encode; `null` for an empty record or the EVM zero address.
+ * The address an address record's bytes encode, loading a non-EVM coin's codec on first use; `null` for an empty
+ * record or the EVM zero address. See `CoinType.decodeAddress` in the Promise API.
  *
  * @stability stable
  * @category decoding
  * @since 1.3.0
  */
-export declare const decodeAddress: (coinType: CoinType, data: Hex) => Result.Result<string | null, InputError.InputError>;
-/**
- * The address an address record's bytes encode, throwing when the coin cannot decode them.
- *
- * @stability stable
- * @category decoding
- * @since 1.3.0
- */
-export declare const decodeAddressUnsafe: (coinType: CoinType, data: Hex) => string | null;
+export declare const decodeAddress: (coinType: CoinType, data: Hex) => Effect.Effect<string | null, InputError.InputError>;
 ```
 
 ## effect/ConfigError.d.ts
@@ -11996,6 +12646,260 @@ export declare const getAvatar: {
 };
 ```
 
+## effect/Registration.d.ts
+
+```ts
+/**
+ * `.eth` registration and renewal: availability, prices and the registrar's parameters, and the writes that commit,
+ * register and renew names.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+import * as Effect from "effect/Effect";
+import type * as EnsforgeError from "../EnsforgeError.ts";
+import * as Root from "../Registration.ts";
+import { Ensforge } from "./Ensforge.ts";
+/**
+ * An ERC-20 to pay with; see `Registration.PaymentToken` in the Promise API.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type PaymentToken = Root.PaymentToken;
+/**
+ * An ERC-20's metadata.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type TokenInfo = Root.TokenInfo;
+/**
+ * The contract that renews a name.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type RenewalRoute = Root.RenewalRoute;
+/**
+ * The price of registering a name.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type Price = Root.Price;
+/**
+ * The price of renewing names, name by name.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type RenewalPrice = Root.RenewalPrice;
+/**
+ * The registrar's parameters and accepted payment tokens.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type Parameters = Root.Parameters;
+/**
+ * Where a commitment is.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type CommitmentStatus = Root.CommitmentStatus;
+/**
+ * Options of `Registration.register` and `Registration.commit`.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type RegisterOptions = Root.RegisterOptions;
+/**
+ * How long a renewal lasts.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type RenewalLength = Root.RenewalLength;
+/**
+ * Whether a `.eth` name can be registered now; see `Registration.isAvailable` in the Promise API.
+ *
+ * **Example** (Checking a name)
+ *
+ * ```ts
+ * import { Registration } from "@ensforge/sdk/effect"
+ * import * as Effect from "effect/Effect"
+ *
+ * const program = Effect.gen(function*() {
+ *   return yield* Registration.isAvailable({ name: "alice.eth" })
+ * })
+ * ```
+ *
+ * @stability stable
+ * @category reading
+ * @since 1.3.0
+ */
+export declare const isAvailable: (options: Root.isAvailable.Parameters) => Effect.Effect<boolean, EnsforgeError.EnsforgeError, Ensforge>;
+/**
+ * The price of registering a `.eth` name; see `Registration.getPrice` in the Promise API.
+ *
+ * **Example** (A year in DAI)
+ *
+ * ```ts
+ * import { Registration } from "@ensforge/sdk/effect"
+ * import * as Effect from "effect/Effect"
+ *
+ * const program = Effect.gen(function*() {
+ *   const { total } = yield* Registration.getPrice({
+ *     name: "alice.eth",
+ *     duration: Registration.years(1),
+ *     paymentToken: "dai"
+ *   })
+ *   return total
+ * })
+ * ```
+ *
+ * @stability stable
+ * @category reading
+ * @since 1.3.0
+ */
+export declare const getPrice: (options: Root.getPrice.Parameters) => Effect.Effect<Price, EnsforgeError.EnsforgeError, Ensforge>;
+/**
+ * The price of renewing names; see `Registration.getRenewalPrice` in the Promise API.
+ *
+ * @stability stable
+ * @category reading
+ * @since 1.3.0
+ */
+export declare const getRenewalPrice: (options: Root.getRenewalPrice.Parameters) => Effect.Effect<RenewalPrice, EnsforgeError.EnsforgeError, Ensforge>;
+/**
+ * The registrar's parameters; see `Registration.getParameters` in the Promise API.
+ *
+ * @stability stable
+ * @category reading
+ * @since 1.3.0
+ */
+export declare const getParameters: (options?: Root.getParameters.Parameters) => Effect.Effect<Parameters, EnsforgeError.EnsforgeError, Ensforge>;
+/**
+ * Where a commitment is; see `Registration.getCommitmentStatus` in the Promise API.
+ *
+ * @stability stable
+ * @category reading
+ * @since 1.3.0
+ */
+export declare const getCommitmentStatus: (options: Root.getCommitmentStatus.Parameters) => Effect.Effect<CommitmentStatus, EnsforgeError.EnsforgeError, Ensforge>;
+/**
+ * Commits to registering names; see `Registration.commit` in the Promise API. The same write as there: send it with
+ * `Write.send`.
+ *
+ * **Example** (Commit now, register later)
+ *
+ * ```ts
+ * import { Registration, Write } from "@ensforge/sdk/effect"
+ * import * as Effect from "effect/Effect"
+ *
+ * const options = { names: "alice.eth", duration: Registration.years(1) }
+ * const program = Effect.gen(function*() {
+ *   const { value } = yield* Write.send(Registration.commit(options))
+ *   // Later, possibly in another session:
+ *   yield* Write.send(Registration.register({ ...options, secret: value.secret }))
+ * })
+ * ```
+ *
+ * @stability stable
+ * @category constructors
+ * @since 1.3.0
+ */
+export declare const commit: typeof Root.commit;
+/**
+ * Registers `.eth` names; see `Registration.register` in the Promise API. The same write as there: send it with
+ * `Write.send`.
+ *
+ * **Example** (Registering with records and a primary name)
+ *
+ * ```ts
+ * import { Registration, Write } from "@ensforge/sdk/effect"
+ * import * as Effect from "effect/Effect"
+ *
+ * const program = Effect.gen(function*() {
+ *   const { value } = yield* Write.send(Registration.register({
+ *     names: "alice.eth",
+ *     duration: Registration.years(1),
+ *     records: { texts: { url: "https://alice.dev" } },
+ *     primaryName: true
+ *   }))
+ *   return value.names
+ * })
+ * ```
+ *
+ * @stability stable
+ * @category constructors
+ * @since 1.3.0
+ */
+export declare const register: typeof Root.register;
+/**
+ * Renews `.eth` names; see `Registration.renew` in the Promise API. The same write as there: send it with
+ * `Write.send`.
+ *
+ * **Example** (Renewing a name in grace)
+ *
+ * ```ts
+ * import { Registration, Write } from "@ensforge/sdk/effect"
+ * import * as Effect from "effect/Effect"
+ *
+ * const program = Write.send(Registration.renew({ names: "alice.eth", duration: Registration.years(1) }))
+ * ```
+ *
+ * @stability stable
+ * @category constructors
+ * @since 1.3.0
+ */
+export declare const renew: typeof Root.renew;
+/**
+ * `n` days, in seconds; see `Registration.days` in the Promise API.
+ *
+ * @stability stable
+ * @category constructors
+ * @since 1.3.0
+ */
+export declare const days: typeof Root.days;
+/**
+ * `n` years of 365 days, in seconds; see `Registration.years` in the Promise API.
+ *
+ * @stability stable
+ * @category constructors
+ * @since 1.3.0
+ */
+export declare const years: typeof Root.years;
+/**
+ * The commitment ETHRegistrar stores for a registration; see `Registration.makeCommitment` in the Promise API.
+ *
+ * @stability stable
+ * @category constructors
+ * @since 1.3.0
+ */
+export declare const makeCommitment: typeof Root.makeCommitment;
+/**
+ * `Registration.makeCommitment`, throwing its `InputError`.
+ *
+ * @stability stable
+ * @category constructors
+ * @since 1.3.0
+ */
+export declare const makeCommitmentUnsafe: typeof Root.makeCommitmentUnsafe;
+```
+
 ## effect/RegistrationError.d.ts
 
 ```ts
@@ -12473,6 +13377,11 @@ export * as Records from "./Records.ts";
  * @stability stable
  * @since 1.3.0
  */
+export * as Registration from "./Registration.ts";
+/**
+ * @stability stable
+ * @since 1.3.0
+ */
 export * as RegistrationError from "./RegistrationError.ts";
 /**
  * @stability stable
@@ -12631,6 +13540,11 @@ export * as PrimaryName from "./PrimaryName.ts";
  * @since 1.3.0
  */
 export * as Records from "./Records.ts";
+/**
+ * @stability stable
+ * @since 1.3.0
+ */
+export * as Registration from "./Registration.ts";
 /**
  * @stability stable
  * @since 1.3.0

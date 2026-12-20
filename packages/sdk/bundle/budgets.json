@@ -15,17 +15,21 @@
     "source": "import { Name } from \"@ensforge/sdk\"\nexport const normalize = Name.normalizeUnsafe",
     "bytes": 6400
   },
-  "CoinType.encodeAddressUnsafe": {
-    "source": "import { CoinType } from \"@ensforge/sdk\"\nexport const encode = CoinType.encodeAddressUnsafe",
-    "bytes": 50000
+  "CoinType.encodeAddress": {
+    "source": "import { CoinType } from \"@ensforge/sdk\"\nexport const encode = CoinType.encodeAddress",
+    "bytes": 24700
+  },
+  "ContentHash.encode and ContentHash.decode": {
+    "source": "import { ContentHash } from \"@ensforge/sdk\"\nexport const codecs = [ContentHash.encode, ContentHash.decode]",
+    "bytes": 9900
   },
   "Ensforge.make": {
     "source": "import { Ensforge } from \"@ensforge/sdk\"\nexport const make = Ensforge.make",
-    "bytes": 38400
+    "bytes": 37500
   },
   "PrimaryName.get": {
     "source": "import { PrimaryName } from \"@ensforge/sdk\"\nexport const read = PrimaryName.get",
-    "bytes": 41800
+    "bytes": 41200
   },
   "Every ENS read": {
     "source": "import { Dns, Event, Name, PrimaryName, Records, Resolver } from \"@ensforge/sdk\"\nexport const reads = [Name.get, Records.get, Records.getAvatar, Resolver.get, PrimaryName.get, Dns.getStatus, Dns.getRecords, Event.get, Event.watch]",
@@ -45,10 +49,18 @@
   },
   "Records.set with Write.send": {
     "source": "import { Records, Write } from \"@ensforge/sdk\"\nexport const write = [Records.set, Write.send]",
-    "bytes": 70500
+    "bytes": 69800
   },
   "Every write": {
     "source": "import { PrimaryName, Records, Resolver, Write } from \"@ensforge/sdk\"\nexport const writes = [Records.set, Resolver.set, Resolver.link, Resolver.deploy, Resolver.upgrade, PrimaryName.set, PrimaryName.signClaim, Write.send, Write.resume, Write.via]",
     "bytes": 92500
+  },
+  "Registration.getPrice": {
+    "source": "import { Registration } from \"@ensforge/sdk\"\nexport const read = Registration.getPrice",
+    "bytes": 39000
+  },
+  "Registration.register with Write.send": {
+    "source": "import { Registration, Write } from \"@ensforge/sdk\"\nexport const write = [Registration.register, Write.send]",
+    "bytes": 62600
   }
 }
