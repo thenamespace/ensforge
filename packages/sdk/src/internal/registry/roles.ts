@@ -4,7 +4,7 @@ import type { Address } from "viem"
 
 import * as AuthorizationError from "../../AuthorizationError.ts"
 import type * as EnsforgeError from "../../EnsforgeError.ts"
-import * as Role from "../../Role.ts"
+import { namesOf } from "../role/table.ts"
 import { readContract } from "../rpc/readContract.ts"
 import type { Reader } from "../rpc/reader.ts"
 
@@ -33,7 +33,7 @@ export const requireRegistryRoles = Effect.fnUntraced(function*(reader: Reader, 
   return yield* new AuthorizationError.AuthorizationError({
     reason: new AuthorizationError.MissingRoles({
       roles: options.roles,
-      roleNames: Role.toNames(options.roles, "registry"),
+      roleNames: namesOf(options.roles, "registry"),
       ...(options.tokenId === null ? { detail: "at the registry's root" } : {})
     }),
     ...reader.context,

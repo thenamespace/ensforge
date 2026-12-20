@@ -55,7 +55,9 @@ const warningCodes = [
   "ROLES_RETAINED",
   "TRANSFER_UNSAFE",
   "RECORD_CONTROL_RETAINED",
-  "ETH_ADDRESS_NOT_SET"
+  "ETH_ADDRESS_NOT_SET",
+  "TOKEN_ID_REGENERATED",
+  "ROLE_ADMIN_LOCKOUT"
 ] as const satisfies ReadonlyArray<Plan.WarningCode>
 
 const Requirement = Schema.Union([

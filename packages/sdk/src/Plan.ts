@@ -213,6 +213,8 @@ export interface Warning {
  * - `RECORD_CONTROL_RETAINED`: the sender keeps its roles on a transferred name's resolver.
  * - `ETH_ADDRESS_NOT_SET`: a transfer with `setEthAddress` cannot write the recipient's ETH address; the message says
  *   why.
+ * - `TOKEN_ID_REGENERATED`: the role change gives the ENSv2 name's token a new id; read it again afterwards.
+ * - `ROLE_ADMIN_LOCKOUT`: the revoke removes the last holder of admin roles that no one could grant again.
  *
  * @stability stable
  * @category models
@@ -235,6 +237,8 @@ export type WarningCode =
   | "TRANSFER_UNSAFE"
   | "RECORD_CONTROL_RETAINED"
   | "ETH_ADDRESS_NOT_SET"
+  | "TOKEN_ID_REGENERATED"
+  | "ROLE_ADMIN_LOCKOUT"
 
 /**
  * A cost of sending the plan, beyond the calls' own values.

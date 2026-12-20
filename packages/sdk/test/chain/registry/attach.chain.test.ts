@@ -1,6 +1,6 @@
 import { assert } from "@effect/vitest"
 import { Abis, Roles } from "@ensforge/contracts"
-import { Registry, Write } from "@ensforge/sdk/effect"
+import { Registry, Role, Write } from "@ensforge/sdk/effect"
 import { DevnetTest } from "devnet/vitest/effect"
 import * as Effect from "effect/Effect"
 import { getAddress, labelhash } from "viem"
@@ -152,6 +152,60 @@ DevnetTest.layer(Mainnet)("Registry.deploy and Registry.attach on the Mainnet de
 
         assert.strictEqual(error._tag, "AuthorizationError")
         assert.strictEqual(error.reason._tag, "MissingRoles")
+      }))
+
+    it.effect(
+      "refuses the token owner who gave up the subregistry role before signing, though it still owns the token",
+      () =>
+        Effect.gen(function*() {
+          const { l1, layer } = yield* signerOn(accounts.alice)
+          const { name } = yield* l1.fixtures.byId("v2.registered")
+          const { value } = yield* Write.send(Registry.deploy()).pipe(Effect.provide(layer))
+          yield* Write.send(
+            Role.revoke({ holder: accounts.alice.address, target: "registry", name, roles: ["setSubregistry"] })
+          ).pipe(Effect.provide(layer))
+
+          const error = yield* Effect.flip(Write.prepare(Registry.attach({ name, registry: value.registry })))
+            .pipe(Effect.provide(layer))
+          const registry = { address: l1.ensV2.ethRegistry.address, abi: Abis.v2.permissionedRegistry } as const
+          const tokenId = yield* l1.use((client) =>
+            client.readContract({ ...registry, functionName: "findTokenId", args: [name.split(".")[0] ?? ""] })
+          )
+          const owner = yield* l1.use((client) =>
+            client.readContract({ ...registry, functionName: "ownerOf", args: [tokenId] })
+          )
+
+          assert.strictEqual(error._tag, "AuthorizationError")
+          assert.strictEqual(error.reason._tag, "MissingRoles")
+          assert.deepStrictEqual(error.reason._tag === "MissingRoles" ? error.reason.roleNames : [], ["setSubregistry"])
+          assert.strictEqual(owner, accounts.alice.address)
+        }),
+      { meta: { cases: ["W34"] } }
+    )
+
+    it.effect("attaches a registry without its parent when the name's label is unknown, and warns", () =>
+      Effect.gen(function*() {
+        const { l1, layer } = yield* signerOn(accounts.alice)
+        const { name, facts } = yield* l1.fixtures.byId("v2.unlabelled")
+        const { value } = yield* Write.send(Registry.deploy()).pipe(Effect.provide(layer))
+
+        const plan = yield* Write.prepare(Registry.attach({ name, registry: value.registry })).pipe(
+          Effect.provide(layer)
+        )
+        yield* Write.send(plan).pipe(Effect.provide(layer))
+        const mounted = yield* l1.use((client) =>
+          client.readContract({
+            address: l1.ensV2.ethRegistry.address,
+            abi: Abis.v2.permissionedRegistry,
+            functionName: "getSubregistry",
+            args: [String(facts["label"])]
+          })
+        )
+        const info = yield* Registry.get({ registry: value.registry, strict: true }).pipe(Effect.provide(layer))
+
+        assert.deepStrictEqual(plan.warnings.map((warning) => warning.code), ["REGISTRY_PARENT_UNSET"])
+        assert.strictEqual(getAddress(mounted), getAddress(value.registry))
+        assert.isNull(info.parent)
       }))
   })
 })
