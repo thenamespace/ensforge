@@ -17,6 +17,7 @@ const operation = "Resolver.set"
 /** @internal */
 export const set = (options: Resolver.set.Options): Write.Write<void, EnsforgeError.EnsforgeError> =>
   makeWrite({
+    options,
     operation,
     contractKind: "registry",
     explain: [permissionExplainer(options.name, ["setResolver"])],

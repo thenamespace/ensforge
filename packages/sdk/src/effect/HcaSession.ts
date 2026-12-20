@@ -114,7 +114,10 @@ export const getStatus = (
 export const checkCalls = (
   options: Root.checkCalls.Parameters
 ): Effect.Effect<void, EnsforgeError.EnsforgeError, Ensforge> =>
-  Effect.flatMap(Ensforge, (ens) => Effect.fromResult(checkSessionCalls(ens, options.session, options.calls)))
+  Effect.withSpan(
+    Effect.flatMap(Ensforge, (ens) => Effect.fromResult(checkSessionCalls(ens, options.session, options.calls))),
+    "HcaSession.checkCalls"
+  )
 
 /**
  * Revokes every session of the signer's HCA; see `HcaSession.revokeAll` in the Promise API. The same write as there:

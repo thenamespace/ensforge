@@ -134,6 +134,7 @@ export declare namespace create {
 export const create = (options: create.Options): Write.Write<void, create.ErrorType> =>
   writes.lazy(
     "Subname.create",
+    options,
     () => import("./internal/subname/createPlan.ts").then((planner) => planner.create(options))
   ) as Write.Write<
     void,
@@ -212,6 +213,7 @@ export declare namespace update {
 export const update = (options: update.Options): Write.Write<void, update.ErrorType> =>
   writes.lazy(
     "Subname.update",
+    options,
     () => import("./internal/subname/updatePlan.ts").then((planner) => planner.update(options))
   ) as Write.Write<void, update.ErrorType>
 
@@ -281,5 +283,6 @@ export declare namespace remove {
 export const remove = (options: remove.Options): Write.Write<void, remove.ErrorType> =>
   writes.lazy(
     "Subname.remove",
+    options,
     () => import("./internal/subname/removePlan.ts").then((planner) => planner.remove(options))
   ) as Write.Write<void, remove.ErrorType>

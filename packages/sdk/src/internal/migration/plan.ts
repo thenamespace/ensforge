@@ -37,6 +37,7 @@ export const migrate = (
 ): Write.Write<Migration.Output, EnsforgeError.EnsforgeError> =>
   makeWrite<Migration.Output, EnsforgeError.EnsforgeError>({
     operation,
+    options,
     contractKind: "registrar",
     explain: [explainer],
     plan: Effect.fnUntraced(function*(planContext) {

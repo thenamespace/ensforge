@@ -121,6 +121,7 @@ const upsertSteps = Effect.fnUntraced(function*(
 /** @internal */
 export const create = (options: Subname.create.Options): Write.Write<void, EnsforgeError.EnsforgeError> =>
   makeWrite({
+    options,
     operation,
     contractKind: "registry",
     explain: [permissionExplainer(options.name.slice(options.name.indexOf(".") + 1), ["manageSubnames"])],

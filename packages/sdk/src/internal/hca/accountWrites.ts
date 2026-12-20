@@ -58,6 +58,7 @@ const planOf = (
 /** @internal */
 export const deploy = (): Write.Write<{ readonly address: Address }, EnsforgeError.EnsforgeError> =>
   makeWrite({
+    options: undefined,
     operation: "Hca.deploy",
     contractKind: "hca",
     plan: Effect.fnUntraced(function*(context) {
@@ -78,6 +79,7 @@ export const deploy = (): Write.Write<{ readonly address: Address }, EnsforgeErr
 /** @internal */
 export const upgrade = (options: Hca.upgrade.Options): Write.Write<void, EnsforgeError.EnsforgeError> =>
   makeWrite({
+    options,
     operation: "Hca.upgrade",
     contractKind: "hca",
     plan: Effect.fnUntraced(function*(context) {
@@ -119,6 +121,7 @@ export const upgrade = (options: Hca.upgrade.Options): Write.Write<void, Ensforg
 /** @internal */
 export const addDeposit = (options: Hca.addDeposit.Options): Write.Write<void, EnsforgeError.EnsforgeError> =>
   makeWrite({
+    options,
     operation: "Hca.addDeposit",
     plan: Effect.fnUntraced(function*(context) {
       const { contracts, owner, reader } = yield* setup(context, "Hca.addDeposit")
@@ -145,6 +148,7 @@ export const withdrawDeposit = (
   options: Hca.withdrawDeposit.Options
 ): Write.Write<void, EnsforgeError.EnsforgeError> =>
   makeWrite({
+    options,
     operation: "Hca.withdrawDeposit",
     contractKind: "hca",
     plan: Effect.fnUntraced(function*(context) {

@@ -72,7 +72,7 @@ export const checkSession = Effect.fnUntraced(function*(
  *
  * @internal
  */
-export const getStatus = Effect.fnUntraced(function*(
+export const getStatus = Effect.fn("HcaSession.getStatus")(function*(
   ens: Ensforge.Ensforge,
   session: HcaSession.Session
 ): Effect.fn.Return<HcaSession.getStatus.Value, EnsforgeError.EnsforgeError> {

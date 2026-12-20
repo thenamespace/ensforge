@@ -485,6 +485,7 @@ export declare namespace commit {
 export const commit = (options: RegisterOptions): Write.Write<commit.Output, commit.ErrorType> =>
   // Reads fail with `ChainError` and `ConfigError` too, which every send names (`Write.SendError`).
   writes.make<commit.Output, EnsforgeError.EnsforgeError>({
+    options,
     operation: "Registration.commit",
     contractKind: "registrar",
     // The planner loads with the first write, so reads never pay for it.
@@ -587,6 +588,7 @@ export declare namespace register {
  */
 export const register = (options: RegisterOptions): Write.Write<register.Output, register.ErrorType> =>
   writes.make<register.Output, EnsforgeError.EnsforgeError>({
+    options,
     operation: "Registration.register",
     contractKind: "registrar",
     plan: (context) =>
@@ -675,6 +677,7 @@ export declare namespace renew {
  */
 export const renew = (options: renew.Options): Write.Write<renew.Output, renew.ErrorType> =>
   writes.make<renew.Output, EnsforgeError.EnsforgeError>({
+    options,
     operation: "Registration.renew",
     contractKind: "registrar",
     plan: (context) =>

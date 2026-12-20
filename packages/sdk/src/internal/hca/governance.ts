@@ -102,6 +102,7 @@ const factoryWrite = (
   data: (context: PlanContext, reader: Reader.Reader) => Effect.Effect<Plan.Call["data"], EnsforgeError.EnsforgeError>
 ): Write.Write<void, EnsforgeError.EnsforgeError> =>
   makeWrite({
+    options: undefined,
     operation,
     plan: Effect.fnUntraced(function*(context) {
       const { contracts, reader, sender } = yield* setup(context, operation)
@@ -198,6 +199,7 @@ export const setUpgradeApproval = (
   options: HcaGovernance.setUpgradeApproval.Options
 ): Write.Write<void, EnsforgeError.EnsforgeError> =>
   makeWrite({
+    options,
     operation: "HcaGovernance.setUpgradeApproval",
     plan: Effect.fnUntraced(function*(context) {
       const { contracts, reader, sender } = yield* setup(context, "HcaGovernance.setUpgradeApproval")
@@ -259,6 +261,7 @@ const rolesWrite = (
   options: { readonly account: string; readonly argument: string; readonly roles: HcaGovernance.Roles }
 ): Write.Write<void, EnsforgeError.EnsforgeError> =>
   makeWrite({
+    options,
     operation,
     plan: Effect.fnUntraced(function*(context) {
       const { contracts, reader, sender } = yield* setup(context, operation)

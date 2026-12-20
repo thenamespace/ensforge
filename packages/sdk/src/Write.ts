@@ -18,6 +18,7 @@ import type * as GatewayError from "./GatewayError.ts"
 import type * as InputError from "./InputError.ts"
 import { make as makePlan } from "./internal/plan/plan.ts"
 import { run } from "./internal/run.ts"
+import * as writeKey from "./internal/write/key.ts"
 import * as pipeline from "./internal/write/pipeline.ts"
 import * as progress from "./internal/write/progress.ts"
 import * as route from "./internal/write/route.ts"
@@ -246,6 +247,37 @@ export declare namespace Write {
 export const isWrite: (u: unknown) => u is Write.Any = internal.isWrite
 
 /**
+ * A key that names a write by what it does: its operation and its options. Writes made with equal options have equal
+ * keys, whatever their field order.
+ *
+ * **When to use**
+ *
+ * Use to cache or compare writes by value, such as a review screen that plans a write only when it changes.
+ *
+ * **Details**
+ *
+ * Options are written as canonical JSON: fields sorted, `undefined` fields and functions dropped, bigints as `123n`
+ * and bytes as hex. Names and addresses are kept as given, so `Nick.eth` and `nick.eth` give two keys.
+ *
+ * **Example** (Equal writes, equal keys)
+ *
+ * ```ts import.meta.vitest
+ * import { Records, Write } from "@ensforge/sdk"
+ *
+ * const a = Records.set({ name: "nick.eth", texts: { url: "https://nick.eth.limo" } })
+ * const b = Records.set({ texts: { url: "https://nick.eth.limo" }, name: "nick.eth" })
+ *
+ * Write.key(a) === Write.key(b) // => true
+ * Write.key(a) // => 'Records.set:{"name":"nick.eth","texts":{"url":"https://nick.eth.limo"}}'
+ * ```
+ *
+ * @stability stable
+ * @category getters
+ * @since 1.3.0
+ */
+export const key: (write: Write.Any) => string = writeKey.keyOf
+
+/**
  * Makes a write from contract calls, sent in order as one step: for calls ensforge has no function for.
  *
  * **Details**
@@ -276,6 +308,7 @@ export const fromCalls = (options: fromCalls.Options): Write<void, EnsforgeError
   const calls = options.calls.map(({ to, data, value }): Plan.Call => ({ to, data, value: value ?? BigInt(0) }))
 
   return internal.make({
+    options,
     operation,
     plan: ({ ens, account }) =>
       Effect.succeed(makePlan({

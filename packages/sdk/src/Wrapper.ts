@@ -324,6 +324,7 @@ export declare namespace wrap {
 export const wrap = (options: wrap.Options): Write.Write<void, WriteErrorType> =>
   writes.lazy(
     "Wrapper.wrap",
+    options,
     () => import("./internal/wrapper/wrapPlan.ts").then((planner) => planner.wrap(options))
   ) as Write.Write<void, WriteErrorType>
 
@@ -375,6 +376,7 @@ export declare namespace unwrap {
 export const unwrap = (options: unwrap.Options): Write.Write<void, WriteErrorType> =>
   writes.lazy(
     "Wrapper.unwrap",
+    options,
     () => import("./internal/wrapper/plans.ts").then((planner) => planner.unwrap(options))
   ) as Write.Write<void, WriteErrorType>
 
@@ -429,6 +431,7 @@ export declare namespace setFuses {
 export const setFuses = (options: setFuses.Options): Write.Write<void, WriteErrorType> =>
   writes.lazy(
     "Wrapper.setFuses",
+    options,
     () => import("./internal/wrapper/plans.ts").then((planner) => planner.setFuses(options))
   ) as Write.Write<void, WriteErrorType>
 
@@ -489,6 +492,7 @@ export declare namespace setChildFuses {
 export const setChildFuses = (options: setChildFuses.Options): Write.Write<void, WriteErrorType> =>
   writes.lazy(
     "Wrapper.setChildFuses",
+    options,
     () => import("./internal/wrapper/plans.ts").then((planner) => planner.setChildFuses(options))
   ) as Write.Write<void, WriteErrorType>
 
@@ -540,5 +544,6 @@ export declare namespace sync {
 export const sync = (options: sync.Options): Write.Write<void, WriteErrorType> =>
   writes.lazy(
     "Wrapper.sync",
+    options,
     () => import("./internal/wrapper/plans.ts").then((planner) => planner.sync(options))
   ) as Write.Write<void, WriteErrorType>

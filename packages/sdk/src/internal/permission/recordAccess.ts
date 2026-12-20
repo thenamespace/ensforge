@@ -80,6 +80,7 @@ export const setRecordAccess = (
   options: Permission.setRecordAccess.Options
 ): Write.Write<void, EnsforgeError.EnsforgeError> =>
   makeWrite({
+    options,
     operation,
     contractKind: "resolver",
     plan: Effect.fnUntraced(function*(context) {

@@ -438,5 +438,6 @@ export declare namespace migrate {
 export const migrate = (options: migrate.Options): Write.Write<Output, migrate.ErrorType> =>
   writes.lazy(
     "Migration.migrate",
+    options,
     () => import("./internal/migration/plan.ts").then((planner) => planner.migrate(options))
   ) as Write.Write<Output, migrate.ErrorType>

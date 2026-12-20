@@ -403,5 +403,6 @@ export const setRecordAccess = (
 ): Write.Write<void, setRecordAccess.ErrorType> =>
   writes.lazy(
     "Permission.setRecordAccess",
+    options,
     () => import("./internal/permission/recordAccess.ts").then((planner) => planner.setRecordAccess(options))
   ) as Write.Write<void, setRecordAccess.ErrorType>

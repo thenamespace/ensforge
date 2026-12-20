@@ -458,6 +458,7 @@ export declare namespace grant {
 export const grant = <const T extends Target>(options: grant.Options<T>): Write.Write<void, grant.ErrorType> =>
   writes.lazy(
     "Role.grant",
+    options,
     () => import("./internal/role/plans.ts").then((planner) => planner.grant(options))
   ) as Write.Write<void, grant.ErrorType>
 
@@ -529,5 +530,6 @@ export declare namespace revoke {
 export const revoke = <const T extends Target>(options: revoke.Options<T>): Write.Write<void, revoke.ErrorType> =>
   writes.lazy(
     "Role.revoke",
+    options,
     () => import("./internal/role/plans.ts").then((planner) => planner.revoke(options))
   ) as Write.Write<void, revoke.ErrorType>

@@ -271,6 +271,7 @@ export declare namespace deploy {
 export const deploy = (options: deploy.Options = {}): Write.Write<deploy.Value, deploy.ErrorType> =>
   writes.lazy(
     "Registry.deploy",
+    options,
     () => import("./internal/registry/deployWrite.ts").then((planner) => planner.deploy(options))
   ) as Write.Write<deploy.Value, deploy.ErrorType>
 
@@ -348,6 +349,7 @@ export declare namespace attach {
 export const attach = (options: attach.Options): Write.Write<void, attach.ErrorType> =>
   writes.lazy(
     "Registry.attach",
+    options,
     () => import("./internal/registry/plans.ts").then((planner) => planner.attach(options))
   ) as Write.Write<void, attach.ErrorType>
 
@@ -409,6 +411,7 @@ export declare namespace setUri {
 export const setUri = (options: setUri.Options): Write.Write<void, setUri.ErrorType> =>
   writes.lazy(
     "Registry.setUri",
+    options,
     () => import("./internal/registry/plans.ts").then((planner) => planner.setUri(options))
   ) as Write.Write<void, setUri.ErrorType>
 
@@ -472,5 +475,6 @@ export declare namespace upgrade {
 export const upgrade = (options: upgrade.Options): Write.Write<void, upgrade.ErrorType> =>
   writes.lazy(
     "Registry.upgrade",
+    options,
     () => import("./internal/registry/plans.ts").then((planner) => planner.upgrade(options))
   ) as Write.Write<void, upgrade.ErrorType>

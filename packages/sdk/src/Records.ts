@@ -473,6 +473,7 @@ export interface Changes {
 export const set = (options: set.Options): Write.Write<void, set.ErrorType> =>
   // Reads fail with `ChainError` and `ConfigError` too, which every send names (`Write.SendError`).
   writes.make<void, EnsforgeError.EnsforgeError>({
+    options,
     operation: "Records.set",
     // The planner loads with the first write, so reads never pay for it.
     plan: (context) =>

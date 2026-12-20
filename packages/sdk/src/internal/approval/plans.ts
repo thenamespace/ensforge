@@ -46,6 +46,7 @@ export const setOperator = (options: Approval.setOperator.Options): Write.Write<
     : undefined
 
   return makeWrite({
+    options,
     operation,
     contractKind,
     plan: Effect.fnUntraced(function*(context) {
@@ -85,6 +86,7 @@ export const setToken = (options: Approval.setToken.Options): Write.Write<void, 
   const operation = "Approval.setToken"
 
   return makeWrite({
+    options,
     operation,
     explain: [permissionExplainer(options.name, ["approve"])],
     plan: Effect.fnUntraced(function*(context) {
@@ -151,6 +153,7 @@ export const setDelegate = (options: Approval.setDelegate.Options): Write.Write<
   const operation = "Approval.setDelegate"
 
   return makeWrite({
+    options,
     operation,
     contractKind: "resolver",
     plan: Effect.fnUntraced(function*(context) {

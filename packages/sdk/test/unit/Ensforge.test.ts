@@ -1,9 +1,9 @@
 import { assert, describe, it } from "@effect/vitest"
 import { Deployments } from "@ensforge/contracts"
-import { ConfigError, Ensforge } from "@ensforge/sdk"
+import { ConfigError, Ensforge, IndexerBigname, Write } from "@ensforge/sdk"
 import { Ensforge as EffectEnsforge } from "@ensforge/sdk/effect"
 import * as Effect from "effect/Effect"
-import { createPublicClient, custom, http } from "viem"
+import { createPublicClient, createWalletClient, custom, http } from "viem"
 import { privateKeyToAccount } from "viem/accounts"
 import { base, foundry, mainnet, sepolia } from "viem/chains"
 
@@ -42,6 +42,48 @@ describe("Ensforge", () => {
 
     assert.strictEqual(Ensforge.make({ chain: sepolia, account }).account, account.address)
   })
+
+  it("keys a client by its chain, lowercase account and indexer, whatever the client object", () => {
+    const account = "0xAbCdEf0123456789aBCdEf0123456789AbcDEF01"
+    const indexer = IndexerBigname.make({ url: "https://bigname.internal" })
+
+    assert.strictEqual(Ensforge.cacheKey(Ensforge.make({ chain: mainnet })), "1::")
+    assert.strictEqual(
+      Ensforge.cacheKey(Ensforge.make({ chain: mainnet, account, indexer })),
+      `1:0xabcdef0123456789abcdef0123456789abcdef01:${indexer.key}`
+    )
+    assert.strictEqual(
+      Ensforge.cacheKey(Ensforge.make({ chain: sepolia, account })),
+      Ensforge.cacheKey(Ensforge.make({ chain: sepolia, account: account.toLowerCase() as typeof account }))
+    )
+    assert.notStrictEqual(
+      Ensforge.cacheKey(Ensforge.make({ chain: mainnet, indexer })),
+      Ensforge.cacheKey(Ensforge.make({ chain: mainnet, indexer: IndexerBigname.make() }))
+    )
+  })
+
+  // Regression: a wallet that switched accounts kept the client's first account in its key, so reads cached for one
+  // account answered for the next.
+  it.effect("keys a wallet getter's client by the account of the wallet it returned last", () =>
+    Effect.gen(function*() {
+      // A wallet on another chain, so each send stops at the chain check right after asking for the wallet.
+      const walletOf = (account: `0x${string}`) =>
+        createWalletClient({ account, chain: base, transport: custom({ request: () => Promise.resolve("0x2105") }) })
+      let current = walletOf("0x00000000000000000000000000000000000000aa")
+      const ens = Ensforge.make({ chain: mainnet, switchChain: false, wallet: () => current })
+      const write = Write.fromCalls({ calls: [{ to: "0x00000000000000000000000000000000000000cc", data: "0x" }] })
+      const send = Effect.flip(Effect.tryPromise(() => Write.send(ens, write)))
+
+      const before = Ensforge.cacheKey(ens)
+      yield* send
+      const first = Ensforge.cacheKey(ens)
+      current = walletOf("0x00000000000000000000000000000000000000bb")
+      yield* send
+
+      assert.strictEqual(before, "1::")
+      assert.strictEqual(first, "1:0x00000000000000000000000000000000000000aa:")
+      assert.strictEqual(Ensforge.cacheKey(ens), "1:0x00000000000000000000000000000000000000bb:")
+    }))
 
   it.effect("fails with UnknownChain for a chain without a built-in deployment", () =>
     Effect.gen(function*() {

@@ -136,6 +136,7 @@ const routeExplainer =
 /** @internal */
 export const update = (options: Subname.update.Options): Write.Write<void, EnsforgeError.EnsforgeError> =>
   makeWrite({
+    options,
     operation,
     contractKind: "wrapper",
     explain: [routeExplainer(options)],

@@ -111,6 +111,7 @@ export const setManager = (options: Name.setManager.Options): Write.Write<void, 
   const operation = "Name.setManager"
 
   return makeWrite({
+    options,
     operation,
     contractKind: "registry",
     explain: [permissionExplainer(options.name, ["setManager"])],
@@ -156,6 +157,7 @@ export const reclaim = (options: Name.reclaim.Options): Write.Write<void, Ensfor
   const operation = "Name.reclaim"
 
   return makeWrite({
+    options,
     operation,
     contractKind: "registrar",
     explain: [permissionExplainer(options.name, ["reclaim"])],
@@ -192,6 +194,7 @@ export const setTtl = (options: Name.setTtl.Options): Write.Write<void, Ensforge
   const operation = "Name.setTtl"
 
   return makeWrite({
+    options,
     operation,
     contractKind: "registry",
     explain: [permissionExplainer(options.name, ["setTtl"])],

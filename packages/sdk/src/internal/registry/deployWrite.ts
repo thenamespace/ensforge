@@ -30,6 +30,7 @@ export const deploy = (
   options: Registry.deploy.Options
 ): Write.Write<Registry.deploy.Value, EnsforgeError.EnsforgeError> =>
   makeWrite({
+    options,
     operation,
     contractKind: "registry",
     plan: Effect.fnUntraced(function*(context) {

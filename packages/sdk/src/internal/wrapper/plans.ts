@@ -53,6 +53,7 @@ export const unwrap = (options: Wrapper.unwrap.Options): Write.Write<void, Ensfo
   const operation = "Wrapper.unwrap"
 
   return makeWrite({
+    options,
     operation,
     contractKind: "wrapper",
     explain: [permissionExplainer(options.name, ["unwrap"])],
@@ -108,6 +109,7 @@ export const setFuses = (options: Wrapper.setFuses.Options): Write.Write<void, E
   const operation = "Wrapper.setFuses"
 
   return makeWrite({
+    options,
     operation,
     contractKind: "wrapper",
     explain: [permissionExplainer(options.name, ["burnFuses"])],
@@ -140,6 +142,7 @@ export const setChildFuses = (
   const names = options.fuses ?? []
 
   return makeWrite({
+    options,
     operation,
     contractKind: "wrapper",
     // The parent's holder or an operator burns a child's fuses.
@@ -228,6 +231,7 @@ export const sync = (options: Wrapper.sync.Options): Write.Write<void, EnsforgeE
   const operation = "Wrapper.sync"
 
   return makeWrite({
+    options,
     operation,
     contractKind: "registrar",
     plan: Effect.fnUntraced(function*(context) {

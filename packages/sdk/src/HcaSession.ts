@@ -382,7 +382,10 @@ export declare namespace checkCalls {
  * @since 1.3.0
  */
 export const checkCalls = (ens: Ensforge.Ensforge, options: checkCalls.Parameters & RunOptions): Promise<void> =>
-  run(Effect.fromResult(checkSessionCalls(ens, options.session, options.calls)), options)
+  run(
+    Effect.withSpan(Effect.fromResult(checkSessionCalls(ens, options.session, options.calls)), "HcaSession.checkCalls"),
+    options
+  )
 
 /**
  * Types of `HcaSession.revokeAll`.
@@ -426,5 +429,6 @@ export declare namespace revokeAll {
 export const revokeAll = (): Write.Write<void, revokeAll.ErrorType> =>
   writes.lazy(
     "HcaSession.revokeAll",
+    undefined,
     () => import("./internal/hca/session/revoke.ts").then((planner) => planner.revokeAll())
   ) as Write.Write<void, revokeAll.ErrorType>

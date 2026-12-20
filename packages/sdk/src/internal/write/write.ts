@@ -58,6 +58,8 @@ export interface Confirmed<A> {
  */
 export interface Definition<A, E extends EnsforgeError.EnsforgeError> {
   readonly operation: string
+  /** The options the public constructor took, which `Write.key` names the write by; `undefined` when it takes none. */
+  readonly options: unknown
   readonly plan: (context: PlanContext) => Effect.Effect<Plan.Plan, E>
   /** What the write returns beyond hashes, read from its own plan. */
   readonly value: (plan: Plan.Plan) => A
@@ -108,12 +110,14 @@ export const make = <A, E extends EnsforgeError.EnsforgeError>(definition: Defin
  */
 export const lazy = <A, E extends EnsforgeError.EnsforgeError>(
   operation: string,
+  options: unknown,
   load: () => Promise<Write.Write<A, E>>
 ): Write.Write<A, E> => {
   let loaded: Definition<A, E> | undefined
 
   return make<A, E>({
     operation,
+    options,
     plan: (context) =>
       Effect.flatMap(Effect.promise(load), (write) => {
         loaded = definitionOf(write) as unknown as Definition<A, E>

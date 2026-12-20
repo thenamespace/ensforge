@@ -401,6 +401,7 @@ export declare namespace set {
 export const set = (options: set.Options): Write.Write<void, set.ErrorType> =>
   writes.lazy(
     "Resolver.set",
+    options,
     () => import("./internal/resolver/set.ts").then((planner) => planner.set(options))
   ) as Write.Write<void, set.ErrorType>
 
@@ -468,6 +469,7 @@ export declare namespace link {
 export const link = (options: link.Options): Write.Write<void, link.ErrorType> =>
   writes.lazy(
     "Resolver.link",
+    options,
     () => import("./internal/resolver/link.ts").then((planner) => planner.link(options))
   ) as Write.Write<void, link.ErrorType>
 
@@ -573,6 +575,7 @@ export declare namespace deploy {
 export const deploy = (options: deploy.Options = {}): Write.Write<deploy.Value, deploy.ErrorType> =>
   writes.lazy(
     "Resolver.deploy",
+    options,
     () => import("./internal/resolver/deployWrite.ts").then((planner) => planner.deploy(options))
   ) as Write.Write<deploy.Value, deploy.ErrorType>
 
@@ -636,5 +639,6 @@ export declare namespace upgrade {
 export const upgrade = (options: upgrade.Options): Write.Write<void, upgrade.ErrorType> =>
   writes.lazy(
     "Resolver.upgrade",
+    options,
     () => import("./internal/resolver/upgrade.ts").then((planner) => planner.upgrade(options))
   ) as Write.Write<void, upgrade.ErrorType>

@@ -27,6 +27,7 @@ const operationsOf = (to: Resolver.link.Options["to"]): ReadonlyArray<RecordOper
 /** @internal */
 export const link = (options: Resolver.link.Options): Write.Write<void, EnsforgeError.EnsforgeError> =>
   makeWrite({
+    options,
     operation,
     contractKind: "resolver",
     explain: [permissionExplainer(options.name, operationsOf(options.to))],

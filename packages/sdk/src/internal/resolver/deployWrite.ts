@@ -30,6 +30,7 @@ export const deploy = (
   options: Resolver.deploy.Options
 ): Write.Write<Resolver.deploy.Value, EnsforgeError.EnsforgeError> =>
   makeWrite({
+    options,
     operation,
     contractKind: "resolver",
     explain: options.name === undefined ? [] : [permissionExplainer(options.name, ["setResolver"])],

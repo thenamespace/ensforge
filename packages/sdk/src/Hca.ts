@@ -435,6 +435,7 @@ export declare namespace execute {
 export const execute = (options: execute.Options): Write.Write<void, HcaError.HcaError> =>
   writes.lazy(
     "Hca.execute",
+    options,
     () => import("./internal/hca/execute.ts").then((planner) => planner.execute(options))
   ) as Write.Write<void, HcaError.HcaError>
 
@@ -461,6 +462,7 @@ export const execute = (options: execute.Options): Write.Write<void, HcaError.Hc
 export const deploy = (): Write.Write<{ readonly address: Address }, HcaError.HcaError> =>
   writes.lazy(
     "Hca.deploy",
+    undefined,
     () => import("./internal/hca/accountWrites.ts").then((planner) => planner.deploy())
   ) as Write.Write<{ readonly address: Address }, HcaError.HcaError>
 
@@ -506,6 +508,7 @@ export declare namespace upgrade {
 export const upgrade = (options: upgrade.Options): Write.Write<void, HcaError.HcaError | InputError.InputError> =>
   writes.lazy(
     "Hca.upgrade",
+    options,
     () => import("./internal/hca/accountWrites.ts").then((planner) => planner.upgrade(options))
   ) as Write.Write<void, HcaError.HcaError | InputError.InputError>
 
@@ -551,6 +554,7 @@ export declare namespace addDeposit {
 export const addDeposit = (options: addDeposit.Options): Write.Write<void, HcaError.HcaError> =>
   writes.lazy(
     "Hca.addDeposit",
+    options,
     () => import("./internal/hca/accountWrites.ts").then((planner) => planner.addDeposit(options))
   ) as Write.Write<void, HcaError.HcaError>
 
@@ -599,5 +603,6 @@ export declare namespace withdrawDeposit {
 export const withdrawDeposit = (options: withdrawDeposit.Options): Write.Write<void, HcaError.HcaError> =>
   writes.lazy(
     "Hca.withdrawDeposit",
+    options,
     () => import("./internal/hca/accountWrites.ts").then((planner) => planner.withdrawDeposit(options))
   ) as Write.Write<void, HcaError.HcaError>

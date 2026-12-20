@@ -163,6 +163,7 @@ export declare namespace setDeploymentApproval {
 export const setDeploymentApproval = (options: setDeploymentApproval.Options): Write.Write<void, ErrorType> =>
   writes.lazy(
     "HcaGovernance.setDeploymentApproval",
+    options,
     () => import("./internal/hca/governance.ts").then((planner) => planner.setDeploymentApproval(options))
   ) as Write.Write<void, ErrorType>
 
@@ -214,6 +215,7 @@ export declare namespace setUpgradeApproval {
 export const setUpgradeApproval = (options: setUpgradeApproval.Options): Write.Write<void, ErrorType> =>
   writes.lazy(
     "HcaGovernance.setUpgradeApproval",
+    options,
     () => import("./internal/hca/governance.ts").then((planner) => planner.setUpgradeApproval(options))
   ) as Write.Write<void, ErrorType>
 
@@ -265,6 +267,7 @@ export declare namespace grantRoles {
 export const grantRoles = (options: grantRoles.Options): Write.Write<void, ErrorType> =>
   writes.lazy(
     "HcaGovernance.grantRoles",
+    options,
     () => import("./internal/hca/governance.ts").then((planner) => planner.grantRoles(options))
   ) as Write.Write<void, ErrorType>
 
@@ -315,6 +318,7 @@ export declare namespace revokeRoles {
 export const revokeRoles = (options: revokeRoles.Options): Write.Write<void, ErrorType> =>
   writes.lazy(
     "HcaGovernance.revokeRoles",
+    options,
     () => import("./internal/hca/governance.ts").then((planner) => planner.revokeRoles(options))
   ) as Write.Write<void, ErrorType>
 
@@ -357,6 +361,7 @@ export declare namespace transfer {
 export const transfer = (options: transfer.Options): Write.Write<void, ErrorType> =>
   writes.lazy(
     "HcaGovernance.transfer",
+    options,
     () => import("./internal/hca/governance.ts").then((planner) => planner.transfer(options))
   ) as Write.Write<void, ErrorType>
 
@@ -379,5 +384,6 @@ export const transfer = (options: transfer.Options): Write.Write<void, ErrorType
 export const renounce = (): Write.Write<void, ErrorType> =>
   writes.lazy(
     "HcaGovernance.renounce",
+    undefined,
     () => import("./internal/hca/governance.ts").then((planner) => planner.renounce())
   ) as Write.Write<void, ErrorType>

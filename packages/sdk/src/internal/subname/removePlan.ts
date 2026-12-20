@@ -42,6 +42,7 @@ const routeExplainer =
 /** @internal */
 export const remove = (options: Subname.remove.Options): Write.Write<void, EnsforgeError.EnsforgeError> =>
   makeWrite({
+    options,
     operation,
     contractKind: "wrapper",
     explain: [routeExplainer(options.name)],

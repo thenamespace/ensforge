@@ -275,6 +275,7 @@ export declare namespace setOperator {
 export const setOperator = (options: setOperator.Options): Write.Write<void, ErrorType> =>
   writes.lazy(
     "Approval.setOperator",
+    options,
     () => import("./internal/approval/plans.ts").then((planner) => planner.setOperator(options))
   ) as Write.Write<void, ErrorType>
 
@@ -330,6 +331,7 @@ export declare namespace setToken {
 export const setToken = (options: setToken.Options): Write.Write<void, ErrorType> =>
   writes.lazy(
     "Approval.setToken",
+    options,
     () => import("./internal/approval/plans.ts").then((planner) => planner.setToken(options))
   ) as Write.Write<void, ErrorType>
 
@@ -392,5 +394,6 @@ export declare namespace setDelegate {
 export const setDelegate = (options: setDelegate.Options): Write.Write<void, ErrorType> =>
   writes.lazy(
     "Approval.setDelegate",
+    options,
     () => import("./internal/approval/plans.ts").then((planner) => planner.setDelegate(options))
   ) as Write.Write<void, ErrorType>

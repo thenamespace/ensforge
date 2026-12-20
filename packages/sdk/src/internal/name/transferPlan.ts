@@ -206,6 +206,7 @@ const v2Move = Effect.fnUntraced(function*(
 /** @internal */
 export const transfer = (options: Name.transfer.Options): Write.Write<void, EnsforgeError.EnsforgeError> =>
   makeWrite({
+    options,
     operation,
     contractKind: "registry",
     explain: [permissionExplainer(options.name, ["transfer"])],

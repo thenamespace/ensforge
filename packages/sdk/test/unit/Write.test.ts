@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest"
-import { Ensforge, Write } from "@ensforge/sdk/effect"
+import { Ensforge, Records, Registration, Write } from "@ensforge/sdk/effect"
 import * as Effect from "effect/Effect"
 import { privateKeyToAccount } from "viem/accounts"
 import { mainnet } from "viem/chains"
@@ -9,6 +9,22 @@ const other = "0x00000000000000000000000000000000000000aa"
 const call = (data: `0x${string}`) => Write.fromCalls({ operation: `Test.${data}`, calls: [{ to: other, data }] })
 
 describe("Write", () => {
+  it("keys writes by operation and options, whatever their field order", () => {
+    const set = (options: Parameters<typeof Records.set>[0]) => Write.key(Records.set(options))
+
+    assert.strictEqual(
+      set({ name: "a.eth", texts: { url: "x", name: "A" } }),
+      set({ texts: { name: "A", url: "x" }, name: "a.eth", resolver: undefined })
+    )
+    assert.strictEqual(set({ name: "a.eth" }), "Records.set:{\"name\":\"a.eth\"}")
+    assert.notStrictEqual(set({ name: "a.eth", texts: { url: "x" } }), set({ name: "a.eth", texts: { url: "y" } }))
+    assert.notStrictEqual(Write.key(call("0x01")), Write.key(Write.fromCalls({ calls: [{ to: other, data: "0x01" }] })))
+    assert.notStrictEqual(
+      Write.key(Registration.renew({ names: "a.eth", duration: 1n })),
+      Write.key(Registration.renew({ names: "a.eth", duration: 2n }))
+    )
+  })
+
   it.effect("plans calls on the ENS chain for the client's account, value 0 unless given", () =>
     Effect.gen(function*() {
       const plan = yield* Write.prepare(call("0x01")).pipe(

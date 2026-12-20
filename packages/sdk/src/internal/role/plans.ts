@@ -132,6 +132,7 @@ const planOf = (
 /** @internal */
 export const grant = (options: Role.grant.Options): Write.Write<void, EnsforgeError.EnsforgeError> =>
   makeWrite({
+    options,
     operation: "Role.grant",
     contractKind: options.target,
     plan: Effect.fnUntraced(function*(context) {
@@ -208,6 +209,7 @@ export const grant = (options: Role.grant.Options): Write.Write<void, EnsforgeEr
 /** @internal */
 export const revoke = (options: Role.revoke.Options): Write.Write<void, EnsforgeError.EnsforgeError> =>
   makeWrite({
+    options,
     operation: "Role.revoke",
     contractKind: options.target,
     plan: Effect.fnUntraced(function*(context) {

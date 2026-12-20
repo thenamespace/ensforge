@@ -1,10 +1,11 @@
 import * as Deployments from "@ensforge/contracts/Deployments"
-import type * as Effect from "effect/Effect"
+import * as Effect from "effect/Effect"
 import * as Inspectable from "effect/Inspectable"
 import * as Pipeable from "effect/Pipeable"
 import * as Predicate from "effect/Predicate"
 import type * as RequestResolver from "effect/RequestResolver"
 import * as Result from "effect/Result"
+import * as Str from "effect/String"
 import { type Account, type Address, type Chain, createClient, custom } from "viem"
 
 import * as ConfigError from "../../ConfigError.ts"
@@ -34,6 +35,11 @@ export interface State {
   readonly switchChain: boolean
   /** The configured signer: a local account, an address, or `undefined` for the wallet's own. */
   readonly signer: Account | Address | undefined
+  /**
+   * The signer's address now: the configured signer's, else the wallet's account. A wallet getter is only known once
+   * a write asked it, so this is the account of the wallet it returned last.
+   */
+  readonly currentAccount: () => Address | undefined
   /** The multicall batcher of a chain, built with its read client; `undefined` with batching off. */
   readonly batcherOf: (chainId: number) => RequestResolver.RequestResolver<ContractRead> | undefined
   /** Values reads remember for a while, such as where names live, keyed by what they answer. */
@@ -75,8 +81,17 @@ export const stateOf = (ens: Ensforge.Ensforge): State => {
 const configError = (reason: ConfigError.Reason, chainId: number) =>
   Result.fail(new ConfigError.ConfigError({ reason, operation: "Ensforge.make", chainId }))
 
-/** @internal */
-export const make = (options: Ensforge.Ensforge.Options): Result.Result<Ensforge.Ensforge, ConfigError.ConfigError> => {
+/**
+ * Makes a client. An adapter's `currentAccount` is the signer's account whenever none is configured, read on each use
+ * (`ens.account`, `cacheKey`), for wallets that know their account before a write asks them, such as a wagmi
+ * connection.
+ *
+ * @internal
+ */
+export const make = (
+  options: Ensforge.Ensforge.Options,
+  adapter?: { readonly currentAccount?: (() => Address | undefined) | undefined } | undefined
+): Result.Result<Ensforge.Ensforge, ConfigError.ConfigError> => {
   const chainId = options.chain.id
   const deployment = options.deployment ?? Deployments.get({ chainId })
   if (deployment === undefined) return configError(new ConfigError.UnknownChain({ chainId }), chainId)
@@ -131,17 +146,24 @@ export const make = (options: Ensforge.Ensforge.Options): Result.Result<Ensforge
 
   const walletAccount = typeof options.wallet === "object" ? asClient(options.wallet).account : undefined
   const signer = options.account ?? walletAccount
+  const wallets = walletOn(options, reach)
+  let lastWallet: WalletClient | undefined
   const self = Object.create(Proto)
   self.chain = Object.freeze({ id: chainId, name: options.chain.name })
   self.deployment = deployment
-  self.account = addressOf(signer)
+  const adapterAccount = adapter?.currentAccount
+  if (adapterAccount === undefined || signer !== undefined) self.account = addressOf(signer)
+  // An adapter's wallet knows its account at any time: plans and reads that default to `ens.account` follow it.
+  else Object.defineProperty(self, "account", { get: adapterAccount, enumerable: true })
   self.config = resolved
   states.set(self, {
     clientOf,
-    walletOn: walletOn(options, reach),
+    walletOn: (id) => Effect.tap(wallets(id), (wallet) => Effect.sync(() => (lastWallet = wallet))),
     chainOf: reach.chainOf,
     switchChain: options.switchChain !== false,
     signer,
+    currentAccount: () =>
+      addressOf(options.account) ?? adapterAccount?.() ?? addressOf(lastWallet?.account ?? walletAccount),
     batcherOf,
     memo: new Map()
   })
@@ -189,4 +211,16 @@ export const clientOf = (
       new ConfigError.ConfigError({ reason: new ConfigError.ChainNotConfigured({ chainId }), chainId })
     )
     : Result.succeed(client)
+}
+
+/**
+ * A key that changes when the client's chain, signer or indexer does: `<chainId>:<account>:<indexer>`, the account
+ * lowercase and empty without one.
+ *
+ * @internal
+ */
+export const cacheKey = (ens: Ensforge.Ensforge): string => {
+  const account = stateOf(ens).currentAccount()
+
+  return `${ens.chain.id}:${account === undefined ? "" : Str.toLowerCase(account)}:${ens.config.indexer?.key ?? ""}`
 }

@@ -901,6 +901,7 @@ export declare namespace transfer {
 export const transfer = (options: transfer.Options): Write.Write<void, transfer.ErrorType> =>
   writes.lazy(
     "Name.transfer",
+    options,
     () => import("./internal/name/transferPlan.ts").then((planner) => planner.transfer(options))
   ) as Write.Write<void, transfer.ErrorType>
 
@@ -967,6 +968,7 @@ export declare namespace setManager {
 export const setManager = (options: setManager.Options): Write.Write<void, setManager.ErrorType> =>
   writes.lazy(
     "Name.setManager",
+    options,
     () => import("./internal/name/managerPlans.ts").then((planner) => planner.setManager(options))
   ) as Write.Write<void, setManager.ErrorType>
 
@@ -1014,6 +1016,7 @@ export declare namespace reclaim {
 export const reclaim = (options: reclaim.Options): Write.Write<void, setManager.ErrorType> =>
   writes.lazy(
     "Name.reclaim",
+    options,
     () => import("./internal/name/managerPlans.ts").then((planner) => planner.reclaim(options))
   ) as Write.Write<void, setManager.ErrorType>
 
@@ -1063,5 +1066,6 @@ export declare namespace setTtl {
 export const setTtl = (options: setTtl.Options): Write.Write<void, setManager.ErrorType> =>
   writes.lazy(
     "Name.setTtl",
+    options,
     () => import("./internal/name/managerPlans.ts").then((planner) => planner.setTtl(options))
   ) as Write.Write<void, setManager.ErrorType>

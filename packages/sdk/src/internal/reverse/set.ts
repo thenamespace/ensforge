@@ -188,6 +188,7 @@ const namePlan = Effect.fnUntraced(function*(
 /** @internal */
 export const set = (options: PrimaryName.set.Options): Write.Write<void, PrimaryName.set.ErrorType> =>
   makeWrite({
+    options,
     operation: "PrimaryName.set",
     plan: (context) =>
       (options.claim === undefined

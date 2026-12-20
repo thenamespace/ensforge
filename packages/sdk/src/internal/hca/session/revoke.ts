@@ -27,6 +27,7 @@ const operation = "HcaSession.revokeAll"
  */
 export const revokeAll = (): Write.Write<void, EnsforgeError.EnsforgeError> =>
   makeWrite({
+    options: undefined,
     operation,
     plan: Effect.fnUntraced(function*(context) {
       const { chainId } = context.reader

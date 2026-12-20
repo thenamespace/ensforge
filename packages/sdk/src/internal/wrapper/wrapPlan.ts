@@ -23,6 +23,7 @@ export const wrap = (options: Wrapper.wrap.Options): Write.Write<void, EnsforgeE
   const operation = "Wrapper.wrap"
 
   return makeWrite({
+    options,
     operation,
     contractKind: "wrapper",
     // Wrapping moves the name's registrar token or registry record, which only its holder or an operator may.

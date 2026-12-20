@@ -73,6 +73,7 @@ const plan = Effect.fnUntraced(function*(
 export const execute = (options: { readonly calls: ReadonlyArray<Plan.Call> }): Write.Write<void, HcaError.HcaError> =>
   make<void, EnsforgeError.EnsforgeError>({
     operation,
+    options,
     plan: (context) => plan(context, options.calls),
     value: () => undefined
   }) as unknown as Write.Write<void, HcaError.HcaError>

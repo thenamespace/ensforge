@@ -71,6 +71,7 @@ const setup = Effect.fnUntraced(function*(context: PlanContext, operation: strin
 /** @internal */
 export const attach = (options: Registry.attach.Options): Write.Write<void, EnsforgeError.EnsforgeError> =>
   makeWrite({
+    options,
     operation: "Registry.attach",
     contractKind: "registry",
     plan: Effect.fnUntraced(function*(context) {
@@ -156,6 +157,7 @@ export const attach = (options: Registry.attach.Options): Write.Write<void, Ensf
 /** @internal */
 export const setUri = (options: Registry.setUri.Options): Write.Write<void, EnsforgeError.EnsforgeError> =>
   makeWrite({
+    options,
     operation: "Registry.setUri",
     contractKind: "registry",
     plan: Effect.fnUntraced(function*(context) {
@@ -193,6 +195,7 @@ export const setUri = (options: Registry.setUri.Options): Write.Write<void, Ensf
 /** @internal */
 export const upgrade = (options: Registry.upgrade.Options): Write.Write<void, EnsforgeError.EnsforgeError> =>
   makeWrite({
+    options,
     operation: "Registry.upgrade",
     contractKind: "registry",
     plan: Effect.fnUntraced(function*(context) {

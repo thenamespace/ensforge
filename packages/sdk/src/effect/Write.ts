@@ -36,6 +36,15 @@ export type Write<A = void, E = never> = Root.Write<A, E>
 export const isWrite: (u: unknown) => u is Root.Write.Any = Root.isWrite
 
 /**
+ * A key that names a write by its operation and options; see `Write.key` in the Promise API.
+ *
+ * @stability stable
+ * @category getters
+ * @since 1.3.0
+ */
+export const key: (write: Root.Write.Any) => string = Root.key
+
+/**
  * Makes a write from contract calls, sent in order as one step; see `Write.fromCalls` in the Promise API.
  *
  * @stability stable

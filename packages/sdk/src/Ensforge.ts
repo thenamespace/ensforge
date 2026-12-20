@@ -462,6 +462,40 @@ export declare namespace viemClient {
 }
 
 /**
+ * A key that changes when what a read's answer depends on changes: the ENS chain, the signer's account and the
+ * indexer. Two clients with equal keys answer reads alike.
+ *
+ * **When to use**
+ *
+ * Use to cache read results per client, as `@ensforge/react` does, so a cache survives a new client object for the
+ * same chain and account and never mixes two accounts' answers.
+ *
+ * **Details**
+ *
+ * - The key is `<chainId>:<account>:<indexer>`: the account lowercase, and the indexer's `key`. Each is empty when the
+ *   client has none.
+ * - It reads the account on each call. With a wallet getter, the account is the one of the wallet the getter returned
+ *   last, so it follows a wallet that switches accounts from the next write on.
+ *
+ * **Example** (A key per account)
+ *
+ * ```ts import.meta.vitest
+ * import { Ensforge } from "@ensforge/sdk"
+ * import { mainnet } from "viem/chains"
+ *
+ * const account = "0x225f137127d9067788314bc7fcc1f36746a3c3B5"
+ *
+ * Ensforge.cacheKey(Ensforge.make({ chain: mainnet })) // => "1::"
+ * Ensforge.cacheKey(Ensforge.make({ chain: mainnet, account })) // => "1:0x225f137127d9067788314bc7fcc1f36746a3c3b5:"
+ * ```
+ *
+ * @stability stable
+ * @category getters
+ * @since 1.3.0
+ */
+export const cacheKey: (ens: Ensforge) => string = internal.cacheKey
+
+/**
  * The version of `@ensforge/sdk` that is running.
  *
  * **Example** (Reading the version)

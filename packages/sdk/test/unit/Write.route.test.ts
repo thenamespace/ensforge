@@ -34,6 +34,7 @@ describe("Write routes", () => {
       const via = Write.via({ id: "account", sender: () => Effect.sync(() => (asked++, smartAccount)) })
       const readsSender = make({
         operation: "Test.sender",
+        options: undefined,
         plan: ({ sender }) =>
           Effect.map(sender, (address) => ({
             id: "p",

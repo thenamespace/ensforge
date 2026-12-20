@@ -20,6 +20,7 @@ const operation = "Resolver.upgrade"
 /** @internal */
 export const upgrade = (options: Resolver.upgrade.Options): Write.Write<void, EnsforgeError.EnsforgeError> =>
   makeWrite({
+    options,
     operation,
     contractKind: "resolver",
     plan: Effect.fnUntraced(function*(context) {
