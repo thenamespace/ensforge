@@ -49,7 +49,9 @@ export const codegen = Effect.fn("codegen")(
       }
 
       const folder = path.dirname(file)
-      const matched = yield* fs.glob([barrel.pattern, "!**/index.ts", "!**/internal/**"], { root: folder })
+      // A pattern lists globs separated by commas, such as `*.ts, !Wagmi.ts` for a module kept out of the barrel.
+      const patterns = Arr.map(Str.split(barrel.pattern, ","), Str.trim)
+      const matched = yield* fs.glob([...patterns, "!**/index.ts", "!**/internal/**"], { root: folder })
       const modules: Array<BarrelModule> = []
       for (const module of matched) {
         const metadata = moduleMetadata(yield* fs.readFileString(path.join(folder, module)))

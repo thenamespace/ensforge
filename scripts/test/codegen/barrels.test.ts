@@ -37,7 +37,14 @@ describe("moduleMetadata", () => {
   it("reads @since and @stability from the module TSDoc", () => {
     assert.deepStrictEqual(
       moduleMetadata(moduleDoc(" * @stability experimental\n * @since 2.0.0")),
-      Result.succeed({ since: "2.0.0", stability: "experimental" })
+      Result.succeed({ since: "2.0.0", stability: "experimental", flat: false })
+    )
+  })
+
+  it("marks a module with a `// @barrel-flat` line as exported flat", () => {
+    assert.deepStrictEqual(
+      moduleMetadata(`${moduleDoc(" * @since 2.0.0")}"use client"\n// @barrel-flat\n`),
+      Result.succeed({ since: "2.0.0", stability: undefined, flat: true })
     )
   })
 
@@ -49,16 +56,25 @@ describe("moduleMetadata", () => {
 
 describe("renderBarrel", () => {
   it("exports every module by file name, sorted by path, with its stability and version", () => {
-    const metadata = { since: "2.0.0", stability: "experimental" } as const
+    const metadata = { since: "2.0.0", stability: "experimental", flat: false } as const
 
     assert.strictEqual(
       renderBarrel({ header: "// @barrel", pattern: "*.ts" }, [
         { path: "accounts/KernelAccount.ts", metadata },
-        { path: "Grant.ts", metadata: { since: "2.1.0", stability: undefined } }
+        { path: "Grant.ts", metadata: { since: "2.1.0", stability: undefined, flat: false } }
       ]),
       "// @barrel\n\n/**\n * @since 2.1.0\n */\nexport * as Grant from \"./Grant.ts\"\n\n"
         + "/**\n * @stability experimental\n * @since 2.0.0\n */\n"
         + "export * as KernelAccount from \"./accounts/KernelAccount.ts\"\n"
+    )
+  })
+
+  it("re-exports a flat module's names directly", () => {
+    assert.strictEqual(
+      renderBarrel({ header: "// @barrel", pattern: "*.ts" }, [
+        { path: "Hooks.ts", metadata: { since: "1.3.0", stability: "stable", flat: true } }
+      ]),
+      "// @barrel\n\n/**\n * @stability stable\n * @since 1.3.0\n */\nexport * from \"./Hooks.ts\"\n"
     )
   })
 
@@ -69,12 +85,13 @@ describe("renderBarrel", () => {
 
 describe("duplicateNames", () => {
   it("finds two modules a flattened barrel would export under one name", () => {
-    const metadata = { since: "2.0.0", stability: undefined }
+    const metadata = { since: "2.0.0", stability: undefined, flat: false }
     assert.deepStrictEqual(
       duplicateNames([
         { path: "Signer.ts", metadata },
         { path: "keys/Signer.ts", metadata },
-        { path: "Grant.ts", metadata }
+        { path: "Grant.ts", metadata },
+        { path: "Grant.ts", metadata: { ...metadata, flat: true } }
       ]),
       ["Signer"]
     )

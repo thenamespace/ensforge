@@ -14,10 +14,15 @@ export interface Barrel {
   readonly pattern: string
 }
 
-/** The documentation a barrel copies from a module onto its `export * as`. */
+/**
+ * The documentation a barrel copies from a module onto its export, and how it exports it: as a namespace
+ * (`export * as Module`), or flat (`export *`) when the module has a `// @barrel-flat` line, as React hook and
+ * component modules do.
+ */
 export interface ModuleMetadata {
   readonly since: string
   readonly stability: "stable" | "unstable" | "experimental" | undefined
+  readonly flat: boolean
 }
 
 /** A module a barrel exports: its path relative to the barrel and its metadata. */
@@ -59,13 +64,13 @@ export const moduleMetadata = (content: string): Result.Result<ModuleMetadata, s
   const stability = /^\s*\*\s*@stability\s+(stable|unstable|experimental)\s*$/m.exec(block)?.[1] as
     | ModuleMetadata["stability"]
     | undefined
-  return Result.succeed({ since: version, stability })
+  return Result.succeed({ since: version, stability, flat: /^\/\/\s*@barrel-flat\s*$/m.test(content) })
 }
 
 /** The name a module is exported under: its file name. */
 export const exportName = (path: string): string => Str.replace(/\.ts$/, "")(path.split("/").at(-1) ?? path)
 
-/** Renders a barrel: its header, then one documented `export * as` per module, in path order. */
+/** Renders a barrel: its header, then one documented `export * as` (or flat `export *`) per module, in path order. */
 export const renderBarrel = (barrel: Barrel, modules: ReadonlyArray<BarrelModule>): string => {
   const exports = Arr.map(
     Arr.sort(modules, Order.mapInput(Order.String, (module: BarrelModule) => module.path)),
@@ -76,7 +81,7 @@ export const renderBarrel = (barrel: Barrel, modules: ReadonlyArray<BarrelModule
           ...(metadata.stability === undefined ? [] : [` * @stability ${metadata.stability}`]),
           ` * @since ${metadata.since}`,
           " */",
-          `export * as ${exportName(path)} from "./${path}"`
+          metadata.flat ? `export * from "./${path}"` : `export * as ${exportName(path)} from "./${path}"`
         ],
         "\n"
       )
@@ -84,9 +89,9 @@ export const renderBarrel = (barrel: Barrel, modules: ReadonlyArray<BarrelModule
   return exports.length === 0 ? `${barrel.header}\n` : `${barrel.header}\n\n${Arr.join(exports, "\n\n")}\n`
 }
 
-/** Export names two modules of one barrel both claim. */
+/** Namespace names two modules of one barrel both claim. Flat modules claim none: the type checker sees their names. */
 export const duplicateNames = (modules: ReadonlyArray<BarrelModule>): ReadonlyArray<string> => {
-  const byName = Arr.groupBy(modules, ({ path }) => exportName(path))
+  const byName = Arr.groupBy(Arr.filter(modules, ({ metadata }) => !metadata.flat), ({ path }) => exportName(path))
   return Arr.filter(Rec.keys(byName), (name) => byName[name]!.length > 1)
 }
 

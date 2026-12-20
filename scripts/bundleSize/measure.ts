@@ -20,7 +20,7 @@ const Manifest = Schema.fromJsonString(Schema.Struct({
 
 /**
  * Gzipped, minified bytes of a scenario: what an app loads up front, and what it loads on demand. `external` lists the
- * modules left out of the bundle (`viem` and its subpaths) that the up-front code imports.
+ * modules left out of the bundle (`viem`, React and their subpaths) that the up-front code imports.
  */
 export interface Size {
   readonly initial: number
@@ -68,9 +68,12 @@ export const publishedExports = Effect.fn("publishedExports")(function*(root: st
   return packages
 })
 
+// Peers an app already ships, so a scenario never counts them.
+const shipped = ["viem", "react", "react-dom", "scheduler"]
+
 /**
  * Bundles `source` as an app would: workspace packages from their published build, their dependencies from
- * `node_modules`, and `viem` left out because apps already ship it. Counts the entry and its static imports as
+ * `node_modules`, and `viem` and React (`react`, `react-dom`, `scheduler`) left out because apps already ship them. Counts the entry and its static imports as
  * initial, and every chunk only a dynamic `import()` reaches as lazy.
  */
 export const measure = Effect.fn("measure")(function*(root: string, source: string) {
@@ -81,7 +84,7 @@ export const measure = Effect.fn("measure")(function*(root: string, source: stri
       build({
         input: "scenario",
         cwd: root,
-        external: (id) => id === "viem" || id.startsWith("viem/"),
+        external: (id) => shipped.some((name) => id === name || id.startsWith(`${name}/`)),
         plugins: [{
           name: "scenario",
           resolveId: (id) => {
