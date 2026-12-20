@@ -1,3 +1,4 @@
+import type { Ensforge as Client } from "@ensforge/sdk"
 import { Ensforge } from "@ensforge/sdk/effect"
 import { Devnet } from "devnet/effect"
 import * as Effect from "effect/Effect"
@@ -30,11 +31,14 @@ export const l2Names = ["base", "optimism", "linea", "celo"] as const
 
 /**
  * An ensforge client on the L2 devnet's Ethereum whose deployment lists every L2 family. It reaches the L2 chains
- * unless `l1Only`, and never falls back to a public RPC.
+ * unless `l1Only`, and never falls back to a public RPC. `client` adds options, such as a signer.
  *
  * @internal
  */
-export const l2Client = Effect.fnUntraced(function*(options?: { readonly l1Only?: true }) {
+export const l2Client = Effect.fnUntraced(function*(options?: {
+  readonly l1Only?: true
+  readonly client?: Partial<Client.Ensforge.Options>
+}) {
   const l1 = yield* Devnet.chain(L2, "l1")
   const chains = yield* Effect.all({
     base: Devnet.chain(L2, "base"),
@@ -63,7 +67,8 @@ export const l2Client = Effect.fnUntraced(function*(options?: { readonly l1Only?
       chain: l1.chain,
       transports,
       deployment: toDeployment({ ...l1, namespaces }),
-      publicRpc: false
+      publicRpc: false,
+      ...options?.client
     })
   }
 })

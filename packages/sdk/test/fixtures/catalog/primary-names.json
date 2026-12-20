@@ -162,13 +162,12 @@
     },
     {
       "id": "P18",
-      "title": "L2 reverse signature: past expiry, > 1 day ahead, wrong coin list, empty list",
+      "title": "L2 reverse signature: past expiry, > 1 hour ahead, wrong coin list, empty list",
       "component": "L2ReverseRegistrar (v1c)",
       "expected": "`SignatureExpired`, `SignatureExpiryTooHigh`, `CoinTypeNotFound`",
       "domains": [
         "primary"
-      ],
-      "notApplicable": "ensforge does not set L2 primary names or use the L2ReverseRegistrar signature flows (KL-10)"
+      ]
     },
     {
       "id": "P19",
@@ -178,17 +177,16 @@
       "domains": [
         "primary"
       ],
-      "notApplicable": "ensforge does not set L2 primary names or use the L2ReverseRegistrar signature flows (KL-10)"
+      "notApplicable": "the L2ReverseRegistrar on every L2 ensforge supports, and on the devnet, is ens-contracts v1.7.0 (expiry-based EIP-191 claims); the v2c build with human-readable messages, `signedAt` and replay checks is deployed nowhere"
     },
     {
       "id": "P20",
       "title": "Chain IDs not ascending or current chain missing",
       "component": "L2ReverseRegistrar (v2c)",
-      "expected": "`ChainIdsNotAscending`, `CurrentChainNotFound`",
+      "expected": "Refused before signing or sending (`InvalidCoinType`); v2c reverts `ChainIdsNotAscending`, `CurrentChainNotFound`",
       "domains": [
         "primary"
-      ],
-      "notApplicable": "ensforge does not set L2 primary names or use the L2ReverseRegistrar signature flows (KL-10)"
+      ]
     },
     {
       "id": "P21",
@@ -198,8 +196,7 @@
       "domains": [
         "primary",
         "hca"
-      ],
-      "notApplicable": "ensforge does not set L2 primary names or use the L2ReverseRegistrar signature flows (KL-10)"
+      ]
     },
     {
       "id": "P22",
@@ -238,8 +235,7 @@
       "expected": "Allowed (clears)",
       "domains": [
         "primary"
-      ],
-      "notApplicable": "ensforge doesn't write to the L2ReverseRegistrar (KL-10); the L1 clear with `setName(\"\")` is P02's test"
+      ]
     },
     {
       "id": "P26",
