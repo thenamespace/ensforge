@@ -122,7 +122,6 @@ const capabilityValues = {
   resolutionErrorWrapping: [true, false],
   wrapperRegistryInitializer: ["explicit", "fuse-derived"],
   wrapperRegistryEmancipation: ["static", "role-derived"],
-  lockedMigrationRenewal: ["renew-role", "max-expiry"],
   userRegistryUpgradeGate: [true, false],
   userRegistryRootRenewal: [true, false],
   hcaSameChainSourceRejected: [true, false],

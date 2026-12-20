@@ -497,6 +497,10 @@ export const entries: { readonly [key: string]: Entry } = {
     summary: "The ENSIP-7 content hash resolver profile.",
     source: carried("ENSIP-7")
   },
+  "shared/contentResolver": {
+    summary: "The legacy content hash profile of the first ENS resolvers (`content`, a Swarm hash), before ENSIP-7.",
+    source: carried("EIP-137 `content`")
+  },
   "shared/dataResolver": { summary: "The ENSIP-24 arbitrary data resolver profile.", source: carried("ENSIP-24") },
   "shared/dnsRecordResolver": {
     summary: "The DNS record resolver profile, for wire-format DNS records.",

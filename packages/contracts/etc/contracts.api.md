@@ -232,7 +232,6 @@ export declare const mainnet: {
             readonly resolutionErrorWrapping: true;
             readonly wrapperRegistryInitializer: "fuse-derived";
             readonly wrapperRegistryEmancipation: "role-derived";
-            readonly lockedMigrationRenewal: "max-expiry";
             readonly userRegistryUpgradeGate: true;
             readonly userRegistryRootRenewal: true;
             readonly hcaSameChainSourceRejected: true;
@@ -460,7 +459,6 @@ export declare const sepolia: {
             readonly resolutionErrorWrapping: true;
             readonly wrapperRegistryInitializer: "fuse-derived";
             readonly wrapperRegistryEmancipation: "role-derived";
-            readonly lockedMigrationRenewal: "max-expiry";
             readonly userRegistryUpgradeGate: true;
             readonly userRegistryRootRenewal: true;
             readonly hcaSameChainSourceRejected: true;
@@ -1898,7 +1896,6 @@ export declare const mainnetV2: {
         readonly resolutionErrorWrapping: true;
         readonly wrapperRegistryInitializer: "fuse-derived";
         readonly wrapperRegistryEmancipation: "role-derived";
-        readonly lockedMigrationRenewal: "max-expiry";
         readonly userRegistryUpgradeGate: true;
         readonly userRegistryRootRenewal: true;
         readonly hcaSameChainSourceRejected: true;
@@ -2571,7 +2568,6 @@ export declare const sepoliaV2: {
         readonly resolutionErrorWrapping: true;
         readonly wrapperRegistryInitializer: "fuse-derived";
         readonly wrapperRegistryEmancipation: "role-derived";
-        readonly lockedMigrationRenewal: "max-expiry";
         readonly userRegistryUpgradeGate: true;
         readonly userRegistryRootRenewal: true;
         readonly hcaSameChainSourceRejected: true;
@@ -2939,11 +2935,6 @@ export interface Capabilities {
      * (from the unemancipated role bitmap).
      */
     readonly wrapperRegistryEmancipation: "static" | "role-derived";
-    /**
-     * How locked migration treats names with `CAN_EXTEND_EXPIRY`: grant the `renew-role`, or set
-     * the expiry to `max-expiry` (`type(uint64).max`).
-     */
-    readonly lockedMigrationRenewal: "renew-role" | "max-expiry";
     /** User registries only upgrade to implementations approved by `UPGRADE_SET()`. */
     readonly userRegistryUpgradeGate: boolean;
     /**

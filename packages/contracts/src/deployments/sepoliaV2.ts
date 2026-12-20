@@ -98,7 +98,6 @@ export const sepoliaV2 = {
     resolutionErrorWrapping: true,
     wrapperRegistryInitializer: "fuse-derived",
     wrapperRegistryEmancipation: "role-derived",
-    lockedMigrationRenewal: "max-expiry",
     userRegistryUpgradeGate: true,
     userRegistryRootRenewal: true,
     hcaSameChainSourceRejected: true,

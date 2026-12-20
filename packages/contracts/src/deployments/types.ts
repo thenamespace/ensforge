@@ -339,11 +339,6 @@ export interface Capabilities {
    * (from the unemancipated role bitmap).
    */
   readonly wrapperRegistryEmancipation: "static" | "role-derived"
-  /**
-   * How locked migration treats names with `CAN_EXTEND_EXPIRY`: grant the `renew-role`, or set
-   * the expiry to `max-expiry` (`type(uint64).max`).
-   */
-  readonly lockedMigrationRenewal: "renew-role" | "max-expiry"
   /** User registries only upgrade to implementations approved by `UPGRADE_SET()`. */
   readonly userRegistryUpgradeGate: boolean
   /**

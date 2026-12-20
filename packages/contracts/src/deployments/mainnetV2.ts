@@ -104,7 +104,6 @@ export const mainnetV2 = {
     resolutionErrorWrapping: true,
     wrapperRegistryInitializer: "fuse-derived",
     wrapperRegistryEmancipation: "role-derived",
-    lockedMigrationRenewal: "max-expiry",
     userRegistryUpgradeGate: true,
     userRegistryRootRenewal: true,
     hcaSameChainSourceRejected: true,
