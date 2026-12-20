@@ -25,12 +25,13 @@ export const Route = Schema.Literals([
 export type Route = typeof Route.Type
 
 /**
- * How a test makes a route misbehave until the next revert: never answer, answer HTTP 500, or answer with the
- * result's last byte flipped, which breaks a signed answer's signature.
+ * How a test makes a route misbehave until the next revert: never answer, answer HTTP 500, answer HTTP 404 as a
+ * gateway does for a name it does not know, or answer with the result's last byte flipped, which breaks a signed
+ * answer's signature.
  *
  * @internal
  */
-export const Override = Schema.Literals(["hang", "fail", "tamper"])
+export const Override = Schema.Literals(["hang", "fail", "notFound", "tamper"])
 
 /**
  * @internal

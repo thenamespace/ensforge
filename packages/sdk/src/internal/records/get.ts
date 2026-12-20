@@ -125,22 +125,23 @@ export const getContentHash = Effect.fn("Records.getContentHash")(function*(
   )
 })
 
-/** @internal */
-export const getAvatar = Effect.fn("Records.getAvatar")(function*(
+// An ENSIP-12 image record, `avatar` or `header` (ENSIP-18), as a URL a browser loads.
+const readImage = Effect.fnUntraced(function*(
   ens: Ensforge.Ensforge,
-  options: Records.getAvatar.Parameters
+  options: Records.getAvatar.Parameters,
+  key: "avatar" | "header",
+  operation: string
 ): Effect.fn.Return<string | null, EnsforgeError.EnsforgeError> {
-  const operation = "Records.getAvatar"
-  // The ETH address comes with the record: an NFT avatar must belong to it.
-  const output = yield* read(ens, options, { texts: ["avatar"], addresses: [ethCoinType] }, operation)
-  const avatar = output.texts?.["avatar"] ?? null
+  // The ETH address comes with the record: an NFT image must belong to it.
+  const output = yield* read(ens, options, { texts: [key], addresses: [ethCoinType] }, operation)
+  const image = output.texts?.[key] ?? null
   const strict = options.strict === true
   const context = { operation, ensName: options.name, chainId: ens.chain.id }
-  if (avatar === null) {
+  if (image === null) {
     if (!strict) return null
 
     return yield* new ResolverError.ResolverError({
-      reason: new ResolverError.RecordNotFound({ record: "avatar" }),
+      reason: new ResolverError.RecordNotFound({ record: key }),
       ...context
     })
   }
@@ -152,12 +153,28 @@ export const getAvatar = Effect.fn("Records.getAvatar")(function*(
     swarm: options.gateways.swarm ?? configured.swarm
   })
   const reader = yield* Effect.fromResult(Reader.make(ens, options, context))
-  const resolved = resolveAvatar(reader, avatar, {
+  const resolved = resolveAvatar(reader, image, {
     gateways,
     timeout: options.timeout ?? 10_000,
     owner: (output.addresses?.[String(ethCoinType)] ?? null) as Address | null
   })
 
-  // Without `strict`, an avatar that does not load, such as one behind a dead gateway, is `null`.
+  // Without `strict`, an image that does not load, such as one behind a dead gateway, is `null`.
   return yield* strict ? resolved : Effect.orElseSucceed(resolved, () => null)
+})
+
+/** @internal */
+export const getAvatar = Effect.fn("Records.getAvatar")(function*(
+  ens: Ensforge.Ensforge,
+  options: Records.getAvatar.Parameters
+): Effect.fn.Return<string | null, EnsforgeError.EnsforgeError> {
+  return yield* readImage(ens, options, "avatar", "Records.getAvatar")
+})
+
+/** @internal */
+export const getHeader = Effect.fn("Records.getHeader")(function*(
+  ens: Ensforge.Ensforge,
+  options: Records.getHeader.Parameters
+): Effect.fn.Return<string | null, EnsforgeError.EnsforgeError> {
+  return yield* readImage(ens, options, "header", "Records.getHeader")
 })

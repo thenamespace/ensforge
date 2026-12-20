@@ -11,7 +11,7 @@ import { l2LocationOf, l2Reader } from "../name/location.ts"
 import type { Parts } from "../name/parts.ts"
 import { l2ResolverOf } from "../namespace/l2Resolver.ts"
 import type { L2Location } from "../namespace/l2State.ts"
-import { knownKind } from "../resolver/describe.ts"
+import { knownKind } from "../resolver/knownKind.ts"
 import { call, readContract } from "../rpc/readContract.ts"
 import type { Reader } from "../rpc/reader.ts"
 import { resolve } from "../rpc/universalResolver.ts"
@@ -29,14 +29,17 @@ export interface Resolved {
   readonly results: ReadonlyArray<Hex | undefined>
 }
 
-// A missing resolver or profile means "no records"; strict reads fail with it instead.
+// A missing resolver or profile means "no records", and so does a gateway that does not know the name (HTTP 404), as
+// ensjs and the ENS manager read it; strict reads fail with it instead.
 const isNoRecords = (error: EnsforgeError.EnsforgeError): boolean =>
-  error._tag === "ResolverError"
-  && (error.reason._tag === "ResolverNotFound" || error.reason._tag === "ResolverProfileUnsupported")
+  (error._tag === "ResolverError"
+    && (error.reason._tag === "ResolverNotFound" || error.reason._tag === "ResolverProfileUnsupported"))
+  || (error._tag === "GatewayError" && error.reason._tag === "GatewayRequestFailed" && error.reason.status === 404)
 
 const none = (calls: ReadonlyArray<Hex>): Resolved => ({ resolver: null, results: calls.map(() => undefined) })
 
-// Several calls go through the Universal Resolver as one `resolve(name, multicall(calls))`; one call is sent as is.
+// Several calls go as one `resolve(name, multicall(calls))`; one call is sent as is. A batch for an off-chain name
+// goes to its gateway in one request, except when the call names batch gateways or CCIP-Read is off.
 const resolveOnEthereum = Effect.fnUntraced(function*(
   reader: Reader,
   parts: Parts,
@@ -48,8 +51,16 @@ const resolveOnEthereum = Effect.fnUntraced(function*(
   const data = single
     ? only
     : encodeFunctionData({ abi: Abis.shared.multicallResolver, functionName: "multicall", args: [calls] })
+  const batch = !single && reader.gatewayUrls === undefined && reader.client.ccipRead !== false
 
-  const resolved = yield* resolve(reader, parts, data).pipe(
+  // Loaded on demand: one-record reads never batch, and the batch path pulls in the resolver discovery reads.
+  const read = batch
+    ? Effect.flatMap(
+      Effect.promise(() => import("./offchainBatch.ts")),
+      ({ resolveBatch }) => resolveBatch(reader, parts, data, calls.length)
+    )
+    : resolve(reader, parts, data)
+  const resolved = yield* read.pipe(
     Effect.catchIf((error) => !strict && isNoRecords(error), () => Effect.undefined)
   )
   if (resolved === undefined) return none(calls)

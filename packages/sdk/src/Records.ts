@@ -32,7 +32,8 @@ export interface Selection {
   readonly texts?: ReadonlyArray<string> | undefined
   /**
    * Coins by symbol (`"eth"`, `"btc"`, `"base"`) or coin type (`2147492101n`). EVM chains without an address of their
-   * own fall back to the default EVM address (ENSIP-19).
+   * own fall back to the default EVM address (ENSIP-19). A non-EVM coin type address-encoder has no codec for reads as
+   * `null`, as an address its codec cannot decode does.
    */
   readonly addresses?: ReadonlyArray<string | bigint> | undefined
   /** Read the content hash (ENSIP-7). */
@@ -116,8 +117,9 @@ export type ReadParameters = Ensforge.Ensforge.ReadOptions & {
   readonly name: string
   /**
    * Fail instead of answering `null`: with `ResolverError` when the name has no resolver, its resolver supports none
-   * of the records or the record is not set, and with `ConfigError` (`ChainNotConfigured`) when the name lives on an
-   * L2 the client does not reach.
+   * of the records or the record is not set, with `GatewayError` (`GatewayRequestFailed`, status 404) when the name's
+   * gateway does not know it, and with `ConfigError` (`ChainNotConfigured`) when the name lives on an L2 the client
+   * does not reach.
    */
   readonly strict?: boolean | undefined
 }
@@ -140,7 +142,9 @@ export interface SignalOption {
  *
  * - Every selected record is read in one Universal Resolver call (ENSIP-10), wildcards and CCIP-Read included.
  * - A name in an L2 namespace is read from its resolver on its L2 when the client reaches that chain.
- * - Records that are not set are `null`. Without `strict`, a name without a resolver reads as all `null`.
+ * - Records that are not set are `null`. Without `strict`, a name without a resolver, or whose gateway answers HTTP
+ *   404, reads as all `null`. Other gateway failures fail the read.
+ * - Several records of an off-chain name go to its gateway in one request.
  * - Fails with `InputError` (`InvalidName`, `InvalidCoinType`) for invalid input.
  *
  * **Example** (Reading a profile)
@@ -384,6 +388,59 @@ export function getAvatar(
   options: getAvatar.Parameters & SignalOption
 ): Promise<string | null> {
   return run(reads.getAvatar(ens, options), options)
+}
+
+/**
+ * Types of `Records.getHeader`.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+export declare namespace getHeader {
+  /**
+   * What `Records.getHeader` reads: the same options as `Records.getAvatar`.
+   *
+   * @stability stable
+   * @category models
+   * @since 1.3.0
+   */
+  export type Parameters = getAvatar.Parameters
+}
+
+/**
+ * Reads the header image of a name (ENSIP-18's `header` text record) as a URL a browser loads.
+ *
+ * **Details**
+ *
+ * The record has the avatar's format (ENSIP-12) and resolves as `Records.getAvatar` does: URLs pass through, storage
+ * URIs go through the gateways, and an NFT counts only when the name's ETH address holds it. It returns `null` when
+ * the record is not set or the image does not load. With `strict` it fails instead: with `ResolverError`
+ * (`RecordNotFound`) or `GatewayError`.
+ *
+ * **Example** (Showing a header)
+ *
+ * ```ts
+ * import { Ensforge, Records } from "@ensforge/sdk"
+ * import { mainnet } from "viem/chains"
+ *
+ * const ens = Ensforge.make({ chain: mainnet })
+ * const header = await Records.getHeader(ens, { name: "nick.eth" })
+ * ```
+ *
+ * @stability stable
+ * @category reading
+ * @since 1.3.0
+ */
+export function getHeader(
+  ens: Ensforge.Ensforge,
+  options: getHeader.Parameters & SignalOption & { readonly strict: true }
+): Promise<string>
+export function getHeader(ens: Ensforge.Ensforge, options: getHeader.Parameters & SignalOption): Promise<string | null>
+export function getHeader(
+  ens: Ensforge.Ensforge,
+  options: getHeader.Parameters & SignalOption
+): Promise<string | null> {
+  return run(reads.getHeader(ens, options), options)
 }
 
 /**

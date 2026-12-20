@@ -152,3 +152,17 @@ export const getAvatar: {
   ): Effect.Effect<string, EnsforgeError.EnsforgeError, Ensforge>
   (options: Root.getAvatar.Parameters): Effect.Effect<string | null, EnsforgeError.EnsforgeError, Ensforge>
 } = (options: Root.getAvatar.Parameters) => Effect.flatMap(Ensforge, (ens) => reads.getAvatar(ens, options)) as never
+
+/**
+ * Reads the header image of a name as a URL a browser loads; see `Records.getHeader` in the Promise API.
+ *
+ * @stability stable
+ * @category reading
+ * @since 1.3.0
+ */
+export const getHeader: {
+  (
+    options: Root.getHeader.Parameters & { readonly strict: true }
+  ): Effect.Effect<string, EnsforgeError.EnsforgeError, Ensforge>
+  (options: Root.getHeader.Parameters): Effect.Effect<string | null, EnsforgeError.EnsforgeError, Ensforge>
+} = (options: Root.getHeader.Parameters) => Effect.flatMap(Ensforge, (ens) => reads.getHeader(ens, options)) as never

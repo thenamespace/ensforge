@@ -49,6 +49,30 @@ DevnetTest.layer(Mainnet)("CCIP-Read on the Mainnet devnet", (it) => {
   )
 
   it.effect(
+    "reads no records of a name its gateway does not know, and fails with the 404 with strict",
+    () =>
+      Effect.gen(function*() {
+        const { l1, layer } = yield* mainnetClient
+        const fixture = yield* l1.fixtures.byId("primary.offchain-forward")
+
+        const { records, text, error } = yield* Effect.gen(function*() {
+          yield* l1.gateways.override("namespace.offchain", "notFound")
+
+          return yield* Effect.all({
+            records: Records.get({ name: fixture.name, texts: ["url"], addresses: ["eth"] }),
+            text: Records.getText({ name: fixture.name, key: "url" }),
+            error: Effect.flip(Records.getText({ name: fixture.name, key: "url", strict: true }))
+          })
+        }).pipe(Snapshot.isolated(Mainnet), Effect.provide(layer))
+
+        assert.deepStrictEqual([records.texts, records.addresses, text], [{ url: null }, { eth: null }, null])
+        assert.deepStrictEqual([error._tag, error.reason._tag], ["GatewayError", "GatewayRequestFailed"])
+        assert.strictEqual(error.reason._tag === "GatewayRequestFailed" ? error.reason.status : undefined, 404)
+      }),
+    { meta: { cases: ["X20"] } }
+  )
+
+  it.effect(
     "stops a read waiting on a gateway that never answers when the read is interrupted",
     () =>
       Effect.gen(function*() {
@@ -114,6 +138,25 @@ DevnetTest.layer(Mainnet)("CCIP-Read on the Mainnet devnet", (it) => {
         assert.deepStrictEqual(records.addresses, { eth: offchainAddress })
       }),
     { meta: { cases: ["X10"] } }
+  )
+
+  it.effect(
+    "reads several records of an off-chain name with one gateway request",
+    () =>
+      Effect.gen(function*() {
+        const { l1, layer } = yield* mainnetClient
+        const fixture = yield* l1.fixtures.byId("primary.offchain-forward")
+
+        const before = yield* l1.gateways.requests("namespace.offchain")
+        const records = yield* Records.get({ name: fixture.name, texts: ["url", "description"], addresses: ["eth"] })
+          .pipe(Effect.provide(layer))
+        const requests = (yield* l1.gateways.requests("namespace.offchain")) - before
+
+        assert.deepStrictEqual(records.texts, { url: "https://ensforge.com/offchain", description: null })
+        assert.deepStrictEqual(records.addresses, { eth: offchainAddress })
+        assert.strictEqual(requests, 1)
+      }),
+    { meta: { cases: ["X19"] } }
   )
 
   it.effect(

@@ -176,6 +176,24 @@
         "record"
       ],
       "notApplicable": "viem's CCIP-Read client (EIP-3668 HTTP transport and local batch gateway), tested upstream; ensforge only passes gateway settings through"
+    },
+    {
+      "id": "X19",
+      "title": "Several records of an off-chain name read in one call",
+      "component": "Universal Resolver",
+      "expected": "One gateway request with the whole `multicall` (ensjs 5.2.8); the Universal Resolver splits it per record unless the resolver advertises ERC-7996 multicall, and falls back to it when the gateway rejects the batch",
+      "domains": [
+        "record"
+      ]
+    },
+    {
+      "id": "X20",
+      "title": "Gateway answers HTTP 404 for a name it does not know",
+      "component": "batch gateway",
+      "expected": "No records without strict, as a name without a resolver (ensjs `isNullUniversalResolverError`, the manager's empty profile); strict fails with the 404",
+      "domains": [
+        "record"
+      ]
     }
   ]
 }

@@ -1,9 +1,10 @@
 import { assert } from "@effect/vitest"
 import { Abis } from "@ensforge/contracts"
 import { Records } from "@ensforge/sdk/effect"
+import { Snapshot } from "devnet/effect"
 import { DevnetTest } from "devnet/vitest/effect"
 import * as Effect from "effect/Effect"
-import { keccak256, slice, stringToHex } from "viem"
+import { encodeFunctionData, keccak256, namehash, slice, stringToHex } from "viem"
 
 import { accounts } from "../../devnet/accounts.ts"
 import { factAddress } from "../../devnet/fixtures/Fixture.ts"
@@ -209,6 +210,99 @@ DevnetTest.layer(Mainnet)("Records reads on the Mainnet devnet", (it) => {
         assert.deepStrictEqual(avatars.slice(4), [null, null])
       }),
     { meta: { cases: ["K33", "K34", "K35", "K36", "K38"] } }
+  )
+
+  it.effect(
+    "reads a header as an avatar is read, an NFT header as its image",
+    () =>
+      Effect.gen(function*() {
+        const { l1, layer } = yield* mainnetClient
+        const fixture = yield* l1.fixtures.byId("records.avatar.erc721-owned")
+        const node = namehash(fixture.name)
+        const resolver = factAddress(fixture.facts, "resolver")
+
+        const header = yield* Effect.gen(function*() {
+          const avatar = yield* l1.use((client) =>
+            client.readContract({
+              address: resolver,
+              abi: Abis.shared.textResolver,
+              functionName: "text",
+              args: [node, "avatar"]
+            })
+          )
+          yield* l1.send({
+            account: accounts.alice,
+            to: resolver,
+            data: encodeFunctionData({
+              abi: Abis.v1.publicResolver,
+              functionName: "setText",
+              args: [node, "header", avatar]
+            })
+          })
+
+          return yield* Records.getHeader({ name: fixture.name })
+        }).pipe(Snapshot.isolated(Mainnet), Effect.provide(layer))
+
+        assert.strictEqual(header, avatarImage)
+      }),
+    { meta: { cases: ["K42"] } }
+  )
+
+  it.effect(
+    "reads NFT metadata a token URI holds as plain JSON, a `#` in it included",
+    () =>
+      Effect.gen(function*() {
+        const { l1, layer } = yield* mainnetClient
+        const fixture = yield* l1.fixtures.byId("records.avatar.erc721-owned")
+        const image = "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' fill='#fff'/>"
+        const token = l1.mocks.avatarToken
+
+        const avatar = yield* Effect.gen(function*() {
+          yield* l1.send({
+            to: token.address,
+            data: encodeFunctionData({
+              abi: token.abi,
+              functionName: "setMetadata",
+              args: [`data:application/json;utf8,${JSON.stringify({ image })}`]
+            })
+          })
+
+          return yield* Records.getAvatar({ name: fixture.name, strict: true })
+        }).pipe(Snapshot.isolated(Mainnet), Effect.provide(layer))
+
+        assert.strictEqual(avatar, image)
+      }),
+    { meta: { cases: ["K43"] } }
+  )
+
+  it.effect(
+    "fails with a retryable GatewayRequestFailed, with strict, when NFT metadata does not load",
+    () =>
+      Effect.gen(function*() {
+        const { l1, layer } = yield* mainnetClient
+        const fixture = yield* l1.fixtures.byId("records.avatar.erc721-owned")
+        const token = l1.mocks.avatarToken
+
+        const error = yield* Effect.gen(function*() {
+          yield* l1.send({
+            to: token.address,
+            data: encodeFunctionData({
+              abi: token.abi,
+              functionName: "setMetadata",
+              args: ["http://127.0.0.1:1/1.json"]
+            })
+          })
+
+          return yield* Effect.flip(Records.getAvatar({ name: fixture.name, strict: true }))
+        }).pipe(Snapshot.isolated(Mainnet), Effect.provide(layer))
+
+        assert.deepStrictEqual([error._tag, error.reason._tag, error.isRetryable], [
+          "GatewayError",
+          "GatewayRequestFailed",
+          true
+        ])
+      }),
+    { meta: { cases: ["K34"] } }
   )
 
   it.effect("fails with RecordNotFound for a name without an avatar, with strict", () =>

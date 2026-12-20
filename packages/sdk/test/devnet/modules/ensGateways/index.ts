@@ -40,6 +40,8 @@ export interface Gateways {
   readonly routeUrl: (route: Route) => string
   /** Sets `route`'s override, or clears it with `undefined`. */
   readonly override: (route: Route, override: Override | undefined) => Effect.Effect<void, DevnetError.DevnetError>
+  /** How many requests `route` has served, reverted with the chains. */
+  readonly requests: (route: Route) => Effect.Effect<number, DevnetError.DevnetError>
 }
 
 /**
@@ -51,6 +53,7 @@ export interface PromiseGateways {
   readonly url: string
   readonly routeUrl: (route: Route) => string
   readonly override: (route: Route, override: Override | undefined) => Promise<void>
+  readonly requests: (route: Route) => Promise<number>
 }
 
 /**
@@ -72,6 +75,12 @@ const failed = (method: string, cause: unknown) =>
 
 // The handle members, over HTTP, so a worker that attaches drives the gateways of the process that started them.
 const contribution = (url: string): Pick<Module.Instance, "chain" | "promise" | "manifest"> => {
+  const transportFailed = (method: string) => (cause: { readonly message: string }) =>
+    new DevnetError.DevnetError({
+      module: "ensGateways",
+      method,
+      reason: new DevnetError.TransportFailed({ host: "gateways", description: cause.message, cause })
+    })
   const gateways: Gateways = {
     url,
     routeUrl: (route) => routeUrl(url, route),
@@ -81,14 +90,16 @@ const contribution = (url: string): Pick<Module.Instance, "chain" | "promise" | 
           Effect.flatMap(HttpClientResponse.filterStatusOk),
           Effect.asVoid,
           Effect.provide(FetchHttpClient.layer),
-          Effect.mapError((cause) =>
-            new DevnetError.DevnetError({
-              module: "ensGateways",
-              method: "override",
-              reason: new DevnetError.TransportFailed({ host: "gateways", description: cause.message, cause })
-            })
-          )
-        )
+          Effect.mapError(transportFailed("override"))
+        ),
+    requests: (route) =>
+      HttpClient.get(`${url}control/requests`).pipe(
+        Effect.flatMap(HttpClientResponse.filterStatusOk),
+        Effect.flatMap((response) => response.json),
+        Effect.map((counts) => (counts as { readonly [route in Route]?: number })[route] ?? 0),
+        Effect.provide(FetchHttpClient.layer),
+        Effect.mapError(transportFailed("requests"))
+      )
   }
 
   return {
@@ -96,7 +107,8 @@ const contribution = (url: string): Pick<Module.Instance, "chain" | "promise" | 
     promise: (_chain: string, run: Module.Runner) => ({
       gateways: {
         ...gateways,
-        override: (route: Route, override: Override | undefined) => run(gateways.override(route, override))
+        override: (route: Route, override: Override | undefined) => run(gateways.override(route, override)),
+        requests: (route: Route) => run(gateways.requests(route))
       }
     }),
     manifest: () => ({ url })
@@ -125,7 +137,7 @@ const start = Effect.fnUntraced(function*(context: Module.StartContext) {
     ])
   ) as Sources["l2"]
 
-  const state = yield* Ref.make<State>({ overrides: {}, database: {} })
+  const state = yield* Ref.make<State>({ overrides: {}, database: {}, requests: {} })
   const url = yield* serve(
     routeHandlers({
       l1,

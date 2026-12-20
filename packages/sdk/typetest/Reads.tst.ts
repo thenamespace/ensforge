@@ -90,6 +90,8 @@ describe("single record reads", () => {
     expect(await Records.getContentHash(ens, { name: "nick.eth", strict: true })).type.toBe<ContentHash.Decoded>()
     expect(await Records.getAvatar(ens, { name: "nick.eth" })).type.toBe<string | null>()
     expect(EffectRecords.getAvatar({ name: "nick.eth", strict: true })).type.toBe<Read<string>>()
+    expect(await Records.getHeader(ens, { name: "nick.eth" })).type.toBe<string | null>()
+    expect(EffectRecords.getHeader({ name: "nick.eth", strict: true })).type.toBe<Read<string>>()
     expect(EffectRecords.getText({ name: "nick.eth", key: "url" })).type.toBe<Read<string | null>>()
   })
 })

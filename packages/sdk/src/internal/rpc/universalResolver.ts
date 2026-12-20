@@ -37,14 +37,15 @@ export interface Resolved {
 
 /**
  * ENSIP-10 resolution through the Universal Resolver: finds the resolver of a name, wildcards included, and calls it
- * with `data`, following CCIP-Read unless the client turns it off.
+ * with `data`, following CCIP-Read unless the client or `ccipRead: false` turns it off.
  *
  * @internal
  */
 export const resolve = (
   reader: Reader,
   parts: Pick<Parts, "dns">,
-  data: Hex
+  data: Hex,
+  options: { readonly ccipRead?: boolean | undefined } = {}
 ): Effect.Effect<Resolved, EnsforgeError.EnsforgeError> => {
   const universalResolver = universalResolverOf(reader)
   const context = { ...reader.context, contract: universalResolver, functionName: "resolve" }
@@ -52,6 +53,7 @@ export const resolve = (
 
   return call(reader, {
     to: universalResolver,
+    ccipRead: options.ccipRead,
     data: gateways === undefined
       ? encodeFunctionData({ abi: Abis.v2.universalResolver, functionName: "resolve", args: [parts.dns, data] })
       : encodeFunctionData({
@@ -117,7 +119,8 @@ export const findResolver = (
   }).pipe(Effect.map(([address, , offset]) => {
     if (address === zeroAddress) return null
 
-    // `offset` is where the level starts in the DNS encoding: count label bytes to find it.
+    // `offset` is where the level starts in the DNS encoding: count label bytes to find it. The encoding writes a
+    // label over 255 bytes as its encoded labelhash, 66 bytes.
     const labels = parts.name.split(".")
     let position = BigInt(0)
     let level = parts.name
@@ -126,7 +129,8 @@ export const findResolver = (
         level = labels.slice(index).join(".")
         break
       }
-      position += BigInt(new TextEncoder().encode(label).length + 1)
+      const size = new TextEncoder().encode(label).length
+      position += BigInt((size > 255 ? 66 : size) + 1)
     }
 
     return { address, inherited: offset !== BigInt(0), level }

@@ -388,6 +388,24 @@
         "record",
         "idx"
       ]
+    },
+    {
+      "id": "K42",
+      "title": "Header record (ENSIP-18 `header`) in the avatar format",
+      "component": "ENSIP-18",
+      "expected": "Resolved as an avatar: URLs pass through, NFT only while the name's address holds it (manager's `parseImageRecord`)",
+      "domains": [
+        "record"
+      ]
+    },
+    {
+      "id": "K43",
+      "title": "NFT metadata inline as `data:application/json;utf8,…` with `#` in its JSON",
+      "component": "ENSIP-12",
+      "expected": "Parsed as JSON, not fetched: `fetch` ends a data URL at `#` (viem's and the portal's `parseAvatarRecord` parse it)",
+      "domains": [
+        "record"
+      ]
     }
   ]
 }

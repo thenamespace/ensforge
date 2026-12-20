@@ -28,6 +28,7 @@ const promiseReads: ReadonlyArray<readonly [string, () => Promise<unknown>]> = [
   ["Records.getText", () => Records.getText(ens, { name: invalid, key: "url" })],
   ["Records.getContentHash", () => Records.getContentHash(ens, { name: invalid })],
   ["Records.getAvatar", () => Records.getAvatar(ens, { name: invalid })],
+  ["Records.getHeader", () => Records.getHeader(ens, { name: invalid })],
   ["Resolver.get", () => Resolver.get(ens, { name: invalid })],
   ["Resolver.getLink", () => Resolver.getLink(ens, { name: invalid })],
   ["Resolver.resolve", () => Resolver.resolve(ens, { name: "nick.eth", data: "0x12" })]
@@ -46,6 +47,7 @@ const effectReads: ReadonlyArray<
   Effects.Records.getText({ name: invalid, key: "url" }),
   Effects.Records.getContentHash({ name: invalid }),
   Effects.Records.getAvatar({ name: invalid }),
+  Effects.Records.getHeader({ name: invalid }),
   Effects.Resolver.get({ name: invalid }),
   Effects.Resolver.getLink({ name: invalid }),
   Effects.Resolver.resolve({ name: "nick.eth", data: "0x12" })

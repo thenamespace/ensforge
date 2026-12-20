@@ -14,9 +14,9 @@ const both = (ids: ReadonlyArray<string>) => ids.flatMap((id) => [`${id} address
 
 add(
   "ensforge reports a gateway that does not answer as GatewayRequestFailed; viem returns null. The devnet serves no " +
-    "gateway for these resolvers (the namespace parents ask one about the parent itself).",
+    "gateway for these resolvers. A gateway that answers 404 reads as no records in both.",
   [
-    ...both(["resolver.offchain", "migration.records.offchain", "namespaces.parent.linea", "namespaces.parent.durin"]),
+    ...both(["resolver.offchain", "migration.records.offchain"]),
     "resolver.spoofed-offchain-lookup address"
   ]
 )

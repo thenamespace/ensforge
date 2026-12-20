@@ -12,14 +12,15 @@ import type { Database } from "./offchainDatabase.ts"
 import { Override, Route } from "./routes.ts"
 
 /**
- * What the gateways hold between requests, snapshotted and reverted with the chains: the overrides tests set, and the
- * ERC-7884 database.
+ * What the gateways hold between requests, snapshotted and reverted with the chains: the overrides tests set, the
+ * ERC-7884 database, and how many requests each route has served.
  *
  * @internal
  */
 export interface State {
   readonly overrides: { readonly [route in Route]?: Override }
   readonly database: Database
+  readonly requests: { readonly [route in Route]?: number }
 }
 
 /**
@@ -88,8 +89,9 @@ const tamper = (data: Hex): Hex => {
 }
 
 /**
- * Serves `handlers` on 127.0.0.1 for the enclosing scope, under `/<route>`, and `POST /control/override`, which sets or
- * clears (`override: null`) a route's override. Returns the base URL, ending in `/`.
+ * Serves `handlers` on 127.0.0.1 for the enclosing scope, under `/<route>`; `POST /control/override`, which sets or
+ * clears (`override: null`) a route's override; and `GET /control/requests`, the requests each route has served.
+ * Returns the base URL, ending in `/`.
  *
  * @internal
  */
@@ -102,6 +104,7 @@ export const serve = Effect.fnUntraced(function*(
     const [first = "", ...path] = new URL(request.url, "http://gateway").pathname.slice(1).split("/")
     const body = request.method === "POST" ? yield* Effect.orElseSucceed(request.json, () => undefined) : undefined
 
+    if (first === "control" && path[0] === "requests") return json(200, (yield* Ref.get(state)).requests)
     if (first === "control") {
       const set = yield* Schema.decodeUnknownEffect(SetOverride)(body).pipe(Effect.option)
       if (set._tag === "None") return json(400, { message: "expected { route, override }" })
@@ -118,9 +121,15 @@ export const serve = Effect.fnUntraced(function*(
     const route = Schema.is(Route)(first) ? first : undefined
     if (route === undefined) return json(404, { message: `no route ${first}` })
 
+    yield* Ref.update(state, (current) => ({
+      ...current,
+      requests: { ...current.requests, [route]: (current.requests[route] ?? 0) + 1 }
+    }))
+
     const override = (yield* Ref.get(state)).overrides[route]
     if (override === "hang") return yield* Effect.interruptible(Effect.never)
     if (override === "fail") return json(500, { message: `${route} fails (override)` })
+    if (override === "notFound") return json(404, { message: `${route} does not know the name (override)` })
 
     return yield* handlers[route]({ method: request.method, path, body }).pipe(
       Effect.map((answer) =>
