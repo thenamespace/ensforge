@@ -12,6 +12,9 @@ const ipfsBytes = "0xe3010170122029f2d17be6139079dc48696d1f582a8530eb9805b561eda
 const swarmHash = "d1de9994b4d039f6548d191eb26786769f580809256b4685ef316805265ea162"
 const arweaveTx = "ys32Pt8uC7TrVxHdOLByOspfPEq2LO63wREHQIM9SJQ"
 const onion3 = "p53lf57qovyuvwsc6xnrppyply3vtqm7l6pcobkmyqsiofyeznfu5uqd"
+// ensjs 5.3's ADNL and TON Storage vectors.
+const adnl = "61bd855da6c07e8d1c807e880c2a9a6272011cfc2b34b2e9de32cd37ff6f4ae5"
+const bagId = "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff"
 
 const ipnsKey = "k51qzi5uqu5dihst24f3rp2ej4co9berxohfkxaenbq1wjty7nrd5e9xp4afx1"
 const ipnsBytes = "0xe50101720024080112205cbd1cc86ac20d6640795809c2a185bb2504538a2de8076da5a6971b8acb4715"
@@ -30,7 +33,10 @@ describe("ContentHash", () => {
       [`bzz://${swarmHash}`, `0xe40101fa011b20${swarmHash}`],
       ["onion://zqktlwi4fecvo6ri", "0xbc037a716b746c776934666563766f367269"],
       [`onion3://${onion3}`, `0xbd03${Str.slice(2)(stringToHex(onion3))}`],
-      [`ar://${arweaveTx}`, `0x90b2ca05${Buffer.from(arweaveTx, "base64url").toString("hex")}`]
+      [`ar://${arweaveTx}`, `0x90b2ca05${Buffer.from(arweaveTx, "base64url").toString("hex")}`],
+      [`adnl://${adnl}`, `0x90b2da05${adnl}`],
+      [`tonstorage://${bagId}`, `0x90b2de05${bagId}`],
+      [`tonstorage://${Str.toUpperCase(bagId)}`, `0x90b2de05${bagId}`]
     ] as const
     for (const [uri, expected] of cases) assert.strictEqual(ContentHash.encodeUnsafe(uri), expected, uri)
   })
@@ -96,7 +102,10 @@ describe("ContentHash", () => {
         "ar://AB",
         "ar://A",
         "bzz://abc",
-        "bzz://zz"
+        "bzz://zz",
+        "tonstorage://deadbeef",
+        `tonstorage://${Str.repeat(64)("g")}`,
+        `adnl://0x${adnl.slice(2)}`
       ]
     ) {
       assert.strictEqual(tagOf(ContentHash.encode(uri)), "InvalidContentHash", uri)
@@ -117,7 +126,9 @@ describe("ContentHash", () => {
         "0x90b2c60508004007fd43b74149b31aacbbf2784e874d09b086bed15fd54cacff7120cce95372",
         "sia",
         "CABAB_1Dt0FJsxqsu_J4TodNCbCGvtFf1Uys_3EgzOlTcg"
-      ]
+      ],
+      [`0x90b2da05${adnl}`, "adnl", adnl],
+      [`0x90b2de05${bagId}`, "tonstorage", bagId]
     ] as const
     for (const [data, protocol, value] of cases) {
       assert.deepStrictEqual(ContentHash.decodeUnsafe(data), { protocol, value, uri: `${protocol}://${value}` })
@@ -152,7 +163,8 @@ describe("ContentHash", () => {
       "0xe3010270",
       "0xe30",
       "0xzz",
-      `0x90b2da05${Str.repeat(32)("00")}`
+      `0x90b2e205${Str.repeat(32)("00")}`,
+      `0x90b2de05${Str.repeat(31)("00")}`
     ] as const
     for (const data of cases) {
       assert.strictEqual(tagOf(ContentHash.decode(data)), "InvalidContentHash", data)
@@ -171,7 +183,9 @@ describe("ContentHash", () => {
         `0xe40101fa011b20${hex}`,
         `0x90b2ca05${bytesToHex(bytes).slice(2)}`,
         `0x90b2c605${bytesToHex(bytes).slice(2)}`,
-        `0xbd03${stringToHex(onion).slice(2)}`
+        `0xbd03${stringToHex(onion).slice(2)}`,
+        `0x90b2da05${hex}`,
+        `0x90b2de05${hex}`
       ]
 
       return records.every((data) => ContentHash.encodeUnsafe(ContentHash.decodeUnsafe(data)?.uri ?? "") === data)

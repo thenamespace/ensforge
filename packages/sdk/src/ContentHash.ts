@@ -1,5 +1,6 @@
 /**
- * Content-hash records (ENSIP-7): the IPFS, IPNS, Swarm, Arweave, Onion and Sia content a name points to, as URIs.
+ * Content-hash records (ENSIP-7): the IPFS, IPNS, Swarm, Arweave, Onion, Sia, TON ADNL and TON Storage content a name
+ * points to, as URIs.
  *
  * **Details**
  *
@@ -18,13 +19,14 @@ import * as internal from "./internal/contentHash/contentHash.ts"
 import { resolveGateways } from "./internal/ensforge/config.ts"
 
 /**
- * A content protocol, as its URI scheme.
+ * A content protocol, as its URI scheme. `adnl` is a TON site's ADNL address and `tonstorage` a TON Storage bag ID,
+ * each 32 bytes written as 64 hex digits.
  *
  * @stability stable
  * @category models
  * @since 1.3.0
  */
-export type Protocol = "ipfs" | "ipns" | "bzz" | "onion" | "onion3" | "sia" | "ar"
+export type Protocol = "ipfs" | "ipns" | "bzz" | "onion" | "onion3" | "sia" | "ar" | "adnl" | "tonstorage"
 
 /**
  * A decoded content-hash record.

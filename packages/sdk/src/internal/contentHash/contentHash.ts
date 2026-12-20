@@ -28,7 +28,9 @@ const codes = {
   onion: 0x01bc,
   onion3: 0x01bd,
   sia: 0xb19910,
-  ar: 0xb29910
+  ar: 0xb29910,
+  adnl: 0xb69910,
+  tonstorage: 0xb79910
 } as const satisfies Readonly<Record<ContentHash.Protocol, number>>
 
 const protocols = Arr.map(Object.keys(codes), (key) => key as ContentHash.Protocol)
@@ -82,6 +84,11 @@ const encodeValue = (
     case "sia":
     case "ar":
       return base64url.decode(value)
+    case "adnl":
+    case "tonstorage":
+      return /^[0-9a-f]{64}$/iu.test(value)
+        ? Result.succeed(hexToBytes(`0x${value}`))
+        : fail(value, "a TON address is 32 bytes of hex")
   }
 }
 
@@ -112,6 +119,11 @@ const decodeValue = (
     case "sia":
     case "ar":
       return Result.succeed(base64url.encode(bytes))
+    case "adnl":
+    case "tonstorage":
+      return bytes.length === 32
+        ? Result.succeed(bytesToHex(bytes).slice(2))
+        : fail(bytesToHex(bytes), "a TON address is 32 bytes")
   }
 }
 
