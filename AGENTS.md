@@ -45,6 +45,8 @@ React or an application runtime.
 | `pnpm docs:check`         | Check TSDoc against the documentation rules                                         |
 | `pnpm circular`           | Fail on import cycles between modules                                               |
 | `pnpm coverage:ledger`    | Check the case ids tests and fixtures declare against the edge-case catalog         |
+| `pnpm openapi check`      | Check the indexer wire Schemas against the pinned OpenAPI snapshots (`drift`: live) |
+| `pnpm openapi refresh`    | Re-pin the bigname and Goldsky OpenAPI snapshots from their live specs              |
 | `pnpm codegen`            | Regenerate barrels, exports maps and version modules (`codegen:check` only checks)  |
 | `pnpm contracts:generate` | Regenerate the ABIs of `@ensforge/contracts` (`codegen:check` checks them too)      |
 | `pnpm devnet:artifacts`   | Re-derive the ENS devnet's contract artifacts (`codegen:check` checks them too)     |
