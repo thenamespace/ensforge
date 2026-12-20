@@ -14,7 +14,8 @@ import {
   http,
   labelhash,
   namehash,
-  type TransactionReceipt
+  type TransactionReceipt,
+  zeroAddress
 } from "viem"
 import { packetToBytes } from "viem/ens"
 
@@ -83,6 +84,41 @@ DevnetTest.layer(Mainnet, { isolate: true })("Event reads on the Mainnet devnet"
       assert.deepStrictEqual(filtered, [events[0], events[2]])
       // `decode` reads the same logs without knowing the name they are about.
       assert.deepStrictEqual(decoded, events.map((event) => ({ ...event, name: null })))
+    }))
+
+  it.effect("keeps the record events of a resolver the ENSv1 name had in the range, after it is cleared", () =>
+    Effect.gen(function*() {
+      const { l1, layer } = yield* mainnetClient
+      const fixture = yield* l1.fixtures.byId("records.v1")
+      const resolver = factAddress(fixture.facts, "resolver")
+      const v1 = toDeployment(l1).v1!.contracts
+      const node = namehash(fixture.name)
+      const fromBlock = (yield* l1.use((client) => client.getBlockNumber())) + 1n
+      const setResolver = (to: Address) =>
+        l1.send({
+          account: accounts.alice,
+          to: v1.registry,
+          data: encodeFunctionData({ abi: Abis.v1.ensRegistry, functionName: "setResolver", args: [node, to] })
+        })
+
+      yield* setResolver(resolver)
+      yield* l1.send({
+        account: accounts.alice,
+        to: resolver,
+        data: encodeFunctionData({
+          abi: Abis.v1.publicResolver,
+          functionName: "setText",
+          args: [node, "url", "https://history.example"]
+        })
+      })
+      yield* setResolver(zeroAddress)
+      const events = yield* Event.get({ name: fixture.name, fromBlock }).pipe(Effect.provide(layer))
+
+      assert.deepStrictEqual(summary(events), [
+        ["resolver", "resolver_changed", "NewResolver", "v1", fixture.name],
+        ["record", "record_changed", "TextChanged", "v1", fixture.name],
+        ["resolver", "resolver_changed", "NewResolver", "v1", fixture.name]
+      ])
     }))
 
   it.effect(

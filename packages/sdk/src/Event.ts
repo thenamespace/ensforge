@@ -107,12 +107,17 @@ export interface Event {
  * - It reads the contracts that hold the name at `toBlock`: the ENSv1 registry, `.eth` registrar and controllers,
  *   NameWrapper, DNS registrar and resolver, and the ENSv2 registry (following token regenerations), `.eth` registrar,
  *   resolver and subregistry.
+ * - ENSv1 record events also come from every resolver the range sets for the name, so records on a resolver it left,
+ *   cleared or migrated away from stay in the history. A resolver set before `fromBlock` and left after it is not
+ *   seen: start the range before the resolver was set.
  * - Ranges the RPC provider rejects are split in half. Past `maxRequests` `eth_getLogs` requests it fails with
  *   `ChainError` (`LogRangeTooLarge`) instead of sending more.
  * - Fails with `InputError` (`InvalidName`) for an invalid name, and with `InputError` (`InvalidArgument`) when
  *   `fromBlock` is after `toBlock`. A numeric `toBlock` is checked before any request.
  * - Registrations, renewals and transfers are part of the history: from the `.eth` registrars and controllers of
- *   both protocols, and from ENSv2's renewer of ENSv1 names, whose event carries the payment.
+ *   both protocols, and from ENSv2's renewer of ENSv1 names, whose event carries the payment. Controllers ENSv1
+ *   retired (mainnet's before 2023) are not read: the `.eth` registrar's events still show those registrations, without
+ *   their cost.
  * - A name's whole history, or an address's, needs an indexer: public RPCs limit log ranges.
  *
  * **Example** (Reading a name's recent events)

@@ -5,11 +5,13 @@ import * as Predicate from "effect/Predicate"
 import {
   type AbiEvent,
   type Address,
+  getAddress,
   type Hex,
   isAddressEqual,
   type Log,
   numberToHex,
   pad,
+  slice,
   toEventSelector
 } from "viem"
 import { namehash } from "viem/ens"
@@ -52,6 +54,7 @@ const recordKeyedRecordEvents = topics(
 )
 const transferTopics = topics("TransferSingle", "TransferBatch")
 const linkedTopic = topics("Linked")[0]
+const newResolverTopic = topics("NewResolver")[0]
 
 const word = (value: bigint): Hex => numberToHex(value, { size: 32 })
 
@@ -61,8 +64,7 @@ const canonical = (id: bigint): bigint => id ^ (id & BigInt(0xffffffff))
 const set = (addresses: ReadonlyArray<Address | null | undefined>): Array<Address> =>
   Arr.filter(Arr.map(addresses, nonZero), Predicate.isNotNull)
 
-// ENSv1: the registry, the `.eth` registrar, its controllers and ENSv2's renewer, the NameWrapper, the resolver and the
-// DNS registrar.
+// ENSv1: the registry, the `.eth` registrar, its controllers and ENSv2's renewer, the NameWrapper and the DNS registrar.
 const v1Queries = (scanner: Scanner, loaded: Loaded): Array<LogQuery> => {
   const v1 = scanner.reader.ens.deployment.v1?.contracts
   if (v1 === undefined) return []
@@ -70,7 +72,6 @@ const v1Queries = (scanner: Scanner, loaded: Loaded): Array<LogQuery> => {
   const { parts } = loaded.data
   const dot = parts.name.indexOf(".")
   const parent = namehash(dot === -1 ? "" : parts.name.slice(dot + 1))
-  const resolvers = set([loaded.data.v1?.resolver, loaded.state.resolver])
   const renewer = scanner.reader.ens.deployment.v2?.migration.ethRenewerV1
   const registrars = parts.isEth2ld
     ? [
@@ -98,10 +99,40 @@ const v1Queries = (scanner: Scanner, loaded: Loaded): Array<LogQuery> => {
       topics: [topics("NameWrapped", "NameUnwrapped", "FusesSet", "ExpiryExtended"), parts.node]
     },
     { address: [v1.dnsRegistrar], topics: [topics("Claim"), parts.node] },
-    { address: resolvers, topics: [nodeKeyedRecordEvents, parts.node] },
     ...registrars
   ]
 }
+
+// ENSv1 logs, then the record events of every resolver the range shows the name had: each `NewResolver` in it, and
+// the current ones. Records written to a resolver the name has since left, cleared or migrated away from stay in its
+// history. A resolver set before the range and left within it is not known without the state at the range's start,
+// which only archive nodes keep, so its records are missing.
+const v1Logs = Effect.fnUntraced(function*(
+  scanner: Scanner,
+  loaded: Loaded,
+  range: BlockRange
+): Effect.fn.Return<Array<Log>, EnsforgeError.EnsforgeError> {
+  const v1 = scanner.reader.ens.deployment.v1?.contracts
+  if (v1 === undefined) return []
+
+  const { parts } = loaded.data
+  const logs = yield* scanLogs(scanner, v1Queries(scanner, loaded), range)
+
+  const changed = Arr.flatMap(
+    logs,
+    (log) =>
+      log.topics[0] === newResolverTopic && isAddressEqual(log.address, v1.registry)
+        ? [getAddress(slice(log.data, 12, 32))]
+        : []
+  )
+  const resolvers = Arr.dedupeWith(
+    set([...changed, loaded.data.v1?.resolver, loaded.state.resolver]),
+    (a, b) => isAddressEqual(a, b)
+  )
+  const records = yield* scanLogs(scanner, [{ address: resolvers, topics: [nodeKeyedRecordEvents, parts.node] }], range)
+
+  return [...logs, ...records]
+})
 
 // ENSv2 registry events are keyed by token id, which changes whenever the token regenerates, so the ids come first:
 // from registrations, then `TokenRegenerated` until no new one appears. Resolver record events are keyed by record
@@ -215,7 +246,7 @@ export const nameLogs = (
   range: BlockRange
 ): Effect.Effect<Array<Log>, EnsforgeError.EnsforgeError> =>
   Effect.map(
-    Effect.all([scanLogs(scanner, v1Queries(scanner, loaded), range), v2Logs(scanner, loaded, range)], {
+    Effect.all([v1Logs(scanner, loaded, range), v2Logs(scanner, loaded, range)], {
       concurrency: "unbounded"
     }),
     ([v1, v2]) => inChainOrder([...v1, ...v2])
