@@ -23,8 +23,9 @@ const refusal = (options: Migrations.migrate.Options) =>
     blockers: error.reason._tag === "NotEligible" ? error.reason.blockers : undefined
   }))
 
-DevnetTest.layer(Mainnet)("Migration.get and the migration's eligibility on the Mainnet devnet", (it) => {
-  it.layer(DevnetTest.isolated(Mainnet), { buildPerTest: true })((it) => {
+DevnetTest.layer(Mainnet, { isolate: true })(
+  "Migration.get and the migration's eligibility on the Mainnet devnet",
+  (it) => {
     it.effect(
       "reads an eligible unwrapped name: its route, holder, manager, resolver plan and ENSv2 state after",
       () =>
@@ -59,8 +60,10 @@ DevnetTest.layer(Mainnet)("Migration.get and the migration's eligibility on the 
           const alice = yield* signerOn(accounts.alice)
           const bob = yield* signerOn(accounts.bob)
           const blockersOf = (id: string, layer = alice.layer) =>
-            Effect.flatMap(alice.l1.fixtures.byId(id), ({ name }) =>
-              Effect.map(Migration.get({ name }).pipe(Effect.provide(layer)), (status) => status.blockers))
+            Effect.flatMap(
+              alice.l1.fixtures.byId(id),
+              ({ name }) => Effect.map(Migration.get({ name }).pipe(Effect.provide(layer)), (status) => status.blockers)
+            )
 
           const blockers = yield* Effect.all([
             blockersOf("v1.unwrapped"),
@@ -233,5 +236,5 @@ DevnetTest.layer(Mainnet)("Migration.get and the migration's eligibility on the 
         }),
       { meta: { cases: ["T08"] } }
     )
-  })
-})
+  }
+)

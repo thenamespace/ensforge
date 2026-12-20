@@ -38,8 +38,9 @@ const upgradeCall = (registry: Address, implementation: Address, data: `0x${stri
   })
 })
 
-DevnetTest.layer(Mainnet)("Registry.get, Registry.setUri and Registry.upgrade on the Mainnet devnet", (it) => {
-  it.layer(DevnetTest.isolated(Mainnet), { buildPerTest: true })((it) => {
+DevnetTest.layer(Mainnet, { isolate: true })(
+  "Registry.get, Registry.setUri and Registry.upgrade on the Mainnet devnet",
+  (it) => {
     it.effect(
       "tells the kinds of registry apart",
       () =>
@@ -202,5 +203,5 @@ DevnetTest.layer(Mainnet)("Registry.get, Registry.setUri and Registry.upgrade on
         assert.strictEqual(unauthorized.reason._tag, "MissingRoles")
         assert.notStrictEqual(initial.renderer, renderer)
       }))
-  })
-})
+  }
+)

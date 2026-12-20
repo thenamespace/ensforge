@@ -206,67 +206,65 @@ const reasonOf = (error: unknown): string => {
     : _tag
 }
 
-DevnetTest.layer(Mainnet)("Permission.check against simulation on the Mainnet devnet", (it) => {
-  it.layer(DevnetTest.isolated(Mainnet), { buildPerTest: true })((it) => {
-    for (const row of rows) {
-      it.effect(
-        `${row.fixture}: check allows exactly what simulation accepts`,
-        () =>
-          Effect.gen(function*() {
-            const { l1, layer } = yield* signerOn(row.planner)
-            const { name } = yield* l1.fixtures.byId(row.fixture)
-            const hca = yield* l1.fixtures.byId("account.hca")
-            const contract = yield* l1.fixtures.byId("primary.contract")
-            const who = {
-              hca: getAddress(String(hca.facts["hca"])),
-              contract: getAddress(String(contract.facts["address"]))
-            }
-            const reverse = row.fixture.startsWith("primary.")
-              ? `${row.planner.address.slice(2).toLowerCase()}.addr.reverse`
-              : name
+DevnetTest.layer(Mainnet, { isolate: true })("Permission.check against simulation on the Mainnet devnet", (it) => {
+  for (const row of rows) {
+    it.effect(
+      `${row.fixture}: check allows exactly what simulation accepts`,
+      () =>
+        Effect.gen(function*() {
+          const { l1, layer } = yield* signerOn(row.planner)
+          const { name } = yield* l1.fixtures.byId(row.fixture)
+          const hca = yield* l1.fixtures.byId("account.hca")
+          const contract = yield* l1.fixtures.byId("primary.contract")
+          const who = {
+            hca: getAddress(String(hca.facts["hca"])),
+            contract: getAddress(String(contract.facts["address"]))
+          }
+          const reverse = row.fixture.startsWith("primary.")
+            ? `${row.planner.address.slice(2).toLowerCase()}.addr.reverse`
+            : name
 
-            const mismatches: Array<string> = []
-            const answers = new Set<boolean>()
-            yield* Effect.gen(function*() {
-              for (const probe of row.probes) {
-                const write = probe.write(reverse)
-                const planned = yield* Effect.result(Write.prepare(write))
-                for (const [label, account] of row.accounts) {
-                  const address: Address = typeof account === "string" ? who[account] : account.address
-                  const check = yield* Permission.check({ name: reverse, operation: probe.operation, account: address })
-                  if (check.allowed === null) {
-                    mismatches.push(`${probe.label} as ${label}: unknown`)
-                    continue
-                  }
-
-                  // The account's own plan; when the engine refused to plan it, the planner's, so the chain decides.
-                  const own = yield* Effect.result(Write.prepare(write, { account: address }))
-                  const refused = Result.isFailure(own) &&
-                    (own.failure as { _tag: string })._tag === "AuthorizationError"
-                  const plan = refused ? planned : own
-                  const accepted = Result.isSuccess(plan) &&
-                    (yield* Write.simulate(plan.success, { account: address })).ok
-                  answers.add(accepted)
-                  if (accepted !== check.allowed) {
-                    mismatches.push(`${probe.label} as ${label}: check ${check.allowed}, simulation ${accepted}`)
-                  }
-
-                  // D10.4: a write the check refuses fails before signing with the check's reason.
-                  const refusal = Result.isFailure(own) ? reasonOf(own.failure) : "planned"
-                  if (check.allowed === false && check.error !== null && refusal !== reasonOf(check.error)) {
-                    mismatches.push(`${probe.label} as ${label}: write ${refusal}, check ${reasonOf(check.error)}`)
-                  }
-                  if (check.allowed === true && refused) mismatches.push(`${probe.label} as ${label}: write ${refusal}`)
+          const mismatches: Array<string> = []
+          const answers = new Set<boolean>()
+          yield* Effect.gen(function*() {
+            for (const probe of row.probes) {
+              const write = probe.write(reverse)
+              const planned = yield* Effect.result(Write.prepare(write))
+              for (const [label, account] of row.accounts) {
+                const address: Address = typeof account === "string" ? who[account] : account.address
+                const check = yield* Permission.check({ name: reverse, operation: probe.operation, account: address })
+                if (check.allowed === null) {
+                  mismatches.push(`${probe.label} as ${label}: unknown`)
+                  continue
                 }
-              }
-            }).pipe(Effect.provide(layer))
 
-            assert.deepStrictEqual(mismatches, [], mismatches.join("; "))
-            // Every row has an account the chain accepts and one it refuses, so the comparison is never vacuous.
-            assert.deepStrictEqual([...answers].sort(), row.closed ? [false] : [false, true])
-          }),
-        { meta: { cases: [...row.cases] }, timeout: 60_000 }
-      )
-    }
-  })
+                // The account's own plan; when the engine refused to plan it, the planner's, so the chain decides.
+                const own = yield* Effect.result(Write.prepare(write, { account: address }))
+                const refused = Result.isFailure(own) &&
+                  (own.failure as { _tag: string })._tag === "AuthorizationError"
+                const plan = refused ? planned : own
+                const accepted = Result.isSuccess(plan) &&
+                  (yield* Write.simulate(plan.success, { account: address })).ok
+                answers.add(accepted)
+                if (accepted !== check.allowed) {
+                  mismatches.push(`${probe.label} as ${label}: check ${check.allowed}, simulation ${accepted}`)
+                }
+
+                // D10.4: a write the check refuses fails before signing with the check's reason.
+                const refusal = Result.isFailure(own) ? reasonOf(own.failure) : "planned"
+                if (check.allowed === false && check.error !== null && refusal !== reasonOf(check.error)) {
+                  mismatches.push(`${probe.label} as ${label}: write ${refusal}, check ${reasonOf(check.error)}`)
+                }
+                if (check.allowed === true && refused) mismatches.push(`${probe.label} as ${label}: write ${refusal}`)
+              }
+            }
+          }).pipe(Effect.provide(layer))
+
+          assert.deepStrictEqual(mismatches, [], mismatches.join("; "))
+          // Every row has an account the chain accepts and one it refuses, so the comparison is never vacuous.
+          assert.deepStrictEqual([...answers].sort(), row.closed ? [false] : [false, true])
+        }),
+      { meta: { cases: [...row.cases] }, timeout: 60_000 }
+    )
+  }
 })

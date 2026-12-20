@@ -11,8 +11,9 @@ import { intentExecutor } from "./rhinestone.test-utils.ts"
 
 const name = "hca-session-records.eth"
 
-DevnetTest.layer(Mainnet)("Session executions through the intent executor on the Mainnet devnet", (it) => {
-  it.layer(DevnetTest.isolated(Mainnet), { buildPerTest: true })((it) => {
+DevnetTest.layer(Mainnet, { isolate: true })(
+  "Session executions through the intent executor on the Mainnet devnet",
+  (it) => {
     // What `HcaExecutor.rhinestone` hands Rhinestone, filled as its orchestrator would: the HCA's validator checks
     // the session's approval and terms on every intent, and the owner signs nothing for it.
     it.effect(
@@ -53,5 +54,5 @@ DevnetTest.layer(Mainnet)("Session executions through the intent executor on the
         }),
       { meta: { cases: ["M:D9"] } }
     )
-  })
-})
+  }
+)
