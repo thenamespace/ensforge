@@ -47,7 +47,7 @@ DevnetTest.layer(Mainnet)("role and fuse bitmaps against the contracts", (it) =>
     ({ fuses, pick }) =>
       Effect.gen(function*() {
         const { l1, layer } = yield* signerOn(accounts.alice)
-        const wrapped = yield* l1.fixtures.where({ kind: "v1-wrapped" })
+        const wrapped = l1.fixtures.where({ kind: "v1-wrapped" })
         const { name } = wrapped[pick % wrapped.length]!
 
         const data = yield* Wrapper.getFuses({ name }).pipe(Effect.provide(layer))

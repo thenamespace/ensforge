@@ -20,7 +20,7 @@ DevnetTest.layer(Indexed)("bigname against the chain", (it) => {
       () =>
         Effect.gen(function*() {
           const { l1, layer } = yield* indexedClient
-          const fixtures = yield* l1.fixtures.where({})
+          const fixtures = l1.fixtures.where({})
 
           const found = yield* Effect.forEach(fixtures, (fixture) => nameDifferences(fixture.id, fixture.name), {
             concurrency: 8
@@ -42,7 +42,7 @@ DevnetTest.layer(Indexed)("bigname against the chain", (it) => {
       () =>
         Effect.gen(function*() {
           const { l1, layer } = yield* indexedClient
-          const fixtures = yield* l1.fixtures.where({})
+          const fixtures = l1.fixtures.where({})
 
           const found = yield* Effect.forEach(fixtures, (fixture) => recordDifferences(fixture.id, fixture.name), {
             concurrency: 8

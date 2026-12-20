@@ -77,7 +77,7 @@ DevnetTest.layer(Mainnet)("Records reads on the Mainnet devnet", (it) => {
     () =>
       Effect.gen(function*() {
         const { l1, layer } = yield* mainnetClient
-        const fixtures = yield* l1.fixtures.where({ records: "contenthash" })
+        const fixtures = l1.fixtures.where({ records: "contenthash" })
 
         const hashes = yield* Effect.forEach(fixtures, (fixture) => Records.getContentHash({ name: fixture.name }))
           .pipe(

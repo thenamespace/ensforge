@@ -14,7 +14,7 @@ const activeNames = Effect.map(
   Effect.forEach(
     l2Names,
     (name) =>
-      Effect.flatMap(Devnet.chain(L2, name), (chain) => chain.l2Fixtures.where({ kind: "l2-name", state: "active" }))
+      Effect.map(Devnet.chain(L2, name), (chain) => chain.l2Fixtures.where({ kind: "l2-name", state: "active" }))
   ),
   (fixtures) => fixtures.flat()
 )

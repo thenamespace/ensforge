@@ -13,9 +13,9 @@ DevnetTest.layer(Mainnet)("Fixtures on the Mainnet devnet", (it) => {
       const { fixtures } = yield* Devnet.chain(Mainnet, "l1")
 
       const hca = yield* fixtures.byId("account.hca")
-      const forCase = yield* fixtures.forCase("A03")
+      const forCase = fixtures.forCase("A03")
       const one = yield* fixtures.one({ kind: "account", account: "hca" })
-      const where = yield* fixtures.where({ kind: "account" })
+      const where = fixtures.where({ kind: "account" })
 
       assert.strictEqual(hca.node, namehash(hca.name))
       assert.strictEqual(hca.facts["owner"], accounts.alice.address)

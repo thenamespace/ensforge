@@ -167,7 +167,7 @@ DevnetTest.layer(L2)("L2 devnet", (it) => {
         cutover: l1.cutover,
         namespaces
       })
-      const parents = yield* l1.fixtures.where({ kind: "l2-parent" })
+      const parents = l1.fixtures.where({ kind: "l2-parent" })
 
       const found = parents.map((parent): string | undefined =>
         Deployments.namespaceOf({ profile, resolver: String(parent.facts["resolver"]) })
@@ -206,7 +206,7 @@ DevnetTest.layer(L2)("L2 devnet", (it) => {
   it.effect("resolves every family's active L2 names on Ethereum through the family's gateway", () =>
     Effect.gen(function*() {
       const active = (yield* Effect.forEach(chains, (name) =>
-        Effect.flatMap(Devnet.chain(L2, name), (chain) =>
+        Effect.map(Devnet.chain(L2, name), (chain) =>
           chain.l2Fixtures.where({ kind: "l2-name", state: "active" })))).flat()
 
       const urls = yield* Effect.forEach(active, ({ name }) =>
@@ -222,9 +222,7 @@ DevnetTest.layer(L2)("L2 devnet", (it) => {
       )
       assert.deepStrictEqual(
         urls,
-        active.map(({ name }) =>
-          encodedString(l2Records(name, zeroAddress).url)
-        )
+        active.map(({ name }) => encodedString(l2Records(name, zeroAddress).url))
       )
     }))
 

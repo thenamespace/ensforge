@@ -20,7 +20,7 @@ DevnetTest.layer(Mainnet)("ensforge and viem", (it) => {
         const { l1, layer } = yield* mainnetClient
         const reader = yield* Layer.build(layer)
         const universalResolverAddress = l1.ensV2.universalResolver.address
-        const fixtures = yield* l1.fixtures.where({})
+        const fixtures = l1.fixtures.where({})
         // A value, `null` for no record, or `error`: any failure is alike, since the libraries' errors differ.
         const settle = (read: Effect.Effect<unknown, unknown>) =>
           Effect.map(Effect.exit(read), (exit) => {

@@ -13,11 +13,12 @@ DevnetTest.layer(L2)("Name reads of L2 names", (it) => {
     () =>
       Effect.gen(function*() {
         const { l2, layer } = yield* l2Client()
-        const active = (yield* Effect.forEach(l2Names, (name) =>
-          Effect.map(
-            l2[name].l2Fixtures.where({ kind: "l2-name", state: "active" }),
-            (fixtures) => fixtures.map((fixture) => ({ fixture, chainId: l2[name].chainId }))
-          ))).flat()
+        const active = l2Names.flatMap((name) =>
+          l2[name].l2Fixtures.where({ kind: "l2-name", state: "active" }).map((fixture) => ({
+            fixture,
+            chainId: l2[name].chainId
+          }))
+        )
 
         const states = yield* Effect.forEach(active, ({ fixture }) => Name.get({ name: fixture.name })).pipe(
           Effect.provide(layer)
