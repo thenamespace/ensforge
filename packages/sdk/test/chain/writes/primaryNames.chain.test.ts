@@ -7,8 +7,9 @@ import { Devnet } from "devnet/effect"
 import { DevnetTest } from "devnet/vitest/effect"
 import * as Effect from "effect/Effect"
 import * as Result from "effect/Result"
-import { encodeFunctionData, http, labelhash, namehash } from "viem"
+import { bytesToHex, encodeFunctionData, http, labelhash, namehash } from "viem"
 import type { PrivateKeyAccount } from "viem/accounts"
+import { packetToBytes } from "viem/ens"
 
 import { accounts } from "../../devnet/accounts.ts"
 import { toDeployment } from "../../devnet/deployment.ts"
@@ -139,6 +140,30 @@ DevnetTest.layer(Mainnet, { isolate: true })("PrimaryName.set on the Mainnet dev
       assert.deepStrictEqual([refused._tag, refused.reason._tag], ["ResolverError", "PrimaryNameMismatch"])
       assert.deepStrictEqual(plan.steps.map((step) => step.id), ["forward", "write"])
       assert.deepStrictEqual(plan.touches?.names, [name])
+      assert.strictEqual(read, name)
+    }))
+
+  it.effect("writes the missing address of an ENSv2 name through its PermissionedResolver's name-keyed setter", () =>
+    Effect.gen(function*() {
+      const l1 = yield* Devnet.chain(Mainnet, "l1")
+      const { name, facts } = yield* l1.fixtures.byId("records.v2")
+      // Bob's name, pointed at alice.
+      yield* l1.send({
+        account: accounts.bob,
+        to: factAddress(facts, "resolver"),
+        data: encodeFunctionData({
+          abi: Abis.v2.permissionedResolver,
+          functionName: "setAddress",
+          args: [bytesToHex(packetToBytes(name)), 60n, accounts.alice.address]
+        })
+      })
+
+      const read = yield* Effect.gen(function*() {
+        yield* Write.send(PrimaryName.set({ name, ensureForward: true }))
+
+        return yield* PrimaryName.get({ address: accounts.bob.address })
+      }).pipe(Effect.provide(yield* signingAs(accounts.bob)))
+
       assert.strictEqual(read, name)
     }))
 

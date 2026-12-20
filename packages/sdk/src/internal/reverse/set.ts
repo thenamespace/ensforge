@@ -1,8 +1,7 @@
-import * as Abis from "@ensforge/contracts/Abis"
 import * as Effect from "effect/Effect"
 import * as Result from "effect/Result"
 import * as Str from "effect/String"
-import { type Address, encodeFunctionData, getAddress, isAddress, isAddressEqual } from "viem"
+import { type Address, getAddress, isAddress, isAddressEqual } from "viem"
 
 import * as ConfigError from "../../ConfigError.ts"
 import type * as EnsforgeError from "../../EnsforgeError.ts"
@@ -17,6 +16,8 @@ import { load } from "../name/load.ts"
 import { invalidName, normalize } from "../name/normalize.ts"
 import { partsOf } from "../name/parts.ts"
 import { make as makePlan } from "../plan/plan.ts"
+import { recordCalls, resolverCall } from "../records/write/calls.ts"
+import { readWriteTarget } from "../records/write/profiles.ts"
 import type { Reader } from "../rpc/reader.ts"
 import { make as makeWrite, type PlanContext } from "../write/write.ts"
 import { defaultCoinType, ethCoinType, primaryNameCoinType } from "./coin.ts"
@@ -45,7 +46,8 @@ const forwardMatch = Effect.fnUntraced(function*(
 })
 
 /**
- * The call that writes the name's missing forward address: `target` for `coinType` on the name's own resolver.
+ * The call that writes the name's missing forward address: `target` for `coinType` on the name's own resolver, keyed
+ * as that resolver's setters take it.
  */
 const forwardCall = Effect.fnUntraced(function*(
   reader: Reader,
@@ -63,15 +65,11 @@ const forwardCall = Effect.fnUntraced(function*(
     })
   }
 
-  return {
-    to: state.resolver,
-    data: encodeFunctionData({
-      abi: Abis.v1.publicResolver,
-      functionName: "setAddr",
-      args: [parts.node, coinType, target]
-    }),
-    value: BigInt(0)
-  }
+  // A PermissionedResolver keys its setters by DNS-encoded name, a PublicResolver by node.
+  const { keying } = yield* readWriteTarget(reader, state.resolver, parts.node)
+  const calls = yield* recordCalls(parts, { addresses: { [String(coinType)]: target } }, { keying }, reader.context)
+
+  return resolverCall(state.resolver, calls)
 })
 
 const namePlan = Effect.fnUntraced(function*(
