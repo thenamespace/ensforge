@@ -28,6 +28,7 @@ export const mocks: { readonly [name: string]: Source } = {
   ),
   "mocks/NameGriefer": v2Build(`${ensContracts}/wrapper/test/NameGriefer.sol:NameGriefer`),
   "mocks/MockOwnable": v2Build(`${ensContracts}/test/mocks/MockOwnable.sol:MockOwnable`),
+  "mocks/MockContractNamer": v2Build("project/test/mocks/MockContractNamer.sol:MockContractNamer"),
   "mocks/MockERC20Blacklist": v2Build("project/test/mocks/MockERC20.sol:MockERC20Blacklist"),
   "mocks/MockERC20VoidReturn": v2Build("project/test/mocks/MockERC20.sol:MockERC20VoidReturn"),
   "mocks/MockERC20FalseReturn": v2Build("project/test/mocks/MockERC20.sol:MockERC20FalseReturn"),

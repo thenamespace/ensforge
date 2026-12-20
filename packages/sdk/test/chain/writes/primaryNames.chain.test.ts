@@ -159,6 +159,36 @@ DevnetTest.layer(Mainnet)("PrimaryName.set on the Mainnet devnet", (it) => {
         assert.deepStrictEqual([refused._tag, refused.reason._tag], ["AuthorizationError", "NotApproved"])
       }))
 
+    it.effect(
+      "names a contract as its ContractNamer through the ENSv2 adapter, and refuses a non-namer before sending",
+      () =>
+        Effect.gen(function*() {
+          const l1 = yield* Devnet.chain(Mainnet, "l1")
+          const { name, facts } = yield* l1.fixtures.byId("primary.contract-namer")
+          const contract = factAddress(facts, "address")
+          const deployment = toDeployment(l1)
+
+          const { plan, read } = yield* Effect.gen(function*() {
+            const plan = yield* Write.prepare(PrimaryName.set({ name, address: contract }))
+            yield* Write.send(plan)
+
+            return { plan, read: yield* PrimaryName.get({ address: contract }) }
+          }).pipe(Effect.provide(yield* signingAs(accounts.user2)))
+          const refused = yield* Effect.flip(Write.prepare(PrimaryName.set({ name, address: contract }))).pipe(
+            Effect.provide(yield* signingAs(accounts.bob))
+          )
+
+          // The claim makes the namer the reverse node's owner, which the resolver's `setName` then requires.
+          assert.deepStrictEqual(plan.steps.map((step) => [step.id, step.calls.map((call) => call.to)]), [[
+            "write",
+            [deployment.v2?.contracts.reverseRegistrarAdapter, deployment.v1?.contracts.publicResolver]
+          ]])
+          assert.strictEqual(read, name)
+          assert.deepStrictEqual([refused._tag, refused.reason._tag], ["AuthorizationError", "NotApproved"])
+        }),
+      { meta: { cases: ["P31"] } }
+    )
+
     it.effect("leaves the signer's own reverse record to the signer when a route sends as another account", () =>
       Effect.gen(function*() {
         const via = Write.via({ id: "relayer", sender: () => Effect.succeed(accounts.bob.address) })

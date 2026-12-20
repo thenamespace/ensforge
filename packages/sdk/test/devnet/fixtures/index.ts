@@ -1,4 +1,6 @@
 import { accounts } from "./accounts.ts"
+import { approvals } from "./approvals.ts"
+import { contractNamer } from "./contractNamer.ts"
 import { dns } from "./dns.ts"
 import type { Fixture, L2Fixture } from "./Fixture.ts"
 import { hierarchy } from "./hierarchy.ts"
@@ -8,15 +10,18 @@ import { namespaceParents } from "./namespaceParents.ts"
 import { namespaceRegistries } from "./namespaceRegistries.ts"
 import { ownershipV1 } from "./ownershipV1.ts"
 import { ownershipV2 } from "./ownershipV2.ts"
+import { permissions } from "./permissions.ts"
 import { primary } from "./primary.ts"
 import { records } from "./records.ts"
 import { registration } from "./registration.ts"
 import { registries } from "./registries.ts"
 import { resolvers } from "./resolvers.ts"
+import { roles } from "./roles.ts"
 import { subnames } from "./subnames.ts"
 import { v2Registries } from "./v2Registries.ts"
 import { wrapper } from "./wrapper.ts"
 import { wrapperSubnames } from "./wrapperSubnames.ts"
+import { wrapperWrites } from "./wrapperWrites.ts"
 
 /**
  * Every fixture, in seeding order. Later fixtures may use names earlier ones register (`v1-plain.eth`,
@@ -28,18 +33,22 @@ export const allFixtures: ReadonlyArray<Fixture> = [
   ...ownershipV1,
   ...wrapper,
   ...wrapperSubnames,
+  ...wrapperWrites,
   ...ownershipV2,
   ...v2Registries,
   ...registries,
+  ...roles,
   ...resolvers,
   ...records,
   ...primary,
+  ...contractNamer,
   ...hierarchy,
   ...dns,
   ...registration,
   ...migration,
   ...subnames,
   ...accounts,
+  ...permissions,
   ...namespaceParents
 ]
 
@@ -48,4 +57,4 @@ export const allFixtures: ReadonlyArray<Fixture> = [
  *
  * @internal
  */
-export const allL2Fixtures: ReadonlyArray<L2Fixture> = [...namespaceNames, ...namespaceRegistries]
+export const allL2Fixtures: ReadonlyArray<L2Fixture> = [...namespaceNames, ...namespaceRegistries, ...approvals]

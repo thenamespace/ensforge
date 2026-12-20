@@ -76,6 +76,8 @@ export const mocks = SetupModule.define()({
       smartContractWallet: yield* deploy("smartContractWallet", "MockSmartContractWallet", [accounts.user.address]),
       erc6492WalletFactory: yield* deploy("erc6492WalletFactory", "MockERC6492WalletFactory"),
       ownable: yield* deploy("ownable", "MockOwnable", [accounts.user.address]),
+      // Names `user2` its ContractNamer, without `owner()`.
+      contractNamer: yield* deploy("contractNamer", "MockContractNamer", [accounts.user2.address]),
       erc1155Receiver: yield* deploy("erc1155Receiver", "ERC1155ReceiverMock", [
         erc1155Received,
         false,
