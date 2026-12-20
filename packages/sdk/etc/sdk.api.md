@@ -2379,6 +2379,39 @@ export declare namespace viemClient {
     type ErrorType = ConfigError.ConfigError;
 }
 /**
+ * A key that changes when what a read's answer depends on changes: the ENS chain, the signer's account and the
+ * indexer. Two clients with equal keys answer reads alike.
+ *
+ * **When to use**
+ *
+ * Use to cache read results per client, as `@ensforge/react` does, so a cache survives a new client object for the
+ * same chain and account and never mixes two accounts' answers.
+ *
+ * **Details**
+ *
+ * - The key is `<chainId>:<account>:<indexer>`: the account lowercase, and the indexer's `key`. Each is empty when the
+ *   client has none.
+ * - It reads the account on each call. With a wallet getter, the account is the one of the wallet the getter returned
+ *   last, so it follows a wallet that switches accounts from the next write on.
+ *
+ * **Example** (A key per account)
+ *
+ * ```ts import.meta.vitest
+ * import { Ensforge } from "@ensforge/sdk"
+ * import { mainnet } from "viem/chains"
+ *
+ * const account = "0x225f137127d9067788314bc7fcc1f36746a3c3B5"
+ *
+ * Ensforge.cacheKey(Ensforge.make({ chain: mainnet })) // => "1::"
+ * Ensforge.cacheKey(Ensforge.make({ chain: mainnet, account })) // => "1:0x225f137127d9067788314bc7fcc1f36746a3c3b5:"
+ * ```
+ *
+ * @stability stable
+ * @category getters
+ * @since 1.3.0
+ */
+export declare const cacheKey: (ens: Ensforge) => string;
+/**
  * The version of `@ensforge/sdk` that is running.
  *
  * **Example** (Reading the version)
@@ -14851,6 +14884,95 @@ export declare namespace remove {
 export declare const remove: (options: remove.Options) => Write.Write<void, remove.ErrorType>;
 ```
 
+## Wagmi.d.ts
+
+```ts
+import type { getPublicClient } from "wagmi/actions";
+import type * as ConfigError from "./ConfigError.ts";
+import type * as Ensforge from "./Ensforge.ts";
+/**
+ * A wagmi config, the value `createConfig` returns. Taken from `wagmi/actions`, so the declarations ensforge ships never
+ * load wagmi's React and TanStack Query types.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type Config = Parameters<typeof getPublicClient>[0];
+/**
+ * Makes an ensforge client from a wagmi config: reads use wagmi's client of each chain, and writes use the wallet
+ * connected when they run.
+ *
+ * **When to use**
+ *
+ * Use when the app has a wagmi config (RainbowKit, ConnectKit, Dynamic, Privy, Reown AppKit), instead of passing viem
+ * clients to `Ensforge.make`.
+ *
+ * **Details**
+ *
+ * - Needs wagmi 3. With wagmi 2, pass its viem clients to `Ensforge.fromViem`.
+ * - The ENS chain is `chainId`, else mainnet when the config has it, else the first configured chain ensforge ships a
+ *   deployment for. Every chain of the config is read through wagmi's client for it; `transports` adds or overrides.
+ * - The wallet is looked up on every write, so account and connector changes are followed. With no wallet connected,
+ *   writes fail with `WalletError` (`WalletNotConfigured`).
+ * - `Ensforge.cacheKey` reads the connected account on each call, so caches keyed by it, such as `@ensforge/react`'s,
+ *   follow account switches.
+ * - A wallet on another chain is asked to switch through wagmi first. Writes on a chain the config does not have
+ *   fail with `ConfigError` (`ChainNotConfigured`) before the wallet is asked.
+ *
+ * **Gotchas**
+ *
+ * - Throws `ConfigError` (`UnknownChain`) when no ENS chain can be chosen, or the config has no transport for it.
+ * - Throws `ConfigError` (`InvalidDeployment`) as `Ensforge.make` does.
+ *
+ * **Example** (A client for a wagmi app)
+ *
+ * ```ts
+ * import { Records, Write } from "@ensforge/sdk"
+ * import { fromConfig } from "@ensforge/sdk/Wagmi"
+ *
+ * const ens = fromConfig(wagmiConfig)
+ * await Write.send(ens, Records.set({ name: "alice.eth", texts: { url: "https://alice.xyz" } }))
+ * ```
+ *
+ * @stability stable
+ * @category constructors
+ * @since 1.3.0
+ */
+export declare function fromConfig(config: Config, options?: fromConfig.Options): Ensforge.Ensforge;
+/**
+ * Types of `Wagmi.fromConfig`.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+export declare namespace fromConfig {
+    /**
+     * Options for `Wagmi.fromConfig`: those of `Ensforge.make`, with the chain and the wallet taken from wagmi.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    interface Options extends Omit<Ensforge.Ensforge.Options, "chain" | "wallet"> {
+        /**
+         * The ENS chain.
+         *
+         * @default mainnet when configured, else the first configured chain with a built-in deployment
+         */
+        readonly chainId?: number | undefined;
+    }
+    /**
+     * What `Wagmi.fromConfig` throws.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    type ErrorType = ConfigError.ConfigError;
+}
+```
+
 ## WalletError.d.ts
 
 ```ts
@@ -15799,6 +15921,36 @@ export declare namespace Write {
  */
 export declare const isWrite: (u: unknown) => u is Write.Any;
 /**
+ * A key that names a write by what it does: its operation and its options. Writes made with equal options have equal
+ * keys, whatever their field order.
+ *
+ * **When to use**
+ *
+ * Use to cache or compare writes by value, such as a review screen that plans a write only when it changes.
+ *
+ * **Details**
+ *
+ * Options are written as canonical JSON: fields sorted, `undefined` fields and functions dropped, bigints as `123n`
+ * and bytes as hex. Names and addresses are kept as given, so `Nick.eth` and `nick.eth` give two keys.
+ *
+ * **Example** (Equal writes, equal keys)
+ *
+ * ```ts import.meta.vitest
+ * import { Records, Write } from "@ensforge/sdk"
+ *
+ * const a = Records.set({ name: "nick.eth", texts: { url: "https://nick.eth.limo" } })
+ * const b = Records.set({ texts: { url: "https://nick.eth.limo" }, name: "nick.eth" })
+ *
+ * Write.key(a) === Write.key(b) // => true
+ * Write.key(a) // => 'Records.set:{"name":"nick.eth","texts":{"url":"https://nick.eth.limo"}}'
+ * ```
+ *
+ * @stability stable
+ * @category getters
+ * @since 1.3.0
+ */
+export declare const key: (write: Write.Any) => string;
+/**
  * Makes a write from contract calls, sent in order as one step: for calls ensforge has no function for.
  *
  * **Details**
@@ -16661,6 +16813,15 @@ export type ViemClientLike = Root.ViemClientLike;
  * @since 1.3.0
  */
 export declare const isEnsforge: (u: unknown) => u is Root.Ensforge;
+/**
+ * A key that changes when the client's chain, signer account or indexer does; see `Ensforge.cacheKey` in the Promise
+ * API.
+ *
+ * @stability stable
+ * @category getters
+ * @since 1.3.0
+ */
+export declare const cacheKey: (ens: Root.Ensforge) => string;
 /**
  * The version of `@ensforge/sdk` that is running.
  *
@@ -19306,6 +19467,50 @@ export declare const revoke: typeof Root.revoke;
 export * from "../Subname.ts";
 ```
 
+## effect/Wagmi.d.ts
+
+```ts
+/**
+ * The ensforge client of a wagmi app as an Effect service. Kept out of the barrel, so apps without wagmi never load
+ * it: import `@ensforge/sdk/effect/Wagmi`.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import type * as ConfigError from "../ConfigError.ts";
+import type * as Root from "../Ensforge.ts";
+import type * as RootWagmi from "../Wagmi.ts";
+import { Ensforge } from "./Ensforge.ts";
+/**
+ * Makes an ensforge client from a wagmi config; see `Wagmi.fromConfig` in the Promise API.
+ *
+ * @stability stable
+ * @category constructors
+ * @since 1.3.0
+ */
+export declare const fromConfig: (config: RootWagmi.Config, options?: RootWagmi.fromConfig.Options) => Effect.Effect<Root.Ensforge, ConfigError.ConfigError>;
+/**
+ * A layer that makes the client with `fromConfig`.
+ *
+ * **Example** (Providing a wagmi app's client)
+ *
+ * ```ts
+ * import { Records } from "@ensforge/sdk/effect"
+ * import { layer } from "@ensforge/sdk/effect/Wagmi"
+ * import { Effect } from "effect"
+ *
+ * const url = Records.getText({ name: "nick.eth", key: "url" }).pipe(Effect.provide(layer(wagmiConfig)))
+ * ```
+ *
+ * @stability stable
+ * @category layers
+ * @since 1.3.0
+ */
+export declare const layer: (config: RootWagmi.Config, options?: RootWagmi.fromConfig.Options) => Layer.Layer<Ensforge, ConfigError.ConfigError>;
+```
+
 ## effect/WalletError.d.ts
 
 ```ts
@@ -19485,6 +19690,14 @@ export type Write<A = void, E = never> = Root.Write<A, E>;
  * @since 1.3.0
  */
 export declare const isWrite: (u: unknown) => u is Root.Write.Any;
+/**
+ * A key that names a write by its operation and options; see `Write.key` in the Promise API.
+ *
+ * @stability stable
+ * @category getters
+ * @since 1.3.0
+ */
+export declare const key: (write: Root.Write.Any) => string;
 /**
  * Makes a write from contract calls, sent in order as one step; see `Write.fromCalls` in the Promise API.
  *

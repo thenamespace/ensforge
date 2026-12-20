@@ -1,0 +1,48 @@
+{
+  "EnsforgeProvider": {
+    "source": "import { EnsforgeProvider } from \"@ensforge/react\"\nexport const provider = EnsforgeProvider",
+    "bytes": 34000
+  },
+  "useAddress": {
+    "source": "import { EnsforgeProvider, useAddress } from \"@ensforge/react\"\nexport const app = [EnsforgeProvider, useAddress]",
+    "bytes": 84800
+  },
+  "useName": {
+    "source": "import { EnsforgeProvider, useName } from \"@ensforge/react\"\nexport const app = [EnsforgeProvider, useName]",
+    "bytes": 87700
+  },
+  "useRead with RecordsReads.getText": {
+    "source": "import { EnsforgeProvider, RecordsReads, useRead } from \"@ensforge/react\"\nexport const app = [EnsforgeProvider, useRead, RecordsReads.getText]",
+    "bytes": 84700
+  },
+  "useSuspenseRead with ReadErrorResetBoundary": {
+    "source": "import { EnsforgeProvider, ReadErrorResetBoundary, RecordsReads, useSuspenseRead } from \"@ensforge/react\"\nexport const app = [EnsforgeProvider, ReadErrorResetBoundary, useSuspenseRead, RecordsReads.getText]",
+    "bytes": 85300
+  },
+  "useInfiniteRead with IndexerReads.getSubnames": {
+    "source": "import { EnsforgeProvider, IndexerReads, useInfiniteRead } from \"@ensforge/react\"\nexport const app = [EnsforgeProvider, useInfiniteRead, IndexerReads.getSubnames]",
+    "bytes": 51400
+  },
+  "useWrite with Records.set": {
+    "source": "import { Records } from \"@ensforge/sdk\"\nimport { EnsforgeProvider, useWrite } from \"@ensforge/react\"\nexport const app = [EnsforgeProvider, useWrite, Records.set]",
+    "bytes": 93300
+  },
+  "useSetRecords": {
+    "source": "import { EnsforgeProvider, useSetRecords } from \"@ensforge/react\"\nexport const app = [EnsforgeProvider, useSetRecords]",
+    "bytes": 93300
+  },
+  "Prefetch": {
+    "source": "import { Prefetch } from \"@ensforge/react\"\nexport const server = Prefetch",
+    "bytes": 56500,
+    "forbidden": [
+      "react",
+      "react-dom",
+      "react/jsx-runtime",
+      "scheduler"
+    ]
+  },
+  "HydrationBoundary with RecordsReads": {
+    "source": "import { EnsforgeProvider, HydrationBoundary, RecordsReads } from \"@ensforge/react\"\nexport const app = [EnsforgeProvider, HydrationBoundary, RecordsReads]",
+    "bytes": 78100
+  }
+}
