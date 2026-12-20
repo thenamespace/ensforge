@@ -52,7 +52,7 @@
     "bytes": 71600
   },
   "Every write": {
-    "source": "import { Approval, Name, Permission, PrimaryName, Records, Registry, Resolver, Role, Subname, Wrapper, Write } from \"@ensforge/sdk\"\nexport const writes = [Records.set, Resolver.set, Resolver.link, Resolver.deploy, Resolver.upgrade, PrimaryName.set, PrimaryName.signClaim, Name.transfer, Name.setManager, Name.reclaim, Name.setTtl, Subname.create, Subname.update, Subname.remove, Registry.deploy, Registry.attach, Registry.setUri, Registry.upgrade, Role.grant, Role.revoke, Permission.setRecordAccess, Approval.setOperator, Approval.setToken, Approval.setDelegate, Wrapper.wrap, Wrapper.unwrap, Wrapper.setFuses, Wrapper.setChildFuses, Wrapper.sync, Write.send, Write.resume, Write.via]",
+    "source": "import { Approval, Migration, Name, Permission, PrimaryName, Records, Registry, Resolver, Role, Subname, Wrapper, Write } from \"@ensforge/sdk\"\nexport const writes = [Records.set, Resolver.set, Resolver.link, Resolver.deploy, Resolver.upgrade, PrimaryName.set, PrimaryName.signClaim, Name.transfer, Name.setManager, Name.reclaim, Name.setTtl, Subname.create, Subname.update, Subname.remove, Registry.deploy, Registry.attach, Registry.setUri, Registry.upgrade, Role.grant, Role.revoke, Permission.setRecordAccess, Approval.setOperator, Approval.setToken, Approval.setDelegate, Wrapper.wrap, Wrapper.unwrap, Wrapper.setFuses, Wrapper.setChildFuses, Wrapper.sync, Migration.migrate, Write.send, Write.resume, Write.via]",
     "bytes": 89500
   },
   "Registration.getPrice": {
@@ -110,5 +110,13 @@
   "Wrapper.wrap with Write.send": {
     "source": "import { Wrapper, Write } from \"@ensforge/sdk\"\nexport const write = [Wrapper.wrap, Write.send]",
     "bytes": 68100
+  },
+  "Migration.get": {
+    "source": "import { Migration } from \"@ensforge/sdk\"\nexport const read = Migration.get",
+    "bytes": 47600
+  },
+  "Migration.migrate with Write.send": {
+    "source": "import { Migration, Write } from \"@ensforge/sdk\"\nexport const write = [Migration.migrate, Write.send]",
+    "bytes": 71500
   }
 }

@@ -2421,6 +2421,7 @@ import type { DnsError } from "./DnsError.ts";
 import type { GatewayError } from "./GatewayError.ts";
 import type { IndexerError } from "./IndexerError.ts";
 import type { InputError } from "./InputError.ts";
+import type { MigrationError } from "./MigrationError.ts";
 import type { NameError } from "./NameError.ts";
 import type { PlanError } from "./PlanError.ts";
 import type { RegistrationError } from "./RegistrationError.ts";
@@ -2451,7 +2452,7 @@ export declare const TypeId: "~@ensforge/sdk/EnsforgeError";
  * @category models
  * @since 1.3.0
  */
-export type EnsforgeError = AuthorizationError | ChainError | ConfigError | DnsError | GatewayError | IndexerError | InputError | NameError | PlanError | RegistrationError | ResolverError | WalletError;
+export type EnsforgeError = AuthorizationError | ChainError | ConfigError | DnsError | GatewayError | IndexerError | InputError | MigrationError | NameError | PlanError | RegistrationError | ResolverError | WalletError;
 /**
  * The stable code of every reason, such as `"NAME_EXPIRED"`: what logs, analytics and documentation key on.
  *
@@ -5866,6 +5867,604 @@ export declare const isInputError: (u: unknown) => u is InputError;
 export {};
 ```
 
+## Migration.d.ts
+
+```ts
+/**
+ * ENSv1 to ENSv2 migration: whether a name can migrate and what it becomes, and the write that migrates it with its
+ * resolver, records and subnames.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+import type { Address } from "viem";
+import type * as AuthorizationError from "./AuthorizationError.ts";
+import type * as ConfigError from "./ConfigError.ts";
+import type * as Ensforge from "./Ensforge.ts";
+import type * as InputError from "./InputError.ts";
+import type * as MigrationError from "./MigrationError.ts";
+import type * as NameError from "./NameError.ts";
+import type * as Records from "./Records.ts";
+import type * as Registration from "./Registration.ts";
+import type * as RegistrationError from "./RegistrationError.ts";
+import type * as ResolverError from "./ResolverError.ts";
+import type * as Role from "./Role.ts";
+import type * as WalletError from "./WalletError.ts";
+import type * as Wrapper from "./Wrapper.ts";
+import type * as Write from "./Write.ts";
+/**
+ * How an ENSv1 name moves to ENSv2.
+ *
+ * **Details**
+ *
+ * - `unwrapped`: a `.eth` second-level name on the BaseRegistrar.
+ * - `wrapped-unlocked`: a wrapped `.eth` name without `cannotUnwrap`.
+ * - `wrapped-locked`: a wrapped `.eth` name with `cannotUnwrap`. ENSv2 gives it a WrapperRegistry whose roles follow
+ *   its fuses.
+ * - `locked-child`: a locked or emancipated wrapped subname, moved into its parent's WrapperRegistry once the parent
+ *   has migrated.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type Route = "unwrapped" | "wrapped-unlocked" | "wrapped-locked" | "locked-child";
+/**
+ * Why a name cannot migrate now.
+ *
+ * **Details**
+ *
+ * - `not-eth`: not a `.eth` name or one of its subnames.
+ * - `expired`: the ENSv1 registration expired. In grace, renew first or pass `renew`.
+ * - `not-reserved`: ENSv2 holds no reservation for the name.
+ * - `not-owner`: the account neither holds the name's token nor is an approved operator.
+ * - `cannot-transfer`: the `cannotTransfer` fuse is burned.
+ * - `frozen-approval`: `cannotApprove` is burned while a token approval is set.
+ * - `parent-not-migrated`: a locked child whose parent is still on ENSv1.
+ * - `unlocked-child`: a subname without its own token route. It is recreated through its parent (`subnames`).
+ * - `locked-resolver`: `cannotSetResolver` keeps a resolver that could no longer be edited.
+ * - `unknown-label`: only the label's hash is known.
+ * - `uncertified-parent-registry`: a locked child's parent registry is not the WrapperRegistry the parent's migration
+ *   created. The child's transfer into it could not be undone.
+ * - `wrapper-out-of-sync`: the name was renewed without the NameWrapper being told, which now reports it with no
+ *   owner or fuses. Run `Wrapper.sync` first.
+ * - `records-not-replayable`: a locked `cannotSetResolver` name with records goes to another owner, who alone can
+ *   write them on its new PublicResolverV2.
+ * - `recipient-cannot-receive`: the new owner is a contract, or an EIP-7702 account, that does not accept ERC-1155
+ *   tokens, so the transfer would revert.
+ * - `resolver-conflict`, `registry-conflict`: an earlier, interrupted migration deployed the name's resolver or a
+ *   subname's registry for another owner. Its address cannot be deployed again.
+ * - `subnames-left-behind`: some of the name's subnames cannot be recreated on ENSv2. The error's detail lists each
+ *   with its reason. Pass `allowLeavingSubnames` to migrate without them.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type Blocker = "not-eth" | "expired" | "not-reserved" | "not-owner" | "cannot-transfer" | "frozen-approval" | "parent-not-migrated" | "unlocked-child" | "locked-resolver" | "unknown-label" | "uncertified-parent-registry" | "wrapper-out-of-sync" | "records-not-replayable" | "recipient-cannot-receive" | "resolver-conflict" | "registry-conflict" | "subnames-left-behind";
+/**
+ * Where a name's records end up.
+ *
+ * **Details**
+ *
+ * - `new`: a PermissionedResolver created for the name, with its records copied in.
+ * - `owned`: the account's shared PermissionedResolver, records copied. From an EOA it is the signer's resolver; the
+ *   ENS app's is reached only through an HCA.
+ * - `keep`: the current resolver. Records on an ENSv1 public resolver become read-only.
+ * - `address`: a resolver the caller names.
+ * - `public-v2`: a locked name's public resolver, which ENSv2 swaps for PublicResolverV2.
+ * - `none`: no resolver.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type ResolverPlan = "new" | "owned" | "keep" | "address" | "public-v2" | "none";
+/**
+ * The resolver a migration gives the name: a new PermissionedResolver (`"new"`), the account's own (`"owned"`), the
+ * current one (`"keep"`), or one at an address.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type ResolverChoice = "new" | "owned" | "keep" | Address;
+/**
+ * Migration state of one name.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export interface Status {
+    /** The normalized name. */
+    readonly name: string;
+    readonly status: "eligible" | "blocked" | "migrated" | "not-required";
+    readonly route: Route | null;
+    readonly blockers: ReadonlyArray<Blocker>;
+    /** Holder of the token that moves: the registrant, or the NameWrapper owner. */
+    readonly owner: Address | null;
+    /** ENSv1 registry owner of an unwrapped `.eth` name, when it differs from the registrant. */
+    readonly manager: Address | null;
+    /** NameWrapper fuses of a wrapped name, by name as `Wrapper.decodeFuses` gives them. */
+    readonly fuses: ReadonlyArray<Wrapper.Fuse> | null;
+    /** ENSv1 expiry. */
+    readonly expiry: bigint | null;
+    /** Expiry of the ENSv2 reservation the migration claims. */
+    readonly reservationExpiry: bigint | null;
+    readonly resolver: {
+        /** The current ENSv1 resolver. */
+        readonly current: Address | null;
+        /** What the migration does with it. */
+        readonly plan: ResolverPlan;
+    };
+    /** ENSv2 state after migrating. */
+    readonly after: {
+        /** The registry the name lands in. */
+        readonly registry: Address | null;
+        /** `wrapper-registry` for locked names; `user-registry` when subnames are recreated. */
+        readonly subregistry: "wrapper-registry" | "user-registry" | null;
+        readonly expiry: bigint | null;
+        /** Roles the owner gets on the name. */
+        readonly roles: ReadonlyArray<Role.RegistryName>;
+    };
+}
+/**
+ * What the client's indexer found to carry over when a name migrates.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export interface Discovery {
+    /** Record keys copied to the new resolver, and keys that stay behind (public keys, DNS records). */
+    readonly records: {
+        readonly keys: ReadonlyArray<string>;
+        readonly skipped: ReadonlyArray<string>;
+        /** `false` when the indexer could not list every key. */
+        readonly complete: boolean;
+    } | null;
+    /**
+     * Live subnames at every depth that `migrate` recreates by default, including those with unknown labels it cannot
+     * recreate.
+     */
+    readonly subnames: ReadonlyArray<string> | null;
+}
+/**
+ * One name to migrate, with what to carry over.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type NameInput = string | {
+    readonly name: string;
+    /**
+     * Records to write on the name's new resolver: its full profile. Without them the indexer's record inventory is
+     * copied, with values read on chain. Without an indexer, a name whose resolver holds records fails with
+     * `MigrationError` (`RecordsUnknown`), or copies the common keys with `allowIncompleteRecords`.
+     */
+    readonly records?: Records.Changes | undefined;
+    /**
+     * Subnames to recreate, at any depth: full names, or names relative to this one (`"pay"`, `"b.a"`). Every level
+     * between the name and a listed subname is recreated too. Without this list the indexer's live subnames are
+     * recreated; `[]` recreates none.
+     */
+    readonly subnames?: ReadonlyArray<string> | undefined;
+    /** Gives this unwrapped name's ENSv1 manager its record roles on the new resolver; overrides `preserveManager`. */
+    readonly preserveManager?: boolean | undefined;
+};
+/**
+ * A name a migration leaves on ENSv1, and why.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export interface LeftBehind {
+    readonly name: string;
+    readonly reason: string;
+}
+/**
+ * What a migration returns once sent.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export interface Output {
+    /** Each migrated name with its ENSv2 owner, registry and resolver. */
+    readonly names: ReadonlyArray<{
+        readonly name: string;
+        readonly owner: Address;
+        readonly registry: Address;
+        readonly resolver: Address | null;
+    }>;
+    readonly leftBehind: ReadonlyArray<LeftBehind>;
+}
+/**
+ * Aborts a Promise read: it rejects with `signal.reason` and stops its requests.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export interface SignalOption {
+    readonly signal?: AbortSignal | undefined;
+}
+/**
+ * Types of `Migration.get`.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+export declare namespace get {
+    /**
+     * What `Migration.get` reads.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    type Parameters = Ensforge.Ensforge.BlockOptions & {
+        readonly name: string;
+        /** The account that would migrate the name. The client's account by default. */
+        readonly account?: Address | undefined;
+        /** The resolver the migration would give the name. */
+        readonly resolver?: ResolverChoice | undefined;
+    };
+    /**
+     * What `Migration.get` returns.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    type Value = Status & {
+        readonly discovered: Discovery | null;
+    };
+}
+/**
+ * Reads whether a name can migrate from ENSv1 to ENSv2, and what it becomes there.
+ *
+ * **Details**
+ *
+ * - `status` is `eligible`, `blocked` (with `blockers`), `migrated` or `not-required` (the name is not on ENSv1).
+ * - `route` says how the name moves; `after` gives its ENSv2 registry, expiry and the owner's roles.
+ * - `account` is checked as the account that would migrate the name: the client's by default.
+ * - `resolver.plan` says what the migration does with the resolver for the `resolver` choice.
+ * - With an indexer, `discovered` lists the record keys and the subnames a migration carries over. It is `null`
+ *   without one. The indexer answers for its latest block, whatever block the rest is read at.
+ * - Fails with `ConfigError` (`UnsupportedOnDeployment`) on a deployment without ENSv2 migration.
+ *
+ * **Example** (Checking a name's migration status)
+ *
+ * ```ts
+ * import { Ensforge, Migration } from "@ensforge/sdk"
+ * import { mainnet } from "viem/chains"
+ *
+ * const ens = Ensforge.make({ chain: mainnet })
+ * const status = await Migration.get(ens, { name: "nick.eth" })
+ * console.log(status.status, status.blockers, status.route)
+ * ```
+ *
+ * @stability stable
+ * @category reading
+ * @since 1.3.0
+ */
+export declare const get: (ens: Ensforge.Ensforge, options: get.Parameters & SignalOption) => Promise<get.Value>;
+/**
+ * Types of `Migration.migrate`.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+export declare namespace migrate {
+    /**
+     * What `Migration.migrate` migrates.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    interface Options {
+        readonly names: NameInput | ReadonlyArray<NameInput>;
+        /** The resolver each name gets. `"new"` by default, `"keep"` for an off-chain resolver. */
+        readonly resolver?: ResolverChoice | undefined;
+        /** The ENSv2 owner of every name. The signer by default. */
+        readonly owner?: Address | undefined;
+        /** Copies the records that can be read when some cannot, instead of failing with `RecordsUnknown`. */
+        readonly allowIncompleteRecords?: boolean | undefined;
+        /** Moves a locked `cannotSetResolver` name with records to another owner, leaving its records behind. */
+        readonly allowEmptyResolver?: boolean | undefined;
+        /** Migrates a name whose subnames cannot all be recreated, leaving them on ENSv1. */
+        readonly allowLeavingSubnames?: boolean | undefined;
+        /** Gives each unwrapped name's ENSv1 manager its record roles on the new resolver. */
+        readonly preserveManager?: boolean | undefined;
+        /** Adds each locked child's ENSv1 parents that have not migrated, parent first. */
+        readonly migrateParents?: boolean | undefined;
+        /** Finishes what an interrupted migration left: names on ENSv2 already get only their remaining steps. */
+        readonly resume?: boolean | undefined;
+        /** Renews names in grace first, for this long. */
+        readonly renew?: {
+            readonly duration: bigint;
+            readonly paymentToken?: Registration.PaymentToken | undefined;
+        } | undefined;
+    }
+    /**
+     * What planning `Migration.migrate` fails with.
+     *
+     * @stability stable
+     * @category models
+     * @since 1.3.0
+     */
+    type ErrorType = InputError.InputError | NameError.NameError | AuthorizationError.AuthorizationError | ConfigError.ConfigError | MigrationError.MigrationError | RegistrationError.RegistrationError | ResolverError.ResolverError | WalletError.WalletError;
+}
+/**
+ * Migrates ENSv1 names to ENSv2 with their resolver, records and subnames.
+ *
+ * **Details**
+ *
+ * - Making the write reads nothing and never fails. Every check runs when it is prepared, simulated or sent.
+ * - Names migrate parent first. A locked child moves into the WrapperRegistry its parent's migration creates, so a
+ *   parent and its locked children can go in one plan. `migrateParents` adds missing parents.
+ * - Before signing it refuses a name that cannot migrate with `MigrationError` (`NotEligible`), naming its blockers,
+ *   and a name on ENSv2 already with `AlreadyMigrated`, unless `resume`.
+ * - A name in grace needs `renew`: its renewal goes first in the plan.
+ * - Records are copied to the new resolver, and fail closed: a key that cannot be read fails with `RecordsUnknown`
+ *   unless `allowIncompleteRecords`.
+ * - After the last step confirms, ensforge reads each name's ENSv2 state, and fails with `VerificationFailed` when it
+ *   differs from the plan.
+ *
+ * **Gotchas**
+ *
+ * - Without a batching wallet or an HCA, the steps after the transfer are separate transactions (`NOT_ATOMIC`). An
+ *   interrupted migration finishes with `resume: true`.
+ * - Abandoned emancipated children stay on ENSv1 until their NameWrapper expiry: ENSv2 resolves them through the
+ *   ENSv1 resolver until then.
+ * - `"owned"` from an EOA is the signer's own resolver.
+ * - Subname records stay on their ENSv1 resolvers. Public keys and DNS records are not copied.
+ *
+ * **Example** (Migrating a name, keeping its resolver)
+ *
+ * ```ts import.meta.vitest
+ * import { Migration } from "@ensforge/sdk"
+ *
+ * const write = Migration.migrate({ names: "nick.eth", resolver: "keep" })
+ *
+ * write.operation // => "Migration.migrate"
+ * ```
+ *
+ * **Example** (A locked parent and its children, with records on a new resolver)
+ *
+ * ```ts
+ * import { Ensforge, Migration, Write } from "@ensforge/sdk"
+ * import { mainnet } from "viem/chains"
+ *
+ * const ens = Ensforge.make({ chain: mainnet, wallet: walletClient })
+ * const { value } = await Write.send(ens, Migration.migrate({
+ *   names: ["parent.eth", "child.parent.eth"],
+ *   resolver: "new"
+ * }))
+ * console.log(value.names, value.leftBehind)
+ * ```
+ *
+ * **Example** (Resuming an interrupted migration)
+ *
+ * ```ts
+ * import { Ensforge, Migration, Write } from "@ensforge/sdk"
+ * import { mainnet } from "viem/chains"
+ *
+ * const ens = Ensforge.make({ chain: mainnet, wallet: walletClient })
+ * await Write.send(ens, Migration.migrate({ names: "nick.eth", resume: true }))
+ * ```
+ *
+ * @stability stable
+ * @category writing
+ * @since 1.3.0
+ */
+export declare const migrate: (options: migrate.Options) => Write.Write<Output, migrate.ErrorType>;
+```
+
+## MigrationError.d.ts
+
+```ts
+import type * as EnsforgeError from "./EnsforgeError.ts";
+import * as internal from "./internal/errors/ensforgeError.ts";
+import type * as Migration from "./Migration.ts";
+declare const TypeId: "~@ensforge/sdk/MigrationError";
+declare const NotEligible_base: new <A extends Record<string, any> = {}>(args: import("effect/Types").VoidIfEmpty<{ readonly [P in keyof A as P extends "_tag" ? never : P]: A[P]; }>) => import("effect/Cause").YieldableError & {
+    readonly _tag: "NotEligible";
+} & Readonly<A>;
+/**
+ * A name cannot migrate now: `blockers` says why.
+ *
+ * **Details**
+ *
+ * Code `NOT_ELIGIBLE`. Retrying fails the same way until each blocker is cleared, for example by renewing the name,
+ * migrating its parent first or running `Wrapper.sync`. `Migration.get` reads the same blockers.
+ *
+ * @stability stable
+ * @category errors
+ * @since 1.3.0
+ */
+export declare class NotEligible extends NotEligible_base<EnsforgeError.ReasonFields & {
+    readonly name: string;
+    readonly blockers: ReadonlyArray<Migration.Blocker>;
+}> {
+    readonly code = "NOT_ELIGIBLE";
+    readonly isRetryable: boolean;
+    readonly hint: string;
+    get message(): string;
+}
+declare const AlreadyMigrated_base: new <A extends Record<string, any> = {}>(args: import("effect/Types").VoidIfEmpty<{ readonly [P in keyof A as P extends "_tag" ? never : P]: A[P]; }>) => import("effect/Cause").YieldableError & {
+    readonly _tag: "AlreadyMigrated";
+} & Readonly<A>;
+/**
+ * The name is on ENSv2 already, and a resumed migration has nothing left to do for it.
+ *
+ * **Details**
+ *
+ * Code `ALREADY_MIGRATED`. Retrying fails the same way.
+ *
+ * @stability stable
+ * @category errors
+ * @since 1.3.0
+ */
+export declare class AlreadyMigrated extends AlreadyMigrated_base<EnsforgeError.ReasonFields & {
+    readonly name: string;
+}> {
+    readonly code = "ALREADY_MIGRATED";
+    readonly isRetryable: boolean;
+    readonly hint: string;
+    get message(): string;
+}
+declare const RecordsUnknown_base: new <A extends Record<string, any> = {}>(args: import("effect/Types").VoidIfEmpty<{ readonly [P in keyof A as P extends "_tag" ? never : P]: A[P]; }>) => import("effect/Cause").YieldableError & {
+    readonly _tag: "RecordsUnknown";
+} & Readonly<A>;
+/**
+ * The name's records cannot all be known, so copying them could lose some.
+ *
+ * **Details**
+ *
+ * Code `RECORDS_UNKNOWN`. `keys` lists what could not be read: empty when no indexer lists the keys at all. Pass the
+ * name's `records`, or `allowIncompleteRecords` to copy only what can be read.
+ *
+ * @stability stable
+ * @category errors
+ * @since 1.3.0
+ */
+export declare class RecordsUnknown extends RecordsUnknown_base<EnsforgeError.ReasonFields & {
+    readonly name: string;
+    readonly keys: ReadonlyArray<string>;
+}> {
+    readonly code = "RECORDS_UNKNOWN";
+    readonly isRetryable: boolean;
+    readonly hint: string;
+    get message(): string;
+}
+declare const NotLocked_base: new <A extends Record<string, any> = {}>(args: import("effect/Types").VoidIfEmpty<{ readonly [P in keyof A as P extends "_tag" ? never : P]: A[P]; }>) => import("effect/Cause").YieldableError & {
+    readonly _tag: "NotLocked";
+} & Readonly<A>;
+/**
+ * A step that only a locked name takes was asked of a name that is not locked (`cannotUnwrap` not burned).
+ *
+ * **Details**
+ *
+ * Code `NAME_NOT_LOCKED`. Retrying fails the same way.
+ *
+ * @stability stable
+ * @category errors
+ * @since 1.3.0
+ */
+export declare class NotLocked extends NotLocked_base<EnsforgeError.ReasonFields & {
+    readonly name: string;
+}> {
+    readonly code = "NAME_NOT_LOCKED";
+    readonly isRetryable: boolean;
+    readonly hint: string;
+    get message(): string;
+}
+/**
+ * One field the chain holds differently from what the migration planned.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export interface Difference {
+    readonly name: string;
+    /** What differs, such as `owner`, `resolver`, `subregistry` or `text:url`. */
+    readonly field: string;
+    readonly expected: string | null;
+    readonly actual: string | null;
+}
+declare const VerificationFailed_base: new <A extends Record<string, any> = {}>(args: import("effect/Types").VoidIfEmpty<{ readonly [P in keyof A as P extends "_tag" ? never : P]: A[P]; }>) => import("effect/Cause").YieldableError & {
+    readonly _tag: "VerificationFailed";
+} & Readonly<A>;
+/**
+ * The migration confirmed, but ENSv2 does not hold what it planned.
+ *
+ * **Details**
+ *
+ * Code `VERIFICATION_FAILED`. Every transaction succeeded; `differences` lists each field that differs. Retrying
+ * fails the same way: read the names, then migrate again with `resume`.
+ *
+ * @stability stable
+ * @category errors
+ * @since 1.3.0
+ */
+export declare class VerificationFailed extends VerificationFailed_base<EnsforgeError.ReasonFields & {
+    readonly differences: ReadonlyArray<Difference>;
+}> {
+    readonly code = "VERIFICATION_FAILED";
+    readonly isRetryable: boolean;
+    readonly hint: string;
+    get message(): string;
+}
+/**
+ * The reason behind a `MigrationError`.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type Reason = NotEligible | AlreadyMigrated | RecordsUnknown | NotLocked | VerificationFailed;
+declare const MigrationError_base: new <A extends Record<string, any> = {}>(args: import("effect/Types").VoidIfEmpty<{ readonly [P in keyof A as P extends "_tag" ? never : P]: A[P]; }>) => import("effect/Cause").YieldableError & {
+    readonly _tag: "MigrationError";
+} & Readonly<A>;
+/**
+ * Migrating a name from ENSv1 to ENSv2 failed, before anything was sent or after the plan confirmed.
+ *
+ * **Details**
+ *
+ * `reason` says which failure it is. Narrow on `reason._tag` (or `code`), or use `Effect.catchReason` in the
+ * Effect API. The context fields say where it happened, when known.
+ *
+ * **Example** (A blocked name)
+ *
+ * ```ts import.meta.vitest
+ * import { MigrationError } from "@ensforge/sdk"
+ *
+ * const error = new MigrationError.MigrationError({
+ *   reason: new MigrationError.NotEligible({ name: "nick.eth", blockers: ["expired"] })
+ * })
+ *
+ * error.code // => "NOT_ELIGIBLE"
+ * ```
+ *
+ * @stability stable
+ * @category errors
+ * @since 1.3.0
+ */
+export declare class MigrationError extends MigrationError_base<{
+    readonly reason: Reason;
+} & EnsforgeError.Context> implements EnsforgeError.Fields {
+    readonly [TypeId]: typeof TypeId;
+    readonly [internal.TypeId]: typeof internal.TypeId;
+    readonly cause: Reason;
+    get code(): Reason["code"];
+    get hint(): string;
+    get isRetryable(): boolean;
+    get shortMessage(): string;
+    get details(): string | undefined;
+    get docsPath(): string;
+    get docsUrl(): string;
+    get metaMessages(): ReadonlyArray<string>;
+    get version(): string;
+    get message(): string;
+}
+/**
+ * Checks whether a value is a `MigrationError`, from any copy of the package.
+ *
+ * @stability stable
+ * @category guards
+ * @since 1.3.0
+ */
+export declare const isMigrationError: (u: unknown) => u is MigrationError;
+export {};
+```
+
 ## Name.d.ts
 
 ```ts
@@ -7920,12 +8519,25 @@ export interface Warning {
  *   why.
  * - `TOKEN_ID_REGENERATED`: the role change gives the ENSv2 name's token a new id; read it again afterwards.
  * - `ROLE_ADMIN_LOCKOUT`: the revoke removes the last holder of admin roles that no one could grant again.
+ * - `NOT_ATOMIC`: a migration's steps after the irreversible transfer are separate transactions; an interrupted one
+ *   is finished with `Write.resume` or `resume: true`.
+ * - `RECORDS_AFTER_MIGRATION`: a migration copies records to PublicResolverV2 after the irreversible transfer.
+ * - `RECORDS_FROM_CUSTOM_RESOLVER`: a migration copies records read from a resolver that is not one of ENS's public
+ *   resolvers; check the new profile.
+ * - `RECORDS_NOT_COPIED`: a migration leaves some records on the name's ENSv1 resolver; the message lists them.
+ * - `RECORDS_MAY_BE_INCOMPLETE`: a migration could not list every record of the name, so the copy may miss some.
+ * - `RECORDS_READ_ONLY`: a migrated name keeps its ENSv1 public resolver, whose records nobody can change any more.
+ * - `MANAGER_NOT_PRESERVED`: a migration cannot grant the name's ENSv1 manager its roles; the message says why.
+ * - `SUBNAMES_NOT_RECREATED`: a migration does not carry a name's subnames over: none are listed and no indexer found
+ *   them.
+ * - `SUBNAMES_MIGRATE_SEPARATELY`: an emancipated wrapped subname is not recreated: its holder migrates it.
+ * - `SUBNAME_EXPIRY_EXTENDED`: a recreated subname's NameWrapper expiry has passed, so it gets none on ENSv2.
  *
  * @stability stable
  * @category models
  * @since 1.3.0
  */
-export type WarningCode = "RECORDS_MAY_REMAIN" | "DEFAULT_PRIMARY_NAME_ETHEREUM_ONLY" | "PRIMARY_NAME_ROUTED_TO_SIGNER" | "RESOLVER_ROLES_PARTIAL" | "RESOLVER_SHARING_UNCHECKED" | "NAME_NORMALIZED" | "COMMITMENT_RECOMMITTED" | "NAME_ALREADY_RENEWED" | "WRAPPER_TOKEN_STRANDED" | "SUBNAMES_UNCHECKED" | "REGISTRY_PARENT_UNSET" | "REGISTRY_UPGRADE_AVAILABLE" | "ROLES_RETAINED" | "TRANSFER_UNSAFE" | "RECORD_CONTROL_RETAINED" | "ETH_ADDRESS_NOT_SET" | "TOKEN_ID_REGENERATED" | "ROLE_ADMIN_LOCKOUT";
+export type WarningCode = "RECORDS_MAY_REMAIN" | "DEFAULT_PRIMARY_NAME_ETHEREUM_ONLY" | "PRIMARY_NAME_ROUTED_TO_SIGNER" | "RESOLVER_ROLES_PARTIAL" | "RESOLVER_SHARING_UNCHECKED" | "NAME_NORMALIZED" | "COMMITMENT_RECOMMITTED" | "NAME_ALREADY_RENEWED" | "WRAPPER_TOKEN_STRANDED" | "SUBNAMES_UNCHECKED" | "REGISTRY_PARENT_UNSET" | "REGISTRY_UPGRADE_AVAILABLE" | "ROLES_RETAINED" | "TRANSFER_UNSAFE" | "RECORD_CONTROL_RETAINED" | "ETH_ADDRESS_NOT_SET" | "TOKEN_ID_REGENERATED" | "ROLE_ADMIN_LOCKOUT" | "NOT_ATOMIC" | "RECORDS_AFTER_MIGRATION" | "RECORDS_FROM_CUSTOM_RESOLVER" | "RECORDS_NOT_COPIED" | "RECORDS_MAY_BE_INCOMPLETE" | "RECORDS_READ_ONLY" | "MANAGER_NOT_PRESERVED" | "SUBNAMES_NOT_RECREATED" | "SUBNAMES_MIGRATE_SEPARATELY" | "SUBNAME_EXPIRY_EXTENDED";
 /**
  * A cost of sending the plan, beyond the calls' own values.
  *
@@ -14643,6 +15255,125 @@ export type * from "../IndexerModel.ts";
 export * from "../InputError.ts";
 ```
 
+## effect/Migration.d.ts
+
+```ts
+/**
+ * ENSv1 to ENSv2 migration: whether a name can migrate and what it becomes, and the write that migrates it with its
+ * resolver, records and subnames.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+import * as Effect from "effect/Effect";
+import type * as EnsforgeError from "../EnsforgeError.ts";
+import * as Root from "../Migration.ts";
+import { Ensforge } from "./Ensforge.ts";
+/**
+ * How an ENSv1 name moves to ENSv2; see `Migration.Route` in the Promise API.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type Route = Root.Route;
+/**
+ * Why a name cannot migrate now; see `Migration.Blocker` in the Promise API.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type Blocker = Root.Blocker;
+/**
+ * Where a name's records end up; see `Migration.ResolverPlan` in the Promise API.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type ResolverPlan = Root.ResolverPlan;
+/**
+ * The resolver a migration gives the name; see `Migration.ResolverChoice` in the Promise API.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type ResolverChoice = Root.ResolverChoice;
+/**
+ * Migration state of one name; see `Migration.Status` in the Promise API.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type Status = Root.Status;
+/**
+ * What the client's indexer found to carry over; see `Migration.Discovery` in the Promise API.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type Discovery = Root.Discovery;
+/**
+ * One name to migrate, with what to carry over; see `Migration.NameInput` in the Promise API.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type NameInput = Root.NameInput;
+/**
+ * A name a migration leaves on ENSv1, and why.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type LeftBehind = Root.LeftBehind;
+/**
+ * What a migration returns once sent; see `Migration.Output` in the Promise API.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type Output = Root.Output;
+/**
+ * Reads whether a name can migrate from ENSv1 to ENSv2, and what it becomes there; see `Migration.get` in the Promise
+ * API.
+ *
+ * @stability stable
+ * @category reading
+ * @since 1.3.0
+ */
+export declare const get: (options: Root.get.Parameters) => Effect.Effect<Root.get.Value, EnsforgeError.EnsforgeError, Ensforge>;
+/**
+ * Migrates ENSv1 names to ENSv2 with their resolver, records and subnames; see `Migration.migrate` in the Promise API.
+ * The same write as there: send it with `Write.send`.
+ *
+ * @stability stable
+ * @category writing
+ * @since 1.3.0
+ */
+export declare const migrate: typeof Root.migrate;
+```
+
+## effect/MigrationError.d.ts
+
+```ts
+/**
+ * Failures migrating a name from ENSv1 to ENSv2: what blocks it, what is left to do, and what the chain holds after
+ * the migration confirmed. The same classes and guards as the Promise API.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+export * from "../MigrationError.ts";
+```
+
 ## effect/Name.d.ts
 
 ```ts
@@ -16487,6 +17218,16 @@ export * as InputError from "./InputError.ts";
  * @stability stable
  * @since 1.3.0
  */
+export * as Migration from "./Migration.ts";
+/**
+ * @stability stable
+ * @since 1.3.0
+ */
+export * as MigrationError from "./MigrationError.ts";
+/**
+ * @stability stable
+ * @since 1.3.0
+ */
 export * as Name from "./Name.ts";
 /**
  * @stability stable
@@ -16675,6 +17416,16 @@ export * as IndexerModel from "./IndexerModel.ts";
  * @since 1.3.0
  */
 export * as InputError from "./InputError.ts";
+/**
+ * @stability stable
+ * @since 1.3.0
+ */
+export * as Migration from "./Migration.ts";
+/**
+ * @stability stable
+ * @since 1.3.0
+ */
+export * as MigrationError from "./MigrationError.ts";
 /**
  * @stability stable
  * @since 1.3.0
