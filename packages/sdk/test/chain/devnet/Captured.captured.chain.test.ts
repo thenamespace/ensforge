@@ -66,7 +66,7 @@ DevnetTest.layer(Captured)("Captured devnet", (it) => {
         assertUnreachable(error.reason, "ens.domains")
       }))
 
-    it.effect("fails a Sepolia DNS name with no ENS1 record as unreachable", () =>
+    it.effect("fails a Sepolia DNS name whose ENS1 proof no longer verifies as unreachable", () =>
       Effect.gen(function*() {
         const error = yield* Effect.flip(addressOf("sepolia", "gregskril.com"))
 
