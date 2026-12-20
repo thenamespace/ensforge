@@ -36,6 +36,27 @@ describe("PrimaryName", () => {
     }
   )
 
+  it(
+    "reads no addresses without a request, and fails a list with one invalid input before any request",
+    { meta: { cases: ["P17"] } },
+    async () => {
+      requests = 0
+
+      const none = await PrimaryName.getMany(ens, { addresses: [] })
+      const errors = await Promise.all([
+        PrimaryName.getMany(ens, { addresses: [address, "0x1234"] }).then(() => undefined, (error) => error),
+        PrimaryName.getMany(ens, { addresses: [address], coin: "btc" }).then(() => undefined, (error) => error)
+      ])
+
+      assert.deepStrictEqual(none, [])
+      assert.deepStrictEqual(errors.map((error) => [error?._tag, error?.reason._tag, error?.operation]), [
+        ["InputError", "InvalidAddress", "PrimaryName.getMany"],
+        ["InputError", "InvalidCoinType", "PrimaryName.getMany"]
+      ])
+      assert.strictEqual(requests, 0)
+    }
+  )
+
   // ENSIP-19: the address in lowercase hex without `0x`, and the coin type in hex without leading zeros. Any other
   // spelling is another node.
   it.effect(

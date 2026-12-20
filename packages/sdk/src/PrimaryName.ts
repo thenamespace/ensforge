@@ -132,6 +132,71 @@ export function get(ens: Ensforge.Ensforge, options: get.Options): Promise<strin
 }
 
 /**
+ * Types of `PrimaryName.getMany`.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+export declare namespace getMany {
+  /**
+   * What `PrimaryName.getMany` reads: `PrimaryName.get`'s parameters for a list of addresses, without `strict`.
+   *
+   * @stability stable
+   * @category models
+   * @since 1.3.0
+   */
+  export type Parameters = Ensforge.Ensforge.ReadOptions & Pick<get.Parameters, "coin" | "verify"> & {
+    /** The addresses to read the primary names of. */
+    readonly addresses: ReadonlyArray<string>
+  }
+
+  /**
+   * Options for `PrimaryName.getMany`.
+   *
+   * @stability stable
+   * @category models
+   * @since 1.3.0
+   */
+  export type Options = Parameters & {
+    /** Aborts the read: it rejects with `signal.reason` and stops its RPC requests. */
+    readonly signal?: AbortSignal | undefined
+  }
+}
+
+/**
+ * Reads the primary names of many addresses at once (ENSIP-19), each checked to resolve back to its address.
+ *
+ * **Details**
+ *
+ * - The answer is aligned with `addresses`: one entry per address, in order, duplicates included. An address without a
+ *   valid primary name has `null`, as `PrimaryName.get` answers.
+ * - The reads run concurrently, so their contract reads join the client's multicall batch.
+ * - `coin`, `verify` and the block options apply to every address.
+ * - Fails with `InputError` (`InvalidAddress`, `InvalidCoinType`) when any input is invalid, before any request. Other
+ *   failures, such as an RPC error, fail the whole read.
+ *
+ * **Example** (Showing names for a list of addresses)
+ *
+ * ```ts
+ * import { Ensforge, PrimaryName } from "@ensforge/sdk"
+ * import { mainnet } from "viem/chains"
+ *
+ * const ens = Ensforge.make({ chain: mainnet })
+ * const names = await PrimaryName.getMany(ens, {
+ *   addresses: ["0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045", "0x225f137127d9067788314bc7fcc1f36746a3c3B5"]
+ * })
+ * ```
+ *
+ * @see `PrimaryName.get`
+ * @stability stable
+ * @category reading
+ * @since 1.3.0
+ */
+export function getMany(ens: Ensforge.Ensforge, options: getMany.Options): Promise<ReadonlyArray<string | null>> {
+  return run(reads.getMany(ens, options), options)
+}
+
+/**
  * Types of `PrimaryName.set`.
  *
  * @stability stable
@@ -407,8 +472,8 @@ export declare namespace signClaim {
  *   `chainIds`; testnets share another.
  * - It expires `expiresIn` seconds (at most one hour) after the latest block of the earliest of those chains: read on
  *   the chains the client reaches, and on the ENS chain for the others.
- * - The account signs the registrar's message (EIP-191), without switching chains. A smart account signs as itself
- *   (ERC-1271), and must be deployed on each L2.
+ * - The account signs the registrar's message (EIP-191), without switching chains. A smart account signs as itself:
+ *   with ERC-1271 where it is deployed, or with an ERC-6492 signature where it is not yet.
  * - `address` names a contract the signer owns (Ownable): the claim names the signer as `owner`, and each registrar
  *   checks the ownership.
  * - Before signing, it checks that the name resolves back to the address on each chain (`verify`).

@@ -70,6 +70,25 @@ DevnetTest.layer(Mainnet)("PrimaryName reads on the Mainnet devnet", (it) => {
   )
 
   it.effect(
+    "reads many primary names aligned with the addresses, null where there is none",
+    () =>
+      Effect.gen(function*() {
+        const { l1, layer } = yield* mainnetClient
+        const fixtures = yield* Effect.forEach(["primary.addr-reverse", "primary.mismatch"], l1.fixtures.byId)
+        const [named, mismatch] = fixtures.map((fixture) => factAddress(fixture.facts, "address"))
+        // An address with no reverse record at all, so its reverse name has no resolver.
+        const unset = "0x00000000000000000000000000000000000E5F17"
+
+        const names = yield* PrimaryName.getMany({
+          addresses: [named ?? zeroAddress, unset, mismatch ?? zeroAddress, named ?? zeroAddress]
+        }).pipe(Effect.provide(layer))
+
+        assert.deepStrictEqual(names, ["rev-alice.eth", null, null, "rev-alice.eth"])
+      }),
+    { meta: { cases: ["P17"] } }
+  )
+
+  it.effect(
     "reads the default primary name, verified against the name's default EVM address",
     () =>
       Effect.gen(function*() {

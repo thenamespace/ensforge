@@ -154,12 +154,13 @@ const sideOf = (error: EnsforgeError.EnsforgeError): "unset" | "mismatch" | unde
   }
 }
 
-/** @internal */
-export const get = Effect.fn("PrimaryName.get")(function*(
+// One address's primary name, its failures attributed to `operation`.
+const read = Effect.fnUntraced(function*(
   ens: Ensforge.Ensforge,
-  options: PrimaryName.get.Parameters
+  options: PrimaryName.get.Parameters,
+  operation: string
 ): Effect.fn.Return<string | null, EnsforgeError.EnsforgeError> {
-  const context = { operation: "PrimaryName.get" }
+  const context = { operation }
   const address = getAddress(
     yield* Effect.fromResult(Coin.encodeAddress(ethCoinType, options.address, undefined, context))
   )
@@ -208,4 +209,34 @@ export const get = Effect.fn("PrimaryName.get")(function*(
   }
 
   return name
+})
+
+/** @internal */
+export const get = Effect.fn("PrimaryName.get")(function*(
+  ens: Ensforge.Ensforge,
+  options: PrimaryName.get.Parameters
+): Effect.fn.Return<string | null, EnsforgeError.EnsforgeError> {
+  return yield* read(ens, options, "PrimaryName.get")
+})
+
+/** @internal */
+export const getMany = Effect.fn("PrimaryName.getMany")(function*(
+  ens: Ensforge.Ensforge,
+  options: PrimaryName.getMany.Parameters
+): Effect.fn.Return<ReadonlyArray<string | null>, EnsforgeError.EnsforgeError> {
+  const { addresses, ...rest } = options
+  const context = { operation: "PrimaryName.getMany" }
+
+  // Every input is checked before the first request, so a bad address in a long list costs no reads.
+  yield* Effect.forEach(
+    addresses,
+    (address) => Effect.fromResult(Coin.encodeAddress(ethCoinType, address, undefined, context)),
+    { discard: true }
+  )
+  yield* primaryNameCoinType(rest.coin, ens.chain.id, context)
+
+  // The reads run concurrently, as concurrent `get` calls do, so their contract reads join one multicall.
+  return yield* Effect.forEach(addresses, (address) => read(ens, { ...rest, address }, "PrimaryName.getMany"), {
+    concurrency: "unbounded"
+  })
 })

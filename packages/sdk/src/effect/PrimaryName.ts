@@ -29,6 +29,19 @@ export const get: {
 } = (options: Root.get.Parameters) => Effect.flatMap(Ensforge, (ens) => reads.get(ens, options)) as never
 
 /**
+ * Reads the primary names of many addresses at once (ENSIP-19), aligned with the addresses; see `PrimaryName.getMany`
+ * in the Promise API.
+ *
+ * @stability stable
+ * @category reading
+ * @since 1.3.0
+ */
+export const getMany = (
+  options: Root.getMany.Parameters
+): Effect.Effect<ReadonlyArray<string | null>, EnsforgeError.EnsforgeError, Ensforge> =>
+  Effect.flatMap(Ensforge, (ens) => reads.getMany(ens, options))
+
+/**
  * Sets or clears a primary name, or relays a signed claim; see `PrimaryName.set` in the Promise API. Send it with
  * `Write.send`.
  *
