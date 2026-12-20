@@ -1,15 +1,15 @@
 {
   "Records.getText": {
     "source": "import { Records } from \"@ensforge/sdk\"\nexport const read = Records.getText",
-    "bytes": 43200
+    "bytes": 44500
   },
   "Effect Records.get": {
     "source": "import { Records } from \"@ensforge/sdk/effect\"\nexport const read = Records.get",
-    "bytes": 42800
+    "bytes": 44000
   },
   "Name.get and the Records reads": {
     "source": "import { Name, Records } from \"@ensforge/sdk\"\nexport const reads = [Name.get, Records.get, Records.getAddress, Records.getText, Records.getContentHash, Records.getAvatar]",
-    "bytes": 52700
+    "bytes": 54300
   },
   "Name.normalizeUnsafe": {
     "source": "import { Name } from \"@ensforge/sdk\"\nexport const normalize = Name.normalizeUnsafe",
@@ -25,7 +25,7 @@
   },
   "Ensforge.make": {
     "source": "import { Ensforge } from \"@ensforge/sdk\"\nexport const make = Ensforge.make",
-    "bytes": 37500
+    "bytes": 38600
   },
   "PrimaryName.get": {
     "source": "import { PrimaryName } from \"@ensforge/sdk\"\nexport const read = PrimaryName.get",
@@ -49,11 +49,11 @@
   },
   "Records.set with Write.send": {
     "source": "import { Records, Write } from \"@ensforge/sdk\"\nexport const write = [Records.set, Write.send]",
-    "bytes": 69800
+    "bytes": 71600
   },
   "Every write": {
-    "source": "import { PrimaryName, Records, Resolver, Write } from \"@ensforge/sdk\"\nexport const writes = [Records.set, Resolver.set, Resolver.link, Resolver.deploy, Resolver.upgrade, PrimaryName.set, PrimaryName.signClaim, Write.send, Write.resume, Write.via]",
-    "bytes": 87300
+    "source": "import { Approval, Name, Permission, PrimaryName, Records, Registry, Resolver, Role, Subname, Wrapper, Write } from \"@ensforge/sdk\"\nexport const writes = [Records.set, Resolver.set, Resolver.link, Resolver.deploy, Resolver.upgrade, PrimaryName.set, PrimaryName.signClaim, Name.transfer, Name.setManager, Name.reclaim, Name.setTtl, Subname.create, Subname.update, Subname.remove, Registry.deploy, Registry.attach, Registry.setUri, Registry.upgrade, Role.grant, Role.revoke, Permission.setRecordAccess, Approval.setOperator, Approval.setToken, Approval.setDelegate, Wrapper.wrap, Wrapper.unwrap, Wrapper.setFuses, Wrapper.setChildFuses, Wrapper.sync, Write.send, Write.resume, Write.via]",
+    "bytes": 89500
   },
   "Registration.getPrice": {
     "source": "import { Registration } from \"@ensforge/sdk\"\nexport const read = Registration.getPrice",
@@ -82,5 +82,33 @@
   "Wrapper.encodeFuses": {
     "source": "import { Wrapper } from \"@ensforge/sdk\"\nexport const encode = Wrapper.encodeFuses",
     "bytes": 6700
+  },
+  "Role.from": {
+    "source": "import { Role } from \"@ensforge/sdk\"\nexport const bitmap = Role.from",
+    "bytes": 7000
+  },
+  "Role.grant with Write.send": {
+    "source": "import { Role, Write } from \"@ensforge/sdk\"\nexport const write = [Role.grant, Write.send]",
+    "bytes": 68200
+  },
+  "Permission.check": {
+    "source": "import { Permission } from \"@ensforge/sdk\"\nexport const read = Permission.check",
+    "bytes": 49700
+  },
+  "Approval.getOperator": {
+    "source": "import { Approval } from \"@ensforge/sdk\"\nexport const read = Approval.getOperator",
+    "bytes": 47100
+  },
+  "Approval.setToken with Write.send": {
+    "source": "import { Approval, Write } from \"@ensforge/sdk\"\nexport const write = [Approval.setToken, Write.send]",
+    "bytes": 69400
+  },
+  "Wrapper.getFuses": {
+    "source": "import { Wrapper } from \"@ensforge/sdk\"\nexport const read = Wrapper.getFuses",
+    "bytes": 39900
+  },
+  "Wrapper.wrap with Write.send": {
+    "source": "import { Wrapper, Write } from \"@ensforge/sdk\"\nexport const write = [Wrapper.wrap, Write.send]",
+    "bytes": 68100
   }
 }
