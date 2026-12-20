@@ -95,7 +95,8 @@ private packages need no changeset.
 - Every test has 10 seconds. A test that needs longer belongs in smaller tests or a hook.
 - Type tests live in `typetest/` (`*.tst.ts`, tstyche). TSDoc examples run with `pnpm test:docs`.
 - `pnpm test:services` runs the services lane: the bigname indexer in Docker, indexing the devnet, compared with the
-  chain through ensforge (`packages/sdk/test/services/`). It needs Docker. The first run builds bigname's image
+  chain through ensforge (`packages/sdk/test/services/`). It also tests the writes whose checks need an indexer. It
+  needs Docker. The first run builds bigname's image
   from source, which takes several minutes. It is not part of `pnpm check`; CI runs it weekly and on pull requests
   that change the lane or the devnet.
 

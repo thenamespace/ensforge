@@ -1,4 +1,4 @@
-import { IndexerBigname } from "@ensforge/sdk"
+import { IndexerBigname, Plan } from "@ensforge/sdk"
 import { Ensforge } from "@ensforge/sdk/effect"
 import { Devnet } from "devnet/effect"
 import * as Effect from "effect/Effect"
@@ -7,6 +7,7 @@ import * as HttpClientResponse from "effect/http/HttpClientResponse"
 import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
 import { http } from "viem"
+import type { PrivateKeyAccount } from "viem/accounts"
 
 import { toDeployment } from "../devnet/deployment.ts"
 import { Bigname } from "./Bigname.ts"
@@ -29,6 +30,30 @@ export const indexedClient = Effect.gen(function*() {
       transports: { [l1.chainId]: http(l1.rpcUrl) },
       deployment: toDeployment(l1),
       indexer: IndexerBigname.make({ url: bigname.url }),
+      publicRpc: false
+    })
+  }
+})
+
+/**
+ * `indexedClient` signing as `account`, with a plan storage of its own.
+ *
+ * @internal
+ */
+export const indexedSigner = Effect.fnUntraced(function*(account: PrivateKeyAccount) {
+  const l1 = yield* Devnet.chain(Indexed, "l1")
+  const bigname = yield* Bigname
+
+  return {
+    l1,
+    bigname,
+    layer: Ensforge.layer({
+      chain: l1.chain,
+      transports: { [l1.chainId]: http(l1.rpcUrl) },
+      deployment: toDeployment(l1),
+      indexer: IndexerBigname.make({ url: bigname.url }),
+      account,
+      storage: Plan.memoryStorage(),
       publicRpc: false
     })
   }

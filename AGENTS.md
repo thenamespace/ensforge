@@ -212,6 +212,9 @@ races, and test file names (`*.test.ts`, fixtures `*.fixture.ts`, helpers `*.tes
   Each file starts its own stack with `Bigname.layer`. Indexers cannot follow `evm_revert`, so nothing reverts. The
   first run builds bigname from the pinned source (`bigname/image.ts`, a few minutes on a laptop, up to 30 on CI);
   later runs reuse the image. Differences from the chain by design go in `differences.ts`, a list that only shrinks.
+  Writes whose pre-sign checks need an indexer (subnames, role holders, resolver census) are tested here, never with
+  a fake indexer; a test that writes waits for bigname with `waitForIndexed` and uses fixtures no other test in its
+  file changes.
 - A test that covers a catalog case declares it in its options, `{ meta: { cases: ["O08"] } }`, as a literal.
   `pnpm coverage:ledger` fails on unknown ids and on n/a cases that are tagged or seeded.
 - Chain tests read seeded name states from the fixtures (`packages/sdk/test/devnet/fixtures/`), selected with
