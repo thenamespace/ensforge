@@ -187,18 +187,18 @@ export const networkFindings = (
       : [read("proxies", at(`${label} implementation`), implementation(proxy), (actual) => expect(actual, expected))]
   )
 
-  const registryOwner = (label: string, expected: Address) =>
+  const registry = (functionName: "owner" | "resolver", label: string, expected: Address) =>
     read(
       "controllers",
-      at(`owner of ${label} in the ENSv1 registry`),
+      at(`${functionName} of ${label} in the ENSv1 registry`),
       () =>
         client.readContract({
           address: v1.contracts.registry,
           abi: Abis.v1.ensRegistry,
-          functionName: "owner",
+          functionName,
           args: [namehash(label)]
         }),
-      (owner) => expect(owner, expected)
+      (actual) => expect(actual, expected)
     )
   const controllerChecks = [
     read(
@@ -213,9 +213,14 @@ export const networkFindings = (
         }),
       (enabled) => enabled ? undefined : "is false"
     ),
-    registryOwner("eth", v1.contracts.baseRegistrar),
-    registryOwner("xyz", v1.contracts.dnsRegistrar),
-    registryOwner("com", v1.contracts.dnsRegistrar),
+    registry("owner", "eth", v1.contracts.baseRegistrar),
+    registry("owner", "xyz", v1.contracts.dnsRegistrar),
+    registry("owner", "com", v1.contracts.dnsRegistrar),
+    // The DNS registrar sets the TLDs it claims to resolve through the off-chain DNS resolver.
+    registry("resolver", "com", v1.contracts.offchainDnsResolver),
+    ...(v1.contracts.defaultReverseResolver === undefined
+      ? []
+      : [registry("resolver", "reverse", v1.contracts.defaultReverseResolver)]),
     read(
       "controllers",
       at("v1 BaseRegistrar controllers(ethRenewerV1)"),
