@@ -61,21 +61,45 @@ DevnetTest.layer(Mainnet, { isolate: true })("Wrapper fuses on the Mainnet devne
     { meta: { cases: ["W05", "W09", "M:A12"] } }
   )
 
-  it.effect("reports bits no fuse names as unknown fuses", () =>
+  it.effect("reports bits no fuse names as unknown fuses, bit 31 included, as uint32", () =>
     Effect.gen(function*() {
       const { l1, layer } = yield* signerOn(accounts.alice)
       const { name, node } = yield* l1.fixtures.byId("v1.wrapped.locked")
+      const sub = yield* l1.fixtures.byId("v1.wrapped.sub")
+      const parent = yield* Wrapper.getFuses({ name: "w-parent.eth" }).pipe(Effect.provide(layer))
+      const topBit = 0x8000_0000
       yield* l1.send({
         account: accounts.alice,
         to: l1.ensV1.nameWrapper.address,
         data: encodeFunctionData({ abi: Abis.v1.nameWrapper, functionName: "setFuses", args: [node, 128] })
       })
+      yield* l1.send({
+        account: accounts.alice,
+        to: l1.ensV1.nameWrapper.address,
+        data: encodeFunctionData({
+          abi: Abis.v1.nameWrapper,
+          functionName: "setChildFuses",
+          args: [
+            namehash("w-parent.eth"),
+            labelhash(sub.name.split(".")[0] ?? ""),
+            (Wrapper.fuses.parentCannotControl | topBit) >>> 0,
+            parent?.expiry ?? 0n
+          ]
+        })
+      })
 
       const data = yield* Wrapper.getFuses({ name }).pipe(Effect.provide(layer))
+      const child = yield* Wrapper.getFuses({ name: sub.name }).pipe(Effect.provide(layer))
+      // An emancipated child takes a new expiry from its parent, whatever bits it burned.
+      const { plan } = yield* Write.send(Wrapper.setChildFuses({ name: sub.name, expiry: parent?.expiry ?? 0n })).pipe(
+        Effect.provide(layer)
+      )
 
       assert.strictEqual(data?.unknownFuses, 128)
       assert.deepStrictEqual(data?.burned, ["cannotUnwrap", "parentCannotControl", "isDotEth"])
-    }), { meta: { cases: ["W16"] } })
+      assert.deepInclude(child, { unknownFuses: topBit, burned: ["parentCannotControl"] })
+      assert.deepStrictEqual(childFusesOf(plan), { fuses: 0, expiry: parent?.expiry ?? 0n })
+    }), { meta: { cases: ["W16", "W40"] } })
 
   it.effect(
     "burns owner fuses on an emancipated name, and refuses the ones the NameWrapper would",

@@ -90,7 +90,7 @@ export declare namespace create {
  * - An ENSv2 subname gets the registration roles, never expires, and gets its own PermissionedResolver granting the
  *   owner every role, unless options say otherwise.
  * - ENSv1: the parent's registry or NameWrapper writes the subname. On a deployment without ENSv2 it gets ENSv1's
- *   public resolver by default.
+ *   public resolver by default. The NameWrapper takes labels of at most 255 bytes: `InputError` (`InvalidName`).
  * - Records on an existing resolver for another owner: the subname is created for the signer, gets its records, and
  *   is then handed to `owner`; fuses burn last, since `cannotTransfer` would block the hand-over.
  * - An upsert changes only what it is given. An ENSv1 subname keeps its owner unless `owner` is given; an existing

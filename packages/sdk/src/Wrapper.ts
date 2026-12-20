@@ -279,7 +279,10 @@ export declare namespace wrap {
    * @since 1.3.0
    */
   export interface Options {
-    /** An unwrapped ENSv1 name. Its label must be known: not `[labelhash]`. */
+    /**
+     * An unwrapped ENSv1 name. Every label must be known (not `[labelhash]`) and at most 255 bytes, as the NameWrapper
+     * stores them; `InputError` (`InvalidName`) otherwise.
+     */
     readonly name: string
     /** Who holds the wrapped name. Its current holder by default, so an operator wraps it for the holder. */
     readonly owner?: Address | undefined
@@ -525,6 +528,10 @@ export declare namespace sync {
  * - A name renewed through a controller that skips the NameWrapper, such as the 2020 one, keeps an older NameWrapper
  *   expiry: the NameWrapper may read it as expired, with no holder and no fuses, while the registrar still holds it.
  *   Syncing restores its holder and fuses.
+ * - It clears the `wrapper-out-of-sync` blocker of `Migration.get` and `Migration.migrate`. Send it, wait for it, then
+ *   migrate. `Migration.migrate` does not sync by itself: once the old NameWrapper expiry passes, the NameWrapper
+ *   hides the owner and fuses a migration is planned from until the sync lands.
+ * - A renewal through `Registration.renew` syncs the name as well. Syncing a name already in sync changes nothing.
  * - Any account may send it, for any number of names in one call.
  * - Each name must be a wrapped `.eth` second-level name not past its grace period, else `NameError`.
  * - It needs a deployment with ENSv2: `ConfigError` (`UnsupportedOnDeployment`) otherwise.

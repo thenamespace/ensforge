@@ -181,7 +181,8 @@ export const setChildFuses = (
 
       const mask = yield* Effect.fromResult(burnableMask(names, child.fuses, "parent", reader.context))
       yield* Effect.fromResult(requireLockedParent(names, mask, parentData.fuses, reader.context))
-      if ((child.fuses & table.parentCannotControl) !== 0 && (child.fuses | mask) !== child.fuses) {
+      // `>>> 0` keeps the union unsigned, as `getData` reads it, when the child burned bit 31 (an unnamed parent fuse).
+      if ((child.fuses & table.parentCannotControl) !== 0 && ((child.fuses | mask) >>> 0) !== child.fuses) {
         return yield* new AuthorizationError.AuthorizationError({
           reason: new AuthorizationError.FuseBurned({
             detail: `${parts.name} burned parentCannotControl, so its parent burns no more fuses; its owner burns `

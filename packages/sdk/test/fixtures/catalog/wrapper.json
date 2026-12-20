@@ -383,6 +383,26 @@
         "roles",
         "reg"
       ]
+    },
+    {
+      "id": "W40",
+      "title": "Unnamed parent fuse in bit 31 (`0x80000000`) burned on a child",
+      "component": "NameWrapper",
+      "expected": "`getData` reads it as uint32; the SDK keeps masks unsigned (ensjs #470), so `unknownFuses` is positive and an expiry-only `setChildFuses` on the emancipated child is not refused",
+      "domains": [
+        "wrapper",
+        "sub"
+      ]
+    },
+    {
+      "id": "W41",
+      "title": "Label over 255 bytes, or known only by its hash, in a NameWrapper call",
+      "component": "NameWrapper",
+      "expected": "`LabelTooLong` on `setSubnodeRecord`/`wrapETH2LD`; `wrap` hashes `[hash]` labels as text and targets another node. Refused before signing (ensjs `wrappedLabelLengthCheck`)",
+      "domains": [
+        "wrapper",
+        "sub"
+      ]
     }
   ]
 }

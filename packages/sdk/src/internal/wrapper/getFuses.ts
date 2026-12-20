@@ -46,7 +46,8 @@ const readData = (
         owner: nonZero(owner),
         fuses,
         burned: decode(fuses),
-        unknownFuses: fuses & ~knownFuses,
+        // `>>> 0` reads the mask back as uint32: JavaScript's bitwise operators sign bit 31, an unnamed parent fuse.
+        unknownFuses: (fuses & ~knownFuses) >>> 0,
         expiry: expiry === BigInt(0) ? null : expiry,
         chainId: reader.chainId
       }

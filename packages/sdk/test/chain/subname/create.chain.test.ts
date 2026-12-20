@@ -220,19 +220,23 @@ DevnetTest.layer(Mainnet, { isolate: true })("Subname.create on the Mainnet devn
   )
 
   it.effect(
-    "refuses a subname known only by its hash",
+    "refuses a subname known only by its hash, and a label too long for the NameWrapper",
     () =>
       Effect.gen(function*() {
         const { l1, layer } = yield* subnameSigner(accounts.alice)
         const { name: parent } = yield* l1.fixtures.byId("v1.wrapped.locked")
+        const refusal = (name: string) =>
+          Effect.flip(Write.prepare(Subname.create({ name, resolver: null }))).pipe(
+            Effect.map((error) => error.reason._tag),
+            Effect.provide(layer)
+          )
 
-        const refused = yield* Effect.flip(
-          Write.prepare(Subname.create({ name: `[${labelhash("hidden").slice(2)}].${parent}` }))
-        ).pipe(Effect.provide(layer))
+        const hashed = yield* refusal(`[${labelhash("hidden").slice(2)}].${parent}`)
+        const long = yield* refusal(`${"a".repeat(256)}.${parent}`)
 
-        assert.strictEqual(refused.reason._tag, "InvalidName")
+        assert.deepStrictEqual([hashed, long], ["InvalidName", "InvalidName"])
       }),
-    { meta: { cases: ["H11"] } }
+    { meta: { cases: ["H11", "W41"] } }
   )
 
   it.effect(

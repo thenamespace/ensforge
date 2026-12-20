@@ -10,6 +10,7 @@ import * as NameError from "../../NameError.ts"
 import type * as Plan from "../../Plan.ts"
 import type * as Records from "../../Records.ts"
 import * as V1Calls from "../name/v1Calls.ts"
+import { requireWrappableLabels } from "../name/wrappedLabel.ts"
 import { authorize } from "../permission/check.ts"
 import { parentReach } from "../permission/evaluate.ts"
 import type { Reader } from "../rpc/reader.ts"
@@ -51,6 +52,9 @@ export const v1CreateSteps = Effect.fnUntraced(function*(reader: Reader, { child
   const parentFuses = parent.data.v1?.wrapper.fuses ?? 0
   if (!wrapped && input.fuses !== 0) {
     return yield* unsupported("fuses", "fuses need a parent the NameWrapper holds")
+  }
+  if (wrapped) {
+    yield* Effect.fromResult(requireWrappableLabels(child.data.parts.name, [child.data.parts.label], reader.context))
   }
   if (!wrapped && input.expiry !== undefined) {
     return yield* unsupported("expiry", "a subname of an unwrapped ENSv1 name has no expiry")

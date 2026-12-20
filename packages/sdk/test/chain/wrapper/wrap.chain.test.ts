@@ -116,6 +116,7 @@ DevnetTest.layer(Mainnet, { isolate: true })("Wrapper.wrap and Wrapper.unwrap on
         const wrapped = yield* l1.fixtures.byId("v1.wrapped")
         const plain = yield* l1.fixtures.byId("v1.unwrapped")
         const sub = yield* l1.fixtures.byId("wrapper.unwrapped-sub")
+        const [label, parentLabel = "", ...tld] = sub.name.split(".")
         const refusal = (options: Wrappers.wrap.Options) =>
           Effect.map(Effect.flip(Write.prepare(Wrapper.wrap(options))), (error) => error.reason._tag)
 
@@ -123,12 +124,20 @@ DevnetTest.layer(Mainnet, { isolate: true })("Wrapper.wrap and Wrapper.unwrap on
           refusal({ name: wrapped.name }),
           refusal({ name: sub.name, fuses: ["cannotUnwrap"] }),
           refusal({ name: plain.name, fuses: ["canExtendExpiry"] }),
-          refusal({ name: plain.name, fuses: ["cannotTransfer"] })
+          refusal({ name: plain.name, fuses: ["cannotTransfer"] }),
+          // The NameWrapper would hash `[…]` as text and wrap another name.
+          refusal({ name: [label, `[${labelhash(parentLabel).slice(2)}]`, ...tld].join(".") })
         ]).pipe(Effect.provide(layer))
 
-        assert.deepStrictEqual(reasons, ["NameWrapped", "InvalidArgument", "InvalidFuses", "InvalidFuses"])
+        assert.deepStrictEqual(reasons, [
+          "NameWrapped",
+          "InvalidArgument",
+          "InvalidFuses",
+          "InvalidFuses",
+          "InvalidName"
+        ])
       }),
-    { meta: { cases: ["W17"] } }
+    { meta: { cases: ["W17", "W41"] } }
   )
 
   it.effect(

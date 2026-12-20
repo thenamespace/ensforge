@@ -11,6 +11,7 @@ import type * as Wrapper from "../../Wrapper.ts"
 import type * as Write from "../../Write.ts"
 import { requireAddress } from "../address.ts"
 import { loadTarget, requireHeld, requireV1 } from "../name/managerPlans.ts"
+import { requireWrappableLabels } from "../name/wrappedLabel.ts"
 import { authorize } from "../permission/check.ts"
 import { permissionExplainer } from "../permission/explainer.ts"
 import { make as makePlan } from "../plan/plan.ts"
@@ -43,15 +44,7 @@ export const wrap = (options: Wrapper.wrap.Options): Write.Write<void, EnsforgeE
       if (state.wrapped) {
         return yield* new NameError.NameError({ reason: new NameError.NameWrapped({}), ...reader.context })
       }
-      if (parts.encodedLabel) {
-        return yield* new InputError.InputError({
-          reason: new InputError.InvalidName({
-            input: parts.name,
-            detail: "the NameWrapper stores the name's labels, so it needs the label, not its hash"
-          }),
-          ...reader.context
-        })
-      }
+      yield* Effect.fromResult(requireWrappableLabels(parts.name, parts.name.split("."), reader.context))
       if (options.fuses !== undefined && options.fuses.length > 0 && !parts.isEth2ld) {
         return yield* new InputError.InputError({
           reason: new InputError.InvalidArgument({
