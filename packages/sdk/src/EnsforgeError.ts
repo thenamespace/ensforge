@@ -21,6 +21,7 @@ import type { GatewayError } from "./GatewayError.ts"
 import type { IndexerError } from "./IndexerError.ts"
 import type { InputError } from "./InputError.ts"
 import * as internal from "./internal/errors/ensforgeError.ts"
+import type { MigrationError } from "./MigrationError.ts"
 import type { NameError } from "./NameError.ts"
 import type { PlanError } from "./PlanError.ts"
 import type { RegistrationError } from "./RegistrationError.ts"
@@ -61,6 +62,7 @@ export type EnsforgeError =
   | GatewayError
   | IndexerError
   | InputError
+  | MigrationError
   | NameError
   | PlanError
   | RegistrationError

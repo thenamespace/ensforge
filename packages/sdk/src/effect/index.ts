@@ -126,6 +126,18 @@ export * as InputError from "./InputError.ts"
  * @stability stable
  * @since 1.3.0
  */
+export * as Migration from "./Migration.ts"
+
+/**
+ * @stability stable
+ * @since 1.3.0
+ */
+export * as MigrationError from "./MigrationError.ts"
+
+/**
+ * @stability stable
+ * @since 1.3.0
+ */
 export * as Name from "./Name.ts"
 
 /**

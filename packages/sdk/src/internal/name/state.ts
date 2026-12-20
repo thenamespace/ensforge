@@ -81,7 +81,8 @@ const flags = (status: Name.Status, isEth2ld: boolean) => ({
 const v2Registers = (now: bigint, v2: V2Data): boolean =>
   v2.state.status === RegistryStatus.available && now - v2.state.expiry >= (v2.gracePeriod ?? BigInt(0))
 
-const v2RenewsForV1 = (now: bigint, v2: V2Data): boolean =>
+/** @internal */
+export const v2RenewsForV1 = (now: bigint, v2: V2Data): boolean =>
   v2.state.status === RegistryStatus.reserved
   || (v2.state.status === RegistryStatus.available && nonZero(v2.state.latestOwner) === null
     && now - v2.state.expiry < (v2.gracePeriod ?? BigInt(0)))

@@ -1,0 +1,82 @@
+import * as Abis from "@ensforge/contracts/Abis"
+import * as Effect from "effect/Effect"
+import * as Str from "effect/String"
+import { type Address, encodeFunctionData, toFunctionSelector } from "viem"
+import { call } from "viem/actions"
+
+import type * as EnsforgeError from "../../EnsforgeError.ts"
+import * as MigrationError from "../../MigrationError.ts"
+import { fromViem } from "../errors/fromViem.ts"
+import { hasCode } from "../reverse/calls.ts"
+import { blockOf, type Reader } from "../rpc/reader.ts"
+import type { Inspection } from "./model.ts"
+
+const accepted = toFunctionSelector("onERC1155Received(address,address,uint256,uint256,bytes)")
+
+/**
+ * L28: whether `recipient` can receive a name's ENSv2 token from `registry`. An account without code always can. A
+ * contract, or an EIP-7702 account, must answer `onERC1155Received` with its selector, as the registry checks when it
+ * mints. A revert, or any other answer, means it cannot; a failing RPC fails the read.
+ *
+ * @internal
+ */
+export const canReceive = Effect.fnUntraced(function*(
+  reader: Reader,
+  recipient: Address,
+  options: { readonly registry: Address; readonly from: Address }
+): Effect.fn.Return<boolean, EnsforgeError.EnsforgeError> {
+  if (!(yield* hasCode(reader, recipient))) return true
+
+  const context = { ...reader.context, contract: recipient, functionName: "onERC1155Received" }
+
+  return yield* Effect.tryPromise({
+    try: () =>
+      call(reader.client, {
+        account: options.registry,
+        to: recipient,
+        data: encodeFunctionData({
+          abi: Abis.shared.erc1155Receiver,
+          functionName: "onERC1155Received",
+          args: [options.registry, options.from, BigInt(0), BigInt(1), "0x"]
+        }),
+        ...blockOf(reader)
+      }),
+    catch: (cause) => fromViem(cause, context)
+  }).pipe(
+    Effect.map((result) => Str.slice(0, 10)(result.data ?? "0x") === accepted),
+    // A transport failure says nothing about the recipient; anything the call itself answered does.
+    Effect.catchIf(
+      (error) => error._tag !== "ChainError" || error.reason._tag === "ContractReverted",
+      () => Effect.succeed(false)
+    )
+  )
+})
+
+/**
+ * Refuses, before anything is sent, a migration whose new `owner` cannot receive one of its names' ENSv2 tokens: the
+ * registry mints each name to it, from the name's holder.
+ *
+ * @internal
+ */
+export const requireReceiver = Effect.fnUntraced(function*(
+  reader: Reader,
+  owner: Address,
+  inspections: ReadonlyArray<Inspection>
+): Effect.fn.Return<void, EnsforgeError.EnsforgeError> {
+  const ethRegistry = reader.ens.deployment.v2?.contracts.ethRegistry
+  for (const { status, holder } of inspections) {
+    const registry = status.after.registry ?? ethRegistry
+    if (status.status === "migrated" || registry === undefined || holder === null) continue
+    if (yield* canReceive(reader, owner, { registry, from: holder })) continue
+
+    return yield* new MigrationError.MigrationError({
+      reason: new MigrationError.NotEligible({
+        name: status.name,
+        blockers: ["recipient-cannot-receive"],
+        detail: `${owner} does not accept ERC-1155 tokens; migrate to another owner`
+      }),
+      ...reader.context,
+      ensName: status.name
+    })
+  }
+})

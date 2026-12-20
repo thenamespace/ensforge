@@ -215,6 +215,19 @@ export interface Warning {
  *   why.
  * - `TOKEN_ID_REGENERATED`: the role change gives the ENSv2 name's token a new id; read it again afterwards.
  * - `ROLE_ADMIN_LOCKOUT`: the revoke removes the last holder of admin roles that no one could grant again.
+ * - `NOT_ATOMIC`: a migration's steps after the irreversible transfer are separate transactions; an interrupted one
+ *   is finished with `Write.resume` or `resume: true`.
+ * - `RECORDS_AFTER_MIGRATION`: a migration copies records to PublicResolverV2 after the irreversible transfer.
+ * - `RECORDS_FROM_CUSTOM_RESOLVER`: a migration copies records read from a resolver that is not one of ENS's public
+ *   resolvers; check the new profile.
+ * - `RECORDS_NOT_COPIED`: a migration leaves some records on the name's ENSv1 resolver; the message lists them.
+ * - `RECORDS_MAY_BE_INCOMPLETE`: a migration could not list every record of the name, so the copy may miss some.
+ * - `RECORDS_READ_ONLY`: a migrated name keeps its ENSv1 public resolver, whose records nobody can change any more.
+ * - `MANAGER_NOT_PRESERVED`: a migration cannot grant the name's ENSv1 manager its roles; the message says why.
+ * - `SUBNAMES_NOT_RECREATED`: a migration does not carry a name's subnames over: none are listed and no indexer found
+ *   them.
+ * - `SUBNAMES_MIGRATE_SEPARATELY`: an emancipated wrapped subname is not recreated: its holder migrates it.
+ * - `SUBNAME_EXPIRY_EXTENDED`: a recreated subname's NameWrapper expiry has passed, so it gets none on ENSv2.
  *
  * @stability stable
  * @category models
@@ -239,6 +252,16 @@ export type WarningCode =
   | "ETH_ADDRESS_NOT_SET"
   | "TOKEN_ID_REGENERATED"
   | "ROLE_ADMIN_LOCKOUT"
+  | "NOT_ATOMIC"
+  | "RECORDS_AFTER_MIGRATION"
+  | "RECORDS_FROM_CUSTOM_RESOLVER"
+  | "RECORDS_NOT_COPIED"
+  | "RECORDS_MAY_BE_INCOMPLETE"
+  | "RECORDS_READ_ONLY"
+  | "MANAGER_NOT_PRESERVED"
+  | "SUBNAMES_NOT_RECREATED"
+  | "SUBNAMES_MIGRATE_SEPARATELY"
+  | "SUBNAME_EXPIRY_EXTENDED"
 
 /**
  * A cost of sending the plan, beyond the calls' own values.
