@@ -1,12 +1,12 @@
 import * as Arr from "effect/Array"
 import * as Result from "effect/Result"
 import * as Str from "effect/String"
-import { bytesToHex, bytesToString, type Hex, hexToBytes, isHex } from "viem"
+import { bytesToHex, bytesToString, type Hex, hexToBytes, isHex, keccak256 } from "viem"
 import { packetToBytes } from "viem/ens"
 
 import type * as EnsforgeError from "../../EnsforgeError.ts"
 import type * as InputError from "../../InputError.ts"
-import { invalidName, normalize } from "./normalize.ts"
+import { encodedLabel, invalidName, normalize } from "./normalize.ts"
 
 /**
  * The DNS wire format of a name (RFC 1035), after normalizing it; labels over 255 bytes are encoded by their hash, as
@@ -18,8 +18,9 @@ export const dnsEncode = (name: string, context?: EnsforgeError.Context): Result
   Result.map(normalize(name, context), (normalized) => bytesToHex(packetToBytes(normalized)))
 
 /**
- * The name a DNS wire-format packet holds, labels as written. Fails on truncated packets, bytes after the root label,
- * and labels containing a dot, which would read back as two labels.
+ * The name a DNS wire-format packet holds, labels as written. A label that text cannot carry is encoded by its hash,
+ * `[labelhash]`, as ENS's contracts read it: one with a dot, which would read back as two labels, a bracket outside an
+ * encoded label, or bytes that are not UTF-8. Fails on truncated packets and bytes after the root label.
  *
  * @internal
  */
@@ -37,10 +38,12 @@ export const dnsDecode = (data: Hex, context?: EnsforgeError.Context): Result.Re
     const end = offset + 1 + length
     if (end > bytes.length) return invalid()
 
-    const label = bytesToString(bytes.subarray(offset + 1, end))
-    if (Str.includes(".")(label)) return invalid()
+    const raw = bytes.subarray(offset + 1, end)
+    const label = bytesToString(raw)
+    const unreadable = Str.includes(".")(label) || Str.includes("\uFFFD")(label)
+      || (!encodedLabel.test(label) && (Str.includes("[")(label) || Str.includes("]")(label)))
 
-    labels.push(label)
+    labels.push(unreadable ? `[${keccak256(raw).slice(2)}]` : label)
     offset = end
   }
 

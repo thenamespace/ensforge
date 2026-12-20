@@ -2792,8 +2792,10 @@ export declare const dnsEncodeUnsafe: (name: string) => Hex;
  *
  * **Details**
  *
- * Fails with `InputError` (`InvalidName`) for a truncated packet, bytes after the root label, or a label that
- * contains a dot. The labels are not normalized.
+ * Fails with `InputError` (`InvalidName`) for a truncated packet or bytes after the root label. The labels are not
+ * normalized. A label that text cannot carry reads as `[labelhash]`, the hash of its bytes, as ENS's contracts read
+ * it: one that contains a dot (it would read back as two labels), a bracket outside an encoded label, or bytes that
+ * are not UTF-8.
  *
  * **Example** (Decoding a name)
  *
@@ -2803,6 +2805,8 @@ export declare const dnsEncodeUnsafe: (name: string) => Hex;
  *
  * Result.getOrThrow(Name.dnsDecode("0x046e69636b0365746800")) // => "nick.eth"
  * Result.isFailure(Name.dnsDecode("0x046e6963")) // => true
+ * // A label holding a dot reads as its hash.
+ * Result.getOrThrow(Name.dnsDecode("0x03612e620365746800")).length // => 70
  * ```
  *
  * @see dnsDecodeUnsafe
@@ -2816,7 +2820,8 @@ export declare const dnsDecode: (data: Hex) => Result.Result<string, InputError.
  *
  * **Gotchas**
  *
- * - Throws `InputError` (`InvalidName`) for a truncated packet, bytes after the root label, or a label with a dot.
+ * - Throws `InputError` (`InvalidName`) for a truncated packet or bytes after the root label.
+ * - A label that text cannot carry, such as one with a dot, reads as `[labelhash]`.
  *
  * **Example** (Decoding a name)
  *
@@ -4770,7 +4775,8 @@ import type * as Ensforge from "./Ensforge.ts";
 export type Kind = "public-resolver" | "public-resolver-v2" | "permissioned-resolver" | "ens-v1-resolver" | "ens-v2-resolver" | "dns" | "extended" | "custom";
 /**
  * Who may change records on a resolver: the name's `owner` with its operators and delegates, accounts holding
- * `roles`, nobody (`none`), or `unknown`.
+ * `roles`, nobody (`none`), or `unknown`. ENSv2's PublicResolver authorizes through the NameWrapper, so for a name
+ * the NameWrapper does not know it is `none`.
  *
  * @stability stable
  * @category models

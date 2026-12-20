@@ -2,6 +2,7 @@ import { assert, describe, it } from "@effect/vitest"
 import { InputError, Name } from "@ensforge/sdk"
 import * as Result from "effect/Result"
 import * as Schema from "effect/Schema"
+import { concat, type Hex, keccak256, size, stringToHex, toHex } from "viem"
 
 const Label = Schema.String.pipe(Schema.check(Schema.isPattern(/^[a-z0-9]{1,16}$/u)))
 const encoded = Name.fromLabelhash(Name.labelhashUnsafe("nick"))
@@ -57,11 +58,29 @@ describe("Name", () => {
   })
 
   it("rejects malformed DNS packets", { meta: { cases: ["H15"] } }, () => {
-    // Truncated, trailing bytes after the root, and a label holding a dot.
-    for (const data of ["0x046e6963", "0x00ff", "0x03612e6200", "0x"] as const) {
+    // Truncated, trailing bytes after the root, and empty.
+    for (const data of ["0x046e6963", "0x00ff", "0x"] as const) {
       assert.strictEqual(reasonOf(Name.dnsDecode(data))?._tag, "InvalidName", data)
     }
   })
+
+  it(
+    "decodes labels text cannot carry as the hash of their bytes",
+    { meta: { cases: ["H04", "H05", "H06"] } },
+    () => {
+      const packet = (label: Hex) => concat([toHex(size(label), { size: 1 }), label, "0x0365746800"])
+      const hashed = (label: Hex) => `[${keccak256(label).slice(2)}].eth`
+
+      // A dot, a stray bracket, a bracketed non-label and bytes that are not UTF-8.
+      for (
+        const label of [stringToHex("8436.x"), stringToHex("a]b"), stringToHex(`[${"AB".repeat(32)}]`), "0xff"] as const
+      ) {
+        assert.strictEqual(Name.dnsDecodeUnsafe(packet(label)), hashed(label), label)
+      }
+      // An encoded label stays as written: it is how the contracts carry a label known only by its hash.
+      assert.strictEqual(Name.dnsDecodeUnsafe(packet(stringToHex(encoded))), `${encoded}.eth`)
+    }
+  )
 
   it("parses the root, TLDs and subnames", () => {
     assert.deepStrictEqual(Name.parseUnsafe(""), {
