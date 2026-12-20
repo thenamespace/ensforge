@@ -71,7 +71,8 @@ export const sepoliaV2 = {
     intentExecutor: "0x00000000005aD9ce1f5035FD62CA96CEf16AdAAF",
     gasRefundPaymaster: "0x1d7df6Ddc7328Ac827EB4D7f171C60AFB7f9A599"
   },
-  // ENS's mock stablecoins: the StandardRentPriceOracle accepts these, not Circle's Sepolia USDC.
+  // ENS's mock stablecoins, which the StandardRentPriceOracle accepts (checked on 2026-12-20). It also accepts Circle's
+  // Sepolia USDC (`0x1c7D4B19…7238`) at the same ratio; `usdc` stays ENS's mock.
   paymentTokens: {
     dai: "0x2a1Bbd2b307672E848De4b3de9360B0E3407155e",
     usdc: "0xF1ec463D35890E30A0cC58250DB3D10Da59966D6"
