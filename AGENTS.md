@@ -27,6 +27,10 @@ laid out like the Effect repository. Read this file before changing anything, th
   declarations (`EnsDevnet`), accounts, the fixture API, a client wired to a devnet (`DevnetClient`) and name
   arbitraries. The setup modules and seeded fixtures live in `src/internal/`, the contract artifacts in `artifacts/`
   and their pinned sources in `contracts/`.
+- `ai-docs`: the guides and examples every public package ships to AI agents, as in Effect. `src/` holds them, the
+  generated `LLMS.md` files are committed, and each package's build copies `LLMS.md` as `AGENTS.md` and `CLAUDE.md`
+  with `ai-docs/` beside it (git-ignored). The examples run on the `Mainnet` devnet (project
+  `@ensforge/ai-docs/devnet`). See `ai-docs/README.md`.
 - `scripts/`: the repository's tooling, one Effect CLI (`node scripts/bin.ts <command>`): checks, code generation,
   release checks, and the ensforge oxlint rules (`scripts/oxlint/`).
 - `scratchpad/`: ad hoc probes: `scratchpad/<name>.ts`, run with `node`, deleted afterwards. Git ignores everything
@@ -59,6 +63,7 @@ React or an application runtime.
 | `pnpm openapi refresh`    | Re-pin the bigname and Goldsky OpenAPI snapshots from their live specs              |
 | `pnpm codegen`            | Regenerate barrels, exports maps and version modules (`codegen:check` only checks)  |
 | `pnpm contracts:generate` | Regenerate the ABIs of `@ensforge/contracts` (`codegen:check` checks them too)      |
+| `pnpm ai-docs`            | Regenerate the `LLMS.md` files of `ai-docs/` (`codegen:check` checks them too)      |
 | `pnpm devnet:artifacts`   | Re-derive the ENS devnet's contract artifacts (`codegen:check` checks them too)     |
 | `pnpm devnet:capture`     | Re-record the `Captured` devnet's mainnet and Sepolia state (needs the RPC URLs)    |
 | `pnpm devnet:state`       | Build the chain tests' devnet state (`--check`, `--force`, `--determinism`)         |

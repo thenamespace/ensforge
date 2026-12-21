@@ -1,5 +1,6 @@
 import * as Command from "effect/cli/Command"
 
+import { aiDocs, copyAiDocsCommand } from "./commands/aiDocs.ts"
 import { apiParity } from "./commands/apiParity.ts"
 import { apiSnapshot } from "./commands/apiSnapshot.ts"
 import { bundleSize } from "./commands/bundleSize.ts"
@@ -16,6 +17,7 @@ import { lint } from "./commands/lint.ts"
 import { networkWatch } from "./commands/networkWatch.ts"
 import { openapi } from "./commands/openapi.ts"
 import { packCheck } from "./commands/packCheck.ts"
+import { reference } from "./commands/reference.ts"
 import { releaseCommand } from "./commands/release.ts"
 import { testShards } from "./commands/testShards.ts"
 import { typeCost } from "./commands/typeCost.ts"
@@ -24,6 +26,7 @@ import { typeCost } from "./commands/typeCost.ts"
 export const cli = Command.make("scripts").pipe(
   Command.withDescription("Repository tooling for ensforge, run from the repository root"),
   Command.withSubcommands([
+    aiDocs,
     apiParity,
     apiSnapshot,
     bundleSize,
@@ -31,6 +34,7 @@ export const cli = Command.make("scripts").pipe(
     clean,
     codegenCommand,
     contractsCommand,
+    copyAiDocsCommand,
     coverageLedger,
     devnetArtifacts,
     devnetCapture,
@@ -40,6 +44,7 @@ export const cli = Command.make("scripts").pipe(
     networkWatch,
     openapi,
     packCheck,
+    reference,
     releaseCommand,
     testShards,
     typeCost

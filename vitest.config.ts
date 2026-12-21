@@ -118,6 +118,11 @@ export default defineConfig({
           sequence: { ...react.sequence, groupOrder: 10 }
         }
       }),
+      // The AI docs' examples run on the Mainnet devnet, so every example a package ships is known to work.
+      project("@ensforge/ai-docs/devnet", "ai-docs", {
+        plugins: [devnet({ config: ensDevnet, export: "Mainnet" })],
+        test: { include: ["test/**/*.chain.test.ts"], sequence: { groupOrder: 12 } }
+      }),
       // The fuzz lane runs on the Mainnet devnet with a budget from the environment. Only `pnpm test:fuzz` sets
       // `ENSFORGE_FUZZ`, so `pnpm test` and CI's Unit and Chain jobs never see the project.
       ...(process.env["ENSFORGE_FUZZ"] === "on"

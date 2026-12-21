@@ -31,7 +31,10 @@
     "dist/**/*.js.map",
     "dist/**/*.d.ts",
     "dist/**/*.d.ts.map",
-    "CHANGELOG.md"
+    "CHANGELOG.md",
+    "AGENTS.md",
+    "CLAUDE.md",
+    "ai-docs/**/*"
   ],
   "type": "module",
   "sideEffects": [],
@@ -56,7 +59,7 @@
     }
   },
   "scripts": {
-    "build": "tsc -b tsconfig.json && babel dist --plugins annotate-pure-calls --out-dir dist --source-maps",
+    "build": "tsc -b tsconfig.json && babel dist --plugins annotate-pure-calls --out-dir dist --source-maps && cd ../.. && node scripts/bin.ts copy-ai-docs --dir packages/react",
     "codegen": "cd ../.. && node scripts/bin.ts codegen --dir packages/react"
   },
   "dependencies": {
