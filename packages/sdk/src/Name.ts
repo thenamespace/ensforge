@@ -1,5 +1,5 @@
 /**
- * ENS names: ENSIP-15 normalization, hashes, the DNS wire format, and reading a name's state wherever it lives.
+ * ENS names: ENSIP-15 normalization and display, hashes, the DNS wire format, and reading a name's state wherever it lives.
  *
  * **Details**
  *
@@ -10,6 +10,8 @@
  * @since 1.3.0
  */
 import type * as Deployments from "@ensforge/contracts/Deployments"
+import * as Duration from "effect/Duration"
+import * as Effect from "effect/Effect"
 import * as Result from "effect/Result"
 import * as Schema from "effect/Schema"
 import * as Str from "effect/String"
@@ -18,15 +20,21 @@ import type { Address, Hex } from "viem"
 import type * as AuthorizationError from "./AuthorizationError.ts"
 import type * as ConfigError from "./ConfigError.ts"
 import type * as Ensforge from "./Ensforge.ts"
+import type * as EnsforgeError from "./EnsforgeError.ts"
+import type * as Event from "./Event.ts"
 import type * as IndexerError from "./IndexerError.ts"
 import type * as InputError from "./InputError.ts"
+import * as addressLike from "./internal/name/addressLike.ts"
+import * as display from "./internal/name/display.ts"
 import * as dns from "./internal/name/dns.ts"
 import * as reads from "./internal/name/get.ts"
 import * as internal from "./internal/name/normalize.ts"
 import * as parsing from "./internal/name/parse.ts"
-import { run } from "./internal/run.ts"
+import { run, subscribe } from "./internal/run.ts"
+import { changes } from "./internal/watch/name.ts"
 import * as writes from "./internal/write/write.ts"
 import type * as NameError from "./NameError.ts"
+import type * as Records from "./Records.ts"
 import type * as ResolverError from "./ResolverError.ts"
 import type * as Write from "./Write.ts"
 
@@ -93,6 +101,56 @@ export interface Parsed {
   readonly is2ld: boolean
   /** Whether the name has more than two labels, such as `pay.nick.eth`. */
   readonly isSubname: boolean
+}
+
+/**
+ * One label of a name as ENSIP-15 reads it, from `Name.split`.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export interface Label {
+  /** The label as written. */
+  readonly input: string
+  /** Where the label starts in the name, as a string index. */
+  readonly offset: number
+  /** The normalized label; `null` when ENSIP-15 rejects it. An encoded label (`[<64 hex>]`) is its own form. */
+  readonly normalized: string | null
+  /**
+   * ENSIP-15's script group of a valid label, such as `"ASCII"`, `"Latin"`, `"Greek"`, `"Han"` or `"Emoji"`. `null`
+   * when ENSIP-15 rejects the label, and for an encoded label.
+   */
+  readonly script: string | null
+  /** Whether the label holds an emoji. */
+  readonly emoji: boolean
+  /** Why ENSIP-15 rejects the label, such as `"illegal mixture: Cyrillic + Latin"`; `null` when it is valid. */
+  readonly error: string | null
+}
+
+/**
+ * A run of a name's characters as ENSIP-15 tokenizes it, from `Name.tokenize`.
+ *
+ * **Details**
+ *
+ * - `valid`: kept as written.
+ * - `mapped`: replaced, such as an uppercase letter by its lowercase.
+ * - `ignored`: dropped, such as a soft hyphen. `output` is `""`.
+ * - `disallowed`: not allowed in a name, such as a space or a stray zero-width joiner. `output` is `null`.
+ * - `emoji`: one emoji, zero-width joiners included. `output` drops its presentation selectors.
+ * - `nfc`: characters Unicode composes, such as `e` and a combining acute accent.
+ * - `stop`: the `.` between labels.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export interface Token {
+  readonly kind: "valid" | "mapped" | "ignored" | "disallowed" | "emoji" | "nfc" | "stop"
+  /** The characters as written. */
+  readonly input: string
+  /** What normalization turns them into; `null` for a disallowed character. */
+  readonly output: string | null
 }
 
 /**
@@ -215,6 +273,14 @@ export interface State {
   readonly expiry: bigint | null
   /** When the grace period ends, in Unix seconds. */
   readonly gracePeriodEnd: bigint | null
+  /**
+   * When the name stops resolving, in Unix seconds: the earliest expiry among the name and the ancestors it depends
+   * on. Every ENSv2 ancestor counts, since an ENSv2 registry answers nothing past an entry's expiry. Of an ENSv1
+   * name's ancestors only the `.eth` second-level name counts: the other registry records outlive their parents. TLDs
+   * never expire, and a namespace's ancestors on its L2 are not read. `null` when nothing in the chain expires or
+   * nothing holds the name.
+   */
+  readonly resolvesUntil: bigint | null
   /** The ENSv2 registry token, which some role changes replace, or the NameWrapper or `.eth` registrar token. */
   readonly tokenId: bigint | null
   /** The ENSv2 resource ID, stable across token changes. */
@@ -304,6 +370,167 @@ export const normalizeUnsafe = (name: string): Normalized => Result.getOrThrow(n
  * @since 1.3.0
  */
 export const isValid = (name: string): boolean => Result.isSuccess(internal.normalize(name))
+
+/**
+ * The display form of a name under ENSIP-15: normalized, with emoji presentation restored.
+ *
+ * **Details**
+ *
+ * Show this form and key reads on `Name.normalize`'s: they hash the same. Beautifying puts back the emoji
+ * presentation selectors normalization drops, and writes `ξ` as `Ξ` outside Greek labels. Encoded labels
+ * (`[<64 hex>]`) are kept; the root is `""`. Fails with `InputError` (`InvalidName`) for a name ENSIP-15 rejects.
+ *
+ * **Example** (Showing a name)
+ *
+ * ```ts import.meta.vitest
+ * import { Name } from "@ensforge/sdk"
+ * import { Result } from "effect"
+ *
+ * Result.getOrThrow(Name.beautify("1\u20e3.ETH")) // => "1\ufe0f\u20e3.eth"
+ * Result.getOrThrow(Name.beautify("ξ.eth")) // => "Ξ.eth"
+ * Result.isFailure(Name.beautify("a..b")) // => true
+ * ```
+ *
+ * @see beautifyUnsafe
+ * @see normalize
+ * @stability stable
+ * @category normalization
+ * @since 1.3.0
+ */
+export const beautify = (name: string): Result.Result<string, InputError.InputError> => internal.beautify(name)
+
+/**
+ * The display form of a name under ENSIP-15, throwing when it cannot.
+ *
+ * **Gotchas**
+ *
+ * - Throws `InputError` (`InvalidName`) for a name ENSIP-15 rejects.
+ *
+ * **Example** (Showing a name)
+ *
+ * ```ts import.meta.vitest
+ * import { Name } from "@ensforge/sdk"
+ *
+ * Name.beautifyUnsafe("Nick.eth") // => "nick.eth"
+ * ```
+ *
+ * @see beautify
+ * @stability stable
+ * @category normalization
+ * @since 1.3.0
+ */
+export const beautifyUnsafe = (name: string): string => Result.getOrThrow(beautify(name))
+
+/**
+ * Reads each label of a name under ENSIP-15: its normal form, its script, and why it is rejected.
+ *
+ * **Details**
+ *
+ * It never fails: a label ENSIP-15 rejects has an `error` and the others are still read. Use the script to warn about
+ * labels that look like another script's, and `error` to say what to fix. Encoded labels (`[<64 hex>]`) are valid,
+ * with no script. The root has no labels.
+ *
+ * **Example** (Checking each label)
+ *
+ * ```ts import.meta.vitest
+ * import { Name } from "@ensforge/sdk"
+ *
+ * const [label, tld] = Name.split("Nick.eth")
+ *
+ * label?.normalized // => "nick"
+ * label?.script // => "ASCII"
+ * tld?.offset // => 5
+ * Name.split("раураl.eth")[0]?.error?.startsWith("illegal mixture") // => true
+ * ```
+ *
+ * @see tokenize
+ * @stability stable
+ * @category normalization
+ * @since 1.3.0
+ */
+export const split = (name: string): ReadonlyArray<Label> => display.split(name)
+
+/**
+ * Splits a name into ENSIP-15's tokens: what normalization keeps, maps, drops or rejects.
+ *
+ * **Details**
+ *
+ * It never fails, and the tokens' inputs spell the name as written. Encoded labels are text here: their brackets are
+ * disallowed characters.
+ *
+ * **Example** (Cleaning a pasted name)
+ *
+ * ```ts import.meta.vitest
+ * import { Name } from "@ensforge/sdk"
+ *
+ * // Drop what ENSIP-15 rejects or ignores, such as stray zero-width joiners; emoji keep theirs.
+ * const clean = (text: string) =>
+ *   Name.tokenize(text)
+ *     .filter((token) => token.kind !== "disallowed" && token.kind !== "ignored")
+ *     .map((token) => token.input)
+ *     .join("")
+ *
+ * clean("nick\u200d.eth") // => "nick.eth"
+ * Name.tokenize("A").map((token) => [token.kind, token.output]) // => [["mapped", "a"]]
+ * ```
+ *
+ * @see split
+ * @stability stable
+ * @category normalization
+ * @since 1.3.0
+ */
+export const tokenize = (name: string): ReadonlyArray<Token> => display.tokenize(name)
+
+/**
+ * Writes the characters a display should not show as they are, such as invisible ones, as `{HEX}` code points.
+ *
+ * **Details**
+ *
+ * Use it to show input ENSIP-15 rejects, so a reader sees what is wrong with it. Emoji are kept whole. A combining
+ * mark at the start is shown on a dotted circle (`◌`).
+ *
+ * **Example** (Showing a hidden character)
+ *
+ * ```ts import.meta.vitest
+ * import { Name } from "@ensforge/sdk"
+ *
+ * Name.escape("nick\u200b.eth") // => "nick{200B}.eth"
+ * // A zero-width joiner inside an emoji stays.
+ * Name.escape("\u{1F468}\u200d\u{1F4BB}.eth") // => "\u{1F468}\u200d\u{1F4BB}.eth"
+ * ```
+ *
+ * @stability stable
+ * @category normalization
+ * @since 1.3.0
+ */
+export const escape = (text: string): string => display.escape(text)
+
+/**
+ * Checks whether a label of a name reads like an EVM, Bitcoin or Solana address, so the name could pass for one.
+ *
+ * **Details**
+ *
+ * - EVM: `0x` and at least 20 hex digits, so a shortened address counts too.
+ * - Bitcoin: a bech32 `bc1` address, or a base58 one starting with `1` or `3` that could decode to 25 bytes.
+ * - Solana: base58 that could decode to 32 bytes. ENS lowercases names, so any casing of the address counts.
+ *
+ * Warn before sending funds to such a name, or before showing it where an address is expected.
+ *
+ * **Example** (Spotting a spoof)
+ *
+ * ```ts import.meta.vitest
+ * import { Name } from "@ensforge/sdk"
+ *
+ * Name.looksLikeAddress("0xd8da6bf26964af9d7eed9e03e53415d37aa96045.eth") // => true
+ * Name.looksLikeAddress("9wzdxwbbmkg8ztbnmquxvqrayrzzdsgydlvl9zytawwm.eth") // => true
+ * Name.looksLikeAddress("0xvitalik.eth") // => false
+ * ```
+ *
+ * @stability stable
+ * @category predicates
+ * @since 1.3.0
+ */
+export const looksLikeAddress = (name: string): boolean => addressLike.looksLikeAddress(name)
 
 /**
  * The namehash (ENSIP-1) of a name, after normalizing it.
@@ -776,6 +1003,164 @@ export declare namespace getLabel {
   export type Options = Parameters & {
     /** Aborts the read: it rejects with `signal.reason` and stops its RPC requests. */
     readonly signal?: AbortSignal | undefined
+  }
+}
+
+/**
+ * One change to a watched name: its state, records and primary name as of `blockNumber`, what changed since the
+ * previous change, and the ENS events that changed it.
+ *
+ * **Details**
+ *
+ * - A watch first emits the state when it starts, with nothing in `changed` and no `events`.
+ * - `changed` lists the `State` fields whose value changed, and `records`, `primaryName` and `permissions`. A change
+ *   lists at least one.
+ * - `permissions` means the events changed who may do what: ENSv2 roles, NameWrapper fuses, or approvals. Nothing is
+ *   read for it: read `Permission.get` or `Role.get` again for the accounts you show.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export interface Change<S extends Records.Selection = {}> {
+  /** The normalized name. */
+  readonly name: string
+  /** The block the change was read at. */
+  readonly blockNumber: bigint
+  /** What changed since the previous change; empty in the first. */
+  readonly changed: ReadonlyArray<Change.Field>
+  readonly state: State
+  /** The records the watch reads, selected as `Records.get` selects them; `null` when it reads none. */
+  readonly records: Records.Records<S> | null
+  /**
+   * Whether the name is its owner's primary name on Ethereum, checked to resolve back; `null` when the watch does not
+   * check it or the name has no owner.
+   */
+  readonly primaryName: boolean | null
+  /** The ENS events since the previous change: the name's, and its owner's reverse records when the watch checks them. */
+  readonly events: ReadonlyArray<Event.Event>
+}
+
+/**
+ * Types of `Name.Change`.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+export declare namespace Change {
+  /**
+   * What a change can list as changed: a field of `State`, the watched records, the primary name, or permissions.
+   *
+   * @stability stable
+   * @category models
+   * @since 1.3.0
+   */
+  export type Field = keyof State | "records" | "primaryName" | "permissions"
+}
+
+/**
+ * Calls `onChange` with a name's state now, then with each change to it as blocks arrive, and returns the function that
+ * stops watching.
+ *
+ * **Details**
+ *
+ * - It follows the name's ENS events, as `Event.watch` does, and reads again only what they changed: the state for
+ *   registry, registrar, wrapper and permission events, the `records` you select for record events and resolver
+ *   changes, and the primary name for owner changes, record events and the owner's reverse records. A new resolver's
+ *   events are followed from the next block.
+ * - Passing the expiry or the end of the grace period changes `status` without an event: the state is read again at
+ *   the first block past it.
+ * - On a WebSocket or IPC transport it subscribes to new blocks (`eth_subscribe`); on others it polls the latest block
+ *   every `pollingInterval`. Reads never overlap: blocks that arrive during one are read together after it.
+ * - When the chain reorganizes, it reads everything again at the new head and reports what differs, without the
+ *   dropped blocks' events.
+ * - A failed read goes to `onError`, and the same blocks are read again after `pollingInterval`. An invalid name, or
+ *   an error `onChange` throws, stops the watch and goes to `onError`.
+ *
+ * **Gotchas**
+ *
+ * - Only the ENS chain is watched. Records an off-chain gateway or an L2 serves, and records inherited from an
+ *   ancestor's resolver, change without an event here, so they are read again only with other changes.
+ *
+ * **Example** (Showing a name's owner and URL as they change)
+ *
+ * ```ts
+ * import { Ensforge, Name } from "@ensforge/sdk"
+ * import { mainnet } from "viem/chains"
+ *
+ * const ens = Ensforge.make({ chain: mainnet })
+ * const unwatch = Name.watch(ens, {
+ *   name: "nick.eth",
+ *   records: { texts: ["url"] },
+ *   onChange: (change) => console.log(change.changed, change.state.owner, change.records?.texts.url),
+ *   onError: (error) => console.error(error.message)
+ * })
+ * unwatch()
+ * ```
+ *
+ * @see get
+ * @see Event.watch for the events alone
+ * @stability stable
+ * @category reading
+ * @since 1.3.0
+ */
+export const watch = <const S extends Records.Selection = {}>(
+  ens: Ensforge.Ensforge,
+  options: watch.Options<S>
+): () => void => {
+  const onError = (error: unknown) => options.onError?.(error as EnsforgeError.EnsforgeError)
+  const stream = changes(ens, {
+    name: options.name,
+    records: options.records,
+    primaryName: options.primaryName,
+    pollingInterval: options.pollingInterval === undefined ? undefined : Duration.millis(options.pollingInterval),
+    onPollError: (error) => Effect.sync(() => onError(error))
+  })
+
+  // The records were read with the caller's selection, which `Records<S>` narrows to.
+  return subscribe(stream, { onItem: (change) => options.onChange(change as Change<S>), onError })
+}
+
+/**
+ * Types of `Name.watch`.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+export declare namespace watch {
+  /**
+   * What `Name.watch` watches: the name, and what to read besides its state.
+   *
+   * @stability stable
+   * @category models
+   * @since 1.3.0
+   */
+  export interface Parameters<S extends Records.Selection = {}> {
+    readonly name: string
+    /** Records to read and watch, selected as `Records.get` selects them. */
+    readonly records?: S | undefined
+    /** Also watch whether the name is its owner's primary name on Ethereum. */
+    readonly primaryName?: boolean | undefined
+  }
+
+  /**
+   * Options for `Name.watch`.
+   *
+   * @stability stable
+   * @category models
+   * @since 1.3.0
+   */
+  export interface Options<S extends Records.Selection = {}> extends Parameters<S> {
+    /**
+     * Milliseconds between polls, on transports that cannot subscribe.
+     *
+     * @default the client's `pollingInterval`
+     */
+    readonly pollingInterval?: number | undefined
+    /** Called with the state when the watch starts, then with each change. */
+    readonly onChange: (change: Change<S>) => void
+    /** Called with each failure. Without it, failures are dropped. */
+    readonly onError?: ((error: EnsforgeError.EnsforgeError) => void) | undefined
   }
 }
 

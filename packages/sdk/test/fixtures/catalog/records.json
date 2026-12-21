@@ -406,6 +406,42 @@
       "domains": [
         "record"
       ]
+    },
+    {
+      "id": "K44",
+      "title": "ERC-7930 interoperable addresses: EVM chain references, other chain types, missing chain or address",
+      "component": "ERC-7930, CAIP-350",
+      "expected": "ERC-7930's examples round-trip; EVM chain ids big-endian without leading zeros; other versions, wrong lengths and trailing bytes fail",
+      "domains": [
+        "record"
+      ]
+    },
+    {
+      "id": "K45",
+      "title": "ENSIP-25 agent registration `agent-registration[<ERC-7930 registry>][<agentId>]`",
+      "component": "ENSIP-25",
+      "expected": "Any non-empty value verifies; agent ids with `[` or `]` refused; keys with extra sections or non-EVM registries are not agents",
+      "domains": [
+        "record"
+      ]
+    },
+    {
+      "id": "K46",
+      "title": "Typed records: an app's own records declared with Effect Schema codecs, read decoded and written encoded",
+      "component": "ensforge",
+      "expected": "A written value reads back as its type; a record not set reads null; a stored value the codec does not decode fails with RecordInvalid; a value the codec does not encode fails before signing",
+      "domains": [
+        "record"
+      ]
+    },
+    {
+      "id": "K47",
+      "title": "Record values checked for a form before a write",
+      "component": "ensforge",
+      "expected": "Records.validate refuses exactly the values Records.set refuses before it reads the chain, with the same InputError reason",
+      "domains": [
+        "record"
+      ]
     }
   ]
 }

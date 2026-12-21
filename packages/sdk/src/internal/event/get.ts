@@ -15,7 +15,12 @@ import { decodeLogs } from "./decode.ts"
 import { type BlockRange, makeScanner } from "./scan.ts"
 import { nameLogs } from "./sources.ts"
 
-const defaultMaxRequests = 500
+/**
+ * The most `eth_getLogs` requests one read sends unless the caller says otherwise.
+ *
+ * @internal
+ */
+export const defaultMaxRequests = 500
 
 /**
  * The chain's latest block number, never cached: a watch polls it.

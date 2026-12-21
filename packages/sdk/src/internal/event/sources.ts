@@ -22,8 +22,12 @@ import type { Loaded } from "../name/load.ts"
 import { readContractOrUndefined } from "../rpc/readContract.ts"
 import { type BlockRange, inChainOrder, type LogQuery, scanLogs, type Scanner } from "./scan.ts"
 
-// Topic 0 of every variant of the named events: `NameRegistered`, for one, has four.
-const topics = (...names: ReadonlyArray<string>): Array<Hex> =>
+/**
+ * Topic 0 of every variant of the named events: `NameRegistered`, for one, has four.
+ *
+ * @internal
+ */
+export const topics = (...names: ReadonlyArray<string>): Array<Hex> =>
   Arr.map(
     Arr.filter(Abis.shared.events as ReadonlyArray<AbiEvent>, (item) => names.includes(item.name)),
     (item) => toEventSelector(item)

@@ -50,6 +50,34 @@
       "domains": [
         "all reads"
       ]
+    },
+    {
+      "id": "F06",
+      "title": "Watching a name over a WebSocket transport (`eth_subscribe` `newHeads`) vs polling an HTTP transport",
+      "component": "sdk",
+      "expected": "Same changes; a socket subscribes instead of polling",
+      "domains": [
+        "name"
+      ]
+    },
+    {
+      "id": "F07",
+      "title": "Chain reorganization while watching a name (blocks dropped, head no longer builds on the last one read)",
+      "component": "sdk",
+      "expected": "Read the state again at the new head and report what differs",
+      "domains": [
+        "name",
+        "record"
+      ]
+    },
+    {
+      "id": "F08",
+      "title": "RPC without `eth_simulateV1`, or one that ignores its block times",
+      "component": "sdk",
+      "expected": "`Plan.preview` fails with `ChainError` `SimulationUnsupported`",
+      "domains": [
+        "plan"
+      ]
     }
   ]
 }

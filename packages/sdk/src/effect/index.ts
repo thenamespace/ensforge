@@ -9,6 +9,12 @@
 // @barrel(*.ts, !Wagmi.ts): Auto-generated exports. Do not edit manually.
 
 /**
+ * @stability unstable
+ * @since 1.3.0
+ */
+export * as AgentRegistration from "./AgentRegistration.ts"
+
+/**
  * @stability stable
  * @since 1.3.0
  */
@@ -151,6 +157,12 @@ export * as IndexerModel from "./IndexerModel.ts"
  * @since 1.3.0
  */
 export * as InputError from "./InputError.ts"
+
+/**
+ * @stability stable
+ * @since 1.3.0
+ */
+export * as InteropAddress from "./InteropAddress.ts"
 
 /**
  * @stability stable
