@@ -4,14 +4,15 @@ import { cn } from "../../../../lib/cn.ts"
 
 import { floorNames } from "../../model/floor-names.ts"
 import { CELL, type FloorLayout, PLANE, toPlane, toScreen } from "./layout.ts"
-import { type Cell, drawPlate, type Plate, SPAN } from "./plate.ts"
+import { AVATAR_MAX_RADIUS, type Cell, drawPlate, type Plate, SPAN } from "./plate.ts"
 
 /**
  * The hero floor: an isometric grid with ENS names on flat plates. Each plate fills a row of grid
  * cells. It lifts out of the floor, types its name, pops in its avatar, types the address the
  * name resolves to, settles an accent edge, holds, and sinks away; a new name then rises in
- * another free spot. Plates never touch, so the floor never clumps. One canvas and one animation
- * loop, paused when offscreen; a still set of written plates under reduced motion.
+ * another free spot. Plates never touch, so the floor never clumps. The grid is drawn once on its own canvas and the
+ * plates on another, in one animation loop paused when offscreen, so a frame repaints only the plates; a still set of
+ * written plates under reduced motion.
  */
 
 const accentVars = ["--ens-blue", "--ens-sky", "--ens-contracts", "--ens-react", "--ens-testing"]
@@ -50,18 +51,22 @@ export function FloorCanvas({
   readonly layout: FloorLayout
   readonly className?: string
 }) {
+  const gridCanvas = useRef<HTMLCanvasElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
 
   useEffect(() => {
+    const grid = gridCanvas.current?.getContext("2d")
     const element = canvas.current
     const context = element?.getContext("2d")
-    if (!element || !context) return undefined
+    if (!element || !context || !grid) return undefined
 
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches
     const { width, height, clear, compact } = layout
     const ratio = Math.min(window.devicePixelRatio || 1, 2)
-    element.width = Math.round(width * ratio)
-    element.height = Math.round(height * ratio)
+    for (const target of [element, grid.canvas]) {
+      target.width = Math.round(width * ratio)
+      target.height = Math.round(height * ratio)
+    }
 
     const style = getComputedStyle(element)
     const ink = style.color
@@ -69,7 +74,26 @@ export function FloorCanvas({
     const accents = accentVars.map((name) => style.getPropertyValue(name).trim() || ink)
     const project = (u: number, v: number) => toScreen(width, height, u, v)
 
+    // Each avatar is clipped to a circle once, at the largest size it is drawn, so frames draw a small sprite instead
+    // of clipping and scaling the full image.
     const images = new Map<string, HTMLImageElement>()
+    const avatars = new Map<string, HTMLCanvasElement>()
+    const spriteSize = Math.ceil(AVATAR_MAX_RADIUS * 2 * ratio * 2)
+    const toSprite = (avatar: string, image: HTMLImageElement) => {
+      if (image.naturalWidth === 0) return
+
+      const sprite = document.createElement("canvas")
+      sprite.width = spriteSize
+      sprite.height = spriteSize
+      const paintSprite = sprite.getContext("2d")
+      if (!paintSprite) return
+
+      paintSprite.beginPath()
+      paintSprite.arc(spriteSize / 2, spriteSize / 2, spriteSize / 2, 0, Math.PI * 2)
+      paintSprite.clip()
+      paintSprite.drawImage(image, 0, 0, spriteSize, spriteSize)
+      avatars.set(avatar, sprite)
+    }
     for (const { avatar } of floorNames) {
       if (!avatar || images.has(avatar)) continue
 
@@ -78,7 +102,7 @@ export function FloorCanvas({
       image.src = avatar
       images.set(avatar, image)
     }
-    const paint = { reduced, ink, font, images }
+    const paint = { reduced, ink, font, avatars }
 
     // The grid lines, and the range of cells that covers the screen.
     const reach = Math.ceil((width / 2 / PLANE.ux + height / 2 / PLANE.uy) / 2 / CELL) + 1
@@ -175,19 +199,20 @@ export function FloorCanvas({
     }
     let spawns: Array<number> = []
 
-    const draw = (time: number) => {
-      context.setTransform(ratio, 0, 0, ratio, 0, 0)
-      context.clearRect(0, 0, width, height)
+    grid.setTransform(ratio, 0, 0, ratio, 0, 0)
+    grid.globalAlpha = 0.07
+    grid.strokeStyle = ink
+    grid.lineWidth = 1
+    grid.beginPath()
+    for (const [ax, ay, bx, by] of lines) {
+      grid.moveTo(ax, ay)
+      grid.lineTo(bx, by)
+    }
+    grid.stroke()
 
-      context.globalAlpha = 0.07
-      context.strokeStyle = ink
-      context.lineWidth = 1
-      context.beginPath()
-      for (const [ax, ay, bx, by] of lines) {
-        context.moveTo(ax, ay)
-        context.lineTo(bx, by)
-      }
-      context.stroke()
+    const draw = (time: number) => {
+      context.setTransform(1, 0, 0, 1, 0, 0)
+      context.clearRect(0, 0, element.width, element.height)
 
       // Plates lie flat on the floor plane.
       context.setTransform(
@@ -249,7 +274,16 @@ export function FloorCanvas({
     })
 
     const repaint = () => draw(performance.now())
-    for (const image of images.values()) image.addEventListener("load", repaint, { once: true })
+    const loads = [...images].map(([avatar, image]) => {
+      const onLoad = () => {
+        toSprite(avatar, image)
+        repaint()
+      }
+      if (image.complete) toSprite(avatar, image)
+      else image.addEventListener("load", onLoad, { once: true })
+
+      return () => image.removeEventListener("load", onLoad)
+    })
 
     repaint()
     view.observe(element)
@@ -257,15 +291,17 @@ export function FloorCanvas({
     return () => {
       cancelAnimationFrame(frame)
       view.disconnect()
-      for (const image of images.values()) image.removeEventListener("load", repaint)
+      for (const stop of loads) stop()
     }
   }, [layout])
 
   return (
-    <canvas
-      ref={canvas}
+    <div
       aria-hidden="true"
       className={cn("ens-name-field pointer-events-none font-mono text-fd-foreground", className)}
-    />
+    >
+      <canvas ref={gridCanvas} className="absolute inset-0 size-full" />
+      <canvas ref={canvas} className="absolute inset-0 size-full" />
+    </div>
   )
 }

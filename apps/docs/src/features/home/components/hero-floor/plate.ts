@@ -12,6 +12,8 @@ const NAME_CHAR_MS = 55
 const ADDRESS_CHAR_MS = 28
 const TYPE_DELAY_MS = 250
 const POP_MS = 320
+/** The avatar's radius at the top of its pop, with the overshoot of `backOut`. */
+export const AVATAR_MAX_RADIUS = 14
 
 /** A grid cell: a plate's first cell along u, and its row along v. */
 export interface Cell {
@@ -35,7 +37,8 @@ export interface PlatePaint {
   readonly reduced: boolean
   readonly ink: string
   readonly font: string
-  readonly images: ReadonlyMap<string, HTMLImageElement>
+  /** Each loaded avatar, already clipped to a circle. */
+  readonly avatars: ReadonlyMap<string, HTMLCanvasElement>
 }
 
 const clamp = (value: number) => Math.min(1, Math.max(0, value))
@@ -57,30 +60,9 @@ const timeline = (entry: FloorName) => {
   return { name, pop, address, settle: address + 450 }
 }
 
-function drawAvatar(
-  context: CanvasRenderingContext2D,
-  image: HTMLImageElement | undefined,
-  u: number,
-  v: number,
-  radius: number,
-  alpha: number
-) {
-  if (!image?.complete || image.naturalWidth === 0) return false
-
-  context.save()
-  context.globalAlpha = alpha
-  context.beginPath()
-  context.arc(u, v, radius, 0, Math.PI * 2)
-  context.clip()
-  context.drawImage(image, u - radius, v - radius, radius * 2, radius * 2)
-  context.restore()
-
-  return true
-}
-
 /** One plate at `time`: rising, typing its name and address, holding, or sinking, on the floor plane. */
 export function drawPlate(context: CanvasRenderingContext2D, plate: Plate, time: number, paint: PlatePaint) {
-  const { reduced, ink, font, images } = paint
+  const { reduced, ink, font, avatars } = paint
   const { entry } = plate
   // Under reduced motion every plate is drawn fully written and still.
   const age = reduced ? plate.life / 2 : time - plate.born
@@ -115,10 +97,11 @@ export function drawPlate(context: CanvasRenderingContext2D, plate: Plate, time:
   const pop = backOut((age - steps.name) / POP_MS)
   const radius = 12 * pop
   const hasAvatar = Boolean(entry.avatar)
-  if (
-    radius > 0.5 &&
-    !drawAvatar(context, entry.avatar ? images.get(entry.avatar) : undefined, u + 24, v + h / 2, radius, alpha)
-  ) {
+  const sprite = entry.avatar ? avatars.get(entry.avatar) : undefined
+  if (radius > 0.5 && sprite) {
+    context.globalAlpha = alpha
+    context.drawImage(sprite, u + 24 - radius, v + h / 2 - radius, radius * 2, radius * 2)
+  } else if (radius > 0.5) {
     context.globalAlpha = alpha
     context.beginPath()
     context.arc(u + 24, v + h / 2, 3 * pop, 0, Math.PI * 2)

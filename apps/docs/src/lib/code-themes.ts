@@ -20,10 +20,12 @@ export const ensforgeDark: ThemeRegistration = {
     "editor.background": "#111113",
     "editor.foreground": "#e4e4e7"
   },
+  // Vesper's comment grey is lightened to #82828c, 5:1 on the code background, the WCAG AA minimum for small text
+  // being 4.5:1.
   colorReplacements: {
     "#fff": "#e4e4e7",
     "#ffffff": "#e4e4e7",
-    "#8b8b8b94": "#71717a"
+    "#8b8b8b94": "#82828c"
   }
 }
 
@@ -37,7 +39,7 @@ export const ensforgeLight: ThemeRegistration = {
   }
 }
 
-const darkReplacements: Record<string, string> = { "#fff": "#e4e4e7", "#ffffff": "#e4e4e7", "#8b8b8b94": "#71717a" }
+const darkReplacements: Record<string, string> = { "#fff": "#e4e4e7", "#ffffff": "#e4e4e7", "#8b8b8b94": "#82828c" }
 
 /** {@link ensforgeDark} as a Zed theme, for Highlights. */
 export const ensforgeDarkHighlights: Theme = {
