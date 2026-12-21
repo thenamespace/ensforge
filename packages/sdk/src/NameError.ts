@@ -384,53 +384,6 @@ export class UnsupportedProtocol
 }
 
 /**
- * The name cannot be migrated to ENSv2 yet.
- *
- * **Details**
- *
- * Code `NOT_ELIGIBLE`. Retrying fails the same way.
- *
- * @stability stable
- * @category errors
- * @since 1.3.0
- */
-export class NotEligible
-  extends Data.TaggedError("NotEligible")<EnsforgeError.ReasonFields & { readonly blockers: ReadonlyArray<string> }>
-{
-  readonly code = "NOT_ELIGIBLE"
-  readonly isRetryable: boolean = false
-  readonly hint: string = "Resolve each blocker in `blockers`, then migrate."
-  override get message(): string {
-    return internal.withDetail(
-      this.blockers.length === 0
-        ? "The name cannot be migrated to ENSv2 yet"
-        : `The name cannot be migrated to ENSv2 yet: ${this.blockers.join(", ")}`,
-      this.detail
-    )
-  }
-}
-
-/**
- * The name was migrated before.
- *
- * **Details**
- *
- * Code `ALREADY_MIGRATED`. Retrying fails the same way.
- *
- * @stability stable
- * @category errors
- * @since 1.3.0
- */
-export class AlreadyMigrated extends Data.TaggedError("AlreadyMigrated")<EnsforgeError.ReasonFields> {
-  readonly code = "ALREADY_MIGRATED"
-  readonly isRetryable: boolean = false
-  readonly hint: string = "Nothing to migrate; manage the name on ENSv2."
-  override get message(): string {
-    return internal.withDetail("The name is already on ENSv2", this.detail)
-  }
-}
-
-/**
  * The locked migration route needs a locked wrapped name.
  *
  * **Details**
@@ -479,8 +432,6 @@ export type Reason =
   | SubregistryExists
   | RegistryNotFound
   | UnsupportedProtocol
-  | NotEligible
-  | AlreadyMigrated
   | NameNotLocked
 
 /**

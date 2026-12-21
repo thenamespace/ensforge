@@ -39,7 +39,7 @@ export const describeInput = (input: unknown): string =>
   Predicate.isString(input) ? JSON.stringify(input) : Predicate.isBigInt(input) ? `${input}n` : String(input)
 
 /**
- * The reason's section on its family's reference page. Codes repeat across families (`NOT_ELIGIBLE` is a name and a
+ * The reason's section on its family's reference page. Codes repeat across families (`RECORDS_UNKNOWN` is an input and a
  * migration reason), so the family and the reason's tag, not the code, name the page.
  *
  * @internal
