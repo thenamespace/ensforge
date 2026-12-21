@@ -76,7 +76,8 @@ export interface ViaOptions<E> {
 
 /**
  * Makes a custom route whose members are Effects; see `Write.via` in the Promise API for the rules routes follow.
- * Passing it as `via` adds its error type, `E`, to the send's errors.
+ * Passing it as `via` adds its error type, `E`, to the send's errors: they pass through as they are, and none becomes
+ * `PlanError` (`RouteFailed`).
  *
  * **Example** (A route that tags its plans)
  *

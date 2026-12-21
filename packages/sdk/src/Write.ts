@@ -46,7 +46,7 @@ const ViaTypeId = "~@ensforge/sdk/Write/Via" as const
  */
 export interface Write<out A = void, out E = never> extends Pipeable.Pipeable, Inspectable.Inspectable {
   readonly [TypeId]: { readonly _A: Types.Covariant<A>; readonly _E: Types.Covariant<E> }
-  /** The public function that made it, such as `"Record.set"`. */
+  /** The public function that made it, such as `"Records.set"`. */
   readonly operation: string
 }
 
@@ -639,7 +639,7 @@ export function resume(
  *
  * **Gotchas**
  *
- * - Rejects with `PlanError` `PlanNotFound` when the client's storage has no plan with the id.
+ * - Rejects with `PlanError` `PlanNotFound` when the client's storage has no plan with the id, or the storage fails.
  *
  * @stability stable
  * @category progress
@@ -672,6 +672,10 @@ export declare namespace getProgress {
 
 /**
  * The saved progress of every plan in the client's storage, most recently changed first.
+ *
+ * **Gotchas**
+ *
+ * - Rejects with `PlanError` `PlanNotFound` (`id` `""`) when the client's storage fails.
  *
  * **Example** (Plans left pending)
  *
@@ -724,7 +728,7 @@ export declare namespace listProgress {
  *
  * - Rejects with `InputError` `InvalidArgument` for a hash that is not 32 bytes, a step the plan does not have, or a
  *   transaction that is neither from the plan's account nor to one of the step's contracts.
- * - Rejects with `PlanError` `PlanNotFound` when the client's storage has no plan with the id.
+ * - Rejects with `PlanError` `PlanNotFound` when the client's storage has no plan with the id, or the storage fails.
  *
  * @stability stable
  * @category progress
