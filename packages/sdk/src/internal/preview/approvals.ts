@@ -3,7 +3,17 @@ import * as Arr from "effect/Array"
 import * as Effect from "effect/Effect"
 import * as Predicate from "effect/Predicate"
 import * as Result from "effect/Result"
-import { type Address, isAddress, isAddressEqual, type Log, parseEventLogs } from "viem"
+import {
+  type Address,
+  getAddress,
+  type Hex,
+  isAddress,
+  isAddressEqual,
+  isHex,
+  type Log,
+  namehash,
+  parseEventLogs
+} from "viem"
 
 import type * as Approval from "../../Approval.ts"
 import type * as Ensforge from "../../Ensforge.ts"
@@ -51,7 +61,7 @@ export const operatorsOf = (events: ReadonlyArray<Event.Event>): ReadonlyArray<O
 
       return event === "ApprovalForAll" && Predicate.isString(owner) && isAddress(owner) &&
           Predicate.isString(operator) && isAddress(operator)
-        ? Result.succeed({ contract, owner, operator })
+        ? Result.succeed({ contract: getAddress(contract), owner, operator })
         : Result.failVoid
     }),
     (self, that) =>
@@ -186,4 +196,86 @@ export const tokenApprovalChange = Effect.fnUntraced(function*(
   ], concurrency)
 
   return was === is ? [] : [{ field: "tokenApproval", name, before: was, after: is }]
+})
+
+/**
+ * A delegate approval a plan's `Approved` events set: `owner`'s delegate `delegate` for `node` on resolver `contract`.
+ *
+ * @internal
+ */
+export interface DelegateKey {
+  readonly contract: Address
+  readonly owner: Address
+  readonly node: Hex
+  readonly delegate: Address
+}
+
+/**
+ * The delegate approvals the events set, each once.
+ *
+ * @internal
+ */
+export const delegatesOf = (events: ReadonlyArray<Event.Event>): ReadonlyArray<DelegateKey> =>
+  Arr.dedupeWith(
+    Arr.filterMap(events, ({ args, contract, event }) => {
+      const { delegate, node, owner } = args
+
+      return event === "Approved" && Predicate.isString(owner) && isAddress(owner) && Predicate.isString(delegate) &&
+          isAddress(delegate) && Predicate.isString(node) && isHex(node)
+        ? Result.succeed({ contract: getAddress(contract), owner, node, delegate })
+        : Result.failVoid
+    }),
+    (self, that) =>
+      isAddressEqual(self.contract, that.contract) && isAddressEqual(self.owner, that.owner) &&
+      self.node === that.node && isAddressEqual(self.delegate, that.delegate)
+  )
+
+/**
+ * The delegate approvals the plan changes on `name`, read before and after it. An event that sets an approval it
+ * already had drops out.
+ *
+ * @internal
+ */
+export const delegateChanges = Effect.fnUntraced(function*(
+  ens: { readonly before: Ensforge.Ensforge; readonly after: Ensforge.Ensforge },
+  chainId: number,
+  name: string,
+  delegates: ReadonlyArray<DelegateKey>,
+  context: EnsforgeError.Context
+): Effect.fn.Return<ReadonlyArray<Plan.Change>, EnsforgeError.EnsforgeError> {
+  const node = namehash(name)
+  const own = delegates.filter((key) => key.node === node)
+  if (own.length === 0) return []
+
+  const readers = yield* Effect.all([readerOf(ens.before, chainId, context), readerOf(ens.after, chainId, context)])
+  // A resolver deployed by the plan has no code before it: no delegate then.
+  const approved = (reader: Reader.Reader, { contract, delegate, owner }: DelegateKey) =>
+    Effect.map(
+      readContractOrUndefined(reader, {
+        address: contract,
+        abi: Abis.v1.publicResolver,
+        functionName: "isApprovedFor",
+        args: [owner, node, delegate],
+        contractKind: "resolver"
+      }),
+      (value) => value === true
+    )
+
+  return yield* Effect.map(
+    Effect.forEach(own, (key) =>
+      Effect.map(
+        Effect.all([approved(readers[0], key), approved(readers[1], key)], concurrency),
+        ([was, is]): ReadonlyArray<Plan.Change> =>
+          was === is ? [] : [{
+            field: "delegate",
+            name,
+            resolver: key.contract,
+            owner: key.owner,
+            delegate: key.delegate,
+            before: was,
+            after: is
+          }]
+      ), concurrency),
+    Arr.flatten
+  )
 })

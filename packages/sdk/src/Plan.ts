@@ -429,6 +429,8 @@ export interface OffchainChange {
  * - `tokenApproval`: the account approved for an ENSv1 name's token, as `Approval.getToken` reads it: the NameWrapper
  *   token of a wrapped name, the BaseRegistrar token of an unwrapped `.eth` second-level name. Wrapping or unwrapping
  *   compares the old token's approval with the new one's.
+ * - `delegate`: whether `delegate` may set the records `owner` keeps for the name on `resolver`, a PublicResolver
+ *   (`isApprovedFor`), as `Approval.getDelegate` reads it.
  * - `text`, `address`, `contentHash`, `abi`, `pubkey`, `nameRecord`, `interface`, `data`: a record, as `Records.get`
  *   reads it.
  * - `recordsCleared`: the resolver cleared every record of the name. Records the plan sets again show as changes of
@@ -451,6 +453,11 @@ export type Change =
   | NameChange<"fuses", ReadonlyArray<Wrapper.Fuse>>
   | NameChange<"roles", ReadonlyArray<Role.RegistryName>> & { readonly account: Address }
   | NameChange<"tokenApproval", Address | null>
+  | NameChange<"delegate", boolean> & {
+    readonly resolver: Address
+    readonly owner: Address
+    readonly delegate: Address
+  }
   | NameChange<"text", string | null> & { readonly key: string }
   | NameChange<"address", string | null> & { readonly coinType: bigint }
   | NameChange<"contentHash", ContentHash.Decoded | null>

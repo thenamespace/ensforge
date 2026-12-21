@@ -217,7 +217,7 @@ export const setDelegate = (options: Approval.setDelegate.Options): Write.Write<
           args: [parts.node, delegate, options.approved]
         }),
         value: BigInt(0)
-      }, [])
+      }, [parts.name])
     }),
     value: () => undefined
   })

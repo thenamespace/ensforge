@@ -119,6 +119,35 @@ DevnetTest.layer(Mainnet, { isolate: true })("Plan.preview on the Mainnet devnet
   )
 
   it.effect(
+    "shows a resolver delegate the plan approves for the owner's records",
+    () =>
+      Effect.gen(function*() {
+        const { l1, layer } = yield* signerOn(Accounts.alice)
+        const { name } = yield* l1.fixtures.byId("records.v1")
+        const { resolver } = yield* Name.get({ name }).pipe(Effect.provide(layer))
+        assert.isNotNull(resolver)
+
+        const preview = yield* Write.prepare(
+          Approval.setDelegate({ name, delegate: Accounts.bob.address, approved: true })
+        ).pipe(
+          Effect.flatMap((plan) => Plan.preview({ plan })),
+          Effect.provide(layer)
+        )
+
+        assert.deepStrictEqual(preview.changes, [{
+          field: "delegate",
+          name,
+          resolver,
+          owner: Accounts.alice.address,
+          delegate: Accounts.bob.address,
+          before: false,
+          after: true
+        }])
+      }),
+    { meta: { cases: ["A02"] } }
+  )
+
+  it.effect(
     "shows a new subname's owner, resolver and records",
     () =>
       Effect.gen(function*() {

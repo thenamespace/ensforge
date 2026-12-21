@@ -16,7 +16,14 @@ import { namesOf } from "../role/table.ts"
 import * as Reader from "../rpc/reader.ts"
 import { getFuses } from "../wrapper/getFuses.ts"
 import { explain } from "../write/explain.ts"
-import { approvedTokensOf, operatorChanges, operatorsOf, tokenApprovalChange } from "./approvals.ts"
+import {
+  approvedTokensOf,
+  delegateChanges,
+  delegatesOf,
+  operatorChanges,
+  operatorsOf,
+  tokenApprovalChange
+} from "./approvals.ts"
 import { nameChanges, primaryNameChange, type Snapshot } from "./changes.ts"
 import { type Footprint, footprint as footprintOf, isEmpty, selectionOf, toRecordsSelection } from "./events.ts"
 import { forkClient } from "./forkClient.ts"
@@ -75,6 +82,7 @@ export const preview = Effect.fn("Plan.preview")(function*(
   const events = decodeLogs(knownContracts(ens.deployment), simulated.logs)
   const footprint = footprintOf(events)
   const approvedTokens = approvedTokensOf(simulated.logs)
+  const delegates = delegatesOf(events)
   const before = withReadClient(ens, plan.chainId, forkClient(client, now))
   const after = withReadClient(ens, plan.chainId, forkClient(client, simulated))
   const names = Arr.dedupe([...plan.touches?.names ?? [], ...footprint.names])
@@ -87,7 +95,7 @@ export const preview = Effect.fn("Plan.preview")(function*(
         concurrency
       )
       const wrapped = reads[0].state.wrapped || reads[1].state.wrapped
-      const [was, is, tokenApproval] = yield* Effect.all([
+      const [was, is, tokenApproval, delegated] = yield* Effect.all([
         withFuses(before, name, reads[0], wrapped),
         withFuses(after, name, reads[1], wrapped),
         tokenApprovalChange(
@@ -97,7 +105,8 @@ export const preview = Effect.fn("Plan.preview")(function*(
           { before: reads[0].state, after: reads[1].state },
           approvedTokens,
           context
-        )
+        ),
+        delegateChanges({ before, after }, plan.chainId, name, delegates, context)
       ], concurrency)
       const node = namehash(name)
       const ownsResource = (change: Footprint["roles"][number]) =>
@@ -116,6 +125,7 @@ export const preview = Effect.fn("Plan.preview")(function*(
           after: namesOf(change.after, "registry")
         })),
         ...tokenApproval,
+        ...delegated,
         ...(footprint.cleared.some((cleared) => cleared === null || cleared === node)
           ? [{ field: "recordsCleared", name } as const]
           : [])
