@@ -1,6 +1,7 @@
+import * as Abis from "@ensforge/contracts/Abis"
 import * as Effect from "effect/Effect"
 import * as Predicate from "effect/Predicate"
-import type { Address } from "viem"
+import { type Address, encodeFunctionData } from "viem"
 
 import type * as ContentHash from "../../ContentHash.ts"
 import type * as Ensforge from "../../Ensforge.ts"
@@ -29,10 +30,13 @@ export const read = Effect.fnUntraced(function*(
   const parts = yield* Effect.fromResult(toParts(options.name, context))
   const reader = yield* Effect.fromResult(Reader.make(ens, options, context))
   const planned = yield* plan(parts.node, selection, context)
-  if (planned.calls.length === 0) return { resolver: null, ...yield* planned.assemble([]) }
+  // An empty selection still reports the name's resolver: one ETH address call finds it, and its answer is dropped.
+  const calls = planned.calls.length > 0 ? planned.calls : [
+    encodeFunctionData({ abi: Abis.shared.addressResolver, functionName: "addr", args: [parts.node, ethCoinType] })
+  ]
 
-  const { resolver, results } = yield* resolveCalls(reader, parts, planned.calls, options.strict === true)
-  const output = yield* planned.assemble(results)
+  const { resolver, results } = yield* resolveCalls(reader, parts, calls, options.strict === true)
+  const output = yield* planned.assemble(planned.calls.length === 0 ? [] : results)
   if (resolver === null || !isEnsV1Bridge(reader, resolver)) return { resolver, ...output }
 
   // The ENSv1 bridge answers for ENSv1 names after the launch: report the ENSv1 resolver it read, as `Resolver.get`

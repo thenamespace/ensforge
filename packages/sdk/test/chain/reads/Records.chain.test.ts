@@ -55,6 +55,16 @@ DevnetTest.layer(Mainnet)("Records reads on the Mainnet devnet", (it) => {
     { meta: { cases: ["M:B1", "M:B8", "K02", "K03", "K05", "K15", "K16", "K25", "K29", "K30", "K41"] } }
   )
 
+  it.effect("reports the name's resolver for an empty selection", () =>
+    Effect.gen(function*() {
+      const { l1, layer } = yield* mainnetClient
+      const fixture = yield* l1.fixtures.byId("records.v1")
+
+      const records = yield* Records.get({ name: fixture.name }).pipe(Effect.provide(layer))
+
+      assert.strictEqual(records.resolver, factAddress(fixture.facts, "resolver"))
+    }))
+
   it.effect(
     "decodes zlib-compressed and URI ABI records",
     () =>
