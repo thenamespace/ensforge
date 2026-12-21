@@ -47,7 +47,21 @@ export const writeReference = Effect.fnUntraced(function*(options: {
     return `${repository}/blob/main/${api.source.file}${line === undefined ? "" : `#L${line}`}`
   }
 
-  const modules = referenceModules(model)
+  // effect-kit-jsdocs 0.1.0 drops a module's leading block when a directive (`"use client"`) precedes it, or when the
+  // first statement has TSDoc of its own: read that block from the source instead.
+  const withModuleDocs: Model = {
+    ...model,
+    files: yield* Effect.forEach(model.files, (file) =>
+      Effect.gen(function*() {
+        const absolute = path.join(root, file.file)
+        if (file.moduleJSDoc !== undefined || !(yield* fs.exists(absolute))) return file
+
+        const leading = /^(?:\s*["']use \w+["'];?)*\s*(\/\*\*[\s\S]*?\*\/)/u.exec(yield* fs.readFileString(absolute))
+
+        return leading?.[1] === undefined ? file : { ...file, moduleJSDoc: { raw: leading[1] } }
+      }))
+  }
+  const modules = referenceModules(withModuleDocs)
   const files = new Map<string, string>()
   const page = (flavor: Flavor) => (module: typeof modules[number]) => renderModulePage(module, { flavor, sourceUrl })
 

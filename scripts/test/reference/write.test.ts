@@ -95,7 +95,7 @@ const model: Model = {
   ]
 }
 
-const generate = Effect.gen(function*() {
+const generateFrom = Effect.fnUntraced(function*(model: Model) {
   const fs = yield* FileSystem.FileSystem
   const path = yield* Path.Path
   const root = yield* fs.makeTempDirectoryScoped({ prefix: "reference-" })
@@ -111,6 +111,8 @@ const generate = Effect.gen(function*() {
 
   return { summary, read, exists: (file: string) => fs.exists(path.join(root, file)) }
 })
+
+const generate = generateFrom(model)
 
 describe("writeReference", () => {
   it.effect("puts an sdk module's Promise and Effect APIs on one page, in tabs, with its types under its functions", () =>
@@ -138,6 +140,34 @@ describe("writeReference", () => {
       assert.include(page, "## Layers\n\n### layer\n\nSince 1.3.0. Stability: stable.\n\nOnly in the Effect API.")
       assert.notInclude(page, "Hidden")
       assert.isBelow(page.indexOf("## Layers"), page.indexOf("## Reading"))
+    }).pipe(Effect.provide(NodeServices.layer)))
+
+  it.effect("shows a Promise description once, above the tabs, when the Effect TSDoc only points at it", () =>
+    Effect.gen(function*() {
+      const pointing: Model = {
+        ...model,
+        apis: model.apis.map((entry) =>
+          entry.moduleName === effect && entry.apiName === "get"
+            ? {
+              ...entry,
+              description: {
+                short: "Reads records; see `Records.get` in the Promise API.",
+                whenToUse: null,
+                details: null,
+                gotchas: null
+              }
+            }
+            : entry
+        )
+      }
+      const { read } = yield* generateFrom(pointing)
+
+      const page = yield* read("apps/docs/.generated/reference/sdk/Records.mdx")
+
+      assert.strictEqual(page.split("Reads records for a \\<name>.").length, 2)
+      assert.isBelow(page.indexOf("Reads records for a \\<name>."), page.indexOf("<Tabs"))
+      assert.include(page, "<Tab value=\"Effect\">\n\nAn `Effect` that needs the `Ensforge` service")
+      assert.notInclude(page, "in the Promise API.")
     }).pipe(Effect.provide(NodeServices.layer)))
 
   it.effect("writes Markdown without MDX, lists an error's reasons, and replaces the previous output", () =>

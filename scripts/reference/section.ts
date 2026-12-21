@@ -153,12 +153,19 @@ export const renderSection = (section: Section, context: RenderContext, paired: 
 
   const promiseProse = proseOf(section.api, flavor)
   const effectProse = proseOf(section.effect, flavor)
-  const shared = promiseProse === effectProse
+  // Most Effect TSDoc only points at the Promise API ("…; see `X` in the Promise API"): the Promise prose is then the
+  // shared description, and the Effect tab says how the Effect form differs instead of repeating the pointer.
+  const effectDoc = section.effect.declarations[0]?.description
+  const pointer = effectDoc !== undefined && effectDoc.short.includes("in the Promise API")
+    && effectDoc.details === null && effectDoc.gotchas === null && effectDoc.whenToUse === null
+  const shared = pointer || promiseProse === effectProse
+  const effectNote = "An `Effect` that needs the `Ensforge` service; it fails in the error channel with the same " +
+    "errors, and interrupting it cancels the work."
   const body = (side: Side, text: string) =>
     Arr.join([...(shared ? [] : [text]), technicalOf(side, context)].filter((block) => block !== ""), "\n\n")
   const tabs = [
     tab("Promise", body(section.api, promiseProse), flavor),
-    tab("Effect", body(section.effect, effectProse), flavor)
+    tab("Effect", Arr.join([...(pointer ? [effectNote] : []), body(section.effect, effectProse)], "\n\n"), flavor)
   ]
 
   return Arr.join(
