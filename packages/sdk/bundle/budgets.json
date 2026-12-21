@@ -93,7 +93,7 @@
   },
   "Permission.check": {
     "source": "import { Permission } from \"@ensforge/sdk\"\nexport const read = Permission.check",
-    "bytes": 49700
+    "bytes": 49800
   },
   "Approval.getOperator": {
     "source": "import { Approval } from \"@ensforge/sdk\"\nexport const read = Approval.getOperator",
@@ -117,7 +117,7 @@
   },
   "Migration.migrate with Write.send": {
     "source": "import { Migration, Write } from \"@ensforge/sdk\"\nexport const write = [Migration.migrate, Write.send]",
-    "bytes": 73000
+    "bytes": 73100
   },
   "Hca.get": {
     "source": "import { Hca } from \"@ensforge/sdk\"\nexport const read = Hca.get",
