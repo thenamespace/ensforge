@@ -79,6 +79,8 @@ export default defineConfig(({ mode }) => ({
         { path: "/llms.txt" },
         { path: "/index.md" },
         { path: "/llms-full.txt" },
+        { path: "/blog.md" },
+        { path: "/blog/rss.xml" },
         { path: "/docs/reference" },
         { path: "/docs/reference.md" }
       ]
