@@ -775,8 +775,7 @@ export declare namespace makeCommitment {
  *
  * ```ts import.meta.vitest
  * import { Registration } from "@ensforge/sdk"
- * import * as Effect from "effect/Effect"
-import * as Result from "effect/Result"
+ * import * as Result from "effect/Result"
  *
  * const commitment = Registration.makeCommitment({
  *   name: "alice.eth",
