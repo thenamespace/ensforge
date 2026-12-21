@@ -149,7 +149,7 @@ DevnetTest.layer(L2)("L2 devnet", (it) => {
         linea: Devnet.chain(L2, "linea"),
         celo: Devnet.chain(L2, "celo")
       })
-      const profile = DevnetClient.deployment(l1, DevnetClient.namespaces(l1, l2))
+      const profile = DevnetClient.deployment(l1, yield* Effect.fromResult(DevnetClient.namespaces(l1, l2)))
       const parents = l1.fixtures.where({ kind: "l2-parent" })
 
       const found = parents.map((parent): string | undefined =>
