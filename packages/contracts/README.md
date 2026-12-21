@@ -21,8 +21,12 @@ const owner = await client.readContract({
 })
 ```
 
-The ABIs are generated from pinned deployment records of ens-contracts and contracts-v2. See the
-[documentation](https://ensforge.com/docs/contracts).
+The ABIs are generated from pinned deployment records of ens-contracts and contracts-v2. The package has no dependency
+but its `viem` peer, and needs Node 22.19 or later.
+
+- [Documentation](https://ensforge.com/docs/contracts)
+- [Upgrading from 1.2](https://ensforge.com/docs/sdk/from-1-2#contracts)
+- [API reference](https://ensforge.com/docs/reference/contracts)
 
 ## License
 

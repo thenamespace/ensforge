@@ -5,7 +5,7 @@
   "format": false,
   "linked": [],
   "fixed": [["@ensforge/contracts", "@ensforge/react", "@ensforge/sdk", "@ensforge/testing"]],
-  "access": "restricted",
+  "access": "public",
   "baseBranch": "main",
   "updateInternalDependencies": "patch",
   "ignore": ["scratchpad", "scripts"],
