@@ -280,3 +280,72 @@ describe("Deployments.l2ReverseRegistrars", () => {
     })
   })
 })
+
+describe("Deployments.describe", () => {
+  it.each([
+    ["an ENSv2 entry point", "0xf60aba43E1f7F3DAB1186Ff03B561401C9Df85E2", {
+      protocol: "v2",
+      deployment: "mainnet-v2",
+      group: "contracts",
+      contract: "ethRegistry"
+    }],
+    ["the Universal Resolver proxy both versions share, as ENSv2's", "0xeEeEEEeE14D718C2B47D9923Deab1335E144EeEe", {
+      protocol: "v2",
+      deployment: "mainnet-v2",
+      group: "contracts",
+      contract: "universalResolver"
+    }],
+    [
+      "the VerifiableFactory by its entry-point key, not its factory table",
+      "0x77510ba162dfea3d8989e3f0928a691b345730d2",
+      {
+        protocol: "v2",
+        deployment: "mainnet-v2",
+        group: "contracts",
+        contract: "verifiableFactory"
+      }
+    ],
+    ["a factory's proxy logic", "0x8E77da0dAb32EfCc1C75e0Bd0e17680EBe0b1414", {
+      protocol: "v2",
+      deployment: "mainnet-v2",
+      group: "verifiableFactories",
+      contract: "resolvers.proxyLogic"
+    }],
+    ["an earlier implementation by its role", "0xFAA23592ACA10A6d8875b18eA86954e8EB6d8d72", {
+      protocol: "v2",
+      deployment: "mainnet-v2",
+      group: "earlierImplementations",
+      contract: "userRegistry"
+    }],
+    ["a legacy public resolver as a public resolver", "0x231b0Ee14048e9dCcD1d247744d114a4EB5E8E63", {
+      protocol: "v1",
+      deployment: "mainnet-v1",
+      group: "legacyPublicResolvers",
+      contract: "publicResolver"
+    }],
+    ["an ENSv1 contract, ignoring case", "0x00000000000c2e074ec69a0dfb2997ba6c7d2e1e", {
+      protocol: "v1",
+      deployment: "mainnet-v1",
+      group: "contracts",
+      contract: "registry"
+    }]
+  ])("describes %s", (_, address, expected) => {
+    assert.deepStrictEqual(Deployments.describe({ chainId: 1, address }), expected)
+  })
+
+  it("describes nothing for an unknown address or a chain without a profile", () => {
+    const registry = "0x00000000000C2E074eC69A0dFb2997BA6C7d2e1e"
+
+    assert.isNull(Deployments.describe({ chainId: 1, address: "0x0000000000000000000000000000000000000001" }))
+    assert.isNull(Deployments.describe({ chainId: 31337, address: registry }))
+  })
+
+  it("describes against a custom profile", () => {
+    const fork = { ...Deployments.mainnet, chainId: 31337 }
+
+    assert.strictEqual(
+      Deployments.describe({ profile: fork, address: "0xf60aba43E1f7F3DAB1186Ff03B561401C9Df85E2" })?.contract,
+      "ethRegistry"
+    )
+  })
+})

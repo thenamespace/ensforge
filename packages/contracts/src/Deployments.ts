@@ -31,7 +31,8 @@ import {
 import type { NamespaceId, OffchainProvider } from "./deployments/namespaceTypes.ts"
 import { sepoliaV1 } from "./deployments/sepoliaV1.ts"
 import { sepoliaV2 } from "./deployments/sepoliaV2.ts"
-import type { Profile } from "./deployments/types.ts"
+import type { DeployedContract, Profile } from "./deployments/types.ts"
+import { contractAt } from "./internal/contractAt.ts"
 import { profileIssues } from "./internal/profileIssues.ts"
 
 export * from "./deployments/namespaceTypes.ts"
@@ -120,6 +121,47 @@ export const get = (options: { readonly chainId: number }): Profile | undefined 
  * @since 1.3.0
  */
 export const list = (): ReadonlyArray<Profile> => builtIn
+
+/**
+ * The role `address` plays in the ENS deployments of a chain, or `null` when it is not one of their contracts.
+ *
+ * **Details**
+ *
+ * Pass `chainId` for a built-in profile or `profile` for a custom one (a devnet or fork). The match ignores case. An
+ * address that plays several roles is described by the first: ENSv2 before ENSv1, and a deployment's `contracts`
+ * before its other groups. A chain without a built-in profile describes nothing.
+ *
+ * **Example** (Naming contracts in a transaction history)
+ *
+ * ```ts import.meta.vitest
+ * import { Deployments } from "@ensforge/contracts"
+ *
+ * const registry = "0x00000000000C2E074eC69A0dFb2997BA6C7d2e1e"
+ *
+ * const described = Deployments.describe({ chainId: 1, address: registry })
+ *
+ * described?.contract // => "registry"
+ * described?.deployment // => "mainnet-v1"
+ * Deployments.describe({ profile: Deployments.sepolia, address: registry })?.deployment // => "sepolia-v1"
+ * Deployments.describe({ chainId: 1, address: "0x0000000000000000000000000000000000000001" }) // => null
+ * ```
+ *
+ * @stability stable
+ * @category getters
+ * @since 1.3.0
+ */
+export const describe = (
+  options:
+    & { readonly address: string }
+    & (
+      | { readonly chainId: number; readonly profile?: undefined }
+      | { readonly profile: Profile; readonly chainId?: undefined }
+    )
+): DeployedContract | null => {
+  const profile = options.profile ?? get({ chainId: options.chainId })
+
+  return profile === undefined ? null : contractAt(profile, options.address)
+}
 
 /**
  * The L2 namespaces by ID: names whose owner, expiry and records live on an L2, not on the ENS chain.

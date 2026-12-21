@@ -448,3 +448,27 @@ export interface Profile {
    */
   readonly namespaces?: Namespaces
 }
+
+/**
+ * The role an address plays in an ENS deployment, as `Deployments.describe` finds it.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export interface DeployedContract {
+  /** The ENS protocol version of the deployment. */
+  readonly protocol: "v1" | "v2"
+  /** The deployment's ID, e.g. `mainnet-v2`. */
+  readonly deployment: string
+  /**
+   * The group of the deployment that lists the address: `contracts`, `implementations`, `migration`, `dns`, … An
+   * address in `legacyPublicResolvers`, `frozenPublicResolvers` or `earlierImplementations` is a superseded build.
+   */
+  readonly group: string
+  /**
+   * The contract's key in its group, e.g. `ethRegistry`. A list of builds names its entries for their role
+   * (`publicResolver`), and a VerifiableFactory's proxy logic is `<factory>.proxyLogic`.
+   */
+  readonly contract: string
+}
