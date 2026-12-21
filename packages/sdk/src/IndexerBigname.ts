@@ -17,8 +17,8 @@ import * as rest from "./internal/indexer/rest/rest.ts"
  */
 export interface Options {
   /**
-   * The base URL of a server with the same API: self-hosted, or a proxy. `/v1` is added unless the URL ends with a
-   * version path.
+   * The base URL of a server with the same API: self-hosted, or a proxy. The API's version path (`/v1` for bigname,
+   * `/v2` for Goldsky) is added unless the URL ends with one.
    *
    * @default the public host of the client's chain
    */
@@ -38,7 +38,8 @@ export interface Options {
    */
   readonly timeout?: number | undefined
   /**
-   * Retries of unavailable, rate-limited, stale and timed-out requests. `Retry-After` is honoured.
+   * Retries of requests that time out, fail on the network, are rate limited (`429`), answer `408`, `502`, `503`,
+   * `504`, or bigname's `stale`. `Retry-After` is honoured.
    *
    * @default 2
    */
