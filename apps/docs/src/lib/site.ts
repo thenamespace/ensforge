@@ -31,10 +31,10 @@ export const site = {
   github: "https://github.com/thenamespace/ensforge",
   npm: "https://www.npmjs.com/org/ensforge",
   /**
-   * Shows the blog links and serves the blog routes. Turning it off also means taking `/blog.md` and `/blog/rss.xml`
-   * out of the prerender `pages` in `vite.config.ts`.
+   * Shows the blog links and serves the blog routes. Turning it on also means adding `/blog.md` and `/blog/rss.xml`
+   * to the prerender `pages` in `vite.config.ts`.
    */
-  blogEnabled: true as boolean,
+  blogEnabled: false as boolean,
   locale: "en_US",
   license: "https://www.apache.org/licenses/LICENSE-2.0",
   themeColor: "#09090b"
