@@ -8,6 +8,7 @@
 import * as Result from "effect/Result"
 import type { Address, Hex } from "viem"
 
+import type * as Approval from "./Approval.ts"
 import type * as ContentHash from "./ContentHash.ts"
 import type * as Ensforge from "./Ensforge.ts"
 import type * as EnsforgeError from "./EnsforgeError.ts"
@@ -382,7 +383,10 @@ export interface Preview {
   readonly plan: Plan
   /** The block the plan was simulated on top of. */
   readonly blockNumber: bigint
-  /** Every value the plan changes: name by name in the order the plan touches them, then primary names. */
+  /**
+   * Every value the plan changes: name by name in the order the plan touches them, then primary names, then operator
+   * approvals.
+   */
   readonly changes: ReadonlyArray<Change>
   /**
    * The steps a resolver's gateway applies instead of a transaction (ERC-7884). They cannot be simulated, so what they
@@ -409,7 +413,8 @@ export interface OffchainChange {
 }
 
 /**
- * One value a plan changes: a field of a name, one of its records or its roles, or an address's primary name.
+ * One value a plan changes: a field of a name, one of its records, roles or token approval, an address's primary
+ * name, or an operator approval.
  *
  * **Details**
  *
@@ -421,11 +426,18 @@ export interface OffchainChange {
  *   of `Name.State`.
  * - `fuses`: the burned NameWrapper fuses.
  * - `roles`: an account's ENSv2 registry roles on the name.
+ * - `tokenApproval`: the account approved for an ENSv1 name's token, as `Approval.getToken` reads it: the NameWrapper
+ *   token of a wrapped name, the BaseRegistrar token of an unwrapped `.eth` second-level name. Wrapping or unwrapping
+ *   compares the old token's approval with the new one's.
  * - `text`, `address`, `contentHash`, `abi`, `pubkey`, `nameRecord`, `interface`, `data`: a record, as `Records.get`
  *   reads it.
  * - `recordsCleared`: the resolver cleared every record of the name. Records the plan sets again show as changes of
  *   their own.
  * - `primaryName`: an address's primary name on Ethereum.
+ * - `operator`: whether `operator` may act for everything `owner` holds on `contract` (`isApprovedForAll`), as
+ *   `Approval.getOperator` reads it: the ENSv1 registry, the BaseRegistrar or the NameWrapper by name, any other
+ *   contract, such as an ENSv2 registry, by address. It names no name: an operator acts for all of the owner's names
+ *   there.
  *
  * @stability stable
  * @category models
@@ -438,6 +450,7 @@ export type Change =
   | NameChange<"wrapped" | "migrated", boolean>
   | NameChange<"fuses", ReadonlyArray<Wrapper.Fuse>>
   | NameChange<"roles", ReadonlyArray<Role.RegistryName>> & { readonly account: Address }
+  | NameChange<"tokenApproval", Address | null>
   | NameChange<"text", string | null> & { readonly key: string }
   | NameChange<"address", string | null> & { readonly coinType: bigint }
   | NameChange<"contentHash", ContentHash.Decoded | null>
@@ -452,6 +465,14 @@ export type Change =
     readonly address: Address
     readonly before: string | null
     readonly after: string | null
+  }
+  | {
+    readonly field: "operator"
+    readonly contract: Approval.Contract
+    readonly owner: Address
+    readonly operator: Address
+    readonly before: boolean
+    readonly after: boolean
   }
 
 /**
@@ -672,7 +693,8 @@ export const localStorage = (key: string = "ensforge:plans"): Storage => storage
 
 /**
  * Shows what sending a plan would change, before anyone signs it: for each name it touches, the owner, manager,
- * resolver, expiry, fuses, roles and records before and after, and the primary names of the addresses it touches.
+ * resolver, expiry, fuses, roles, token approval and records before and after, the primary names of the addresses it
+ * touches, and the operator approvals it sets.
  *
  * **Details**
  *
@@ -684,7 +706,8 @@ export const localStorage = (key: string = "ensforge:plans"): Storage => storage
  *   prepared with a route (`Write.prepare(ens, write, { via })`) is simulated as the route rewrote it, such as the
  *   signer's calls through its HCA.
  * - The records compared are those the simulated calls emit events for. Roles come from the ENSv2 registry's role
- *   events.
+ *   events, operator approvals from `ApprovalForAll` events on any contract. An ENSv1 name's token approval is read
+ *   when an `Approval` event names its token or the token changes hands.
  * - Off-chain steps (ERC-7884) are listed in `offchain`, not simulated.
  * - Fails with `ChainError` (`SimulationUnsupported`) when the RPC lacks `eth_simulateV1` or ignores its block times,
  *   and with the error of the first call that would revert, as `Write.simulate` reports it.

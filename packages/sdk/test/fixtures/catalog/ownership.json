@@ -351,6 +351,26 @@
         "registry"
       ],
       "notApplicable": "Root contract TLD locking; ensforge exposes no root or TLD ownership writes"
+    },
+    {
+      "id": "O35",
+      "title": "Previewing ENSv1 approvals: a BaseRegistrar token approval and an operator approval",
+      "component": "plan",
+      "expected": "`Plan.preview` shows the token's approved account (`tokenApproval`) and the operator (`operator`, contract `registrar`) before and after",
+      "domains": [
+        "plan",
+        "perm"
+      ]
+    },
+    {
+      "id": "O36",
+      "title": "Previewing a wrapped name's transfer while its token is approved",
+      "component": "plan",
+      "expected": "`Plan.preview` shows the new NameWrapper holder and the approval the transfer clears (`tokenApproval` to `null`)",
+      "domains": [
+        "plan",
+        "wrapper"
+      ]
     }
   ]
 }

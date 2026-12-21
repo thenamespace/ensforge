@@ -16,6 +16,7 @@ import { namesOf } from "../role/table.ts"
 import * as Reader from "../rpc/reader.ts"
 import { getFuses } from "../wrapper/getFuses.ts"
 import { explain } from "../write/explain.ts"
+import { approvedTokensOf, operatorChanges, operatorsOf, tokenApprovalChange } from "./approvals.ts"
 import { nameChanges, primaryNameChange, type Snapshot } from "./changes.ts"
 import { type Footprint, footprint as footprintOf, isEmpty, selectionOf, toRecordsSelection } from "./events.ts"
 import { forkClient } from "./forkClient.ts"
@@ -71,7 +72,9 @@ export const preview = Effect.fn("Plan.preview")(function*(
         )
     )
   )
-  const footprint = footprintOf(decodeLogs(knownContracts(ens.deployment), simulated.logs))
+  const events = decodeLogs(knownContracts(ens.deployment), simulated.logs)
+  const footprint = footprintOf(events)
+  const approvedTokens = approvedTokensOf(simulated.logs)
   const before = withReadClient(ens, plan.chainId, forkClient(client, now))
   const after = withReadClient(ens, plan.chainId, forkClient(client, simulated))
   const names = Arr.dedupe([...plan.touches?.names ?? [], ...footprint.names])
@@ -84,9 +87,17 @@ export const preview = Effect.fn("Plan.preview")(function*(
         concurrency
       )
       const wrapped = reads[0].state.wrapped || reads[1].state.wrapped
-      const [was, is] = yield* Effect.all([
+      const [was, is, tokenApproval] = yield* Effect.all([
         withFuses(before, name, reads[0], wrapped),
-        withFuses(after, name, reads[1], wrapped)
+        withFuses(after, name, reads[1], wrapped),
+        tokenApprovalChange(
+          { before, after },
+          plan.chainId,
+          name,
+          { before: reads[0].state, after: reads[1].state },
+          approvedTokens,
+          context
+        )
       ], concurrency)
       const node = namehash(name)
       const ownsResource = (change: Footprint["roles"][number]) =>
@@ -104,6 +115,7 @@ export const preview = Effect.fn("Plan.preview")(function*(
           before: namesOf(change.before, "registry"),
           after: namesOf(change.after, "registry")
         })),
+        ...tokenApproval,
         ...(footprint.cleared.some((cleared) => cleared === null || cleared === node)
           ? [{ field: "recordsCleared", name } as const]
           : [])
@@ -114,11 +126,12 @@ export const preview = Effect.fn("Plan.preview")(function*(
       Effect.all([getPrimaryName(before, { address }), getPrimaryName(after, { address })], concurrency),
       ([was, is]) => primaryNameChange(address, was, is)
     ), concurrency)
+  const operators = yield* operatorChanges(before, after, plan.chainId, operatorsOf(events), context)
 
   return {
     plan,
     blockNumber: hexToBigInt(now.base),
-    changes: [...Arr.flatten(byName), ...Arr.flatten(byAddress)],
+    changes: [...Arr.flatten(byName), ...Arr.flatten(byAddress), ...operators],
     offchain: Arr.filterMap(plan.steps, (step) =>
       step.offchain === undefined
         ? Result.failVoid

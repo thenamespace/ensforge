@@ -1,6 +1,6 @@
 import { assert } from "@effect/vitest"
 import { Abis } from "@ensforge/contracts"
-import { Hca, Name, Plan, Records, Registration, Subname, Write } from "@ensforge/sdk/effect"
+import { Approval, Hca, Name, Plan, Records, Registration, Subname, Write } from "@ensforge/sdk/effect"
 import { Accounts } from "@ensforge/testing"
 import { Mainnet } from "@ensforge/testing/EnsDevnet"
 import { factAddress } from "@ensforge/testing/Fixtures"
@@ -65,6 +65,57 @@ DevnetTest.layer(Mainnet, { isolate: true })("Plan.preview on the Mainnet devnet
         assert.isTrue(roles.some((change) => change.account === Accounts.bob.address && change.before.length === 0))
         assert.isTrue(roles.some((change) => change.account === Accounts.alice.address && change.after.length === 0))
       })
+  )
+
+  it.effect(
+    "shows an unwrapped ENSv1 name's token approval and its registrant's new operator",
+    () =>
+      Effect.gen(function*() {
+        const { l1, layer } = yield* signerOn(Accounts.alice)
+        const { name } = yield* l1.fixtures.byId("v1.unwrapped.manager")
+
+        const preview = yield* Effect.all([
+          Write.prepare(Approval.setToken({ name, to: Accounts.carol.address })),
+          Write.prepare(Approval.setOperator({ name, operator: Accounts.carol.address, approved: true }))
+        ]).pipe(
+          Effect.flatMap(Plan.merge),
+          Effect.flatMap((plan) => Plan.preview({ plan })),
+          Effect.provide(layer)
+        )
+
+        assert.deepStrictEqual(preview.changes, [
+          { field: "tokenApproval", name, before: null, after: Accounts.carol.address },
+          {
+            field: "operator",
+            contract: "registrar",
+            owner: Accounts.alice.address,
+            operator: Accounts.carol.address,
+            before: false,
+            after: true
+          }
+        ])
+      }),
+    { meta: { cases: ["O35"] } }
+  )
+
+  it.effect(
+    "shows a wrapped name's new holder and the token approval its transfer clears",
+    () =>
+      Effect.gen(function*() {
+        const { l1, layer } = yield* signerOn(Accounts.alice)
+        const { name, facts } = yield* l1.fixtures.byId("v1.wrapped.approved")
+
+        const preview = yield* Write.prepare(Name.transfer({ name, to: Accounts.bob.address })).pipe(
+          Effect.flatMap((plan) => Plan.preview({ plan })),
+          Effect.provide(layer)
+        )
+
+        assert.deepStrictEqual(preview.changes, [
+          { field: "owner", name, before: Accounts.alice.address, after: Accounts.bob.address },
+          { field: "tokenApproval", name, before: factAddress(facts, "approved"), after: null }
+        ])
+      }),
+    { meta: { cases: ["O36"] } }
   )
 
   it.effect(
@@ -176,15 +227,6 @@ DevnetTest.layer(Mainnet, { isolate: true })("Plan.preview on the Mainnet devnet
           simulation: Write.simulate(plan, { account: Accounts.carol.address })
         }).pipe(Effect.provide(layer))
         const expected = simulation.steps[0]?.error
-        console.log(
-          "DBG",
-          JSON.stringify(simulation.steps),
-          plan.steps.map((s) => s.id),
-          error.message,
-          error.contract,
-          error.step,
-          plan.calls
-        )
 
         assert.deepInclude(error, { _tag: "ChainError", contract: expected?.contract, step: "records" })
         assert.strictEqual(error.code, expected?.code)
