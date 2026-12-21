@@ -162,26 +162,6 @@ export class PlanNotFound
 }
 
 /**
- * A check after sending found state the plan did not produce.
- *
- * **Details**
- *
- * Code `VERIFICATION_FAILED`. Retrying fails the same way.
- *
- * @stability stable
- * @category errors
- * @since 1.3.0
- */
-export class VerificationFailed extends Data.TaggedError("VerificationFailed")<EnsforgeError.ReasonFields> {
-  readonly code = "VERIFICATION_FAILED"
-  readonly isRetryable: boolean = false
-  readonly hint: string = "Read the name's state and compare it with the plan's steps."
-  override get message(): string {
-    return internal.withDetail("The plan was sent, but the result differs from the plan", this.detail)
-  }
-}
-
-/**
  * The reason behind a `PlanError`.
  *
  * @stability stable
@@ -196,7 +176,6 @@ export type Reason =
   | PlanRouteRequired
   | RouteFailed
   | PlanNotFound
-  | VerificationFailed
 
 /**
  * The plan cannot be sent as it is. Prepare it again, or send it with the chain, account and route it was prepared for.
