@@ -34,7 +34,7 @@ export class PlanStale extends Data.TaggedError("PlanStale")<EnsforgeError.Reaso
 }
 
 /**
- * The plan was prepared for another chain.
+ * Plans being merged are for different chains.
  *
  * **Details**
  *
@@ -49,7 +49,7 @@ export class PlanChainMismatch extends Data.TaggedError("PlanChainMismatch")<
 > {
   readonly code = "PLAN_CHAIN_MISMATCH"
   readonly isRetryable: boolean = false
-  readonly hint: string = "Send it with a client on the plan's chain."
+  readonly hint: string = "Merge only plans prepared for the same chain."
   override get message(): string {
     return internal.withDetail(`The plan is for chain ${this.expectedChainId}, not ${this.actualChainId}`, this.detail)
   }
@@ -78,7 +78,7 @@ export class PlanAccountMismatch extends Data.TaggedError("PlanAccountMismatch")
 }
 
 /**
- * Decoding a plan or its progress failed.
+ * The plan is malformed: its text does not decode as a plan or its progress, or it has nothing to send.
  *
  * **Details**
  *
@@ -91,7 +91,7 @@ export class PlanAccountMismatch extends Data.TaggedError("PlanAccountMismatch")
 export class PlanInvalid extends Data.TaggedError("PlanInvalid")<EnsforgeError.ReasonFields> {
   readonly code = "PLAN_INVALID"
   readonly isRetryable: boolean = false
-  readonly hint: string = "Pass text `Plan.toJson` wrote."
+  readonly hint: string = "Pass text `Plan.toJson` wrote, or a plan with at least one call."
   override get message(): string {
     return internal.withDetail("The value is not a serialized ensforge plan", this.detail)
   }
@@ -122,7 +122,8 @@ export class PlanRouteRequired extends Data.TaggedError("PlanRouteRequired")<Ens
  *
  * **Details**
  *
- * Code `ROUTE_FAILED`. Whether retrying helps depends on the route; `cause` keeps what it failed with.
+ * Code `ROUTE_FAILED`. `isRetryable` is always `false`: `cause` keeps what the route failed with, and decides whether a
+ * retry makes sense.
  *
  * @stability stable
  * @category errors
@@ -140,11 +141,13 @@ export class RouteFailed
 }
 
 /**
- * No saved progress has the id.
+ * No saved progress has the id, or the client's plan storage failed.
  *
  * **Details**
  *
- * Code `PLAN_NOT_FOUND`. Retrying fails the same way.
+ * Code `PLAN_NOT_FOUND`. A missing plan fails the same way on retry. A storage failure has `detail` "the plan storage
+ * failed" and the storage's error in `cause`, and may succeed on retry. `Write.listProgress` fails this way with `id`
+ * `""`.
  *
  * @stability stable
  * @category errors
