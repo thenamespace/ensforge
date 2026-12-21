@@ -215,11 +215,11 @@ export class RegistrationError extends Data.TaggedError("RegistrationError")<
   }
 
   get docsPath(): string {
-    return internal.docsPath(this.reason.code)
+    return internal.docsPath("RegistrationError", this.reason._tag)
   }
 
   get docsUrl(): string {
-    return internal.docsUrl(this.reason.code)
+    return internal.docsUrl("RegistrationError", this.reason._tag)
   }
 
   get metaMessages(): ReadonlyArray<string> {

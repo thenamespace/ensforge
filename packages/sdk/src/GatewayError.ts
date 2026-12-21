@@ -145,11 +145,11 @@ export class GatewayError extends Data.TaggedError("GatewayError")<
   }
 
   get docsPath(): string {
-    return internal.docsPath(this.reason.code)
+    return internal.docsPath("GatewayError", this.reason._tag)
   }
 
   get docsUrl(): string {
-    return internal.docsUrl(this.reason.code)
+    return internal.docsUrl("GatewayError", this.reason._tag)
   }
 
   get metaMessages(): ReadonlyArray<string> {

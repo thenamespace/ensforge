@@ -256,11 +256,11 @@ export class AuthorizationError extends Data.TaggedError("AuthorizationError")<
   }
 
   get docsPath(): string {
-    return internal.docsPath(this.reason.code)
+    return internal.docsPath("AuthorizationError", this.reason._tag)
   }
 
   get docsUrl(): string {
-    return internal.docsUrl(this.reason.code)
+    return internal.docsUrl("AuthorizationError", this.reason._tag)
   }
 
   get metaMessages(): ReadonlyArray<string> {

@@ -3300,7 +3300,7 @@ export interface Fields {
     readonly shortMessage: string;
     /** The message of the underlying cause, such as viem's, with URLs redacted. */
     readonly details: string | undefined;
-    /** The path of the error's page in ensforge's documentation, as `/errors/<CODE>`. */
+    /** The path of the error's page in ensforge's documentation, as `/docs/reference/sdk/<Family>#<reason>`. */
     readonly docsPath: string;
     /** The full URL of the error's page. */
     readonly docsUrl: string;

@@ -535,11 +535,11 @@ export class NameError extends Data.TaggedError("NameError")<
   }
 
   get docsPath(): string {
-    return internal.docsPath(this.reason.code)
+    return internal.docsPath("NameError", this.reason._tag)
   }
 
   get docsUrl(): string {
-    return internal.docsUrl(this.reason.code)
+    return internal.docsUrl("NameError", this.reason._tag)
   }
 
   get metaMessages(): ReadonlyArray<string> {

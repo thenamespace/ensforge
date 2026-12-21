@@ -258,11 +258,11 @@ export class ConfigError extends Data.TaggedError("ConfigError")<
   }
 
   get docsPath(): string {
-    return internal.docsPath(this.reason.code)
+    return internal.docsPath("ConfigError", this.reason._tag)
   }
 
   get docsUrl(): string {
-    return internal.docsUrl(this.reason.code)
+    return internal.docsUrl("ConfigError", this.reason._tag)
   }
 
   get metaMessages(): ReadonlyArray<string> {

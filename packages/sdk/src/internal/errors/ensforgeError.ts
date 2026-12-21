@@ -38,11 +38,16 @@ export const withDetail = (summary: string, detail: string | undefined): string 
 export const describeInput = (input: unknown): string =>
   Predicate.isString(input) ? JSON.stringify(input) : Predicate.isBigInt(input) ? `${input}n` : String(input)
 
-/** @internal */
-export const docsPath = (code: string): string => `/errors/${code}`
+/**
+ * The reason's section on its family's reference page. Codes repeat across families (`NOT_ELIGIBLE` is a name and a
+ * migration reason), so the family and the reason's tag, not the code, name the page.
+ *
+ * @internal
+ */
+export const docsPath = (family: string, tag: string): string => `/docs/reference/sdk/${family}#${tag.toLowerCase()}`
 
 /** @internal */
-export const docsUrl = (code: string): string => `${docsOrigin}${docsPath(code)}`
+export const docsUrl = (family: string, tag: string): string => `${docsOrigin}${docsPath(family, tag)}`
 
 /**
  * The message of a reason's cause, URLs redacted: viem's `shortMessage`, else the first line of its message.
@@ -62,6 +67,7 @@ export const details = (reason: { readonly cause?: unknown }): string | undefine
 
 /** @internal */
 export interface Described extends EnsforgeError.Context {
+  readonly docsUrl: string
   readonly reason: {
     readonly code: string
     readonly hint: string
@@ -88,7 +94,7 @@ export const metaMessages = (error: Described): ReadonlyArray<string> =>
       error.functionName === undefined ? undefined : `Function: ${error.functionName}`,
       error.planId === undefined ? undefined : `Plan: ${error.planId}`,
       error.step === undefined ? undefined : `Step: ${error.step}`,
-      `Docs: ${docsUrl(error.reason.code)}`,
+      `Docs: ${error.docsUrl}`,
       `Version: ${version}`
     ],
     Predicate.isNotUndefined

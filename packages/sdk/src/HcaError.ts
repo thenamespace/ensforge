@@ -388,11 +388,11 @@ export class HcaError extends Data.TaggedError("HcaError")<
   }
 
   get docsPath(): string {
-    return internal.docsPath(this.reason.code)
+    return internal.docsPath("HcaError", this.reason._tag)
   }
 
   get docsUrl(): string {
-    return internal.docsUrl(this.reason.code)
+    return internal.docsUrl("HcaError", this.reason._tag)
   }
 
   get metaMessages(): ReadonlyArray<string> {

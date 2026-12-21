@@ -378,11 +378,11 @@ export class ChainError extends Data.TaggedError("ChainError")<
   }
 
   get docsPath(): string {
-    return internal.docsPath(this.reason.code)
+    return internal.docsPath("ChainError", this.reason._tag)
   }
 
   get docsUrl(): string {
-    return internal.docsUrl(this.reason.code)
+    return internal.docsUrl("ChainError", this.reason._tag)
   }
 
   get metaMessages(): ReadonlyArray<string> {

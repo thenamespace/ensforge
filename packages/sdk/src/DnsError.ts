@@ -173,11 +173,11 @@ export class DnsError extends Data.TaggedError("DnsError")<
   }
 
   get docsPath(): string {
-    return internal.docsPath(this.reason.code)
+    return internal.docsPath("DnsError", this.reason._tag)
   }
 
   get docsUrl(): string {
-    return internal.docsUrl(this.reason.code)
+    return internal.docsUrl("DnsError", this.reason._tag)
   }
 
   get metaMessages(): ReadonlyArray<string> {

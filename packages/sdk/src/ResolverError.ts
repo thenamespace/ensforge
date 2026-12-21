@@ -300,11 +300,11 @@ export class ResolverError extends Data.TaggedError("ResolverError")<
   }
 
   get docsPath(): string {
-    return internal.docsPath(this.reason.code)
+    return internal.docsPath("ResolverError", this.reason._tag)
   }
 
   get docsUrl(): string {
-    return internal.docsUrl(this.reason.code)
+    return internal.docsUrl("ResolverError", this.reason._tag)
   }
 
   get metaMessages(): ReadonlyArray<string> {

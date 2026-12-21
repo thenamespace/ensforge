@@ -4,6 +4,7 @@ import {
   EnsforgeError,
   GatewayError,
   HcaError,
+  MigrationError,
   NameError,
   RegistrationError,
   WalletError
@@ -45,11 +46,20 @@ describe("error families", () => {
       "Operation: Record.set",
       "Name: nick.eth",
       "Chain: 1",
-      "Docs: https://ensforge.com/errors/NAME_EXPIRED",
+      "Docs: https://ensforge.com/docs/reference/sdk/NameError#nameexpired",
       `Version: @ensforge/sdk@${manifest.version}`
     ])
-    assert.strictEqual(error.docsPath, "/errors/NAME_EXPIRED")
+    assert.strictEqual(error.docsPath, "/docs/reference/sdk/NameError#nameexpired")
     assert.strictEqual(error.message, ["The name has expired", "", ...error.metaMessages].join("\n"))
+  })
+
+  it("links a code two families share to each family's own section", () => {
+    const name = new NameError.NameError({ reason: new NameError.NameNotLocked({}) })
+    const migration = new MigrationError.MigrationError({ reason: new MigrationError.NotLocked({ name: "nick.eth" }) })
+
+    assert.strictEqual(name.reason.code, migration.reason.code)
+    assert.strictEqual(name.docsPath, "/docs/reference/sdk/NameError#namenotlocked")
+    assert.strictEqual(migration.docsPath, "/docs/reference/sdk/MigrationError#notlocked")
   })
 
   it("shows the cause's message with URLs redacted", () => {

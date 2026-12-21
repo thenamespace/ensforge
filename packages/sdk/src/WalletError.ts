@@ -291,11 +291,11 @@ export class WalletError extends Data.TaggedError("WalletError")<
   }
 
   get docsPath(): string {
-    return internal.docsPath(this.reason.code)
+    return internal.docsPath("WalletError", this.reason._tag)
   }
 
   get docsUrl(): string {
-    return internal.docsUrl(this.reason.code)
+    return internal.docsUrl("WalletError", this.reason._tag)
   }
 
   get metaMessages(): ReadonlyArray<string> {
