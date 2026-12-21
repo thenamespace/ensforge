@@ -30,7 +30,7 @@ const account = (addressIndex: number): PrivateKeyAccount =>
  * ```
  *
  * @stability stable
- * @category accounts
+ * @category constants
  * @since 1.3.0
  */
 export const owner: PrivateKeyAccount = account(1)
@@ -47,7 +47,7 @@ export const owner: PrivateKeyAccount = account(1)
  * ```
  *
  * @stability stable
- * @category accounts
+ * @category constants
  * @since 1.3.0
  */
 export const user: PrivateKeyAccount = account(2)
@@ -64,7 +64,7 @@ export const user: PrivateKeyAccount = account(2)
  * ```
  *
  * @stability stable
- * @category accounts
+ * @category constants
  * @since 1.3.0
  */
 export const user2: PrivateKeyAccount = account(3)
@@ -81,7 +81,7 @@ export const user2: PrivateKeyAccount = account(3)
  * ```
  *
  * @stability stable
- * @category accounts
+ * @category constants
  * @since 1.3.0
  */
 export const nameOwner: PrivateKeyAccount = account(4)
@@ -98,7 +98,7 @@ export const nameOwner: PrivateKeyAccount = account(4)
  * ```
  *
  * @stability stable
- * @category accounts
+ * @category constants
  * @since 1.3.0
  */
 export const alice: PrivateKeyAccount = account(5)
@@ -115,7 +115,7 @@ export const alice: PrivateKeyAccount = account(5)
  * ```
  *
  * @stability stable
- * @category accounts
+ * @category constants
  * @since 1.3.0
  */
 export const bob: PrivateKeyAccount = account(6)
@@ -132,7 +132,7 @@ export const bob: PrivateKeyAccount = account(6)
  * ```
  *
  * @stability stable
- * @category accounts
+ * @category constants
  * @since 1.3.0
  */
 export const carol: PrivateKeyAccount = account(7)
@@ -149,7 +149,7 @@ export const carol: PrivateKeyAccount = account(7)
  * ```
  *
  * @stability stable
- * @category accounts
+ * @category constants
  * @since 1.3.0
  */
 export const operator: PrivateKeyAccount = account(8)
@@ -167,7 +167,7 @@ export const operator: PrivateKeyAccount = account(8)
  * ```
  *
  * @stability stable
- * @category accounts
+ * @category constants
  * @since 1.3.0
  */
 export const approved: PrivateKeyAccount = account(9)
@@ -185,7 +185,7 @@ export const approved: PrivateKeyAccount = account(9)
  * ```
  *
  * @stability stable
- * @category accounts
+ * @category constants
  * @since 1.3.0
  */
 export const gatewaySigner: PrivateKeyAccount = account(10)

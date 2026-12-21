@@ -78,7 +78,7 @@ const l1: Chain.Declaration<"ethereum", 31337, undefined> = Chain.ethereum({
  * ```
  *
  * @stability unstable
- * @category declarations
+ * @category constants
  * @since 1.3.0
  */
 export class Mainnet extends published(
@@ -118,7 +118,7 @@ export class Mainnet extends published(
  * ```
  *
  * @stability unstable
- * @category declarations
+ * @category constants
  * @since 1.3.0
  */
 export class Sepolia extends published(
@@ -156,7 +156,7 @@ export class Sepolia extends published(
  * ```
  *
  * @stability unstable
- * @category declarations
+ * @category constants
  * @since 1.3.0
  */
 export class V1Live extends published(
@@ -189,7 +189,7 @@ const auto = { anvil: { mining: { mode: "auto" } } } as const
  * ```
  *
  * @stability unstable
- * @category declarations
+ * @category constants
  * @since 1.3.0
  */
 export class L2 extends published(
@@ -241,7 +241,7 @@ export class L2 extends published(
  * ```
  *
  * @stability unstable
- * @category declarations
+ * @category constants
  * @since 1.3.0
  */
 export class Indexed extends published(Devnet.define({

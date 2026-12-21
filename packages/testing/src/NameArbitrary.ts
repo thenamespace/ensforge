@@ -31,7 +31,7 @@ const characters = [..."abcxyzABZ019-_", ..."éüßΣαω", ..."日本名", ..."
  * ```
  *
  * @stability unstable
- * @category names
+ * @category testing
  * @since 1.3.0
  */
 export const label: Arbitrary.Arbitrary<string> = Arbitrary.array(
@@ -61,7 +61,7 @@ export const label: Arbitrary.Arbitrary<string> = Arbitrary.array(
  * ```
  *
  * @stability unstable
- * @category names
+ * @category testing
  * @since 1.3.0
  */
 export const name: Arbitrary.Arbitrary<string> = Arbitrary.array(label, { minLength: 1, maxLength: 4 }).pipe(
@@ -88,7 +88,7 @@ export const name: Arbitrary.Arbitrary<string> = Arbitrary.array(label, { minLen
  * ```
  *
  * @stability unstable
- * @category names
+ * @category testing
  * @since 1.3.0
  */
 export const normalizationPair: Arbitrary.Arbitrary<{ readonly input: string; readonly normalized: string }> = Arbitrary
@@ -111,7 +111,7 @@ export const normalizationPair: Arbitrary.Arbitrary<{ readonly input: string; re
  * ```
  *
  * @stability unstable
- * @category names
+ * @category testing
  * @since 1.3.0
  */
 export const encodedLabel: Arbitrary.Arbitrary<string> = Arbitrary.map(
@@ -138,7 +138,7 @@ export const encodedLabel: Arbitrary.Arbitrary<string> = Arbitrary.map(
  * ```
  *
  * @stability unstable
- * @category names
+ * @category testing
  * @since 1.3.0
  */
 export const edgeCaseLabel: Arbitrary.Arbitrary<string> = Arbitrary.schema(Schema.Literals([

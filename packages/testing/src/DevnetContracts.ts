@@ -17,7 +17,7 @@ import type { L2Chain } from "./internal/l2Chains.ts"
  * the Universal Resolver and the DNS contracts.
  *
  * @stability unstable
- * @category contracts
+ * @category models
  * @since 1.3.0
  */
 export interface EnsV1 {
@@ -114,7 +114,7 @@ export interface EnsV1 {
  * resolvers, `.eth` registrar, migration controllers, HCA contracts, DNS resolvers and the Universal Resolver.
  *
  * @stability unstable
- * @category contracts
+ * @category models
  * @since 1.3.0
  */
 export interface EnsV2 {
@@ -230,7 +230,7 @@ export interface EnsV2 {
  * Celonames and Durin, and Namespace's hybrid resolvers.
  *
  * @stability unstable
- * @category contracts
+ * @category models
  * @since 1.3.0
  */
 export interface L2Families {
@@ -259,7 +259,7 @@ export interface L2Families {
  * family the chain runs. A family the chain does not run is `null`.
  *
  * @stability unstable
- * @category contracts
+ * @category models
  * @since 1.3.0
  */
 export interface L2Namespaces {
@@ -337,7 +337,7 @@ export interface L2Namespaces {
  * hostile), smart-contract wallets, an avatar token and misbehaving ERC-20 tokens.
  *
  * @stability unstable
- * @category contracts
+ * @category models
  * @since 1.3.0
  */
 export interface Mocks {

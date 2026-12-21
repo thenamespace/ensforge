@@ -116,7 +116,7 @@ export interface Options extends Partial<Ensforge.Ensforge.Options> {
  * ```
  *
  * @stability unstable
- * @category options
+ * @category constructors
  * @since 1.3.0
  */
 export const options = (
@@ -247,7 +247,7 @@ export const layer = (
  * ```
  *
  * @stability unstable
- * @category deployments
+ * @category getters
  * @since 1.3.0
  */
 export const namespaces: (
@@ -279,7 +279,7 @@ export const namespaces: (
  * ```
  *
  * @stability unstable
- * @category deployments
+ * @category getters
  * @since 1.3.0
  */
 export const deployment: (chain: EnsChain, namespaces?: Deployments.Namespaces) => Deployments.Profile =
