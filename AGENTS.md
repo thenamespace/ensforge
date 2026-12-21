@@ -99,8 +99,8 @@ to roll it out.
 
 `.github/workflows/release.yml` runs on every push to `main` once `Required` passed on the commit: it opens the version
 PR from pending changesets, or, after that PR merges, builds, packs and checks the tarballs (`release:check`), publishes
-them with npm trusted publishing and provenance from the `npm` environment, and runs `release-smoke.yml` on both Nodes.
-A dispatch is a dry run by default. `changeset-status.yml` fails a PR that changes a package's `src/` without a
+them with npm trusted publishing and provenance from the `npm` environment. npm can take half an hour to serve a new
+version, so dispatch `release-smoke.yml` with it afterwards to smoke-test it on both Nodes. A dispatch is a dry run by default. `changeset-status.yml` fails a PR that changes a package's `src/` without a
 changeset. `ci-budget.yml` checks every Monday that CI's last 20 runs on `main` stay within p50 3.5 and p95 5 minutes
 (`node scripts/bin.ts ci-budget`). `prune-runs.yml` deletes runs that did not succeed every Sunday.
 

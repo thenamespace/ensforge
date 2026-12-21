@@ -1,6 +1,6 @@
 # Installs a published version of every package from npm into a fresh app, on the oldest Node the packages support
 # and on the repository's, imports every public entry, calls each package once and requires each version's provenance
-# from this repository's release.yml (`release smoke`). The release runs it after publishing; dispatch it to check a
+# from this repository's release.yml (`release smoke`). Dispatch it once npm serves a new release, or to check a
 # version again. It never publishes.
 name: Release smoke
 

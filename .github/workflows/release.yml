@@ -1,7 +1,7 @@
 # Releases from main. Each push to main, once CI's `Required` check passes on it, either opens (or updates) the
 # version PR from the pending changesets, or, once that PR is merged, verifies and publishes the exact packed tarballs
-# with npm trusted publishing (OIDC, no npm token) and provenance, tags them, creates GitHub releases and smoke-tests
-# the published versions. A dispatch is a dry run by default: it versions in the runner, builds, packs and checks, and
+# with npm trusted publishing (OIDC, no npm token) and provenance, tags them and creates GitHub releases. npm can take
+# half an hour to serve a new version, so smoke-test it later by dispatching `release-smoke.yml`. A dispatch is a dry run by default: it versions in the runner, builds, packs and checks, and
 # creates nothing. npm's trusted publishers name this file: keep it `release.yml`.
 name: Release
 
@@ -210,9 +210,6 @@ jobs:
     permissions:
       contents: write # tags and GitHub releases
       id-token: write # npm trusted publishing and provenance
-    outputs:
-      published: ${{ steps.publish.outputs.published }}
-      published-packages: ${{ steps.publish.outputs.published-packages }}
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -239,14 +236,3 @@ jobs:
             echo "### Published"
             printf '%s\n' "${PUBLISHED:-[]}" | jq -r '.[] | "- \(.name)@\(.version)"'
           } >> "$GITHUB_STEP_SUMMARY"
-
-  # The packages form one fixed group, so every published package has the same version.
-  smoke:
-    name: Smoke
-    needs: publish
-    if: needs.publish.outputs.published == 'true'
-    permissions:
-      contents: read
-    uses: ./.github/workflows/release-smoke.yml
-    with:
-      version: ${{ fromJSON(needs.publish.outputs.published-packages)[0].version }}
