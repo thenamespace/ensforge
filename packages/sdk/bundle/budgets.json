@@ -65,7 +65,7 @@
   },
   "Subname.create with Write.send": {
     "source": "import { Subname, Write } from \"@ensforge/sdk\"\nexport const write = [Subname.create, Write.send]",
-    "bytes": 73600
+    "bytes": 75100
   },
   "Name.transfer with Write.send": {
     "source": "import { Name, Write } from \"@ensforge/sdk\"\nexport const write = [Name.transfer, Write.send]",
@@ -73,7 +73,7 @@
   },
   "Registry.get": {
     "source": "import { Registry } from \"@ensforge/sdk\"\nexport const read = Registry.get",
-    "bytes": 44600
+    "bytes": 45600
   },
   "Registry.deploy with Write.send": {
     "source": "import { Registry, Write } from \"@ensforge/sdk\"\nexport const write = [Registry.deploy, Write.send]",
@@ -109,7 +109,7 @@
   },
   "Wrapper.wrap with Write.send": {
     "source": "import { Wrapper, Write } from \"@ensforge/sdk\"\nexport const write = [Wrapper.wrap, Write.send]",
-    "bytes": 69600
+    "bytes": 71200
   },
   "Migration.get": {
     "source": "import { Migration } from \"@ensforge/sdk\"\nexport const read = Migration.get",
