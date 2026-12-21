@@ -58,7 +58,8 @@ function TrackedPre(props: ComponentProps<typeof CodeBlock>) {
         track(isBlog ? "blog_code_copied" : "docs_code_copied", {
           slug,
           language: language || "unknown",
-          lines: lines.length
+          lines: lines.length,
+          ...(title === "" ? {} : { title })
         })
 
         const install = isBlog ? undefined : findInstallCommand(lines.join("\n"))
@@ -171,10 +172,15 @@ function ReportingLink({
         try {
           const url = new URL(event.currentTarget.href, window.location.href)
           if (url.origin !== window.location.origin && url.protocol.startsWith("http")) {
-            track(isBlog ? "blog_outbound_clicked" : "docs_outbound_clicked", {
-              slug,
-              host: url.host
-            })
+            if (isBlog) track("blog_outbound_clicked", { slug, host: url.host })
+            // The API reference links each declaration's source as "Source".
+            else {
+              track("docs_outbound_clicked", {
+                slug,
+                host: url.host,
+                link: event.currentTarget.textContent?.trim() === "Source" ? "source" : "other"
+              })
+            }
           }
         } catch {
           // A malformed href has nothing to report.

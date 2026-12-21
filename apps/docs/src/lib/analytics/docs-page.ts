@@ -9,7 +9,8 @@ export function describeDocsPage(
   title: string
 ): { readonly docKind: DocKind; readonly apiName: string | undefined } {
   if (slugs[0] !== "reference") {
-    return { docKind: slugs.includes("upgrading") ? "migration" : "guide", apiName: undefined }
+    // Upgrade guides are `<package>/from-<version>`: their `(upgrading)` folder is not part of the URL.
+    return { docKind: slugs.at(-1)?.startsWith("from-") ? "migration" : "guide", apiName: undefined }
   }
 
   return slugs.length === 3

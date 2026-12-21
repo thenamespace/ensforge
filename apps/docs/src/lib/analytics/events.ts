@@ -63,10 +63,11 @@ export interface AnalyticsEvents {
     doc_kind: DocKind
     api_name?: string
   }
-  docs_code_copied: { slug: string; language: string; lines: number }
+  /** `title` is the block's title: an `<Example>`'s `@title`, or a file name. */
+  docs_code_copied: { slug: string; language: string; lines: number; title?: string }
   /** Copied code that installs an `@ensforge/*` package; sent with `docs_code_copied`. */
   install_command_copied: { package: string; package_manager: PackageManager; slug: string }
-  /** A reader picked another tab: the call style (`api`) or package manager tabs. */
+  /** A reader picked another tab: the Promise or Effect API (`api`), or package manager tabs. */
   docs_tab_switched: {
     slug: string
     group: "api" | "package_manager" | "other"
@@ -89,7 +90,8 @@ export interface AnalyticsEvents {
   docs_search_result_clicked: { result_url: string; rank: number; query_length: number }
   docs_package_switched: { from: string; to: string }
   docs_toc_clicked: { slug: string; heading: string }
-  docs_outbound_clicked: { slug: string; host: string }
+  /** `link` is `source` for a reference declaration's source link. */
+  docs_outbound_clicked: { slug: string; host: string; link: "source" | "other" }
   changelog_viewed: { package: string; page: number; release_count: number; unavailable: boolean }
   changelog_release_clicked: { package: string; release: string }
 
@@ -105,7 +107,7 @@ export interface AnalyticsEvents {
   blog_read_depth_reached: { percent: 25 | 50 | 75 | 100; slug: string }
   /** Reached three quarters of the post after at least 30 seconds on it. */
   blog_post_read: { slug: string; seconds: number }
-  blog_code_copied: { slug: string; language: string; lines: number }
+  blog_code_copied: { slug: string; language: string; lines: number; title?: string }
   blog_outbound_clicked: { slug: string; host: string }
   blog_tag_clicked: { slug: string; tag: string }
   blog_rss_clicked: { location: Location }

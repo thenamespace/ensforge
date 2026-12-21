@@ -2,14 +2,17 @@ const handWritten = new Set(["entry-points", "known-limitations", "glossary"])
 
 /**
  * Where a docs path from before the API reference moved to `/docs/reference` lives now, as slugs:
- * `sdk/reference/actions/record/get` → `reference/sdk/record/get`, `sdk/errors/NOT_OWNER` → `reference/errors/NOT_OWNER`
- * (the `docsUrl` of errors from earlier releases). `undefined` for every other path.
+ * `sdk/reference/actions/record/get` → `reference/sdk/record/get`, and an error code's page (`reference/errors/NOT_OWNER`,
+ * the `docsUrl` of 1.2's errors, or `sdk/errors/NOT_OWNER` before it) → the errors guide, since 1.3's codes repeat
+ * across families. `undefined` for every other path.
  */
 function movedReference(slugs: ReadonlyArray<string>): Array<string> | undefined {
   const [pkg, section, ...rest] = slugs
   if (pkg === undefined) return undefined
 
-  if (pkg === "sdk" && section === "errors") return ["reference", "errors", ...rest]
+  if (pkg === "reference" && section === "errors" && rest.length > 0) return ["sdk", "errors"]
+  // Only an error code below it moved: `sdk/errors` itself is the errors guide.
+  if (pkg === "sdk" && section === "errors" && rest.length > 0) return ["sdk", "errors"]
   if (section !== "reference") return undefined
 
   const [first, ...tail] = rest
