@@ -12023,6 +12023,7 @@ export declare const setRecordAccess: (options: setRecordAccess.Options) => Writ
 
 ```ts
 import type { Address, Hex } from "viem";
+import type * as Approval from "./Approval.ts";
 import type * as ContentHash from "./ContentHash.ts";
 import type * as Ensforge from "./Ensforge.ts";
 import type * as EnsforgeError from "./EnsforgeError.ts";
@@ -12350,7 +12351,10 @@ export interface Preview {
     readonly plan: Plan;
     /** The block the plan was simulated on top of. */
     readonly blockNumber: bigint;
-    /** Every value the plan changes: name by name in the order the plan touches them, then primary names. */
+    /**
+     * Every value the plan changes: name by name in the order the plan touches them, then primary names, then operator
+     * approvals.
+     */
     readonly changes: ReadonlyArray<Change>;
     /**
      * The steps a resolver's gateway applies instead of a transaction (ERC-7884). They cannot be simulated, so what they
@@ -12375,7 +12379,8 @@ export interface OffchainChange {
     readonly data: Hex;
 }
 /**
- * One value a plan changes: a field of a name, one of its records or its roles, or an address's primary name.
+ * One value a plan changes: a field of a name, one of its records, roles or token approval, an address's primary
+ * name, or an operator approval.
  *
  * **Details**
  *
@@ -12387,11 +12392,18 @@ export interface OffchainChange {
  *   of `Name.State`.
  * - `fuses`: the burned NameWrapper fuses.
  * - `roles`: an account's ENSv2 registry roles on the name.
+ * - `tokenApproval`: the account approved for an ENSv1 name's token, as `Approval.getToken` reads it: the NameWrapper
+ *   token of a wrapped name, the BaseRegistrar token of an unwrapped `.eth` second-level name. Wrapping or unwrapping
+ *   compares the old token's approval with the new one's.
  * - `text`, `address`, `contentHash`, `abi`, `pubkey`, `nameRecord`, `interface`, `data`: a record, as `Records.get`
  *   reads it.
  * - `recordsCleared`: the resolver cleared every record of the name. Records the plan sets again show as changes of
  *   their own.
  * - `primaryName`: an address's primary name on Ethereum.
+ * - `operator`: whether `operator` may act for everything `owner` holds on `contract` (`isApprovedForAll`), as
+ *   `Approval.getOperator` reads it: the ENSv1 registry, the BaseRegistrar or the NameWrapper by name, any other
+ *   contract, such as an ENSv2 registry, by address. It names no name: an operator acts for all of the owner's names
+ *   there.
  *
  * @stability stable
  * @category models
@@ -12399,7 +12411,7 @@ export interface OffchainChange {
  */
 export type Change = NameChange<"status", Name.Status> | NameChange<"owner" | "manager" | "registrant" | "resolver" | "subregistry", Address | null> | NameChange<"expiry", bigint | null> | NameChange<"wrapped" | "migrated", boolean> | NameChange<"fuses", ReadonlyArray<Wrapper.Fuse>> | (NameChange<"roles", ReadonlyArray<Role.RegistryName>> & {
     readonly account: Address;
-}) | (NameChange<"text", string | null> & {
+}) | NameChange<"tokenApproval", Address | null> | (NameChange<"text", string | null> & {
     readonly key: string;
 }) | (NameChange<"address", string | null> & {
     readonly coinType: bigint;
@@ -12418,6 +12430,13 @@ export type Change = NameChange<"status", Name.Status> | NameChange<"owner" | "m
     readonly address: Address;
     readonly before: string | null;
     readonly after: string | null;
+} | {
+    readonly field: "operator";
+    readonly contract: Approval.Contract;
+    readonly owner: Address;
+    readonly operator: Address;
+    readonly before: boolean;
+    readonly after: boolean;
 };
 /**
  * A change of one field of a name, from `before` to `after`.
@@ -12619,7 +12638,8 @@ export declare const memoryStorage: () => Storage;
 export declare const localStorage: (key?: string) => Storage;
 /**
  * Shows what sending a plan would change, before anyone signs it: for each name it touches, the owner, manager,
- * resolver, expiry, fuses, roles and records before and after, and the primary names of the addresses it touches.
+ * resolver, expiry, fuses, roles, token approval and records before and after, the primary names of the addresses it
+ * touches, and the operator approvals it sets.
  *
  * **Details**
  *
@@ -12631,7 +12651,8 @@ export declare const localStorage: (key?: string) => Storage;
  *   prepared with a route (`Write.prepare(ens, write, { via })`) is simulated as the route rewrote it, such as the
  *   signer's calls through its HCA.
  * - The records compared are those the simulated calls emit events for. Roles come from the ENSv2 registry's role
- *   events.
+ *   events, operator approvals from `ApprovalForAll` events on any contract. An ENSv1 name's token approval is read
+ *   when an `Approval` event names its token or the token changes hands.
  * - Off-chain steps (ERC-7884) are listed in `offchain`, not simulated.
  * - Fails with `ChainError` (`SimulationUnsupported`) when the RPC lacks `eth_simulateV1` or ignores its block times,
  *   and with the error of the first call that would revert, as `Write.simulate` reports it.
@@ -15723,8 +15744,13 @@ export declare namespace replace {
     interface Options {
         /** The ENSv2 name whose subregistry is replaced. */
         readonly name: string;
-        /** Picks the new registry's address with the deploying account. Random by default. */
+        /** Picks the new registry's address with the deploying account. Random by default. Not with `registry`. */
         readonly salt?: bigint | undefined;
+        /**
+         * The registry an interrupted replacement of `name` deployed, to finish it: nothing is deployed, and only what the
+         * registry lacks is copied.
+         */
+        readonly registry?: Address | undefined;
     }
     /**
      * What `Registry.replace` returns once sent.
@@ -15734,7 +15760,7 @@ export declare namespace replace {
      * @since 1.3.0
      */
     interface Value {
-        /** The new registry's address. */
+        /** The new registry's address: the one deployed, or `registry` when given. */
         readonly registry: Address;
     }
     /**
@@ -15766,6 +15792,14 @@ export declare namespace replace {
  * - The registry's subnames and role holders come from the client's indexer, so it needs one: otherwise `ConfigError`
  *   (`IndexerNotConfigured`). Every value is read on chain, and the role holders must account for every role the
  *   registry counts: otherwise `IndexerError` (`IndexerBehind`).
+ * - An interrupted send continues with `Write.resume` while its progress is saved. Without it, pass the registry the
+ *   first send deployed as `registry` (its address is in `plan.deploys`): the plan deploys nothing, skips what that
+ *   registry already holds, copies the rest and switches. A subname copied before gets the resolver, subregistry,
+ *   expiry and roles the old registry has now.
+ * - `registry` must be a user registry with no parent or `name`'s, that gives every account but the sender the old
+ *   registry's root roles, and that holds no subname with another owner or status than the old one: otherwise
+ *   `InputError` (`InvalidArgument`). With copying left to do, the sender needs every root role on it: otherwise
+ *   `AuthorizationError` (`MissingRoles`).
  *
  * **Gotchas**
  *
@@ -15775,6 +15809,7 @@ export declare namespace replace {
  * - ERC-1155 approvals and the registry's metadata URI are not copied. A subname known only by its labelhash, whose
  *   label not even the LabelStore knows, fails with `InputError` (`InvalidArgument`).
  * - Only user registries can be replaced: a wrapper registry fails with `InputError` (`InvalidArgument`).
+ * - Finishing into `registry` does not remove subnames it holds that the old registry dropped since.
  *
  * **Example** (Replacing a registry)
  *
@@ -15793,6 +15828,17 @@ export declare namespace replace {
  * const ens = Ensforge.make({ chain: mainnet, wallet: walletClient, indexer })
  * const { value } = await Write.send(ens, Registry.replace({ name: "alice.eth" }))
  * console.log(value.registry)
+ * ```
+ *
+ * **Example** (Finishing an interrupted replacement)
+ *
+ * ```ts
+ * import { Ensforge, Registry, Write } from "@ensforge/sdk"
+ * import { mainnet } from "viem/chains"
+ *
+ * const ens = Ensforge.make({ chain: mainnet, wallet: walletClient, indexer })
+ * // The address the first send's plan deployed, from `plan.deploys`.
+ * await Write.send(ens, Registry.replace({ name: "alice.eth", registry: "0x1111111111111111111111111111111111111111" }))
  * ```
  *
  * @stability stable
@@ -17744,6 +17790,29 @@ export declare class WalletBatchUnsupported extends WalletBatchUnsupported_base<
     readonly hint: string;
     get message(): string;
 }
+declare const OffchainSignerUnsupported_base: new <A extends Record<string, any> = {}>(args: import("effect/Types").VoidIfEmpty<{ readonly [P in keyof A as P extends "_tag" ? never : P]: A[P]; }>) => import("effect/Cause").YieldableError & {
+    readonly _tag: "OffchainSignerUnsupported";
+} & Readonly<A>;
+/**
+ * The signer is a contract account, such as a Safe, and an off-chain step (ERC-7884) needs a signature the
+ * resolver's gateway can recover.
+ *
+ * **Details**
+ *
+ * Code `OFFCHAIN_SIGNER_UNSUPPORTED`. ERC-7884 gateways recover the signer of the EIP-712 message with `ecrecover`
+ * and never ask the account (ERC-1271), so a contract account's signature never recovers to it. The send fails
+ * before anything is signed or sent. Retrying fails the same way.
+ *
+ * @stability stable
+ * @category errors
+ * @since 1.3.0
+ */
+export declare class OffchainSignerUnsupported extends OffchainSignerUnsupported_base<EnsforgeError.ReasonFields> {
+    readonly code = "OFFCHAIN_SIGNER_UNSUPPORTED";
+    readonly isRetryable: boolean;
+    readonly hint: string;
+    get message(): string;
+}
 /**
  * The reason behind a `WalletError`.
  *
@@ -17751,7 +17820,7 @@ export declare class WalletBatchUnsupported extends WalletBatchUnsupported_base<
  * @category models
  * @since 1.3.0
  */
-export type Reason = WalletNotConfigured | UserRejected | ChainMismatch | AccountNotFound | InsufficientEth | InsufficientTokenBalance | InsufficientAllowance | WalletBatchUnsupported;
+export type Reason = WalletNotConfigured | UserRejected | ChainMismatch | AccountNotFound | InsufficientEth | InsufficientTokenBalance | InsufficientAllowance | WalletBatchUnsupported | OffchainSignerUnsupported;
 declare const WalletError_base: new <A extends Record<string, any> = {}>(args: import("effect/Types").VoidIfEmpty<{ readonly [P in keyof A as P extends "_tag" ? never : P]: A[P]; }>) => import("effect/Cause").YieldableError & {
     readonly _tag: "WalletError";
 } & Readonly<A>;
@@ -18687,6 +18756,9 @@ export declare const isVia: (u: unknown) => u is Write.Via<unknown>;
  *   owners sign, not a transaction. The step is reported as `awaiting-signatures`, and the send follows the Safe's
  *   `ExecutionSuccess` and `ExecutionFailure` logs (Safe v1.3 and later) to the transaction that executed it, for up
  *   to `safeTimeout`. An execution that failed rejects with `ChainError` `SafeExecutionFailed`.
+ * - Off-chain steps (ERC-7884) need a signer with a private key: gateways recover the EIP-712 signature with
+ *   `ecrecover` and do not check ERC-1271 signatures. A plan with an off-chain step sent from a Safe or another
+ *   contract account rejects with `WalletError` `OffchainSignerUnsupported` before anything is signed or sent.
  *
  * **Example** (Sending calls)
  *

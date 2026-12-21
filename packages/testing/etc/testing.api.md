@@ -179,15 +179,16 @@ export declare const gatewaySigner: PrivateKeyAccount;
  * @stability unstable
  * @since 1.3.0
  */
-import * as Deployments from "@ensforge/contracts/Deployments";
-import type * as ConfigError from "@ensforge/sdk/ConfigError";
+import type * as Deployments from "@ensforge/contracts/Deployments";
+import * as ConfigError from "@ensforge/sdk/ConfigError";
 import * as EffectEnsforge from "@ensforge/sdk/effect/Ensforge";
 import * as Ensforge from "@ensforge/sdk/Ensforge";
 import type { ContractRef } from "devnet/effect";
-import type * as Layer from "effect/Layer";
+import * as Layer from "effect/Layer";
+import * as Result from "effect/Result";
 import { type Chain as ViemChain } from "viem";
 import type * as DevnetContracts from "./DevnetContracts.ts";
-import { l2Chains } from "./internal/l2Chains.ts";
+import type { l2Chains } from "./internal/l2Chains.ts";
 /**
  * What `deployment` reads of an ENS devnet chain: the `l1` chain of `Mainnet`, `Sepolia`, `V1Live`, `L2` or `Indexed`.
  *
@@ -258,17 +259,25 @@ export interface Options extends Partial<Ensforge.Ensforge.Options> {
  * and no public RPC fallback, so a test never reaches a live network. With `l2`, the deployment lists the L2
  * namespaces and the client reads the L2 chains too. `options` adds to them, such as a signer, or replaces them.
  *
- * **Example** (A client that signs as Alice)
+ * **Details**
+ *
+ * Fails with `ConfigError` (`InvalidOption`) when `l2` is passed with a chain that has no L2 families' resolvers, and
+ * (`InvalidDeployment`) when an L2 chain lacks a family it runs.
+ *
+ * **Example** (Options that sign as Alice)
  *
  * ```ts
- * import { Ensforge } from "@ensforge/sdk"
  * import { Accounts, DevnetClient, EnsDevnet } from "@ensforge/testing"
  * import { devnetTest } from "devnet/vitest"
+ * import * as Result from "effect/Result"
+ * import { expect } from "vitest"
  *
  * const test = devnetTest(EnsDevnet.Mainnet)
  *
  * test("signs as Alice", async ({ l1 }) => {
- *   const ens = Ensforge.make(DevnetClient.options(l1, { account: Accounts.alice }))
+ *   const options = DevnetClient.options(l1, { account: Accounts.alice })
+ *
+ *   expect(Result.isSuccess(options)).toBe(true)
  * })
  * ```
  *
@@ -276,9 +285,13 @@ export interface Options extends Partial<Ensforge.Ensforge.Options> {
  * @category options
  * @since 1.3.0
  */
-export declare const options: (l1: Chain, options?: Options) => Ensforge.Ensforge.Options;
+export declare const options: (l1: Chain, options?: Options) => Result.Result<Ensforge.Ensforge.Options, ConfigError.ConfigError>;
 /**
  * An ensforge client (Promise API) on devnet chain `l1`; see `options`.
+ *
+ * **Details**
+ *
+ * Throws the `ConfigError` `options` fails with, as `Ensforge.make` throws one.
  *
  * **Example** (Read a fixture's state in a Vitest test)
  *
@@ -339,6 +352,10 @@ export declare const layer: (l1: Chain, client?: Options) => Layer.Layer<EffectE
  * The L2 namespaces of the `L2` devnet, in `@ensforge/contracts`' shape: the families' Ethereum resolvers on `l1`
  * and their contracts on each L2 chain. Grace periods are mainnet's.
  *
+ * **Details**
+ *
+ * Fails with `ConfigError` (`InvalidDeployment`) when a chain passed for an L2 lacks a family that L2 runs.
+ *
  * **Example** (The namespaces of the L2 devnet)
  *
  * ```ts
@@ -361,7 +378,7 @@ export declare const layer: (l1: Chain, client?: Options) => Layer.Layer<EffectE
  * @category deployments
  * @since 1.3.0
  */
-export declare const namespaces: (l1: L1WithFamilies, l2: L2Chains) => Deployments.Namespaces;
+export declare const namespaces: (l1: L1WithFamilies, l2: L2Chains) => Result.Result<Deployments.Namespaces, ConfigError.ConfigError>;
 /**
  * The deployment profile of an ENS devnet chain, in `@ensforge/contracts`' shape, for an ensforge client on it.
  *
