@@ -8,33 +8,27 @@ const signer = privateKeyToAccount("0x012345678901234567890123456789012345678901
 // No request reaches the transport: every case fails while the options are checked, before the first read.
 const layer = Ensforge.layer({ chain: mainnet, account: signer })
 
+// The values `Records.set` refuses before its first read, which `Records.validate` refuses too.
+const valueRefusals = [
+  ["a coin it does not know", { addresses: { notacoin: "x" } }, "InvalidCoinType"],
+  ["an ETH address that is not one", { addresses: { eth: "0x1234" } }, "InvalidAddress"],
+  ["a BTC address that is not one", { addresses: { btc: "bc1-not-an-address" } }, "InvalidAddress"],
+  ["a content hash it cannot encode", { contentHash: "https://nick.eth" }, "InvalidContentHash"],
+  ["an ABI as a URI record", { abi: { contentType: 8n, value: [] } }, "InvalidRecordValue"],
+  ["a URI as a JSON ABI record", { abi: { value: "https://abi.example" } }, "InvalidRecordValue"],
+  ["an ABI content type ENSIP-4 does not define", { abi: { contentType: 3n, value: "0x" } }, "InvalidRecordValue"],
+  ["an interface ID that is not 4 bytes", { interfaces: { "0x01ff": null } }, "InvalidRecordValue"],
+  ["data that is not hex", { data: { key: "plain" as `0x${string}` } }, "InvalidRecordValue"]
+] as const
+
 describe("Records.set", () => {
   it.effect.each(
     [
       ["nothing to write", { name: "nick.eth" }, "InvalidRecordValue"],
       ["empty record maps", { name: "nick.eth", texts: {}, addresses: {} }, "InvalidRecordValue"],
       ["a name that does not normalize", { name: "nick..eth", texts: { url: "x" } }, "InvalidName"],
-      ["a coin it does not know", { name: "nick.eth", addresses: { notacoin: "x" } }, "InvalidCoinType"],
-      ["an ETH address that is not one", { name: "nick.eth", addresses: { eth: "0x1234" } }, "InvalidAddress"],
-      [
-        "a BTC address that is not one",
-        { name: "nick.eth", addresses: { btc: "bc1-not-an-address" } },
-        "InvalidAddress"
-      ],
-      ["a content hash it cannot encode", { name: "nick.eth", contentHash: "https://nick.eth" }, "InvalidContentHash"],
-      ["an ABI as a URI record", { name: "nick.eth", abi: { contentType: 8n, value: [] } }, "InvalidRecordValue"],
-      ["a URI as a JSON ABI record", { name: "nick.eth", abi: { value: "https://abi.example" } }, "InvalidRecordValue"],
-      [
-        "an ABI content type ENSIP-4 does not define",
-        { name: "nick.eth", abi: { contentType: 3n, value: "0x" } },
-        "InvalidRecordValue"
-      ],
-      [
-        "an interface ID that is not 4 bytes",
-        { name: "nick.eth", interfaces: { "0x01ff": null } },
-        "InvalidRecordValue"
-      ],
-      ["a resolver that is not an address", { name: "nick.eth", resolver: "0x12" as `0x${string}` }, "InvalidAddress"]
+      ["a resolver that is not an address", { name: "nick.eth", resolver: "0x12" as `0x${string}` }, "InvalidAddress"],
+      ...valueRefusals.map(([title, changes, reason]) => [title, { name: "nick.eth", ...changes }, reason] as const)
     ] as const
   )("refuses %s before reading the chain", ([, options, reason]) =>
     Effect.gen(function*() {
@@ -43,4 +37,13 @@ describe("Records.set", () => {
       assert.strictEqual(error._tag, "InputError")
       assert.strictEqual(error.reason._tag, reason)
     }).pipe(Effect.provide(layer)))
+})
+
+describe("Records.validate", () => {
+  it.effect.each(valueRefusals)("refuses %s as Records.set does", ([, changes, reason]) =>
+    Effect.gen(function*() {
+      const error = yield* Effect.flip(Records.validate(changes))
+
+      assert.strictEqual(error.reason._tag, reason)
+    }), { meta: { cases: ["K47"] } })
 })

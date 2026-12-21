@@ -64,6 +64,21 @@ describe("CoinType", () => {
     }
   })
 
+  it("lists every coin by ascending coin type, each taking its symbol back to its coin type and chain", () => {
+    const coins = CoinType.list()
+
+    assert.deepStrictEqual(coins.slice(0, 2), [
+      { coinType: BigInt(0), symbol: "btc", name: "Bitcoin", chainId: null },
+      { coinType: BigInt(2), symbol: "ltc", name: "Litecoin", chainId: null }
+    ])
+    assert.deepInclude(coins, { coinType: BigInt(60), symbol: "eth", name: "Ethereum", chainId: 1 })
+    assert.deepInclude(coins, { coinType: base, symbol: "base", name: "Base", chainId: 8453 })
+    assert.isTrue(
+      coins.every((coin, index) => index === 0 || (coins[index - 1]?.coinType ?? BigInt(-1)) < coin.coinType)
+    )
+    assert.isTrue(coins.every((coin) => CoinType.fromInputUnsafe(coin.symbol) === coin.coinType))
+  })
+
   it.effect(
     "keeps the SLIP-44 types of Avalanche, RSK and the legacy EVM coins",
     () =>

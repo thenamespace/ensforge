@@ -90,6 +90,29 @@ export class RecordNotFound
 }
 
 /**
+ * A record holds a value its schema does not decode (`Records.getTyped`, `Records.decodeTyped`).
+ *
+ * **Details**
+ *
+ * Code `RECORD_INVALID`. Retrying fails the same way. `record` names the record, such as `text com.example`, and
+ * `cause` is the `SchemaError`.
+ *
+ * @stability stable
+ * @category errors
+ * @since 1.3.0
+ */
+export class RecordInvalid
+  extends Data.TaggedError("RecordInvalid")<EnsforgeError.ReasonFields & { readonly record: string }>
+{
+  readonly code = "RECORD_INVALID"
+  readonly isRetryable: boolean = false
+  readonly hint: string = "Write the record again with a value the schema encodes, or widen the schema."
+  override get message(): string {
+    return internal.withDetail(`The record ${this.record} does not decode`, this.detail)
+  }
+}
+
+/**
  * The address's reverse record is empty.
  *
  * **Details**
@@ -218,6 +241,7 @@ export type Reason =
   | ResolverNotFound
   | ResolverNotDeployed
   | RecordNotFound
+  | RecordInvalid
   | PrimaryNameNotSet
   | PrimaryNameMismatch
   | ResolverProfileUnsupported

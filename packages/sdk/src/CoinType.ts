@@ -189,6 +189,50 @@ export const toChainId: (coinType: CoinType) => number | null = internal.toChain
 export const toSymbol: (coinType: CoinType) => string | null = registry.toSymbol
 
 /**
+ * A coin address records can hold, as an address picker lists it.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export interface Coin {
+  readonly coinType: CoinType
+  /** The symbol `fromInput` takes, such as `"btc"` or `"base"`. */
+  readonly symbol: string
+  /** The coin's or chain's name, such as `"Bitcoin"` or `"Base"`. */
+  readonly name: string
+  /** The EVM chain, or `null` for other coins. */
+  readonly chainId: number | null
+}
+
+/**
+ * Every coin ensforge reads and writes addresses of, by ascending coin type: SLIP-44 coins, then EVM chains.
+ *
+ * **Details**
+ *
+ * - The list is address-encoder's. Coins whose name starts with `[LEGACY]` are EVM chains' old SLIP-44 coin types;
+ *   new records use the chain's ENSIP-11 coin type.
+ * - Coin type `0x80000000` (symbol `default`, chain 0) is ENSIP-19's default EVM address: every EVM chain without an
+ *   address of its own reads it.
+ *
+ * **Example** (An address picker)
+ *
+ * ```ts import.meta.vitest
+ * import { CoinType } from "@ensforge/sdk"
+ *
+ * const coins = CoinType.list()
+ *
+ * coins.find((coin) => coin.symbol === "btc") // => { coinType: 0n, symbol: "btc", name: "Bitcoin", chainId: null }
+ * coins.find((coin) => coin.chainId === 8453)?.name // => "Base"
+ * ```
+ *
+ * @stability stable
+ * @category constants
+ * @since 1.3.0
+ */
+export const list: () => ReadonlyArray<Coin> = registry.list
+
+/**
  * An address as the bytes an address record stores (ENSIP-9).
  *
  * **Details**

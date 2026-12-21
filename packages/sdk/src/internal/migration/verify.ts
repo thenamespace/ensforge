@@ -73,7 +73,7 @@ export const differencesOf = (
     ...(copied === undefined ? [] : [
       ...Arr.flatMap(
         Rec.toEntries(copied.texts ?? {}),
-        ([key, value]) => record(`text:${key}`, value, read?.texts?.[key] ?? null)
+        ([key, value]) => record(`text:${key}`, value ?? null, read?.texts?.[key] ?? null)
       ),
       ...Arr.flatMap(
         Rec.toEntries(copied.addresses ?? {}),

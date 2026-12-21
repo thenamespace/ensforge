@@ -18,7 +18,8 @@ import { resolveCalls } from "./resolve.ts"
 
 const ethCoinType = BigInt(60)
 
-const read = Effect.fnUntraced(function*(
+/** @internal */
+export const read = Effect.fnUntraced(function*(
   ens: Ensforge.Ensforge,
   options: Records.ReadParameters,
   selection: Records.Selection,

@@ -103,54 +103,32 @@ const abiBytes = (
 }
 
 /**
- * Encodes the setter calls of `changes` for `parts`, in order: `clear`, texts, addresses, content hash, ABI, public
- * key, name, interfaces, data. `null` deletes a record. Fails with `InputError` for a value that is not valid:
- * `InvalidCoinType`, `InvalidAddress`, `InvalidContentHash` or `InvalidRecordValue`.
- *
- * **Details**
- *
- * - A PermissionedResolver clears by linking the name to record 0, which detaches it from its records; a clear with
- *   nothing else then writes an empty `description`, so the name gets a record of its own instead of reading the
- *   resolver's default record.
- * - ENSv1 resolvers store ETH as 20 bytes and revert on empty bytes: deleting ETH there writes the zero address.
+ * The values of `Changes`, checked and encoded as the resolver's setters take them. `null` deletes a record.
  *
  * @internal
  */
-export const recordCalls = Effect.fnUntraced(function*(
-  parts: Parts,
+export interface EncodedChanges {
+  readonly texts: ReadonlyArray<readonly [key: string, value: string | null]>
+  readonly addresses: ReadonlyArray<readonly [coinType: bigint, bytes: Hex | null]>
+  readonly contentHash: Hex | null | undefined
+  /** `contentType` is `undefined` for a deletion of every content type the resolver holds. */
+  readonly abi: { readonly contentType: bigint | undefined; readonly data: Hex | null } | undefined
+  readonly pubkey: { readonly x: Hex; readonly y: Hex } | null | undefined
+  readonly nameRecord: string | null | undefined
+  readonly interfaces: ReadonlyArray<readonly [id: Hex, implementer: Address | null]>
+  readonly data: ReadonlyArray<readonly [key: string, value: Hex | null]>
+}
+
+/**
+ * Checks and encodes the values of `changes`: every check a record write runs before it reads the chain. Fails with
+ * `InputError`: `InvalidCoinType`, `InvalidAddress`, `InvalidContentHash` or `InvalidRecordValue`.
+ *
+ * @internal
+ */
+export const encodeChanges = Effect.fnUntraced(function*(
   changes: Records.Changes,
-  options: CallOptions,
   context: EnsforgeError.Context
-): Effect.fn.Return<ReadonlyArray<Hex>, InputError.InputError> {
-  const byName = options.keying === "name"
-  const node = parts.node
-  const dns = parts.dns
-  const calls: Array<Hex> = []
-
-  if (options.clear === true) {
-    calls.push(
-      byName
-        ? encodeFunctionData({
-          abi: Abis.v2.permissionedResolver,
-          functionName: "linkToRecord",
-          args: [dns, BigInt(0)]
-        })
-        : encodeFunctionData({ abi: Abis.v1.publicResolver, functionName: "clearRecords", args: [node] })
-    )
-  }
-
-  for (const [key, value] of Object.entries(changes.texts ?? {})) {
-    calls.push(
-      byName
-        ? encodeFunctionData({
-          abi: Abis.v2.permissionedResolver,
-          functionName: "setText",
-          args: [dns, key, value ?? ""]
-        })
-        : encodeFunctionData({ abi: Abis.v1.publicResolver, functionName: "setText", args: [node, key, value ?? ""] })
-    )
-  }
-
+): Effect.fn.Return<EncodedChanges, InputError.InputError> {
   const coins = yield* coinTypesOf(changes.addresses ?? {}, context)
   // Each non-EVM coin loads only its own codec.
   const nonEvm = coins.flatMap(([coinType, value]) => value !== null && !CoinType.isEvm(coinType) ? [coinType] : [])
@@ -160,38 +138,28 @@ export const recordCalls = Effect.fnUntraced(function*(
       Effect.promise(() => import("../../coinType/coders.ts")),
       (Coders) => Coders.loadCoders(nonEvm)
     )
-  for (const [coinType, value] of coins) {
-    const bytes = value !== null
-      ? yield* Effect.fromResult(CoinType.encodeAddress(coinType, value, coders.get(coinType), context))
-      : !byName && coinType === ethCoinType
-      ? zeroAddress
-      : "0x"
-    calls.push(
-      byName
-        ? encodeFunctionData({
-          abi: Abis.v2.permissionedResolver,
-          functionName: "setAddress",
-          args: [dns, coinType, bytes]
-        })
-        : encodeFunctionData({ abi: Abis.v1.publicResolver, functionName: "setAddr", args: [node, coinType, bytes] })
-    )
-  }
+  const addresses = yield* Effect.forEach(
+    coins,
+    ([coinType, value]): Effect.Effect<readonly [bigint, Hex | null], InputError.InputError> =>
+      value === null
+        ? Effect.succeed([coinType, null] as const)
+        : Effect.map(
+          Effect.fromResult(CoinType.encodeAddress(coinType, value, coders.get(coinType), context)),
+          (bytes) => [coinType, bytes] as const
+        )
+  )
 
-  if (changes.contentHash !== undefined) {
-    const hash = changes.contentHash === null ? "0x" : yield* Effect.flatMap(
+  const contentHash = changes.contentHash === undefined || changes.contentHash === null
+    ? changes.contentHash
+    : yield* Effect.flatMap(
       Effect.promise(() => import("../../contentHash/contentHash.ts")),
       (ContentHash) =>
         Effect.fromResult(ContentHash.encode(changes.contentHash ?? "")).pipe(
           Effect.mapError((error) => new InputError.InputError({ reason: error.reason, ...context }))
         )
     )
-    calls.push(
-      byName
-        ? encodeFunctionData({ abi: Abis.v2.permissionedResolver, functionName: "setContenthash", args: [dns, hash] })
-        : encodeFunctionData({ abi: Abis.v1.publicResolver, functionName: "setContenthash", args: [node, hash] })
-    )
-  }
 
+  let abi: EncodedChanges["abi"]
   if (changes.abi !== undefined) {
     const { value } = changes.abi
     const contentType = changes.abi.contentType ?? BigInt(1)
@@ -215,39 +183,19 @@ export const recordCalls = Effect.fnUntraced(function*(
       )
     }
 
-    // Deleting without a content type clears every type the resolver holds.
-    const types = value === null && changes.abi.contentType === undefined && options.abiContentTypes !== undefined
-        && options.abiContentTypes.length > 0
-      ? options.abiContentTypes
-      : [contentType]
-    for (const type of types) {
-      const data = value === null ? "0x" : yield* abiBytes(type, value, context)
-      calls.push(
-        byName
-          ? encodeFunctionData({ abi: Abis.v2.permissionedResolver, functionName: "setABI", args: [dns, type, data] })
-          : encodeFunctionData({ abi: Abis.v1.publicResolver, functionName: "setABI", args: [node, type, data] })
-      )
-    }
+    abi = value === null
+      ? { contentType: changes.abi.contentType, data: null }
+      : { contentType, data: yield* abiBytes(contentType, value, context) }
   }
 
-  // PermissionedResolvers store no public keys; the planner refuses them before encoding.
-  if (changes.pubkey !== undefined && !byName) {
-    const { x, y } = changes.pubkey ?? { x: zeroHash, y: zeroHash }
+  if (changes.pubkey !== undefined && changes.pubkey !== null) {
+    const { x, y } = changes.pubkey
     if (!isHex(x) || !isHex(y) || x.length !== 66 || y.length !== 66) {
       return yield* invalidValue(context, "pubkey", changes.pubkey, "x and y are 32 bytes of hex each")
     }
-    calls.push(encodeFunctionData({ abi: Abis.v1.publicResolver, functionName: "setPubkey", args: [node, x, y] }))
   }
 
-  if (changes.nameRecord !== undefined) {
-    const value = changes.nameRecord ?? ""
-    calls.push(
-      byName
-        ? encodeFunctionData({ abi: Abis.v2.permissionedResolver, functionName: "setName", args: [dns, value] })
-        : encodeFunctionData({ abi: Abis.v1.publicResolver, functionName: "setName", args: [node, value] })
-    )
-  }
-
+  const interfaces: Array<readonly [Hex, Address | null]> = []
   for (const [id, implementer] of Object.entries(changes.interfaces ?? {})) {
     if (!isHex(id) || id.length !== 10) {
       return yield* invalidValue(context, "interfaces", id, "an interface ID is 4 bytes of hex")
@@ -259,7 +207,134 @@ export const recordCalls = Effect.fnUntraced(function*(
       })
     }
 
-    const address: Address = implementer === null ? zeroAddress : getAddress(implementer)
+    interfaces.push([id, implementer === null ? null : getAddress(implementer)])
+  }
+
+  const data: Array<readonly [string, Hex | null]> = []
+  for (const [key, value] of Object.entries(changes.data ?? {})) {
+    if (value !== null && !isHex(value)) return yield* invalidValue(context, `data ${key}`, value, "data is hex bytes")
+
+    data.push([key, value])
+  }
+
+  return {
+    texts: Object.entries(changes.texts ?? {}),
+    addresses,
+    contentHash,
+    abi,
+    pubkey: changes.pubkey,
+    nameRecord: changes.nameRecord,
+    interfaces,
+    data
+  }
+})
+
+/**
+ * Encodes the setter calls of `changes` for `parts`, in order: `clear`, texts, addresses, content hash, ABI, public
+ * key, name, interfaces, data. `null` deletes a record. Fails with `InputError` for a value that is not valid, as
+ * `encodeChanges` does.
+ *
+ * **Details**
+ *
+ * - A PermissionedResolver clears by linking the name to record 0, which detaches it from its records; a clear with
+ *   nothing else then writes an empty `description`, so the name gets a record of its own instead of reading the
+ *   resolver's default record.
+ * - ENSv1 resolvers store ETH as 20 bytes and revert on empty bytes: deleting ETH there writes the zero address.
+ *
+ * @internal
+ */
+export const recordCalls = Effect.fnUntraced(function*(
+  parts: Parts,
+  changes: Records.Changes,
+  options: CallOptions,
+  context: EnsforgeError.Context
+): Effect.fn.Return<ReadonlyArray<Hex>, InputError.InputError> {
+  const encoded = yield* encodeChanges(changes, context)
+  const byName = options.keying === "name"
+  const node = parts.node
+  const dns = parts.dns
+  const calls: Array<Hex> = []
+
+  if (options.clear === true) {
+    calls.push(
+      byName
+        ? encodeFunctionData({
+          abi: Abis.v2.permissionedResolver,
+          functionName: "linkToRecord",
+          args: [dns, BigInt(0)]
+        })
+        : encodeFunctionData({ abi: Abis.v1.publicResolver, functionName: "clearRecords", args: [node] })
+    )
+  }
+
+  for (const [key, value] of encoded.texts) {
+    calls.push(
+      byName
+        ? encodeFunctionData({
+          abi: Abis.v2.permissionedResolver,
+          functionName: "setText",
+          args: [dns, key, value ?? ""]
+        })
+        : encodeFunctionData({ abi: Abis.v1.publicResolver, functionName: "setText", args: [node, key, value ?? ""] })
+    )
+  }
+
+  for (const [coinType, value] of encoded.addresses) {
+    const bytes = value ?? (!byName && coinType === ethCoinType ? zeroAddress : "0x")
+    calls.push(
+      byName
+        ? encodeFunctionData({
+          abi: Abis.v2.permissionedResolver,
+          functionName: "setAddress",
+          args: [dns, coinType, bytes]
+        })
+        : encodeFunctionData({ abi: Abis.v1.publicResolver, functionName: "setAddr", args: [node, coinType, bytes] })
+    )
+  }
+
+  if (encoded.contentHash !== undefined) {
+    const hash = encoded.contentHash ?? "0x"
+    calls.push(
+      byName
+        ? encodeFunctionData({ abi: Abis.v2.permissionedResolver, functionName: "setContenthash", args: [dns, hash] })
+        : encodeFunctionData({ abi: Abis.v1.publicResolver, functionName: "setContenthash", args: [node, hash] })
+    )
+  }
+
+  if (encoded.abi !== undefined) {
+    const { contentType, data } = encoded.abi
+    // Deleting without a content type clears every type the resolver holds.
+    const types = contentType === undefined && options.abiContentTypes !== undefined
+        && options.abiContentTypes.length > 0
+      ? options.abiContentTypes
+      : [contentType ?? BigInt(1)]
+    for (const type of types) {
+      const bytes = data ?? "0x"
+      calls.push(
+        byName
+          ? encodeFunctionData({ abi: Abis.v2.permissionedResolver, functionName: "setABI", args: [dns, type, bytes] })
+          : encodeFunctionData({ abi: Abis.v1.publicResolver, functionName: "setABI", args: [node, type, bytes] })
+      )
+    }
+  }
+
+  // PermissionedResolvers store no public keys; the planner refuses them before encoding.
+  if (encoded.pubkey !== undefined && !byName) {
+    const { x, y } = encoded.pubkey ?? { x: zeroHash, y: zeroHash }
+    calls.push(encodeFunctionData({ abi: Abis.v1.publicResolver, functionName: "setPubkey", args: [node, x, y] }))
+  }
+
+  if (encoded.nameRecord !== undefined) {
+    const value = encoded.nameRecord ?? ""
+    calls.push(
+      byName
+        ? encodeFunctionData({ abi: Abis.v2.permissionedResolver, functionName: "setName", args: [dns, value] })
+        : encodeFunctionData({ abi: Abis.v1.publicResolver, functionName: "setName", args: [node, value] })
+    )
+  }
+
+  for (const [id, implementer] of encoded.interfaces) {
+    const address = implementer ?? zeroAddress
     calls.push(
       byName
         ? encodeFunctionData({
@@ -271,9 +346,7 @@ export const recordCalls = Effect.fnUntraced(function*(
     )
   }
 
-  for (const [key, value] of Object.entries(changes.data ?? {})) {
-    if (value !== null && !isHex(value)) return yield* invalidValue(context, `data ${key}`, value, "data is hex bytes")
-
+  for (const [key, value] of encoded.data) {
     calls.push(
       byName
         ? encodeFunctionData({

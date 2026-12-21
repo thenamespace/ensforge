@@ -32,6 +32,24 @@ export type CoinType = Root.CoinType
 export type Input = Root.Input
 
 /**
+ * A coin address records can hold, as an address picker lists it.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type Coin = Root.Coin
+
+/**
+ * Every coin ensforge reads and writes addresses of, by ascending coin type; see `CoinType.list` in the Promise API.
+ *
+ * @stability stable
+ * @category constants
+ * @since 1.3.0
+ */
+export const list: () => ReadonlyArray<Coin> = Root.list
+
+/**
  * The coin type of a symbol, number or EVM chain; see `CoinType.fromInput` in the Promise API.
  *
  * @stability stable

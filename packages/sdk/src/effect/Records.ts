@@ -5,12 +5,17 @@
  * @since 1.3.0
  */
 import * as Effect from "effect/Effect"
+import type * as Result from "effect/Result"
 
 import type * as CoinType from "../CoinType.ts"
 import type * as ContentHash from "../ContentHash.ts"
 import type * as EnsforgeError from "../EnsforgeError.ts"
+import type * as InputError from "../InputError.ts"
 import * as reads from "../internal/records/get.ts"
+import * as typed from "../internal/records/typed.ts"
+import * as validation from "../internal/records/validate.ts"
 import * as Root from "../Records.ts"
+import type * as ResolverError from "../ResolverError.ts"
 import type * as Write from "../Write.ts"
 import { Ensforge } from "./Ensforge.ts"
 
@@ -166,3 +171,158 @@ export const getHeader: {
   ): Effect.Effect<string, EnsforgeError.EnsforgeError, Ensforge>
   (options: Root.getHeader.Parameters): Effect.Effect<string | null, EnsforgeError.EnsforgeError, Ensforge>
 } = (options: Root.getHeader.Parameters) => Effect.flatMap(Ensforge, (ens) => reads.getHeader(ens, options)) as never
+
+/**
+ * The standard text record keys: ENSIP-5's global keys, ENSIP-18's profile keys, and the service keys the ENS apps
+ * offer; see `Records.textKeys` in the Promise API.
+ *
+ * @stability stable
+ * @category constants
+ * @since 1.3.0
+ */
+export const textKeys: typeof Root.textKeys = Root.textKeys
+
+/**
+ * A standard text record key, from `Records.textKeys`.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type TextKey = Root.TextKey
+
+/**
+ * Checks record values as `Records.set` does before it reads the chain; see `Records.validate` in the Promise API.
+ *
+ * **Example** (Checking a form)
+ *
+ * ```ts import.meta.vitest
+ * import { Records } from "@ensforge/sdk/effect"
+ * import { Effect } from "effect"
+ *
+ * const error = await Effect.runPromise(Effect.flip(Records.validate({ addresses: { eth: "0x1234" } })))
+ * error.reason._tag // => "InvalidAddress"
+ * ```
+ *
+ * @stability stable
+ * @category validation
+ * @since 1.3.0
+ */
+export const validate: (changes: Changes) => Effect.Effect<Changes, InputError.InputError> = validation.validate
+
+/**
+ * The records a `Records.Schema` declares.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type SchemaFields = Root.SchemaFields
+
+/**
+ * An app's own records, declared once and read and written with their types.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type Schema<F extends SchemaFields = SchemaFields> = Root.Schema<F>
+
+/**
+ * The records of a `Records.Schema`, decoded.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type Typed<S extends Schema> = Root.Typed<S>
+
+/**
+ * Changes to the records of a `Records.Schema`, typed.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type TypedChanges<S extends Schema> = Root.TypedChanges<S>
+
+/**
+ * Declares an app's own records with Effect `Schema` codecs; see `Records.schema` in the Promise API.
+ *
+ * **Example** (A profile)
+ *
+ * ```ts import.meta.vitest
+ * import { Records } from "@ensforge/sdk/effect"
+ * import { Schema } from "effect"
+ *
+ * const Profile = Records.schema({ texts: { "com.example.level": Schema.FiniteFromString } })
+ *
+ * Profile.selection // => { texts: ["com.example.level"] }
+ * ```
+ *
+ * @stability stable
+ * @category constructors
+ * @since 1.3.0
+ */
+export const schema: <const F extends SchemaFields>(fields: F) => Schema<F> = Root.schema
+
+/**
+ * Decodes records read for a `Records.Schema` into its types; see `Records.decodeTyped` in the Promise API.
+ *
+ * @stability stable
+ * @category decoding
+ * @since 1.3.0
+ */
+export const decodeTyped: <S extends Schema>(
+  schema: S,
+  records: Root.decodeTyped.Input
+) => Result.Result<Typed<S>, ResolverError.ResolverError> = Root.decodeTyped
+
+/**
+ * Encodes typed changes to the records of a `Records.Schema`; see `Records.encodeTyped` in the Promise API.
+ *
+ * @stability stable
+ * @category encoding
+ * @since 1.3.0
+ */
+export const encodeTyped: <S extends Schema>(
+  schema: S,
+  changes: TypedChanges<S>
+) => Result.Result<Changes, InputError.InputError> = Root.encodeTyped
+
+/**
+ * Reads the records a `Records.Schema` declares and decodes them; see `Records.getTyped` in the Promise API.
+ *
+ * **Example** (Reading an app's settings)
+ *
+ * ```ts
+ * import { Records } from "@ensforge/sdk/effect"
+ * import { Effect, Schema } from "effect"
+ *
+ * const Profile = Records.schema({ texts: { "com.example.level": Schema.FiniteFromString } })
+ *
+ * const level = Effect.map(
+ *   Records.getTyped({ name: "nick.eth", schema: Profile }),
+ *   (profile) => profile.texts["com.example.level"]
+ * )
+ * ```
+ *
+ * @stability stable
+ * @category reading
+ * @since 1.3.0
+ */
+export const getTyped = <S extends Schema>(
+  options: Root.getTyped.Parameters<S>
+): Effect.Effect<Typed<S>, EnsforgeError.EnsforgeError, Ensforge> =>
+  Effect.flatMap(Ensforge, (ens) => typed.get(ens, options))
+
+/**
+ * Writes records a `Records.Schema` declares, encoded from their types; see `Records.setTyped` in the Promise API.
+ *
+ * @stability stable
+ * @category writing
+ * @since 1.3.0
+ */
+export const setTyped: <S extends Schema>(
+  options: Root.setTyped.Options<S>
+) => Write.Write<void, Root.set.ErrorType> = Root.setTyped

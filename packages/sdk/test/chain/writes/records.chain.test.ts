@@ -3,6 +3,7 @@ import { Abis } from "@ensforge/contracts"
 import { Records, Resolver, Write } from "@ensforge/sdk/effect"
 import { DevnetTest } from "devnet/vitest/effect"
 import * as Effect from "effect/Effect"
+import * as Schema from "effect/Schema"
 import { encodeAbiParameters, encodeFunctionData, namehash, parseAbi, toFunctionSelector, zeroAddress } from "viem"
 
 import { accounts } from "../../devnet/accounts.ts"
@@ -309,4 +310,49 @@ DevnetTest.layer(Mainnet, { isolate: true })("Records.set on the Mainnet devnet"
 
       assert.strictEqual(error.reason._tag, "FuseBurned")
     }))
+
+  it.effect.each(
+    [
+      ["an ENSv1 PublicResolver", "records.v1", accounts.alice],
+      ["a PermissionedResolver", "records.v2", accounts.bob]
+    ] as const
+  )(
+    "writes an app's typed records to %s and reads them back decoded",
+    ([, id, holder]) =>
+      Effect.gen(function*() {
+        const { l1, layer } = yield* signerOn(holder)
+        const { name } = yield* l1.fixtures.byId(id)
+        const Profile = Records.schema({
+          texts: { "com.example.settings": Schema.fromJsonString(Schema.Struct({ theme: Schema.String })) },
+          addresses: { [base]: true }
+        })
+        const read = Records.getTyped({ name, schema: Profile })
+
+        const { written, invalid, deleted } = yield* Effect.gen(function*() {
+          yield* Write.send(Records.setTyped({
+            name,
+            schema: Profile,
+            records: {
+              texts: { "com.example.settings": { theme: "dark" } },
+              addresses: { [base]: accounts.user.address }
+            }
+          }))
+          const written = yield* read
+          yield* Write.send(Records.set({ name, texts: { "com.example.settings": "not json" } }))
+          const invalid = yield* Effect.flip(read)
+          yield* Write.send(
+            Records.setTyped({ name, schema: Profile, records: { texts: { "com.example.settings": null } } })
+          )
+          const deleted = yield* read
+
+          return { written, invalid, deleted }
+        }).pipe(Effect.provide(layer))
+
+        assert.deepStrictEqual(written.texts, { "com.example.settings": { theme: "dark" } })
+        assert.deepStrictEqual(written.addresses, { [base]: accounts.user.address })
+        assert.deepStrictEqual([invalid._tag, invalid.reason._tag], ["ResolverError", "RecordInvalid"])
+        assert.isNull(deleted.texts["com.example.settings"])
+      }),
+    { meta: { cases: ["K46"] } }
+  )
 })

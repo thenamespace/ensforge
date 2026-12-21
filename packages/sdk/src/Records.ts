@@ -5,6 +5,8 @@
  * @since 1.3.0
  */
 import * as Effect from "effect/Effect"
+import * as Result from "effect/Result"
+import type * as EffectSchema from "effect/Schema"
 import type { Abi, Address, Hex } from "viem"
 
 import type * as AuthorizationError from "./AuthorizationError.ts"
@@ -14,11 +16,82 @@ import type * as Ensforge from "./Ensforge.ts"
 import type * as EnsforgeError from "./EnsforgeError.ts"
 import type * as InputError from "./InputError.ts"
 import * as reads from "./internal/records/get.ts"
+import * as typed from "./internal/records/typed.ts"
+import * as validation from "./internal/records/validate.ts"
 import { run } from "./internal/run.ts"
 import * as writes from "./internal/write/write.ts"
 import type * as NameError from "./NameError.ts"
 import type * as ResolverError from "./ResolverError.ts"
 import type * as Write from "./Write.ts"
+
+/**
+ * The standard text record keys: ENSIP-5's global keys, ENSIP-18's profile keys, and the service keys the ENS apps
+ * offer.
+ *
+ * **Details**
+ *
+ * - Global keys (ENSIP-5): `avatar`, `description`, `display`, `email`, `keywords`, `mail`, `notice`, `location`,
+ *   `phone`, `url`.
+ * - Profile keys (ENSIP-18): `alias`, `header`, `theme`, `timezone`, `language`, `primary-contact`, and `name`, which
+ *   `alias` replaces and readers still fall back to.
+ * - Service keys: a username on the service whose reverse domain names the key, such as `com.github`, without `@` or
+ *   URL prefixes (ENSIP-18). `eth.ens.delegate` is the name's ENS DAO delegate.
+ * - Any other key is valid too: apps name their own with a reverse domain they own (`com.example.theme`).
+ *
+ * **Example** (Standard keys)
+ *
+ * ```ts import.meta.vitest
+ * import { Records } from "@ensforge/sdk"
+ *
+ * Records.textKeys.includes("com.github") // => true
+ * Records.textKeys.includes("header") // => true
+ * ```
+ *
+ * @stability stable
+ * @category constants
+ * @since 1.3.0
+ */
+export const textKeys = [
+  "avatar",
+  "description",
+  "display",
+  "email",
+  "keywords",
+  "mail",
+  "notice",
+  "location",
+  "phone",
+  "url",
+  "alias",
+  "header",
+  "theme",
+  "timezone",
+  "language",
+  "primary-contact",
+  "name",
+  "com.twitter",
+  "com.github",
+  "com.discord",
+  "com.reddit",
+  "com.linkedin",
+  "com.instagram",
+  "com.tiktok",
+  "com.twitch",
+  "com.mastodon",
+  "org.telegram",
+  "xyz.farcaster",
+  "io.keybase",
+  "eth.ens.delegate"
+] as const
+
+/**
+ * A standard text record key, from `Records.textKeys`. Record options take any other string too.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type TextKey = typeof textKeys[number]
 
 /**
  * Which records `Records.get` reads. Each key adds the matching field to the result.
@@ -28,8 +101,8 @@ import type * as Write from "./Write.ts"
  * @since 1.3.0
  */
 export interface Selection {
-  /** Text record keys, such as `["url", "avatar", "com.twitter"]`. */
-  readonly texts?: ReadonlyArray<string> | undefined
+  /** Text record keys, such as `["url", "avatar", "com.twitter"]`. `Records.textKeys` lists the standard ones. */
+  readonly texts?: ReadonlyArray<TextKey | (string & {})> | undefined
   /**
    * Coins by symbol (`"eth"`, `"btc"`, `"base"`) or coin type (`2147492101n`). EVM chains without an address of their
    * own fall back to the default EVM address (ENSIP-19). A non-EVM coin type address-encoder has no codec for reads as
@@ -451,8 +524,8 @@ export function getHeader(
  * @since 1.3.0
  */
 export interface Changes {
-  /** Text records by key. */
-  readonly texts?: Readonly<Record<string, string | null>> | undefined
+  /** Text records by key. `Records.textKeys` lists the standard ones. */
+  readonly texts?: Readonly<Record<string, string | null>> & { readonly [K in TextKey]?: string | null } | undefined
   /** Address records by coin symbol (`"eth"`, `"btc"`) or decimal coin type (`"2147492101"`). */
   readonly addresses?: Readonly<Record<string, string | null>> | undefined
   /** The content hash as a URI, such as `ipfs://<cid>` (ENSIP-7). */
@@ -585,4 +658,367 @@ export declare namespace set {
     | NameError.NameError
     | ResolverError.ResolverError
     | AuthorizationError.AuthorizationError
+}
+
+/**
+ * Checks record values as `Records.set` does before it reads the chain, so a form refuses what the write would.
+ *
+ * **Details**
+ *
+ * - It runs the checks of `Records.set` on the values: coins, addresses in each coin's format, the content hash, the
+ *   ABI record and its content type, the public key, interface IDs and implementers, and data bytes.
+ * - It resolves to the changes as given, and rejects with the `InputError` the write would fail with:
+ *   `InvalidCoinType`, `InvalidAddress`, `InvalidContentHash` or `InvalidRecordValue`.
+ * - It checks values only: `Records.set` also refuses a write with nothing in it, and what the name and its resolver
+ *   allow once it reads the chain.
+ * - A non-EVM coin's codec and the content hash codecs load on first use, so it returns a `Promise`.
+ *
+ * **Example** (Checking a form)
+ *
+ * ```ts import.meta.vitest
+ * import { Records } from "@ensforge/sdk"
+ *
+ * const changes = await Records.validate({ texts: { url: "https://nick.eth.limo" }, addresses: { btc: null } })
+ * changes.texts?.url // => "https://nick.eth.limo"
+ *
+ * const error = await Records.validate({ addresses: { eth: "0x1234" } }).catch((error) => error)
+ * error.reason._tag // => "InvalidAddress"
+ * ```
+ *
+ * @stability stable
+ * @category validation
+ * @since 1.3.0
+ */
+export const validate = (changes: Changes): Promise<Changes> => run(validation.validate(changes))
+
+/**
+ * The records a `Records.Schema` declares, each with how its value is typed.
+ *
+ * **Details**
+ *
+ * - `texts`: text record keys, each with an Effect `Schema` codec from the app's type to the stored string.
+ * - `addresses`: coins by symbol (`"eth"`, `"btc"`) or decimal coin type (`"2147492101"`), read and written as
+ *   addresses.
+ * - `contentHash`: the content hash (ENSIP-7).
+ * - `data`: data record keys (ENSIP-24), each with a codec from the app's type to the stored bytes.
+ *
+ * Codecs run synchronously and need no services.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export interface SchemaFields {
+  readonly texts?: { readonly [key: string]: EffectSchema.Codec<unknown, string> } | undefined
+  readonly addresses?: { readonly [coin: string]: true } | undefined
+  readonly contentHash?: true | undefined
+  readonly data?: { readonly [key: string]: EffectSchema.Codec<unknown, Hex> } | undefined
+}
+
+/**
+ * An app's own records, declared once and read and written with their types: `Records.getTyped` decodes them and
+ * `Records.setTyped` encodes them.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export interface Schema<F extends SchemaFields = SchemaFields> {
+  /** The records the schema declares. */
+  readonly fields: F
+  /** The `Records.get` selection that reads them, for `Records.get` and prefetching. */
+  readonly selection: Selection
+}
+
+/**
+ * The records of a `Records.Schema`, decoded: each declared record with its type, or `null` when it is not set.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type Typed<S extends Schema> = S extends Schema<infer F> ?
+    & {
+      /** The resolver that answered, or `null` when the name has none. */
+      readonly resolver: Address | null
+    }
+    & (F extends { readonly texts: infer T extends Readonly<Record<string, EffectSchema.Codec<unknown, string>>> }
+      ? { readonly texts: { readonly [K in keyof T]: T[K]["Type"] | null } }
+      : {})
+    & (F extends { readonly addresses: infer A extends Readonly<Record<string, true>> }
+      ? { readonly addresses: { readonly [K in keyof A]: K extends "eth" | "60" ? Address | null : string | null } }
+      : {})
+    & (F extends { readonly contentHash: true } ? { readonly contentHash: ContentHash.Decoded | null } : {})
+    & (F extends { readonly data: infer D extends Readonly<Record<string, EffectSchema.Codec<unknown, Hex>>> }
+      ? { readonly data: { readonly [K in keyof D]: D[K]["Type"] | null } }
+      : {})
+  : never
+
+/**
+ * Changes to the records of a `Records.Schema`, typed: `null` deletes a record, and a record left out stays as it is.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type TypedChanges<S extends Schema> = S extends Schema<infer F> ?
+    & (F extends { readonly texts: infer T extends Readonly<Record<string, EffectSchema.Codec<unknown, string>>> }
+      ? { readonly texts?: { readonly [K in keyof T]?: T[K]["Type"] | null | undefined } | undefined }
+      : {})
+    & (F extends { readonly addresses: infer A extends Readonly<Record<string, true>> }
+      ? { readonly addresses?: { readonly [K in keyof A]?: string | null | undefined } | undefined }
+      : {})
+    & (F extends { readonly contentHash: true } ? { readonly contentHash?: string | null | undefined } : {})
+    & (F extends { readonly data: infer D extends Readonly<Record<string, EffectSchema.Codec<unknown, Hex>>> }
+      ? { readonly data?: { readonly [K in keyof D]?: D[K]["Type"] | null | undefined } | undefined }
+      : {})
+  : never
+
+/**
+ * Declares an app's own records with Effect `Schema` codecs, to read and write them with their types.
+ *
+ * **Details**
+ *
+ * - Each text record takes a codec whose encoded side is the stored string: `Schema.String`, a branded or checked
+ *   string, or `Schema.fromJsonString(…)` for JSON. Each data record takes one whose encoded side is hex bytes.
+ * - Read the records with `Records.getTyped`, write them with `Records.setTyped`. `Records.decodeTyped` and
+ *   `Records.encodeTyped` do the same on records you already hold.
+ * - `selection` is the `Records.get` selection the schema reads, for prefetching or a combined read.
+ *
+ * **Example** (An app's settings)
+ *
+ * ```ts import.meta.vitest
+ * import { Records } from "@ensforge/sdk"
+ * import { Schema } from "effect"
+ *
+ * const Settings = Schema.Struct({ theme: Schema.Literals(["light", "dark"]) })
+ * const Profile = Records.schema({
+ *   texts: { url: Schema.String, "com.example.settings": Schema.fromJsonString(Settings) },
+ *   addresses: { eth: true }
+ * })
+ *
+ * Profile.selection // => { texts: ["url", "com.example.settings"], addresses: ["eth"] }
+ * ```
+ *
+ * @stability stable
+ * @category constructors
+ * @since 1.3.0
+ */
+export const schema = <const F extends SchemaFields>(fields: F): Schema<F> => typed.make(fields)
+
+/**
+ * Types of `Records.decodeTyped`.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+export declare namespace decodeTyped {
+  /**
+   * Records as `Records.get` reads them: what `Records.decodeTyped` decodes.
+   *
+   * @stability stable
+   * @category models
+   * @since 1.3.0
+   */
+  export interface Input {
+    readonly resolver: Address | null
+    readonly texts?: Readonly<Record<string, string | null>> | undefined
+    readonly addresses?: Readonly<Record<string, string | null>> | undefined
+    readonly contentHash?: ContentHash.Decoded | null | undefined
+    readonly data?: Readonly<Record<string, Hex | null>> | undefined
+  }
+}
+
+/**
+ * Decodes records read for a `Records.Schema` into its types.
+ *
+ * **Details**
+ *
+ * - `records` holds at least the schema's `selection`, as `Records.get` read it. A record that is not set stays
+ *   `null`.
+ * - Fails with `ResolverError` (`RecordInvalid`) for a record its codec does not decode, with the `SchemaError` as
+ *   its cause.
+ *
+ * **Example** (Decoding a read)
+ *
+ * ```ts import.meta.vitest
+ * import { Records } from "@ensforge/sdk"
+ * import { Result, Schema } from "effect"
+ *
+ * const Profile = Records.schema({ texts: { "com.example.level": Schema.FiniteFromString } })
+ *
+ * const decoded = Records.decodeTyped(Profile, { resolver: null, texts: { "com.example.level": "3" } })
+ * Result.getOrThrow(decoded).texts["com.example.level"] // => 3
+ *
+ * const invalid = Records.decodeTyped(Profile, { resolver: null, texts: { "com.example.level": "high" } })
+ * Result.isFailure(invalid) // => true
+ * ```
+ *
+ * @stability stable
+ * @category decoding
+ * @since 1.3.0
+ */
+export const decodeTyped = <S extends Schema>(
+  schema: S,
+  records: decodeTyped.Input
+): Result.Result<Typed<S>, ResolverError.ResolverError> =>
+  typed.decode(schema, records, { operation: "Records.decodeTyped" })
+
+/**
+ * Encodes typed changes to the records of a `Records.Schema` into `Records.Changes`, for `Records.set` or
+ * `Records.validate`.
+ *
+ * **Details**
+ *
+ * Fails with `InputError` (`InvalidRecordValue`) for a value its codec does not encode, with the `SchemaError` as its
+ * cause, and for a record the schema does not declare.
+ *
+ * **Example** (Encoding settings)
+ *
+ * ```ts import.meta.vitest
+ * import { Records } from "@ensforge/sdk"
+ * import { Result, Schema } from "effect"
+ *
+ * const Settings = Schema.Struct({ theme: Schema.String })
+ * const Profile = Records.schema({ texts: { "com.example.settings": Schema.fromJsonString(Settings) } })
+ *
+ * const changes = Records.encodeTyped(Profile, { texts: { "com.example.settings": { theme: "dark" } } })
+ * Result.getOrThrow(changes) // => { texts: { "com.example.settings": "{\"theme\":\"dark\"}" } }
+ * ```
+ *
+ * @stability stable
+ * @category encoding
+ * @since 1.3.0
+ */
+export const encodeTyped = <S extends Schema>(
+  schema: S,
+  changes: TypedChanges<S>
+): Result.Result<Changes, InputError.InputError> => typed.encode(schema, changes, { operation: "Records.encodeTyped" })
+
+/**
+ * Types of `Records.getTyped`.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+export declare namespace getTyped {
+  /**
+   * What `Records.getTyped` reads: a name and the schema of its records.
+   *
+   * @stability stable
+   * @category models
+   * @since 1.3.0
+   */
+  export type Parameters<S extends Schema = Schema> = ReadParameters & { readonly schema: S }
+}
+
+/**
+ * Reads the records a `Records.Schema` declares and decodes them into its types.
+ *
+ * **Details**
+ *
+ * - It reads the schema's `selection` in one request, as `Records.get` does, then decodes it as
+ *   `Records.decodeTyped` does. A record that is not set is `null`.
+ * - Fails with `ResolverError` (`RecordInvalid`) for a record its codec does not decode, and with what
+ *   `Records.get` fails with.
+ *
+ * **Example** (Reading an app's settings)
+ *
+ * ```ts
+ * import { Ensforge, Records } from "@ensforge/sdk"
+ * import { Schema } from "effect"
+ * import { mainnet } from "viem/chains"
+ *
+ * const Profile = Records.schema({
+ *   texts: { "com.example.settings": Schema.fromJsonString(Schema.Struct({ theme: Schema.String })) },
+ *   addresses: { eth: true }
+ * })
+ *
+ * const ens = Ensforge.make({ chain: mainnet })
+ * const profile = await Records.getTyped(ens, { name: "nick.eth", schema: Profile })
+ * profile.texts["com.example.settings"]?.theme // string | undefined
+ * ```
+ *
+ * @stability stable
+ * @category reading
+ * @since 1.3.0
+ */
+export const getTyped = <S extends Schema>(
+  ens: Ensforge.Ensforge,
+  options: getTyped.Parameters<S> & SignalOption
+): Promise<Typed<S>> => run(typed.get(ens, options), options)
+
+/**
+ * Types of `Records.setTyped`.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+export declare namespace setTyped {
+  /**
+   * Options for `Records.setTyped`: those of `Records.set`, with the records typed by a schema.
+   *
+   * @stability stable
+   * @category models
+   * @since 1.3.0
+   */
+  export interface Options<S extends Schema = Schema> {
+    readonly name: string
+    readonly schema: S
+    /** The records to write, typed by the schema. `null` deletes a record. */
+    readonly records: TypedChanges<S>
+    /** As in `Records.set`. */
+    readonly clear?: boolean | undefined
+    /** As in `Records.set`. */
+    readonly resolver?: Address | "default" | undefined
+  }
+}
+
+/**
+ * Writes records a `Records.Schema` declares, encoded from their types: a `Records.set` write.
+ *
+ * **Details**
+ *
+ * - It encodes `records` as `Records.encodeTyped` does, then writes them as `Records.set` does, with its checks and
+ *   plan.
+ * - A value its codec does not encode fails the write with `InputError` (`InvalidRecordValue`) when it is prepared,
+ *   simulated or sent; making the write never fails.
+ *
+ * **Example** (Saving an app's settings)
+ *
+ * ```ts import.meta.vitest
+ * import { Records } from "@ensforge/sdk"
+ * import { Schema } from "effect"
+ *
+ * const Profile = Records.schema({
+ *   texts: { "com.example.settings": Schema.fromJsonString(Schema.Struct({ theme: Schema.String })) }
+ * })
+ *
+ * const write = Records.setTyped({
+ *   name: "nick.eth",
+ *   schema: Profile,
+ *   records: { texts: { "com.example.settings": { theme: "dark" } } }
+ * })
+ *
+ * write.operation // => "Records.set"
+ * ```
+ *
+ * @stability stable
+ * @category writing
+ * @since 1.3.0
+ */
+export const setTyped = <S extends Schema>(options: setTyped.Options<S>): Write.Write<void, set.ErrorType> => {
+  const { records, schema: recordSchema, ...rest } = options
+
+  return Result.match(typed.encode(recordSchema, records, { operation: "Records.set", ensName: options.name }), {
+    onSuccess: (changes) => set({ ...rest, ...changes }),
+    onFailure: (error) =>
+      writes.make<void, set.ErrorType>({
+        options: rest,
+        operation: "Records.set",
+        plan: () => Effect.fail(error),
+        value: () => undefined,
+        contractKind: "resolver"
+      })
+  })
 }
