@@ -1,0 +1,70 @@
+---
+title: Subnames
+description: "Create, change and remove the subnames of a name you hold, on ENSv1, the NameWrapper or ENSv2."
+---
+
+This page shows how to create, change and remove subnames of a name the signer holds. The same functions work
+whatever the parent is: ensforge picks the ENSv1 registry, the NameWrapper, the parent's ENSv2 registry, or the
+parent's L2.
+
+## Create a subname
+
+[`Subname.create`](/docs/reference/sdk/Subname#create) creates a subname, with its records, in one write.
+
+<Example file="05_managing/03_subnames/20_create-subname.ts" />
+
+On ENSv2 the subname is registered in the parent's subregistry. A parent without one gets a new UserRegistry,
+deployed and attached in the same plan. By default an ENSv2 subname:
+
+- belongs to the signer,
+- never expires,
+- gets the registration roles,
+- gets its own PermissionedResolver, granting the owner every role.
+
+`owner`, `expiry`, `roles` and `resolver` change these. When the parent has no subregistry yet, `emancipate: true`
+deploys it so the parent's holder keeps no power to take its subnames back. On a deployment without ENSv2, a subname gets ENSv1's public resolver.
+
+A subname that exists fails with [`NameError`](/docs/reference/sdk/NameError) (`NameNotAvailable`). `upsert: true`
+updates it instead, changing only what it is given.
+
+## Issue subnames to users
+
+`owner` creates a subname for another account. `resolver: "parent"` uses the parent's resolver instead of a new one.
+Send several writes together and they are merged into one plan. See [Merge writes](/docs/sdk/merge-writes).
+
+<Example file="05_managing/03_subnames/30_issue-subnames.ts" />
+
+With records on an existing resolver, the signer creates the subname, writes its records, then hands it to `owner`.
+Fuses burn last, since `cannotTransfer` would block the hand-over.
+
+## Change a subname
+
+[`Subname.update`](/docs/reference/sdk/Subname#update) changes a subname's resolver, its expiry, or on ENSv1 its
+owner. Whatever is left out keeps its value.
+
+<Example file="05_managing/03_subnames/50_update-subname.ts" />
+
+- On ENSv1, ensforge tries the parent's route first, then the holder's. Without one, it fails before signing with the
+  first requirement the signer misses.
+- An ENSv2 subname changes owner only through [`Name.transfer`](/docs/sdk/transfer-a-name). `owner` fails with
+  `NameError` (`UnsupportedProtocol`).
+- `expiry` is a later expiry. On ENSv2 it needs the `renew` role at the registry's root, and a subname that never
+  expires cannot get one.
+
+## Remove a subname
+
+[`Subname.remove`](/docs/reference/sdk/Subname#remove) clears an ENSv1 subname's owner and resolver, or unregisters an
+ENSv2 subname.
+
+<Example file="05_managing/03_subnames/40_remove-subname.ts" />
+
+- ENSv1 subnames of the removed subname keep resolving. With an indexer, a subname that has subnames fails with
+  `NameError` (`NameHasSubnames`) unless `allowOrphanedSubnames`. Without one, the plan warns `SUBNAMES_UNCHECKED`.
+- On ENSv2, unregistering drops the subname's subregistry, so its subnames stop resolving.
+- Under a wrapped parent, removing a subname the NameWrapper does not hold needs a wallet with atomic EIP-5792
+  batches, or a route: otherwise [`WalletError`](/docs/reference/sdk/WalletError) (`WalletBatchUnsupported`).
+
+## Subnames on L2s
+
+A Basenames or Linea subname changes on its L2. Celonames, Durin and Namespace subnames fail with `NameError`
+(`NameExternal`): their namespace's app manages them. Move one with [`Name.transfer`](/docs/sdk/transfer-a-name).

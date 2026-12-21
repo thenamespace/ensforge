@@ -1,0 +1,50 @@
+---
+title: Availability and price
+description: "Check whether a .eth name can be registered, price its registration, and read the registrar's parameters."
+---
+
+This page shows how to check a `.eth` name before you offer it to a user: whether it can be registered, what it
+costs, and the limits the registrar sets. These reads send no transaction and need no wallet.
+
+## Check a name and its price
+
+[`Registration.isAvailable`](/docs/reference/sdk/Registration#isavailable) and
+[`Registration.getPrice`](/docs/reference/sdk/Registration#getprice) take the client and the name. Run them together:
+concurrent reads on one chain share a multicall.
+
+<Example file="04_registration/01_prices/01_availability-and-price.ts" />
+
+A name is not available when it is registered, in its grace period, or still reserved for its ENSv1 owner. A label
+the registrar's price oracle does not sell is not available either, such as one of one or two characters.
+
+The price has three parts, each in the payment token's smallest unit:
+
+| Field     | What it is                                                                 |
+| --------- | -------------------------------------------------------------------------- |
+| `base`    | The rent for `duration` seconds.                                           |
+| `premium` | The premium of a recently released name. It decays over time.             |
+| `total`   | `base` plus `premium`: what `Registration.register` charges in the next block. |
+| `token`   | The payment token's `address`, `symbol` and `decimals`.                    |
+
+A name that is not released is priced at its rent alone, with no premium. Pass `at`, a future block timestamp, to
+price the premium as it will be then.
+
+## Durations
+
+Durations are in seconds. [`Registration.years`](/docs/reference/sdk/Registration#years) and
+[`Registration.days`](/docs/reference/sdk/Registration#days) build them: `Registration.years(1)` is 365 days. The
+registrar charges by the second, so a year that spans February 29 ends a day before the anniversary.
+
+A duration below the registrar's minimum fails with
+[`RegistrationError`](/docs/reference/sdk/RegistrationError) (`DurationTooShort`).
+
+## Read the registrar's parameters
+
+[`Registration.getParameters`](/docs/reference/sdk/Registration#getparameters) reads the registrar's contracts, the
+minimum and maximum commitment ages, the minimum duration, the grace period, and the payment tokens its oracle
+accepts now. The example on [Payment tokens](/docs/sdk/payment-tokens) uses them.
+
+## Price a renewal
+
+[`Registration.getRenewalPrice`](/docs/reference/sdk/Registration#getrenewalprice) prices renewing registered names.
+See [Renew names](/docs/sdk/renew-names).

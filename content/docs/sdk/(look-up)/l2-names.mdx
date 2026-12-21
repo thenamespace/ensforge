@@ -1,0 +1,42 @@
+---
+title: L2 names
+description: "Read names that live on an L2, such as Basenames, Linea Names, Celonames, Durin and Namespace names, and give the client the transports they need."
+---
+
+Some names live on an L2: their owner, expiry and records are on Base, Linea, Celo or another chain. ensforge reads
+them like any other name. This page shows how to find where a name lives and how to set up the client for L2 names.
+
+## Find where a name lives
+
+<Example file="02_reading/05_l2/01_location.ts" />
+
+`Name.getLocation` returns the L2 namespace or the off-chain provider that holds a name, or `null` for a name in
+ENS's registries. Durin and Namespace names cost a read on Ethereum and one on their L2. The location says where the
+name would live, not that it is registered there.
+
+`Name.get` returns the same `location`, with the name's state on the L2: `kind: "l2"`, `status: "external"`, and the
+owner and expiry from the L2's registry. See [Where a name lives](/docs/sdk/where-a-name-lives) for the namespaces.
+
+## Give the client the L2s
+
+<Example file="02_reading/05_l2/10_l2-client.ts" />
+
+A name is read on its L2 when the client reaches that chain: through `transports[chainId]`, or the chain's public
+RPC while `publicRpc` is `true` (the default). Without either:
+
+- Records are read through Ethereum's Universal Resolver, which asks the parent name's resolver.
+- `Name.get` reports only the name's location.
+- Primary names on an L2 are read through Ethereum.
+- Writes to the name fail with `ConfigError` (`ChainNotConfigured`).
+
+Public RPCs are rate limited. Pass a transport for each L2 your application reads.
+
+## Block numbers
+
+A read at a `blockTag` reads an L2 name on its L2 at its latest block. A read at a `blockNumber` stays on Ethereum:
+its block numbers mean nothing on the L2.
+
+## Reference
+
+[Name.getLocation](/docs/reference/sdk/Name#getlocation) and
+[Deployments](/docs/reference/contracts/Deployments) in `@ensforge/contracts`.

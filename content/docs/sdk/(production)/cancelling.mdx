@@ -1,0 +1,39 @@
+---
+title: Cancelling
+description: "Cancel a read or a write with an AbortSignal, and stop watches and pagination."
+---
+
+This page shows how to stop a call you no longer need. Pass an `AbortSignal` as `signal`, and the call stops its
+requests and rejects. Use it to drop a lookup the user replaced, or to give a call a deadline.
+
+## Abort a call
+
+Promise functions that make requests take `signal` with their options: record and primary-name reads, `Name.get`,
+indexer reads, `Write.send`, `Write.prepare` and the others. The reference lists it on each function.
+
+- An aborted call rejects with `signal.reason`, not an ensforge error. For `controller.abort()` that is an
+  `AbortError` `DOMException`. For `AbortSignal.timeout(ms)` it is a `TimeoutError` `DOMException`.
+- A signal that is already aborted rejects at once, without a request.
+- Aborting stops the call's requests.
+
+<Example file="13_production/40_cancelling.ts" />
+
+To tell a cancellation from a failure, check `signal.aborted` in the `catch` block, as the example does.
+
+## Abort a write
+
+`Write.send` takes `signal` too. Aborting stops the send where it is, but a transaction the wallet already submitted
+stays submitted. The send's progress is saved after every submission. `Write.listProgress(ens, { status: "pending" })`
+finds it, and `Write.resume` continues it: it confirms the steps that were submitted and sends the rest. Plan the
+write with `Write.prepare` first if you want its id (`plan.id`) before sending.
+
+## Stop a watch or a list
+
+- `Name.watch` and `Event.watch` return a function. Call it to stop watching. After it, no callback runs.
+- `Indexer.paginate` loads one page at a time, each after the previous one is consumed. `break` out of the
+  `for await` loop to stop its requests.
+
+## In the Effect API
+
+Effect functions take no `signal`. Interrupt the fiber instead, such as with `Effect.timeout` or by interrupting a
+forked fiber. See [the Effect API](/docs/sdk/effect-api).

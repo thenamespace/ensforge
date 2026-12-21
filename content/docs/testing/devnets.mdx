@@ -1,0 +1,62 @@
+---
+title: Devnets
+description: "The ENS devnet declarations of @ensforge/testing: Mainnet, Sepolia, V1Live, L2 and Indexed, and when to use each."
+---
+
+`EnsDevnet` declares the devnets your tests run on. Each one deploys ENS from its real contract artifacts, runs the
+setup the network ran, and seeds the fixtures that fit it. Pick the declaration that matches the network your app
+targets.
+
+| Declaration | ENS as                                         | Chains                                       | Use it to test                                      |
+| ----------- | ---------------------------------------------- | -------------------------------------------- | --------------------------------------------------- |
+| `Mainnet`   | On Ethereum mainnet                            | `l1` (31337)                                 | Most apps                                           |
+| `Sepolia`   | On Sepolia, with Sepolia's ENSv2 builds        | `l1` (31337)                                 | Behaviour that differs on Sepolia                   |
+| `V1Live`    | ENSv1 before the ENSv2 launch                  | `l1` (31337)                                 | ENSv1 registrations and renewals                    |
+| `L2`        | `Mainnet`, plus the L2s mainnet resolves       | `l1`, `base`, `optimism`, `linea`, `celo`    | Names that live on an L2                            |
+| `Indexed`   | `Mainnet`, answering as chain ID 1             | `l1` (1)                                     | Apps that read through an indexer such as bigname   |
+
+## Mainnet
+
+ENSv1 runs with its older contract generations, the NameWrapper and the DNS contracts. ENSv2 runs at contracts-v2
+v2.0.2 after the premigration and the launch, with the HCA contracts and the L2 families' Ethereum resolvers. Every
+fixture is seeded.
+
+- The CCIP-Read gateways ENS resolution reaches are served locally (`l1.gateways`).
+- Rent is paid in mock USDC and DAI (`l1.tokens`).
+- HCAs run on EntryPoint v0.7 with devnet's bundler.
+- The Safe v1.4.1 singleton and proxy factory sit at their canonical addresses.
+
+## Sepolia
+
+ENSv1 has the DNS contracts of ens-contracts v1.7.0. ENSv2 runs after Sepolia's premigration and launch, which kept
+the NameWrapper's owner and left `eth` unlocked. Only the fixtures whose state Sepolia's capabilities change are
+seeded.
+
+## V1Live
+
+ENSv1 as it was before ENSv2: the `.eth` controllers register and renew, and the NameWrapper has an owner. There is no
+ENSv2. The fixtures that need no ENSv2 are seeded.
+
+## L2
+
+`Mainnet` with the L2 chains whose namespaces mainnet resolves. Each L2 chain has its families' contracts (Basenames,
+Linea Names, Celonames, Durin and Namespace), Multicall3 and its own fixtures (`base.l2Fixtures`). Pass the L2 chains to
+`DevnetClient.make` with the `l2` option, so the client lists their namespaces and reads them. See
+[DevnetClient](/docs/testing/devnet-client#l2-names).
+
+## Indexed
+
+`Mainnet` answering as Ethereum mainnet, chain ID 1, with every block of its setup kept. Indexers such as bigname index
+only the chains they know and check each RPC's chain ID, so the chain answers as chain ID 1. Its cache keeps every
+block, transaction and receipt, so an indexer sees the events the setup emitted.
+
+Indexers cannot follow a revert. Run its tests with `isolation: "none"`, and give each test fixtures no other test
+changes.
+
+## Choosing more than one
+
+A Vitest project runs one declaration. To test against several, add a project per declaration, each with its own
+`devnet` plugin and test files. ensforge names its files by declaration, such as `*.sepolia.chain.test.ts` for
+`Sepolia`.
+
+Reference: [EnsDevnet](/docs/reference/testing/EnsDevnet), [DevnetContracts](/docs/reference/testing/DevnetContracts).

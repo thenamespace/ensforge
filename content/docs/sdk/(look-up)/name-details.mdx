@@ -1,0 +1,56 @@
+---
+title: Name details
+description: "Read a name's owner, expiry, status and kind on ENSv1, ENSv2 or an L2, recover labels from their hashes, and describe its resolver."
+---
+
+Read the state of a name: who holds it, when it expires, whether it can be registered, and where it lives. The same
+fields describe ENSv1, ENSv2 and L2 names.
+
+## Read a name's state
+
+<Example file="02_reading/03_names/01_name-state.ts" />
+
+`Name.get` reads every registry that may hold the name in two batched rounds, at one block. Its main fields:
+
+| Field                   | What it is                                                                                     |
+| ----------------------- | ---------------------------------------------------------------------------------------------- |
+| `kind`                  | Where and how the name is held: `v1-unwrapped`, `v1-wrapped`, `v2-native`, `v2-migrated`, `v2-reserved`, `l2`, `offchain`, `wildcard` or `available`. |
+| `status`                | `registered`, `grace`, `expired`, `available`, `reserved`, or `external` for a name its parent's namespace manages. |
+| `protocol`              | `v1`, `v2` or `l2`.                                                                             |
+| `owner`                 | Who controls the name. ENSv1 names also have `manager` and, for `.eth` second-level names, `registrant`. |
+| `expiry`                | When the registration ends, in Unix seconds, grace excluded. `null` when it never expires.     |
+| `gracePeriodEnd`        | Until when the holder can still renew it.                                                       |
+| `resolvesUntil`         | When the name stops resolving: the earliest expiry among the name and the ancestors it depends on. |
+| `resolver`              | The resolver set on the name itself. `inheritedResolver` is the ancestor's that serves it instead. |
+| `available`, `renewable` | Whether the name can be registered or renewed now.                                             |
+| `location`, `chainId`   | Where a name outside ENS's registries lives, and its chain.                                     |
+
+See [Name.State](/docs/reference/sdk/Name#state) for every field. To check whether a name can be registered and at
+what price, see [Availability and price](/docs/sdk/availability-and-price).
+
+## Recover a label
+
+A contract or an event often knows a label only by its labelhash, shown as `[<hash>]`. ENSv2 registries record each
+label they register in the LabelStore, and `Name.getLabel` reads it back.
+
+<Example file="02_reading/03_names/10_labels.ts" />
+
+`Name.getLabel` returns `null` when the LabelStore never saw the hash. It fails with `ConfigError`
+(`UnsupportedOnDeployment`) on a deployment without ENSv2.
+
+## Describe a name's resolver
+
+`Resolver.get` describes the resolver that serves a name: its kind, who may write to it, and the records it
+supports. See [Resolvers and records](/docs/sdk/resolvers-and-records#kinds-of-resolver).
+
+<Example file="02_reading/03_names/30_resolver.ts" />
+
+## Keep the state up to date
+
+`Name.watch` calls `onChange` with the state when it starts, then with each change. See
+[Events](/docs/sdk/events#keep-a-screen-up-to-date).
+
+## Reference
+
+[Name.get](/docs/reference/sdk/Name#get), [Name.getLabel](/docs/reference/sdk/Name#getlabel) and
+[Resolver.get](/docs/reference/sdk/Resolver#get).

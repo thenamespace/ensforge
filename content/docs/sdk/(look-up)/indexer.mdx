@@ -1,0 +1,85 @@
+---
+title: The indexer
+description: "List the names an address owns, a name's subnames and its whole history through an indexer: bigname, Goldsky, a fallback of both, or your own."
+---
+
+Some questions the chain cannot answer with a few reads: the names an address owns, a name's subnames, its whole
+history, a search by label. An indexer answers them. This page shows how to connect one and read from it with the
+`Indexer` module.
+
+<Callout>
+  The examples on this page need an indexer service. The test devnet the other examples run on has none, so these
+  examples are type-checked but not run.
+</Callout>
+
+## Connect an indexer
+
+Pass the indexer when you make the client. Without one, `Indexer` reads fail with `ConfigError`
+(`IndexerNotConfigured`).
+
+<Example file="13_production/20_indexers.ts" />
+
+| Indexer                  | What it serves                                                                                          |
+| ------------------------ | ------------------------------------------------------------------------------------------------------- |
+| `IndexerBigname.make()`  | The bigname indexer the ENS app reads (`https://api.bigname.sh`, `https://sepolia.api.bigname.sh`). ENSv1 and ENSv2 names, records, subnames, history, permissions, registries and resolvers. It reads at a snapshot (`at`) and at `safe` or `finalized` finality. |
+| `IndexerGoldsky.make()`  | The Goldsky-hosted indexer (`https://ens-api.goldsky.com`, mainnet). bigname's API with fewer fields, and Basenames. Latest state only. |
+| `IndexerFallback.make()` | Several indexers in order. The next one is asked when one is unavailable, rate limiting, behind, or does not serve the read. Not found is an answer. |
+| `Indexer.fromPromise()`  | Your own API, from Promise functions. Implement only the methods you serve; the others fail with `IndexerUnsupported`, so a fallback moves on. `Indexer.make` takes Effect functions. |
+
+Other chains need `url`. Pass `headers` for an API key. `IndexerBigname.make({ cache: true })` revalidates repeated
+reads with ETags.
+
+## List names
+
+<Example file="03_indexer/01_lists.ts" />
+
+Lists answer one page: `items`, `cursor`, `hasMore` and `totalCount`. Pass `cursor` back for the next page, or let
+`Indexer.paginate` follow it. Pages load one at a time, and `break` stops the requests.
+
+<Example file="03_indexer/10_pages.ts" />
+
+Other lists: `Indexer.getNamesByExpiry` (names by when they expire), `Indexer.getEvents` (events across names),
+`Indexer.lookup` (up to 1,000 names and addresses in one request), and the ENSv2 registry and resolver lists.
+
+## Read a name and its history
+
+<Example file="03_indexer/20_name-and-history.ts" />
+
+`Indexer.getName`, `Indexer.getRecords`, `Indexer.getPrimaryName`, `Indexer.getRegistry` and `Indexer.getResolver`
+answer `null` when the indexer does not know the resource. With `strict: true` they fail with `IndexerError`
+(`IndexerNotFound`) instead.
+
+Indexers lag the chain, and disagree on some fields. For the current state of one name, read it on-chain with
+[Name.get](/docs/sdk/name-details) and [Records.get](/docs/sdk/texts-and-avatars). For a name's recent events
+without an indexer, see [Events](/docs/sdk/events).
+
+## Read after a write
+
+Wait for the indexer to reach a write's block before reading from it. Reads from the chain need no wait.
+
+<Example file="03_indexer/30_after-a-write.ts" />
+
+`Indexer.waitForBlock` polls the indexer's status every 2 seconds. It fails with `IndexerError` (`IndexerBehind`)
+when its `timeout` (60 seconds by default) passes first.
+
+## Errors
+
+Indexer reads fail with `IndexerError`. Its reason says why:
+
+| Reason                   | When                                                                        |
+| ------------------------ | --------------------------------------------------------------------------- |
+| `IndexerUnavailable`     | The indexer did not answer: a network failure, a timeout or a server error. |
+| `IndexerRateLimited`     | The indexer is rate limiting the client.                                    |
+| `IndexerBehind`          | The indexer has not caught up with the state the query asks for.            |
+| `IndexerUnsupported`     | The indexer does not serve the method, the namespace, the chain, a snapshot or a finality. |
+| `IndexerNotFound`        | A `strict` read of a resource the indexer does not know.                    |
+| `IndexerRequestRejected` | The indexer rejected the request, such as an option value it does not accept. |
+| `IndexerResponseInvalid` | The answer did not have the expected shape.                                 |
+
+Names of Linea Names and Celonames fail with `IndexerUnsupported`: no indexer serves them. See
+[IndexerError](/docs/reference/sdk/IndexerError).
+
+## Reference
+
+[Indexer](/docs/reference/sdk/Indexer), [IndexerBigname](/docs/reference/sdk/IndexerBigname),
+[IndexerGoldsky](/docs/reference/sdk/IndexerGoldsky) and [IndexerFallback](/docs/reference/sdk/IndexerFallback).

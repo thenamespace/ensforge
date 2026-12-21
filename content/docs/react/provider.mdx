@@ -1,0 +1,61 @@
+---
+title: The provider
+description: "Give every hook a client, default freshness and a cache of reads with EnsforgeProvider."
+---
+
+`EnsforgeProvider` gives the hooks below it an `Ensforge` client, the default freshness of their reads, and a cache
+they share. Put it once near the root of the app.
+
+<Example file="10_react/01_provider.ts" />
+
+## Make the client once
+
+Make the client at module level with `Ensforge.make`, and pass the same value on every render. See
+[Create a client](/docs/sdk/create-a-client) for its options.
+
+- Reads are cached by `Ensforge.cacheKey(client)`: the chain, the signer's account and the indexer. A new client for
+  the same chain, account and indexer keeps the cached reads. A client with another account never shares them.
+- A hook's `client` setting overrides the provider's for that hook: `useName({ name }, { client: sepoliaClient })`.
+- A hook outside a provider, with no `client` setting, throws an `Error`.
+
+## Default freshness
+
+`defaults` sets the freshness of every read below. A hook's own settings override it, field by field.
+
+| Setting                | What it does                                                                         | Default        |
+| ---------------------- | ------------------------------------------------------------------------------------ | -------------- |
+| `staleTime`            | How long a value counts as fresh. A hook that mounts within it does not read again. | none           |
+| `idleTTL`              | How long a read stays cached once no hook reads it. `"forever"` keeps it.            | `"1 minute"`   |
+| `refetchInterval`      | Reads again this often while a hook reads it.                                        | none           |
+| `refreshOnWindowFocus` | Reads again when the window regains focus.                                           | `false`        |
+
+Durations take Effect's duration input, such as `"30 seconds"` or a number of milliseconds. Without `staleTime`, a
+value hydrated from the server reads again once it is 30 seconds old, and a failed read reads again on every mount.
+
+## The cache
+
+Each provider makes its own cache, an Effect Atom registry. Pass `registry={false}` to share the cache of an outer
+provider, or of an Effect Atom `RegistryProvider` your app already has.
+
+## Call the sdk directly
+
+`useEnsforge()` returns the provider's client, for calls no hook covers. It throws outside a provider.
+
+```ts
+const ens = useEnsforge()
+```
+
+## Wagmi apps
+
+In an app with a wagmi config (RainbowKit, ConnectKit, Reown AppKit and others), make the client with `fromConfig`
+from `@ensforge/sdk/Wagmi`. Reads go through wagmi's clients and writes use the wallet wagmi has connected when they
+run. The client's cache key reads the connected account, so cached reads follow account switches. It needs wagmi 3.
+
+```ts
+const ens = fromConfig(wagmiConfig)
+```
+
+With no wallet connected, writes fail with `WalletError` (`WalletNotConfigured`).
+
+Reference: [EnsforgeProvider](/docs/reference/react/EnsforgeProvider), [Freshness](/docs/reference/react/Freshness),
+[Wagmi](/docs/reference/sdk/Wagmi).

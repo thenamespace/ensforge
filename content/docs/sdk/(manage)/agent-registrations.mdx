@@ -1,0 +1,37 @@
+---
+title: Agent registrations
+description: "Attest that a name belongs to an AI agent in a registry such as ERC-8004's, and verify an agent's name (ENSIP-25)."
+---
+
+This page shows how to link a name to an AI agent, and how to check such a link. ENSIP-25 defines it as a text record
+on the name: `agent-registration[<registry>][<agentId>]`, where the registry is an ERC-7930 interoperable address.
+Any value that is not empty attests the agent.
+
+## Verify an agent's name
+
+[`AgentRegistration.verify`](/docs/reference/sdk/AgentRegistration#verify) checks one agent on a name, as ENSIP-25's
+verification flow does. Use it when a registry entry claims a name.
+
+<Example file="05_managing/09_agent-registrations/01_verifying-an-agent.ts" />
+
+It reads the agent's text record through the Universal Resolver, wildcards and CCIP-Read included.
+[`AgentRegistration.toKey`](/docs/reference/sdk/AgentRegistration#tokey) builds the record key and
+[`AgentRegistration.fromKey`](/docs/reference/sdk/AgentRegistration#fromkey) reads one back. Only registries on EVM
+chains are read: ENSIP-25 defines the key for them.
+
+[`AgentRegistration.get`](/docs/reference/sdk/AgentRegistration#get) lists every agent a name attests. It needs an
+indexer to know the name's record keys: without one it fails with [`ConfigError`](/docs/reference/sdk/ConfigError)
+(`IndexerNotConfigured`). An indexer cannot see keys a gateway serves, so check a known agent with `verify`.
+
+## Attest an agent
+
+[`AgentRegistration.add`](/docs/reference/sdk/AgentRegistration#add) sets the agent's record on the name.
+[`AgentRegistration.remove`](/docs/reference/sdk/AgentRegistration#remove) deletes it.
+
+<Example file="05_managing/09_agent-registrations/20_attest-an-agent.ts" />
+
+Each is a `Records.set` write with one text record, with its checks and errors. See
+[Set records](/docs/sdk/set-records). An agent whose key cannot be built fails with
+[`InputError`](/docs/reference/sdk/InputError) when the write is sent.
+
+An attestation stays when the name changes owner. ENSIP-25 asks clients to weigh ownership changes themselves.

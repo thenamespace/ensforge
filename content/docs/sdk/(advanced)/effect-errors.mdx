@@ -1,0 +1,55 @@
+---
+title: Typed errors
+description: "Handle ensforge's failures in the Effect API with catchTag, catchReason and catchReasons, and retry what can pass."
+---
+
+This page shows how to handle ensforge's failures in Effect code. Failures are in the error channel, and each catch
+removes what it handled from the type, so the type checker tells you what is left. You catch a family by its tag and
+a reason by the reason's tag, the same tags the [Errors](/docs/sdk/errors) page lists.
+
+## What the error channel holds
+
+The Effect API fails with the same instances the Promise API rejects with. Reads such as `Records.getAddress` fail
+with `EnsforgeError`, the union of every family. Sending a write fails with the families its planner and known reverts
+have (`Write.Error`), plus the failures any send can have (`Write.SendError`). Each family's `reason` is a union of
+tagged classes, so both levels narrow.
+
+Expected failures are in the error channel. A bug is a defect: it is not in the type and no `catch` combinator below
+sees it. An interrupted effect is neither: it stops without failing.
+
+## Catch families and reasons
+
+<Example file="14_effect-api/20_typed-errors.ts" />
+
+| Combinator                                                   | Handles                                                                |
+| ------------------------------------------------------------ | ---------------------------------------------------------------------- |
+| `Effect.catchTag("ResolverError", f)`                        | Every reason of one family. The family leaves the error type.          |
+| `Effect.catchReason("ResolverError", "RecordNotFound", f)`   | One reason. The family stays in the error type for its other reasons.  |
+| `Effect.catchReasons("ResolverError", { RecordNotFound: f })` | Several reasons of one family, one handler each.                      |
+
+Each handler receives the narrowed value: the family for `catchTag`, the reason for `catchReason` and
+`catchReasons`. The reason has `code`, `hint`, `isRetryable` and its own fields, such as `RecordNotFound`'s record
+key.
+
+## Retry what can pass
+
+Every family has `isRetryable`. Retry on it with `Effect.retry`, before the `catch` combinators so a retried failure
+is not handled first:
+
+```ts
+Effect.retry({ while: (error) => error.isRetryable, times: 2, schedule: Schedule.exponential("200 millis") })
+```
+
+The [Errors](/docs/sdk/errors#retry-what-can-pass) page lists the retryable reasons. viem's transport retries each RPC
+request before ensforge sees a failure, so keep the effect's retries few.
+
+## Strict reads
+
+Reads of records and primary names succeed with `null` when the data is not set. Pass `strict: true` to fail with
+`ResolverError` instead, then catch the reason you expect. The success type drops `null`.
+
+## Fail with a family of your own
+
+ensforge's families are `Data.TaggedError` classes. Your own errors can follow the same shape, and the combinators
+above work on them too. Keep ensforge's errors as they are when you rethrow them: their `code`, `hint` and context
+fields are what your logs need.

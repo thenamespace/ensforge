@@ -1,0 +1,66 @@
+---
+title: DNS names
+description: "Read DNS names such as example.com through ENS: imported names, gasless names from ENS1 TXT records, import status and DNSSEC diagnostics."
+---
+
+DNS names, such as `example.com`, resolve through ENS. Reads such as `Records.get` and `Name.get` take them like
+any other name. The `Dns` module reads how a DNS name is set up, and why an import fails.
+
+A DNS name works in ENS in one of two ways:
+
+- **Imported**: the name has an owner in the ENSv1 registry. The DNS registrar gives it to the address in the name's
+  `_ens` TXT record (`a=0x…`), with a DNSSEC proof of that record.
+- **Gasless**: the name is not imported. An `ENS1 <resolver> [context]` TXT record on the name names its resolver
+  (ENSIP-17), and resolution reads it through DNSSEC.
+
+An imported name's own resolver takes precedence over a gasless record on the same name.
+
+## Check whether a name is imported
+
+<Example file="02_reading/04_dns/01_import-status.ts" />
+
+`Dns.getStatus` compares the name's ENSv1 registry owner with the address in its `_ens` TXT record, and verifies the
+record's DNSSEC proof on-chain. `action` is the next step:
+
+| `action`         | Meaning                                                                                          |
+| ---------------- | ------------------------------------------------------------------------------------------------ |
+| `none`           | Imported, and owned by the address in the TXT record.                                            |
+| `claim`          | The proof verifies: import the name, or import it again to follow a changed TXT record.         |
+| `set-txt-record` | Add a TXT record `_ens.<name>` with the value `a=<address>` to the DNS zone.                    |
+| `proof-invalid`  | The TXT record exists, but its proof does not verify, or is older than the one already imported. |
+| `unsupported`    | ENS imports no names under the name's parent.                                                    |
+
+`Dns.claim` imports the name. It is a write: send it with `Write.send`, as [Send a write](/docs/sdk/send-a-write)
+shows. See [Dns.claim](/docs/reference/sdk/Dns#claim).
+
+## Read a gasless name
+
+<Example file="02_reading/04_dns/10_gasless.ts" />
+
+`Dns.getOffchainResolver` returns the resolver and context from the first `ENS1` record whose resolver can answer,
+or `null`. It fetches the TXT records from the DNSSEC gateways and does not verify them.
+
+## Explain a failed import
+
+<Example file="02_reading/04_dns/11_diagnose.ts" />
+
+`Dns.diagnose` asks ENS's DNSSEC oracle to verify each prefix of the proof, zone by zone, and names the first record
+set it refuses with the oracle's error. Nothing is written.
+
+## Gateways and errors
+
+DNSSEC proofs come from the deployment's gateways (ENSIP-17), or from `gatewayUrls` per call. A name outside DNS,
+such as a `.eth` name, fails with `InputError` (`InvalidName`) before any request. A failed gateway fails with
+`GatewayError`.
+
+<Callout type="warn">
+  Since the root zone's key rollover (October 2026), the root signs with a key Sepolia's DNSSEC oracle does not
+  anchor. No proof verifies on Sepolia until ENS adds it, so `Dns.getStatus` answers `proof-invalid` there. Mainnet's
+  oracle anchors both keys.
+</Callout>
+
+`Dns.getRecords` reads the DNS record sets and the zonehash a resolver stores for any ENS name.
+
+## Reference
+
+[Dns](/docs/reference/sdk/Dns) and [DnsError](/docs/reference/sdk/DnsError).

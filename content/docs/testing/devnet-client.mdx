@@ -1,0 +1,50 @@
+---
+title: DevnetClient
+description: "An ensforge client wired to an ENS devnet chain, for the Promise API and the Effect API."
+---
+
+`DevnetClient` makes an ensforge client for a devnet chain: its deployment profile, a transport to its RPC, and no
+public RPC fallback, so a test never reaches a live network.
+
+## Make a client
+
+`DevnetClient.make(l1)` returns a client for the Promise API. Its second argument takes the options of
+`Ensforge.make`, which add to the devnet's or replace them, such as a signer.
+
+```ts
+const ens = DevnetClient.make(l1, { account: Accounts.alice })
+```
+
+`DevnetClient.layer(l1)` is the same client as a layer, for the sdk's Effect API.
+
+<Example file="12_testing/01_reading-a-seeded-name.ts" />
+
+## The deployment
+
+`DevnetClient.deployment(l1)` returns the devnet's deployment profile, in the shape of `@ensforge/contracts`'
+`Deployments.Profile`. ENSv1 is `legacy` once the ENSv2 launch ran. With ENSv2, the public Universal Resolver proxy
+resolves both protocols, as on mainnet. ENSv2 runs its network's builds, so it has that network's capabilities.
+
+`DevnetClient.options(l1)` returns the client's options as a `Result`, without making the client.
+
+## L2 names
+
+On the `L2` devnet, pass the L2 chains with the `l2` option. The deployment then lists the L2 namespaces, and the
+client reads the L2 chains too.
+
+```ts
+test("reads a Basename", async ({ l1, base, optimism, linea, celo }) => {
+  const ens = DevnetClient.make(l1, { l2: { base, optimism, linea, celo } })
+})
+```
+
+`DevnetClient.namespaces(l1, l2)` returns the L2 namespaces alone, in `@ensforge/contracts`' shape. Grace periods are
+mainnet's.
+
+## Errors
+
+- `make` throws, and `options` fails with, `ConfigError` (`InvalidOption`) when `l2` is passed with a chain that has
+  no L2 families' resolvers, such as `Mainnet`'s `l1`.
+- They fail with `ConfigError` (`InvalidDeployment`) when an L2 chain lacks a family it runs.
+
+Reference: [DevnetClient](/docs/reference/testing/DevnetClient).

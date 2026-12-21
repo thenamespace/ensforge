@@ -1,6 +1,36 @@
 ---
 title: Testing
-description: "The guides for @ensforge/testing: an ENS devnet, fixtures and a client for testing apps that use ENS."
+description: "Test apps that use ENS on a local devnet with @ensforge/testing: real ENS contracts, seeded names, dev accounts and a client."
 ---
 
-`@ensforge/testing` is unstable: its API can change in any release. Its guides are being written for 1.3.0. Until then, read the [API reference](/docs/reference).
+<Callout type="warn" title="Unstable">
+`@ensforge/testing` is unstable. Its API can change in any release, including a patch release.
+</Callout>
+
+`@ensforge/testing` runs your app's tests against ENS on a local devnet. ENSv1 and ENSv2 run from their real
+contracts, with the NameWrapper, resolvers, CCIP-Read gateways and name states seeded ahead of time. Your tests read
+and write real names, without a live network.
+
+## What it has
+
+| Module            | Contents                                                                                     |
+| ----------------- | -------------------------------------------------------------------------------------------- |
+| `EnsDevnet`       | The devnet declarations: `Mainnet`, `Sepolia`, `V1Live`, `L2` and `Indexed`                  |
+| `Fixtures`        | The seeded name states, and how a test selects them                                          |
+| `Accounts`        | The named dev accounts the contracts and fixtures are set up with                            |
+| `DevnetClient`    | An ensforge client wired to a devnet chain                                                   |
+| `NameArbitrary`   | Arbitraries of ENS names for property tests                                                  |
+| `DevnetContracts` | The contracts each devnet deploys, as its setup modules expose them                          |
+
+The devnets run on the [`devnet`](https://www.npmjs.com/package/devnet) package and anvil. The first run deploys ENS
+and seeds every fixture, then caches the state in `.devnet/cache`. Later runs load it.
+
+<Example file="12_testing/01_reading-a-seeded-name.ts" />
+
+## Next steps
+
+- [Set up Vitest](/docs/testing/vitest): install, configure the plugin and write the first test.
+- [Devnets](/docs/testing/devnets): which declaration to test against.
+- [Fixtures](/docs/testing/fixtures) and [accounts](/docs/testing/accounts): the names and keys a test uses.
+- [DevnetClient](/docs/testing/devnet-client): an ensforge client on the devnet.
+- [Name arbitraries](/docs/testing/name-arbitraries): property tests over names.

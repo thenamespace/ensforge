@@ -1,0 +1,72 @@
+---
+title: RPC setup
+description: "Give ensforge a transport per chain, batch reads into multicalls, and choose the CCIP-Read gateways."
+---
+
+This page sets up how the client reaches each chain in production. You pass a transport for every chain you read,
+decide whether public RPCs may fill the gaps, and tune multicall batching and off-chain lookups.
+
+<Example file="13_production/10_rpc.ts" />
+
+## One transport per chain
+
+`transports` maps a chain id to a viem transport: `{ [mainnet.id]: http(url) }`. The ENS chain needs one, and so does
+every L2 whose names you read. Names in an L2 namespace, such as Basenames, are read on their L2.
+
+To reuse a viem client you already have, pass `custom(client)` as the transport, or make the client with
+`Ensforge.fromViem(client)`. viem's transport options apply as usual: `timeout` per request, and `retryCount` and
+`retryDelay` for failed requests.
+
+The client builds one viem client per chain on first use, and every call made with it shares them. Make one ensforge
+client for the application and pass it everywhere.
+
+## Public RPC fallback
+
+A chain without a transport uses a public RPC: `chain`'s own for the ENS chain, and a built-in one for the chains L2
+names live on (Base, OP Mainnet, Arbitrum One, Linea, Scroll, Polygon, Celo and World Chain, and their testnets except Scroll Sepolia).
+Public RPCs are rate limited, and a rate-limited request fails with `ChainError` (`RateLimited`).
+
+Pass `publicRpc: false` in production, so the application never depends on a rate-limited public RPC:
+
+- `Ensforge.make` throws `ConfigError` (`ChainNotConfigured`) when the ENS chain has no transport.
+- A read of a name on an L2 without a transport falls back to reading it through Ethereum. With `strict: true` it
+  fails with `ConfigError` (`ChainNotConfigured`) instead.
+
+## Batching
+
+Concurrent contract reads on one chain are coalesced into one multicall. This is on by default. Two options tune it,
+under `batch.multicall`:
+
+| Option      | Default | What it does                                                      |
+| ----------- | ------- | ----------------------------------------------------------------- |
+| `batchSize` | 16,384  | The most calldata bytes in one multicall.                         |
+| `wait`      | 0       | Milliseconds to hold a batch open for more reads before it sends. |
+
+`batch: { multicall: false }` sends each read on its own. Reads made one after another with `await` do not batch:
+start them together, such as with `Promise.all`, to share a multicall.
+
+## Off-chain lookups (CCIP-Read)
+
+Reads follow EIP-3668 off-chain lookups by default, through the Universal Resolver's own batch gateway.
+
+- `ccipRead: { gatewayUrls: [...] }` replaces the Universal Resolver's batch gateways. It does not change the gateways
+  an individual resolver names.
+- `gatewayUrls` on a read replaces them for that call only.
+- `ccipRead: false` turns off-chain lookups off. A read that needs one then fails with `ConfigError`
+  (`CcipReadDisabled`).
+
+A gateway that cannot be reached fails with `GatewayError` (`GatewayRequestFailed`), which is retryable. A gateway
+that answers with something invalid fails with `GatewayResponseInvalid`.
+
+## Storage gateways
+
+Avatars and content hashes point at decentralized storage. `gateways` sets the HTTP gateways that turn those URIs into
+URLs a browser loads: `ipfs` (default `https://ipfs.io`), `arweave` (default `https://arweave.net`) and `swarm`
+(default `https://api.gateway.ethswarm.org`).
+
+## Other client options
+
+`pollingInterval` and `cacheTime` pass through to the viem clients ensforge builds. `blockTag` sets the block reads
+use by default (see [Block options](/docs/sdk/block-options)). Every option, with its default, is in the
+[`Ensforge.make` reference](/docs/reference/sdk/Ensforge). `ens.config` holds the options the client was made with,
+defaults filled in.

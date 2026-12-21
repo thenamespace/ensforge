@@ -1,0 +1,55 @@
+---
+title: Progress and resume
+description: "Keep a send's progress across reloads, resume a write that stopped part way, and record transactions sent outside ensforge."
+---
+
+This page shows how to finish a write that stopped part way: the user closed the wallet after the first of three
+steps, the page reloaded during a registration, or a wallet sent a transaction but never reported it. A send saves its
+progress after every submission, so resuming sends only what is left.
+
+## Where progress is kept
+
+The client's `storage` keeps the progress of every plan it sends.
+
+- `Plan.memoryStorage()` is the default. It keeps progress for the process only.
+- `Plan.localStorage(key)` keeps it in the browser's `localStorage` under one key, `"ensforge:plans"` by default.
+- Any object with `get`, `set`, `delete` and `list` fits, such as a database or a `fetch` API.
+
+Saving is best effort: a store that fails never fails the write.
+
+<Example file="06_writes/03_progress/10_storage.ts" />
+
+## Resume pending writes
+
+A plan's progress has a `status`: `pending`, `completed` or `failed`. `Write.listProgress` lists the saved plans, most
+recently changed first, filtered by `account` and `status`. `Write.resume` takes a progress or a plan id.
+
+<Example file="06_writes/03_progress/01_resume-pending.ts" />
+
+- Resuming confirms the steps already submitted and sends the others. It never sends a submitted step twice.
+- A transaction the wallet sped up while ensforge waited for it is saved under its replacement's hash.
+- A Safe transaction the owners had not executed yet is saved with its `safeTxHash`. Resuming waits for it instead of
+  proposing it again.
+- A plan sent through a route (`via`) resumes only with the same route. Without it, the call fails with
+  [`PlanError`](/docs/reference/sdk/PlanError) (`PlanRouteRequired`).
+- `Write.resume` takes the options of `Write.send`, except `account`.
+
+## Recover a send that failed
+
+An error from a send carries the plan's id in `planId` once the plan was saved. Read its progress with
+`Write.getProgress`, which rejects with `PlanError` (`PlanNotFound`) for an id the storage does not have.
+
+<Example file="06_writes/03_progress/20_recover.ts" />
+
+`Write.reconcile` records a transaction sent for a step outside ensforge, so resuming confirms it instead of sending
+the step again. Use it for a transaction a wallet sped up while no send was waiting for it: its saved hash is unknown,
+and the step would be sent again.
+
+`Write.reconcile` rejects with [`InputError`](/docs/reference/sdk/InputError) (`InvalidArgument`) for a hash that is
+not 32 bytes, a step the plan does not have, or a transaction that is neither from the plan's account nor to one of
+the step's contracts.
+
+## Progress as JSON
+
+`Plan.toJson` writes a progress as well as a plan. `Plan.progressFromJson` reads it back, and throws `PlanError`
+(`PlanInvalid`) for anything else. A custom storage uses both.

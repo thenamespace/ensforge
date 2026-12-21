@@ -1,0 +1,28 @@
+---
+title: Name arbitraries
+description: "Property tests over ENS names with NameArbitrary: labels, names, normalization pairs, encoded labels and edge cases."
+---
+
+`NameArbitrary` generates ENS names for property tests. The names are ones users type, including ones normalization
+changes. Use them to check that an app handles any valid name, not only the ones in its examples.
+
+<Example file="12_testing/20_name-arbitraries.ts" />
+
+## Arbitraries
+
+| Arbitrary            | Generates                                                                                       |
+| -------------------- | ----------------------------------------------------------------------------------------------- |
+| `label`              | A label ENSIP-15 accepts, of one to twelve characters, often one normalization changes          |
+| `name`               | A name of one to four labels that ENSIP-15 accepts, not always normalized                       |
+| `normalizationPair`  | A `name` as `input`, and its ENSIP-15 normalized form as `normalized`                           |
+| `encodedLabel`       | An encoded label, `[<labelhash>]` (ENSIP-1), as names whose label is unknown are written         |
+| `edgeCaseLabel`      | Labels at ENSIP-15's edges: the shortest and long labels, hyphens, a leading underscore, digits, emoji sequences, combining marks, mapped characters, final sigma, `ß` and an encoded label |
+
+Labels mix ASCII letters, digits, hyphens and underscores with Latin letters with marks, Greek, Han and emoji.
+
+## Run them
+
+They are `effect/Arbitrary` values. Run them with `@effect/vitest`'s `it.prop` and `it.effect.prop`, or with
+`Arbitrary.checkEffect` and `Arbitrary.sampleEffect`. They need no devnet.
+
+Reference: [NameArbitrary](/docs/reference/testing/NameArbitrary).

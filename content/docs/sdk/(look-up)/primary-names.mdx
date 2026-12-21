@@ -1,0 +1,54 @@
+---
+title: Primary names
+description: "Show the name an address chose instead of the address: on Ethereum, on L2s and as a default for every EVM chain, for one address or many."
+---
+
+A primary name is the name an address chose to be shown as (ENSIP-19). Read it to show `nick.eth` instead of
+`0xb8c2…67d5`.
+
+## Show an address's primary name
+
+<Example file="02_reading/02_primary-names/01_primary-name.ts" />
+
+`PrimaryName.get` checks that the name resolves back to the address: the name's address record for the chain must be
+the address. Otherwise anyone could claim another account's name. A name that fails the check reads as `null`, as
+does a stored name that is not normalized or has an encoded label. `verify: false` skips the check and returns the
+stored name; never show such a name as the account's identity.
+
+## Read the primary names of a list
+
+`PrimaryName.getMany` reads many addresses at once. The answer has one entry per address, in order, duplicates
+included. The reads run concurrently and share the client's multicall.
+
+<Example file="02_reading/02_primary-names/10_many-addresses.ts" />
+
+## Read a primary name on another chain
+
+An address can choose a primary name per chain, and a default name for every EVM chain. `coin` selects the chain:
+Ethereum by default, an EVM chain such as `{ chainId: 8453 }`, or `"default"`. A chain without a primary name of its
+own falls back to the default one.
+
+<Example file="02_reading/02_primary-names/11_chains.ts" />
+
+On Base, OP Mainnet, Arbitrum One, Linea and Scroll, and their Sepolia testnets, the primary name lives in ENS's
+`L2ReverseRegistrar` on the L2. ensforge reads it there when the client reaches the chain: it is fresher than
+Ethereum's proof of it. Without a transport or public RPC for the chain, and at a past `blockNumber`, it is read
+through Ethereum.
+
+## Fail when there is no primary name
+
+With `strict: true`, `PrimaryName.get` fails with `ResolverError` instead of answering `null`:
+
+| Reason                | When                                                      |
+| --------------------- | --------------------------------------------------------- |
+| `PrimaryNameNotSet`   | The address has no primary name for the chain.           |
+| `PrimaryNameMismatch` | The name does not resolve back to the address.           |
+
+A stored name that is not normalized fails with `InputError` (`InvalidName`). An invalid address, or a coin that is
+not an EVM chain, fails with `InputError` (`InvalidAddress`, `InvalidCoinType`) before any request, with or without
+`strict`.
+
+## Reference
+
+[PrimaryName](/docs/reference/sdk/PrimaryName) and [ResolverError](/docs/reference/sdk/ResolverError). An indexer
+also answers primary names: see [The indexer](/docs/sdk/indexer).

@@ -1,0 +1,100 @@
+---
+title: Errors
+description: "Recognise ensforge's errors by family and reason, show them to users, and retry the ones that can pass."
+---
+
+This page shows how to handle what an ensforge call fails with. Every failure is an error of one family, such as
+`ResolverError`, with a reason, such as `RecordNotFound`. You narrow on the two tags, show the error's hint, and retry
+only what the error marks as retryable.
+
+## Families and reasons
+
+Promise functions reject with an ensforge error. Effect functions fail with the same instance. Each family is a class
+with a `_tag`, and its `reason` is a class with a `_tag` of its own.
+
+| Family                                                         | What failed                                                         | Reasons                                                                                                                                                                                                                                                                                                                                                                                                     |
+| -------------------------------------------------------------- | ------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [`ChainError`](/docs/reference/sdk/ChainError)                 | The RPC transport, a reverted call or transaction, receipts         | `RpcRequestFailed`, `RpcTimeout`, `RateLimited`, `LogRangeTooLarge`, `ContractReverted`, `TransactionReverted`, `TransactionReplaced`, `BundlePartiallyLanded`, `SafeExecutionFailed`, `ReceiptTimeout`, `NonceConflict`, `SimulationUnsupported`                                                                                                                                                          |
+| [`ConfigError`](/docs/reference/sdk/ConfigError)               | The client's setup                                                  | `UnknownChain`, `InvalidDeployment`, `ChainNotConfigured`, `ContractNotDeployed`, `CcipReadDisabled`, `UnsupportedOnDeployment`, `InvalidOption`, `IndexerNotConfigured`                                                                                                                                                                                                                                    |
+| [`InputError`](/docs/reference/sdk/InputError)                 | A value passed to the call                                          | `InvalidName`, `InvalidAddress`, `InvalidCoinType`, `InvalidContentHash`, `InvalidInteropAddress`, `InvalidRecordValue`, `InvalidDuration`, `InvalidExpiry`, `InvalidRoles`, `InvalidFuses`, `SaltTaken`, `UpgradeNotApproved`, `RecordsUnknown`, `InvalidArgument`                                                                                                                                        |
+| [`NameError`](/docs/reference/sdk/NameError)                   | The name's state                                                    | `NameNotAvailable`, `NameNotRegistered`, `NameExternal`, `NameReserved`, `NameExpired`, `NameNotRenewable`, `NameAlreadyRenewed`, `NameLocked`, `NameNotWrapped`, `NameWrapped`, `NameHasSubnames`, `NameUnreachable`, `NameRequiresMigration`, `ParentNotMigrated`, `RegistryNotEmancipated`, `SubregistryExists`, `RegistryNotFound`, `UnsupportedProtocol`, `NotEligible`, `AlreadyMigrated`, `NameNotLocked` |
+| [`ResolverError`](/docs/reference/sdk/ResolverError)           | The name's resolver and records                                     | `ResolverNotFound`, `ResolverNotDeployed`, `RecordNotFound`, `RecordInvalid`, `PrimaryNameNotSet`, `PrimaryNameMismatch`, `ResolverProfileUnsupported`, `ResolverOffchain`, `OffchainWriteFailed`                                                                                                                                                                                                          |
+| [`GatewayError`](/docs/reference/sdk/GatewayError)             | An off-chain lookup (CCIP-Read, EIP-3668)                           | `GatewayRequestFailed`, `GatewayResponseInvalid`, `OffchainLookupInvalid`                                                                                                                                                                                                                                                                                                                                   |
+| [`AuthorizationError`](/docs/reference/sdk/AuthorizationError) | The signer may not make the change                                  | `NotOwner`, `MissingRoles`, `CannotGrantRoles`, `NotApproved`, `FuseBurned`, `TransferDisallowed`, `SignatureInvalid`, `SignatureExpired`                                                                                                                                                                                                                                                                   |
+| [`WalletError`](/docs/reference/sdk/WalletError)               | The wallet or account that signs                                    | `WalletNotConfigured`, `UserRejected`, `ChainMismatch`, `AccountNotFound`, `InsufficientEth`, `InsufficientTokenBalance`, `InsufficientAllowance`, `WalletBatchUnsupported`, `OffchainSignerUnsupported`                                                                                                                                                                                                    |
+| [`PlanError`](/docs/reference/sdk/PlanError)                   | A write plan                                                        | `PlanStale`, `PlanChainMismatch`, `PlanAccountMismatch`, `PlanInvalid`, `PlanRouteRequired`, `RouteFailed`, `PlanNotFound`, `VerificationFailed`                                                                                                                                                                                                                                                            |
+| [`RegistrationError`](/docs/reference/sdk/RegistrationError)   | Registering a name                                                  | `CommitmentTooNew`, `CommitmentTooOld`, `CommitmentExists`, `CommitmentNotFound`, `DurationTooShort`, `PaymentTokenUnsupported`                                                                                                                                                                                                                                                                             |
+| [`IndexerError`](/docs/reference/sdk/IndexerError)             | An indexer read                                                     | `IndexerUnsupported`, `IndexerUnavailable`, `IndexerRateLimited`, `IndexerBehind`, `IndexerRequestRejected`, `IndexerResponseInvalid`, `IndexerNotFound`                                                                                                                                                                                                                                                    |
+| [`DnsError`](/docs/reference/sdk/DnsError)                     | Importing or proving a DNS name (DNSSEC)                            | `DnsRecordMissing`, `DnssecProofFailed`, `ProofStale`, `TldNotPublic`, `TldNotManaged`                                                                                                                                                                                                                                                                                                                      |
+| [`MigrationError`](/docs/reference/sdk/MigrationError)         | Migrating a name from ENSv1 to ENSv2                                | `NotEligible`, `AlreadyMigrated`, `RecordsUnknown`, `NotLocked`, `VerificationFailed`                                                                                                                                                                                                                                                                                                                       |
+| [`HcaError`](/docs/reference/sdk/HcaError)                     | Hidden contract accounts, their executors and sessions              | `HcaUnavailable`, `HcaNotVerified`, `HcaExecutorUnsupported`, `HcaActionNotAllowed`, `HcaSessionInvalid`, `HcaBundlerRejected`, `HcaPaymasterRejected`, `HcaExecutionFailed`, `HcaExecutionTimeout`, `HcaUpgradeNotAllowed`, `HcaSdkUnsupported`, `HcaRouteRejected`                                                                                                                                        |
+
+Each reason's reference entry says when it happens and what to do. The union of every family is
+[`EnsforgeError`](/docs/reference/sdk/EnsforgeError). Tags and codes change only in a major release.
+
+## Narrow an error
+
+Check the family first, then the reason. `EnsforgeError.isEnsforgeError` recognises every family, and each family has
+its own guard, such as `ResolverError.isResolverError`. The guards work across two copies of `@ensforge/sdk` in one
+dependency tree, where `instanceof` fails. After the check on `_tag`, TypeScript narrows `error.reason` to that
+family's reasons.
+
+<Example file="09_errors/01_handling-errors.ts" />
+
+Reads of records and primary names answer `null` when the data is not set. Pass `strict: true` when a missing value is
+an error. The read then rejects with `ResolverError` (`ResolverNotFound`, `RecordNotFound`, `PrimaryNameNotSet` or
+`PrimaryNameMismatch`), and its result type drops `null`.
+
+## Show an error
+
+Every error has the same fields, whatever its family. They follow viem's `BaseError`, so code that reads viem errors
+reads these too.
+
+| Field          | What it holds                                                                               |
+| -------------- | ------------------------------------------------------------------------------------------- |
+| `code`         | The reason's stable code, such as `"RECORD_NOT_FOUND"`. Key logs and metrics on it.         |
+| `shortMessage` | One sentence that says what failed.                                                         |
+| `hint`         | What to do about it.                                                                        |
+| `isRetryable`  | Whether the same call can succeed when retried.                                             |
+| `details`      | The underlying cause's message, such as viem's, with URLs redacted.                         |
+| `docsUrl`      | The reason's section in the API reference. `docsPath` is the path alone.                  |
+| `version`      | The package that raised it, as `@ensforge/sdk@<version>`.                                   |
+| `message`      | All of the above in viem's layout: the summary, `Details:`, then the hint, code and context. |
+
+The context fields say where it happened when the call knows: `operation` (such as `"Write.send"`), `ensName`,
+`chainId`, `account`, `contract`, `functionName`, `planId` and `step`. A failed write carries `planId`: pass it to
+`Write.resume` to continue the send.
+
+Show `shortMessage` and `hint` to people. Log `message`, which has everything. The underlying failure, such as viem's
+error, is the reason's `cause`.
+
+## Retry what can pass
+
+`isRetryable` is `true` for these reasons only. Every other failure fails the same way again.
+
+| Family              | Retryable reasons                                                                    |
+| ------------------- | ------------------------------------------------------------------------------------ |
+| `ChainError`        | `RpcRequestFailed`, `RpcTimeout`, `RateLimited`, `TransactionReplaced`, `NonceConflict` |
+| `GatewayError`      | `GatewayRequestFailed`                                                               |
+| `IndexerError`      | `IndexerUnavailable`, `IndexerRateLimited`, `IndexerBehind`                          |
+| `RegistrationError` | `CommitmentTooNew`                                                                   |
+| `HcaError`          | `HcaBundlerRejected`                                                                 |
+
+viem's `http` transport already retries each RPC request (`retryCount`, `retryDelay`), and the indexers retry theirs
+(`retryCount` in `IndexerBigname.make`). Retry the whole call on top of that only for a failure that outlasts them,
+such as a rate limit.
+
+<Example file="09_errors/10_retrying.ts" />
+
+`TransactionReplaced` means the wallet cancelled or replaced the transaction, so retrying sends the write again. A
+write that fails after it sent a step is better continued with
+[`Write.resume`](/docs/reference/sdk/Write) than sent again: it confirms the steps it submitted and sends the rest.
+
+## Errors that are not ensforge's
+
+- A cancelled call rejects with its `signal.reason`, which is a `DOMException` by default. See
+  [Cancelling](/docs/sdk/cancelling).
+- A bug in ensforge is thrown as it is, not wrapped. A viem or ox error that ensforge failed to translate is turned
+  into the ensforge error it stands for.
+- In the Effect API, every failure above is in the error channel. See
+  [Effect errors](/docs/sdk/effect-errors) for `Effect.catchTag`, `Effect.catchReason` and `Effect.catchReasons`.

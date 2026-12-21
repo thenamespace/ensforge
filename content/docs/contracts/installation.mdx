@@ -1,0 +1,29 @@
+---
+title: Installation
+description: "Install @ensforge/contracts with viem."
+---
+
+Install the package with viem, its only peer dependency.
+
+```npm
+npm install @ensforge/contracts viem
+```
+
+## Requirements
+
+- `viem` 2.57 or later.
+- Node 22.19 or later, when it runs on Node.
+
+## Imports
+
+Import the modules from the package root:
+
+```ts
+import { Abis, Deployments, InterfaceIds, Roles } from "@ensforge/contracts"
+```
+
+Each module also has its own entry point, such as `@ensforge/contracts/Abis`. See
+[Entry points](/docs/entry-points).
+
+The sdk depends on this package. An app that uses `@ensforge/sdk` already has it, and can import it directly to make
+calls the sdk does not make.

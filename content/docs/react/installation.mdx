@@ -1,0 +1,26 @@
+---
+title: Installation
+description: "Install @ensforge/react with @ensforge/sdk and their peer dependencies."
+---
+
+Install the package with the sdk and the peer dependencies they share.
+
+```npm
+npm install @ensforge/react @ensforge/sdk effect viem react
+```
+
+## Requirements
+
+- React 19.
+- `effect` 4.2 or later, `viem` 2.57 or later, and `scheduler` (React installs it).
+- Node 22.19 or later, where the package runs on Node (server rendering and tests).
+
+## Modules
+
+`@ensforge/react` exports everything from its root. Hook modules are client modules: they start with `"use client"`,
+so a server component imports them and renders them as client components. `Prefetch`, `Read`, `Freshness` and the
+read definitions (`RecordsReads`, `NameReads` and the other `*Reads` namespaces) have no React code and run on the
+server.
+
+For a wagmi app, also install wagmi 3 and make the client with `fromConfig` from `@ensforge/sdk/Wagmi`. See
+[the provider](/docs/react/provider#wagmi-apps).

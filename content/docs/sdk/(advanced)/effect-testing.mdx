@@ -1,0 +1,51 @@
+---
+title: Testing with Effect
+description: "Run Effect code that uses ensforge on the ENS devnet, with @effect/vitest and DevnetClient.layer."
+---
+
+This page shows how to test Effect code that calls ensforge. The tests run on the ENS devnet of `@ensforge/testing`,
+as [Testing your app](/docs/sdk/testing-your-app) describes, and use the devnet's Effect API with `@effect/vitest`.
+
+<Callout type="warn">`@ensforge/testing` is unstable. Its API can change in a minor release.</Callout>
+
+## The pieces
+
+| Piece                                   | From                     | What it does                                                         |
+| --------------------------------------- | ------------------------ | -------------------------------------------------------------------- |
+| `DevnetTest.layer(Mainnet)`             | `devnet/vitest/effect`   | Starts the devnet for a group of tests.                              |
+| `it.effect`                             | `@effect/vitest`         | Runs a test that is an effect.                                       |
+| `Devnet.chain(Mainnet, "l1")`           | `devnet/effect`          | The devnet's ENS chain, with its fixtures.                           |
+| `l1.fixtures.byId(id)`                  | the chain                | A seeded name in a known state.                                      |
+| `DevnetClient.layer(l1)`                | `@ensforge/testing`      | Provides the `Ensforge` service: a client on the devnet chain.       |
+| `assert`                                | `@effect/vitest`         | Assertions inside the effect.                                        |
+
+The [`DevnetClient` reference](/docs/reference/testing/DevnetClient) has a complete test that reads a fixture's state
+this way.
+
+## Provide the devnet client
+
+Code under test needs the `Ensforge` service, as in the application. In the test, provide the devnet's instead of
+`Ensforge.layer`:
+
+```ts
+const state = yield* Name.get({ name: fixture.name }).pipe(Effect.provide(DevnetClient.layer(l1)))
+```
+
+`DevnetClient.layer(l1, options)` takes the client options too, such as `{ account: Accounts.alice }` to sign writes
+as the dev account a fixture records as owner. The client has no public RPC fallback, so a test never reaches a live
+network.
+
+## What to assert
+
+- The value for each fixture state your code meets: a name without a resolver, an expired name, a wrapped name.
+- The failure, by family and reason, for the states that should fail. Read it with `Effect.flip` or
+  `Effect.exit`, then assert on `_tag` and `reason._tag`.
+- A write's effect on the chain: send it, then read the state back.
+
+By default, the tests of a `DevnetTest.layer` block share the devnet's state: what one test writes, the next one
+sees. Pass `{ isolate: true }` as its second argument, and each test runs between a snapshot and a revert.
+
+## Time
+
+The devnet has one clock for all its chains, and chain time moves only when a test moves it. In your own code that
+waits on Effect's clock, use `TestClock` from `effect/testing` in tests, never a fixed sleep.

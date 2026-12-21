@@ -1,0 +1,45 @@
+---
+title: Accounts
+description: "The named dev accounts of the ENS devnets: who owns what, and how a test signs as them."
+---
+
+`Accounts` holds the dev accounts the ENS devnets are set up with. The ENS contracts and the fixtures are set up with
+these keys, so a test signs as the account a fixture records as owner, manager or approved operator.
+
+| Account                  | Role                                                                     | Index |
+| ------------------------ | ------------------------------------------------------------------------ | ----- |
+| `Accounts.owner`         | Stands in for the ENS DAO: owns the root, the registrars and every admin role | 1 |
+| `Accounts.user`          | A user that holds no fixture                                             | 2     |
+| `Accounts.user2`         | A second user that holds no fixture                                      | 3     |
+| `Accounts.nameOwner`     | Owns the root names fixtures register under                              | 4     |
+| `Accounts.alice`         | The account most fixtures register their names to                       | 5     |
+| `Accounts.bob`           | A second holder, for transfers and names with several roles              | 6     |
+| `Accounts.carol`         | A third holder                                                           | 7     |
+| `Accounts.operator`      | The approved operator of the fixtures that grant an operator approval    | 8     |
+| `Accounts.approved`      | The account approved for single tokens in the fixtures that grant one    | 9     |
+| `Accounts.gatewaySigner` | The key the devnets' CCIP-Read gateways sign with. It holds no ether.    | 10    |
+
+The index is the account's index in anvil's public test mnemonic. Every account but `gatewaySigner` is funded on every
+chain of the devnet.
+
+## Sign as an account
+
+Each account is a viem `PrivateKeyAccount`. Make a client that signs as it:
+
+```ts
+const ens = DevnetClient.make(l1, { account: Accounts.alice })
+```
+
+<Example file="12_testing/10_writing-as-an-account.ts" />
+
+## Compare with an account
+
+Fixtures record who holds them in their facts, and most belong to Alice. Compare with `Accounts.alice.address`
+rather than a hard-coded address. `Fixtures.factAddress(fixture.facts, "registrant")` returns an address fact,
+checksummed.
+
+<Callout type="warn">
+These keys are public. Never use them on a live network.
+</Callout>
+
+Reference: [Accounts](/docs/reference/testing/Accounts).

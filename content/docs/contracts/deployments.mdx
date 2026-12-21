@@ -1,0 +1,80 @@
+---
+title: Deployments
+description: "ENS contract addresses on mainnet and Sepolia, the L2 namespaces they resolve, and custom profiles for forks and devnets."
+---
+
+`Deployments` holds the addresses of ENS on each chain ensforge supports, as deployment profiles. Use it to find a
+contract's address, to name an address you meet, and to describe a fork or a devnet to the sdk.
+
+<Example file="11_contracts/10_deployments.ts" />
+
+## Profiles
+
+A profile describes ENS on one chain. `Deployments.mainnet` (chain 1) and `Deployments.sepolia` (chain 11155111) are
+built in. `Deployments.get({ chainId })` returns one of them, or `undefined`. `Deployments.list()` returns both.
+
+| Field        | Contents                                                                                       |
+| ------------ | ---------------------------------------------------------------------------------------------- |
+| `name`       | The network name, such as `mainnet`                                                            |
+| `chainId`    | The chain ENS lives on                                                                         |
+| `v1`         | ENSv1: `contracts`, resolver generations, `status` and `provenance`                            |
+| `v2`         | ENSv2: `contracts`, implementations, migration, DNS, HCA, payment tokens, factories, `capabilities` |
+| `namespaces` | The L2 namespaces whose parent names this deployment resolves                                  |
+
+Each protocol has a `status`. `active` is the current protocol on the chain. `legacy` is kept for compatibility and
+migration. `beta` is not yet recommended for production names. On mainnet, ENSv2 is `active` and ENSv1 is `legacy`:
+since the ENSv2 cutover, ENSv1's controllers no longer register or renew `.eth` names. Its addresses remain for
+reading names that have not migrated.
+
+`provenance` says where the addresses come from: the repository, the release, its commit and the compiler builds.
+
+## Capabilities
+
+Mainnet and Sepolia run different builds of some ENSv2 contracts. `v2.capabilities` records the behaviour that
+differs, such as `hcaSessionDomain` (the signing domain of HCA sessions) and `wrapperRegistryInitializer`. The sdk
+reads them, so the same code works on both chains.
+
+## Name an address
+
+`Deployments.describe({ chainId, address })` returns the role an address plays in a chain's ENS deployments, or
+`null`. It matches without regard to case. For an address with several roles it returns the first: ENSv2 before ENSv1,
+and a deployment's `contracts` before its other groups. Pass `profile` instead of `chainId` for a custom profile.
+
+## L2 namespaces
+
+Some names live on an L2: their owner, expiry and records are there, not on the ENS chain.
+`Deployments.namespaces` holds the namespace families by ID.
+
+| ID          | Serves                                                                                   |
+| ----------- | ---------------------------------------------------------------------------------------- |
+| `basenames` | `base.eth` names on Base                                                                 |
+| `linea`     | Linea Names on Linea                                                                     |
+| `celonames` | `celo.eth` names on Celo                                                                 |
+| `durin`     | Any parent whose ENS resolver is Durin's. Durin is experimental upstream.               |
+| `namespace` | Any parent whose ENS resolver is one of Namespace's                                      |
+
+`Deployments.namespaceOf({ profile, resolver })` returns the namespace whose ENS resolver is `resolver`. Matching the
+parent name's resolver, not the name, also finds every Durin and Namespace parent.
+
+The off-chain providers on mainnet, such as Coinbase's `cb.id`, are in `Deployments.offchainProviders`.
+`Deployments.offchainProvider({ chainId, resolver })` finds the one that owns a resolver. Their names resolve through
+CCIP-Read, and their owner and expiry are not on any chain.
+
+`Deployments.l2ReverseRegistrars` holds the ENSv1 `L2ReverseRegistrar` of each L2, by chain ID, where an address sets
+its primary name for that chain. Every mainnet L2 shares one address.
+
+## Custom profiles
+
+For a fork, a devnet or a chain ensforge does not ship, write a profile and pass it to the sdk:
+`Ensforge.make({ chain, deployment: profile })`.
+
+- `Deployments.issues(profile)` lists every problem it finds: chain IDs that disagree, missing contract groups and
+  addresses, malformed addresses and unknown capability values. It returns an empty array for a valid profile. It does
+  not read the chain.
+- `Deployments.defineUnsafe(profile)` returns the profile unchanged when it is valid, and throws an
+  `InvalidProfileError` listing the problems otherwise. The error is a plain `Error` with a `_tag`, so Effect code can
+  catch it by tag.
+
+In tests, `DevnetClient.deployment` from `@ensforge/testing` returns the profile of an ENS devnet. See [DevnetClient](/docs/testing/devnet-client).
+
+Reference: [Deployments](/docs/reference/contracts/Deployments).

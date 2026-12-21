@@ -1,0 +1,52 @@
+---
+title: Addresses
+description: "Read the address a name points to on Ethereum, on other EVM chains and for other coins, and fail on purpose when it is not set."
+---
+
+Read the address an ENS name points to, for Ethereum or any other chain. Every read normalizes the name and finds
+its resolver, on ENSv1, ENSv2, an L2 or an off-chain gateway, so you pass the name as the user typed it.
+
+## Read the ETH address
+
+<Example file="01_getting-started/02_reading-a-name.ts" />
+
+`Records.getAddress` returns the ETH address, checksummed, or `null` when the name has none. A name without a
+resolver reads as `null` too.
+
+## Read an address for another chain
+
+Choose the coin with `coin`: a symbol (`"btc"`), an EVM chain (`{ chainId: 8453 }`) or a coin type (`0n`). EVM
+chains return an `Address`. Other coins return a string in that coin's format, such as a `bc1…` address for Bitcoin.
+
+<Example file="02_reading/01_records/10_single-records.ts" />
+
+## Read an address for each chain
+
+An EVM chain without an address of its own falls back to the name's default EVM address (ENSIP-19). A chain whose
+address is set to the zero address reads as `null`, and the default does not apply.
+
+<Example file="02_reading/01_records/50_multichain-addresses.ts" />
+
+To read several coins and other records in one request, use `Records.get`: see
+[Texts and avatars](/docs/sdk/texts-and-avatars).
+
+## Fail when the address is not set
+
+Before sending funds, a missing address is an error, not a value to skip. Pass `strict: true`: the read then rejects
+with `ResolverError`, and its type drops `null`.
+
+<Example file="02_reading/01_records/20_strict-reads.ts" />
+
+| Reason             | When                                  |
+| ------------------ | ------------------------------------- |
+| `ResolverNotFound` | Nothing serves the name.              |
+| `RecordNotFound`   | The name has no address for the coin. |
+
+Invalid input fails with `InputError` with or without `strict`: `InvalidName` for a name ENSIP-15 rejects,
+`InvalidCoinType` for an unknown coin. See [ResolverError](/docs/reference/sdk/ResolverError) and
+[InputError](/docs/reference/sdk/InputError).
+
+## Reference
+
+[Records.getAddress](/docs/reference/sdk/Records#getaddress), [Records.get](/docs/reference/sdk/Records#get) and
+[CoinType](/docs/reference/sdk/CoinType).

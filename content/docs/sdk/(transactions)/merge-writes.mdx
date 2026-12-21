@@ -1,0 +1,33 @@
+---
+title: Merge writes
+description: "Send several writes as one plan, merge plans prepared separately, and let a batching wallet send them as one bundle."
+---
+
+This page shows how to send several writes together, such as a profile's records and a primary name in one flow. One
+plan means one progress record, one resume, and with a batching wallet one prompt.
+
+## Send an array of writes
+
+Pass a tuple of writes to `Write.prepare`, `Write.simulate`, `Write.estimateGas` or `Write.send`. They are planned in
+order, as one plan. `Write.send` returns each write's value in a tuple, in the same order.
+
+```ts
+const { value: [first, second] } = await Write.send(ens, [writeA, writeB])
+```
+
+## Merge plans prepared separately
+
+`Plan.merge` merges plans prepared before, such as on different screens of a flow.
+
+<Example file="06_writes/02_plans/20_merging.ts" />
+
+- Step ids get the plan's position as a prefix: `"0.records"`, `"1.records"`.
+- `operation` joins the plans' operations with `+`.
+- The merged plan has a new id.
+- Plans for different chains throw [`PlanError`](/docs/reference/sdk/PlanError) (`PlanChainMismatch`). Plans for
+  different accounts throw `PlanError` (`PlanAccountMismatch`).
+
+## One bundle with a batching wallet
+
+A merged plan is still sent step by step. A wallet that sends atomic EIP-5792 bundles gets consecutive steps as one
+bundle, so the user signs once. See [Wallets](/docs/sdk/wallets#batch-steps-with-eip-5792) for the modes and limits.

@@ -55,9 +55,10 @@ of how the API should be used in practice.
 - Read configuration such as RPC URLs from the environment. Never hard-code it.
 
 `pnpm typecheck` type-checks every example. The `@ensforge/ai-docs/devnet` Vitest project runs each `program` on the
-`Mainnet` devnet of `@ensforge/testing` with the name of a seeded fixture: `records.v1` unless
-`ai-docs/test/examples.chain.test.ts` maps the example to another one. Run it with
-`pnpm vitest run --project @ensforge/ai-docs/devnet`.
+`Mainnet` devnet of `@ensforge/testing` with the name of a seeded fixture, signing as alice. The `setups` map in
+`ai-docs/test/examples.chain.test.ts` can give an example another fixture, a name nobody registered, another
+signer, chain time that passes each wait its sends report (`passesTime`), or skip it when it needs an indexer
+(`requires`). Run it with `pnpm vitest run --project @ensforge/ai-docs/devnet`.
 
 Pull requests with only AI documentation changes do not need a changeset.
 

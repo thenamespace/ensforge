@@ -1,3 +1,5 @@
-## Migrating names to ENSv2
+## ENSv1 names and migration to ENSv2
 
-Whether a name can migrate, what it becomes, and the write that migrates it with its resolver, records and subnames.
+Some names still live on ENSv1. ensforge reads and writes them like any other name. A few things exist only there:
+the NameWrapper and its fuses, the manager and TTL of the ENS registry, and the migration that moves a name to ENSv2.
+Each topic below has its own guide.

@@ -59,3 +59,13 @@ export const program = async (ens: Ensforge.Ensforge, name: string) => {
   Pass `strict: true` when a missing record is an error, such as before
   sending funds. The read rejects with a `ResolverError` whose `reason` says
   what is missing, and the result type drops `null`.
+- **[Showing an avatar and a header](./30_avatar-and-header.ts)**:
+  Read a name's avatar and header image as URLs an `<img>` tag loads. NFT
+  avatars count only while the name's ETH address holds the token.
+- **[Opening a name's website](./40_website.ts)**:
+  Read the content hash (ENSIP-7) and turn it into a URL a browser loads,
+  through a storage gateway of your choice.
+- **[Reading an address for each chain](./50_multichain-addresses.ts)**:
+  Read the address a name receives funds at on each EVM chain an app
+  supports. A chain without an address of its own falls back to the name's
+  default EVM address (ENSIP-19).

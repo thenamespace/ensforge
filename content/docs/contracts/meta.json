@@ -3,5 +3,14 @@
   "description": "ENS ABIs, addresses and constants",
   "icon": "package-contracts",
   "root": true,
-  "pages": ["index", "[history][Changelog](/docs/contracts/changelog)"]
+  "pages": [
+    "---[rocket]Getting started---",
+    "index",
+    "installation",
+    "[history][Changelog](/docs/contracts/changelog)",
+    "---[guide]Guides---",
+    "abis",
+    "deployments",
+    "roles-and-interface-ids"
+  ]
 }

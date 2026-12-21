@@ -1,0 +1,45 @@
+---
+title: ENSv1 operations
+description: "Change an ENSv1 name's manager, reclaim it as its registrant, and set its TTL."
+---
+
+This page covers three writes that exist only for names on ENSv1: the manager, the reclaim and the TTL. ENSv2 names
+have none of them, and fail with [`NameError`](/docs/reference/sdk/NameError) (`UnsupportedProtocol`). Every other
+write works on ENSv1 and ENSv2 names alike.
+
+## Registrant and manager
+
+An unwrapped `.eth` second-level name on ENSv1 has two roles:
+
+- The registrant holds the name's token on the `.eth` registrar. `Name.get` returns it as `registrant`.
+- The manager is the account the ENS registry names. It sets the resolver, the TTL and subnames. `Name.get` returns
+  it as `manager`.
+
+They are often the same account. A wrapped name has neither: the NameWrapper holds it for its owner.
+
+<Example file="08_migration/03_ensv1-operations/01_manager-and-ttl.ts" />
+
+## Change the manager
+
+`Name.setManager({ name, manager })` sets the manager of an unwrapped ENSv1 name.
+
+- A `.eth` second-level name's registrant reclaims it for the new manager on the registrar.
+- A manager that is not the registrant hands the registry record on directly.
+- A wrapped name fails with `NameError` (`UnsupportedProtocol`): unwrap it first.
+- An account that may do neither fails with [`AuthorizationError`](/docs/reference/sdk/AuthorizationError) before
+  anything is signed.
+
+## Reclaim a name
+
+`Name.reclaim({ name })` points the registry record of an unwrapped `.eth` second-level name at its registrant, or at
+`owner`. Use it after receiving a registrar token without its registry record, or to take the name back from a
+manager. Only the `.eth` registrar has registrants, so any other name fails with `NameError` (`UnsupportedProtocol`).
+
+## Set the TTL
+
+`Name.setTtl({ name, ttl })` sets how long resolvers may cache the name's records, in seconds.
+
+- It writes the registry record, or goes through the NameWrapper for a wrapped name.
+- A Basenames or Linea name is changed in its L2's registry, and the plan runs on that chain.
+- A TTL below 0 or above 2^64 - 1 fails with [`InputError`](/docs/reference/sdk/InputError) (`InvalidArgument`).
+- A wrapped name whose owner burned `cannotSetTtl` fails with `AuthorizationError` (`FuseBurned`).

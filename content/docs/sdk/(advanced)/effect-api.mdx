@@ -1,0 +1,62 @@
+---
+title: The Effect API
+description: "Use ensforge from an Effect application: @ensforge/sdk/effect, the Ensforge service and its layers."
+---
+
+This page shows how to use ensforge from an application written with [Effect](https://effect.website). The Effect API
+at `@ensforge/sdk/effect` has the same modules and names as the Promise API. Its functions return an `Effect` that
+reads the client from the `Ensforge` service and fails with typed errors. If your application does not use Effect,
+use the Promise API. Both run the same implementation.
+
+## Import it
+
+```ts
+import { Ensforge, Records } from "@ensforge/sdk/effect"
+```
+
+Each module exports the same names as its Promise twin. The differences:
+
+- Asynchronous functions drop the client argument and need the `Ensforge` service instead:
+  `Records.get({ name })` in place of `Records.get(ens, { name })`.
+- They take no `signal`. You cancel an effect by interrupting its fiber.
+- `Ensforge.Ensforge` is a service, whose value is the Promise API's client. `Ensforge.layer`,
+  `Ensforge.layerViem` and `Wagmi.layer` exist only in the Effect API.
+- Pure functions, guards and write constructors (`Records.set`, `Subname.create`) are the same functions in both APIs.
+- `Name.watch` and `Event.watch` return a `Stream`. `Indexer.paginate` returns a `Stream` of pages.
+
+The error classes are the same classes, so an error from either API passes the same guards.
+
+## Provide the client
+
+Every Effect function needs the `Ensforge` service. Provide it once, at the entry point:
+
+| Layer                                              | Makes the client with                                        |
+| -------------------------------------------------- | ------------------------------------------------------------ |
+| `Ensforge.layer(options)`                          | `Ensforge.make`: the same options as the Promise API.        |
+| `Ensforge.layerViem(client, options)`              | `Ensforge.fromViem`: an existing viem client.                |
+| `Wagmi.layer(config, options)`                     | A wagmi config. Import it from `@ensforge/sdk/effect/Wagmi`. |
+| `Layer.succeed(Ensforge.Ensforge, ens)`            | A client you already made.                                   |
+
+The layers fail with `ConfigError` when the options are wrong, as `Ensforge.make` throws it.
+
+<Example file="14_effect-api/10_providing-the-client.ts" />
+
+To read the client inside an effect, `yield* Ensforge.Ensforge`. `Ensforge.viemClient()` returns the viem client the
+provided client reads a chain with.
+
+## Run effects
+
+Run effects at the edge of the application, with `Effect.runPromise` or a `ManagedRuntime` built from your layers.
+Code below the edge returns effects and leaves the client to the caller.
+
+<Example file="01_getting-started/10_effect-api.ts" />
+
+The example takes a client the caller made and provides it with `Effect.provideService`. That is how an Effect module
+fits into an application that otherwise uses the Promise API.
+
+## Next
+
+- [Typed errors](/docs/sdk/effect-errors): catch families and reasons, and retry.
+- [Composing writes](/docs/sdk/effect-writes): build, merge and send writes.
+- [Testing with Effect](/docs/sdk/effect-testing): run effects on the ENS devnet with `@effect/vitest`.
+- The [reference](/docs/reference/sdk) shows the Promise and Effect signature of every function side by side.

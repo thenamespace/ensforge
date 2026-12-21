@@ -1,0 +1,204 @@
+---
+title: Entry points
+description: "Every import path of the ensforge packages, from each package.json exports map."
+---
+
+Each package exports its root and one entry point per module. This page lists every import path, as each package's
+`exports` map declares it.
+
+Import from the root in application code: `import { Records } from "@ensforge/sdk"`. A module path exports one
+module on its own: `import * as Records from "@ensforge/sdk/Records"`. The react hook modules export their hooks by
+name: `import { useText } from "@ensforge/react/RecordsHooks"`.
+
+## @ensforge/sdk
+
+Look up, register and manage ENS names.
+
+| Import path | Exports |
+| --- | --- |
+| `@ensforge/sdk` | Every module but `Wagmi`, as namespaces: the Promise API |
+| `@ensforge/sdk/effect` | Every module but `Wagmi`, as namespaces: the Effect API |
+| `@ensforge/sdk/AgentRegistration` | [AgentRegistration](/docs/reference/sdk/AgentRegistration) |
+| `@ensforge/sdk/Approval` | [Approval](/docs/reference/sdk/Approval) |
+| `@ensforge/sdk/AuthorizationError` | [AuthorizationError](/docs/reference/sdk/AuthorizationError) |
+| `@ensforge/sdk/ChainError` | [ChainError](/docs/reference/sdk/ChainError) |
+| `@ensforge/sdk/CoinType` | [CoinType](/docs/reference/sdk/CoinType) |
+| `@ensforge/sdk/ConfigError` | [ConfigError](/docs/reference/sdk/ConfigError) |
+| `@ensforge/sdk/ContentHash` | [ContentHash](/docs/reference/sdk/ContentHash) |
+| `@ensforge/sdk/Dns` | [Dns](/docs/reference/sdk/Dns) |
+| `@ensforge/sdk/DnsError` | [DnsError](/docs/reference/sdk/DnsError) |
+| `@ensforge/sdk/Ensforge` | [Ensforge](/docs/reference/sdk/Ensforge) |
+| `@ensforge/sdk/EnsforgeError` | [EnsforgeError](/docs/reference/sdk/EnsforgeError) |
+| `@ensforge/sdk/Event` | [Event](/docs/reference/sdk/Event) |
+| `@ensforge/sdk/GatewayError` | [GatewayError](/docs/reference/sdk/GatewayError) |
+| `@ensforge/sdk/Hca` | [Hca](/docs/reference/sdk/Hca) |
+| `@ensforge/sdk/HcaError` | [HcaError](/docs/reference/sdk/HcaError) |
+| `@ensforge/sdk/HcaExecutor` | [HcaExecutor](/docs/reference/sdk/HcaExecutor) |
+| `@ensforge/sdk/HcaGovernance` | [HcaGovernance](/docs/reference/sdk/HcaGovernance) |
+| `@ensforge/sdk/HcaSession` | [HcaSession](/docs/reference/sdk/HcaSession) |
+| `@ensforge/sdk/Indexer` | [Indexer](/docs/reference/sdk/Indexer) |
+| `@ensforge/sdk/IndexerBigname` | [IndexerBigname](/docs/reference/sdk/IndexerBigname) |
+| `@ensforge/sdk/IndexerError` | [IndexerError](/docs/reference/sdk/IndexerError) |
+| `@ensforge/sdk/IndexerFallback` | [IndexerFallback](/docs/reference/sdk/IndexerFallback) |
+| `@ensforge/sdk/IndexerGoldsky` | [IndexerGoldsky](/docs/reference/sdk/IndexerGoldsky) |
+| `@ensforge/sdk/IndexerModel` | [IndexerModel](/docs/reference/sdk/IndexerModel) |
+| `@ensforge/sdk/InputError` | [InputError](/docs/reference/sdk/InputError) |
+| `@ensforge/sdk/InteropAddress` | [InteropAddress](/docs/reference/sdk/InteropAddress) |
+| `@ensforge/sdk/Migration` | [Migration](/docs/reference/sdk/Migration) |
+| `@ensforge/sdk/MigrationError` | [MigrationError](/docs/reference/sdk/MigrationError) |
+| `@ensforge/sdk/Name` | [Name](/docs/reference/sdk/Name) |
+| `@ensforge/sdk/NameError` | [NameError](/docs/reference/sdk/NameError) |
+| `@ensforge/sdk/Permission` | [Permission](/docs/reference/sdk/Permission) |
+| `@ensforge/sdk/Plan` | [Plan](/docs/reference/sdk/Plan) |
+| `@ensforge/sdk/PlanError` | [PlanError](/docs/reference/sdk/PlanError) |
+| `@ensforge/sdk/PrimaryName` | [PrimaryName](/docs/reference/sdk/PrimaryName) |
+| `@ensforge/sdk/Records` | [Records](/docs/reference/sdk/Records) |
+| `@ensforge/sdk/Registration` | [Registration](/docs/reference/sdk/Registration) |
+| `@ensforge/sdk/RegistrationError` | [RegistrationError](/docs/reference/sdk/RegistrationError) |
+| `@ensforge/sdk/Registry` | [Registry](/docs/reference/sdk/Registry) |
+| `@ensforge/sdk/Resolver` | [Resolver](/docs/reference/sdk/Resolver) |
+| `@ensforge/sdk/ResolverError` | [ResolverError](/docs/reference/sdk/ResolverError) |
+| `@ensforge/sdk/Role` | [Role](/docs/reference/sdk/Role) |
+| `@ensforge/sdk/Subname` | [Subname](/docs/reference/sdk/Subname) |
+| `@ensforge/sdk/Wagmi` | [Wagmi](/docs/reference/sdk/Wagmi): `fromConfig` for wagmi apps, not in the root |
+| `@ensforge/sdk/WalletError` | [WalletError](/docs/reference/sdk/WalletError) |
+| `@ensforge/sdk/Wrapper` | [Wrapper](/docs/reference/sdk/Wrapper) |
+| `@ensforge/sdk/Write` | [Write](/docs/reference/sdk/Write) |
+| `@ensforge/sdk/effect/AgentRegistration` | [AgentRegistration](/docs/reference/sdk/AgentRegistration), Effect API |
+| `@ensforge/sdk/effect/Approval` | [Approval](/docs/reference/sdk/Approval), Effect API |
+| `@ensforge/sdk/effect/AuthorizationError` | [AuthorizationError](/docs/reference/sdk/AuthorizationError), Effect API |
+| `@ensforge/sdk/effect/ChainError` | [ChainError](/docs/reference/sdk/ChainError), Effect API |
+| `@ensforge/sdk/effect/CoinType` | [CoinType](/docs/reference/sdk/CoinType), Effect API |
+| `@ensforge/sdk/effect/ConfigError` | [ConfigError](/docs/reference/sdk/ConfigError), Effect API |
+| `@ensforge/sdk/effect/ContentHash` | [ContentHash](/docs/reference/sdk/ContentHash), Effect API |
+| `@ensforge/sdk/effect/Dns` | [Dns](/docs/reference/sdk/Dns), Effect API |
+| `@ensforge/sdk/effect/DnsError` | [DnsError](/docs/reference/sdk/DnsError), Effect API |
+| `@ensforge/sdk/effect/Ensforge` | [Ensforge](/docs/reference/sdk/Ensforge), Effect API |
+| `@ensforge/sdk/effect/EnsforgeError` | [EnsforgeError](/docs/reference/sdk/EnsforgeError), Effect API |
+| `@ensforge/sdk/effect/Event` | [Event](/docs/reference/sdk/Event), Effect API |
+| `@ensforge/sdk/effect/GatewayError` | [GatewayError](/docs/reference/sdk/GatewayError), Effect API |
+| `@ensforge/sdk/effect/Hca` | [Hca](/docs/reference/sdk/Hca), Effect API |
+| `@ensforge/sdk/effect/HcaError` | [HcaError](/docs/reference/sdk/HcaError), Effect API |
+| `@ensforge/sdk/effect/HcaExecutor` | [HcaExecutor](/docs/reference/sdk/HcaExecutor), Effect API |
+| `@ensforge/sdk/effect/HcaGovernance` | [HcaGovernance](/docs/reference/sdk/HcaGovernance), Effect API |
+| `@ensforge/sdk/effect/HcaSession` | [HcaSession](/docs/reference/sdk/HcaSession), Effect API |
+| `@ensforge/sdk/effect/Indexer` | [Indexer](/docs/reference/sdk/Indexer), Effect API |
+| `@ensforge/sdk/effect/IndexerBigname` | [IndexerBigname](/docs/reference/sdk/IndexerBigname), Effect API |
+| `@ensforge/sdk/effect/IndexerError` | [IndexerError](/docs/reference/sdk/IndexerError), Effect API |
+| `@ensforge/sdk/effect/IndexerFallback` | [IndexerFallback](/docs/reference/sdk/IndexerFallback), Effect API |
+| `@ensforge/sdk/effect/IndexerGoldsky` | [IndexerGoldsky](/docs/reference/sdk/IndexerGoldsky), Effect API |
+| `@ensforge/sdk/effect/IndexerModel` | [IndexerModel](/docs/reference/sdk/IndexerModel), Effect API |
+| `@ensforge/sdk/effect/InputError` | [InputError](/docs/reference/sdk/InputError), Effect API |
+| `@ensforge/sdk/effect/InteropAddress` | [InteropAddress](/docs/reference/sdk/InteropAddress), Effect API |
+| `@ensforge/sdk/effect/Migration` | [Migration](/docs/reference/sdk/Migration), Effect API |
+| `@ensforge/sdk/effect/MigrationError` | [MigrationError](/docs/reference/sdk/MigrationError), Effect API |
+| `@ensforge/sdk/effect/Name` | [Name](/docs/reference/sdk/Name), Effect API |
+| `@ensforge/sdk/effect/NameError` | [NameError](/docs/reference/sdk/NameError), Effect API |
+| `@ensforge/sdk/effect/Permission` | [Permission](/docs/reference/sdk/Permission), Effect API |
+| `@ensforge/sdk/effect/Plan` | [Plan](/docs/reference/sdk/Plan), Effect API |
+| `@ensforge/sdk/effect/PlanError` | [PlanError](/docs/reference/sdk/PlanError), Effect API |
+| `@ensforge/sdk/effect/PrimaryName` | [PrimaryName](/docs/reference/sdk/PrimaryName), Effect API |
+| `@ensforge/sdk/effect/Records` | [Records](/docs/reference/sdk/Records), Effect API |
+| `@ensforge/sdk/effect/Registration` | [Registration](/docs/reference/sdk/Registration), Effect API |
+| `@ensforge/sdk/effect/RegistrationError` | [RegistrationError](/docs/reference/sdk/RegistrationError), Effect API |
+| `@ensforge/sdk/effect/Registry` | [Registry](/docs/reference/sdk/Registry), Effect API |
+| `@ensforge/sdk/effect/Resolver` | [Resolver](/docs/reference/sdk/Resolver), Effect API |
+| `@ensforge/sdk/effect/ResolverError` | [ResolverError](/docs/reference/sdk/ResolverError), Effect API |
+| `@ensforge/sdk/effect/Role` | [Role](/docs/reference/sdk/Role), Effect API |
+| `@ensforge/sdk/effect/Subname` | [Subname](/docs/reference/sdk/Subname), Effect API |
+| `@ensforge/sdk/effect/Wagmi` | [Wagmi](/docs/reference/sdk/Wagmi), Effect API |
+| `@ensforge/sdk/effect/WalletError` | [WalletError](/docs/reference/sdk/WalletError), Effect API |
+| `@ensforge/sdk/effect/Wrapper` | [Wrapper](/docs/reference/sdk/Wrapper), Effect API |
+| `@ensforge/sdk/effect/Write` | [Write](/docs/reference/sdk/Write), Effect API |
+
+## @ensforge/react
+
+React hooks over the sdk.
+
+| Import path | Exports |
+| --- | --- |
+| `@ensforge/react` | Hooks and components by name, and `Read`, `Prefetch`, `Freshness`, `EnsforgeAtom` and the `*Reads` modules as namespaces |
+| `@ensforge/react/AgentRegistrationHooks` | [AgentRegistrationHooks](/docs/reference/react/AgentRegistrationHooks) |
+| `@ensforge/react/AgentRegistrationReads` | [AgentRegistrationReads](/docs/reference/react/AgentRegistrationReads) |
+| `@ensforge/react/AgentRegistrationWriteHooks` | [AgentRegistrationWriteHooks](/docs/reference/react/AgentRegistrationWriteHooks) |
+| `@ensforge/react/ApprovalReads` | [ApprovalReads](/docs/reference/react/ApprovalReads) |
+| `@ensforge/react/DnsReads` | [DnsReads](/docs/reference/react/DnsReads) |
+| `@ensforge/react/EnsforgeAtom` | [EnsforgeAtom](/docs/reference/react/EnsforgeAtom) |
+| `@ensforge/react/EnsforgeProvider` | [EnsforgeProvider](/docs/reference/react/EnsforgeProvider) |
+| `@ensforge/react/EventReads` | [EventReads](/docs/reference/react/EventReads) |
+| `@ensforge/react/Freshness` | [Freshness](/docs/reference/react/Freshness) |
+| `@ensforge/react/HcaGovernanceReads` | [HcaGovernanceReads](/docs/reference/react/HcaGovernanceReads) |
+| `@ensforge/react/HcaReads` | [HcaReads](/docs/reference/react/HcaReads) |
+| `@ensforge/react/HcaSessionReads` | [HcaSessionReads](/docs/reference/react/HcaSessionReads) |
+| `@ensforge/react/HydrationBoundary` | [HydrationBoundary](/docs/reference/react/HydrationBoundary) |
+| `@ensforge/react/IndexerHooks` | [IndexerHooks](/docs/reference/react/IndexerHooks) |
+| `@ensforge/react/IndexerReads` | [IndexerReads](/docs/reference/react/IndexerReads) |
+| `@ensforge/react/InfiniteRead` | [InfiniteRead](/docs/reference/react/InfiniteRead) |
+| `@ensforge/react/MigrationHooks` | [MigrationHooks](/docs/reference/react/MigrationHooks) |
+| `@ensforge/react/MigrationReads` | [MigrationReads](/docs/reference/react/MigrationReads) |
+| `@ensforge/react/MigrationWriteHooks` | [MigrationWriteHooks](/docs/reference/react/MigrationWriteHooks) |
+| `@ensforge/react/NameHooks` | [NameHooks](/docs/reference/react/NameHooks) |
+| `@ensforge/react/NameReads` | [NameReads](/docs/reference/react/NameReads) |
+| `@ensforge/react/NameWriteHooks` | [NameWriteHooks](/docs/reference/react/NameWriteHooks) |
+| `@ensforge/react/PermissionHooks` | [PermissionHooks](/docs/reference/react/PermissionHooks) |
+| `@ensforge/react/PermissionReads` | [PermissionReads](/docs/reference/react/PermissionReads) |
+| `@ensforge/react/PlanHooks` | [PlanHooks](/docs/reference/react/PlanHooks) |
+| `@ensforge/react/PlanReads` | [PlanReads](/docs/reference/react/PlanReads) |
+| `@ensforge/react/Prefetch` | [Prefetch](/docs/reference/react/Prefetch) |
+| `@ensforge/react/PrimaryNameHooks` | [PrimaryNameHooks](/docs/reference/react/PrimaryNameHooks) |
+| `@ensforge/react/PrimaryNameReads` | [PrimaryNameReads](/docs/reference/react/PrimaryNameReads) |
+| `@ensforge/react/PrimaryNameWriteHooks` | [PrimaryNameWriteHooks](/docs/reference/react/PrimaryNameWriteHooks) |
+| `@ensforge/react/Read` | [Read](/docs/reference/react/Read) |
+| `@ensforge/react/ReadErrorReset` | [ReadErrorReset](/docs/reference/react/ReadErrorReset) |
+| `@ensforge/react/ReadHooks` | [ReadHooks](/docs/reference/react/ReadHooks) |
+| `@ensforge/react/RecordsHooks` | [RecordsHooks](/docs/reference/react/RecordsHooks) |
+| `@ensforge/react/RecordsReads` | [RecordsReads](/docs/reference/react/RecordsReads) |
+| `@ensforge/react/RecordsWriteHooks` | [RecordsWriteHooks](/docs/reference/react/RecordsWriteHooks) |
+| `@ensforge/react/RegistrationHooks` | [RegistrationHooks](/docs/reference/react/RegistrationHooks) |
+| `@ensforge/react/RegistrationReads` | [RegistrationReads](/docs/reference/react/RegistrationReads) |
+| `@ensforge/react/RegistrationWriteHooks` | [RegistrationWriteHooks](/docs/reference/react/RegistrationWriteHooks) |
+| `@ensforge/react/RegistryReads` | [RegistryReads](/docs/reference/react/RegistryReads) |
+| `@ensforge/react/RegistryWriteHooks` | [RegistryWriteHooks](/docs/reference/react/RegistryWriteHooks) |
+| `@ensforge/react/ResolverReads` | [ResolverReads](/docs/reference/react/ResolverReads) |
+| `@ensforge/react/ResolverWriteHooks` | [ResolverWriteHooks](/docs/reference/react/ResolverWriteHooks) |
+| `@ensforge/react/RoleReads` | [RoleReads](/docs/reference/react/RoleReads) |
+| `@ensforge/react/SubnameWriteHooks` | [SubnameWriteHooks](/docs/reference/react/SubnameWriteHooks) |
+| `@ensforge/react/WrapperReads` | [WrapperReads](/docs/reference/react/WrapperReads) |
+| `@ensforge/react/WriteHooks` | [WriteHooks](/docs/reference/react/WriteHooks) |
+
+## @ensforge/contracts
+
+ABIs, deployments and constants for viem.
+
+| Import path | Exports |
+| --- | --- |
+| `@ensforge/contracts` | Every module, as namespaces |
+| `@ensforge/contracts/Abis` | [Abis](/docs/reference/contracts/Abis) |
+| `@ensforge/contracts/Deployments` | [Deployments](/docs/reference/contracts/Deployments) |
+| `@ensforge/contracts/Fuses` | [Fuses](/docs/reference/contracts/Fuses) |
+| `@ensforge/contracts/HcaSession` | [HcaSession](/docs/reference/contracts/HcaSession) |
+| `@ensforge/contracts/InterfaceIds` | [InterfaceIds](/docs/reference/contracts/InterfaceIds) |
+| `@ensforge/contracts/Roles` | [Roles](/docs/reference/contracts/Roles) |
+| `@ensforge/contracts/VerifiableProxy` | [VerifiableProxy](/docs/reference/contracts/VerifiableProxy) |
+
+## @ensforge/testing
+
+An ENS devnet for app tests (unstable).
+
+| Import path | Exports |
+| --- | --- |
+| `@ensforge/testing` | Every module, as namespaces |
+| `@ensforge/testing/Accounts` | [Accounts](/docs/reference/testing/Accounts) |
+| `@ensforge/testing/DevnetClient` | [DevnetClient](/docs/reference/testing/DevnetClient) |
+| `@ensforge/testing/DevnetContracts` | [DevnetContracts](/docs/reference/testing/DevnetContracts) |
+| `@ensforge/testing/EnsDevnet` | [EnsDevnet](/docs/reference/testing/EnsDevnet) |
+| `@ensforge/testing/Fixtures` | [Fixtures](/docs/reference/testing/Fixtures) |
+| `@ensforge/testing/NameArbitrary` | [NameArbitrary](/docs/reference/testing/NameArbitrary) |
+
+## Blocked paths
+
+- `internal/*` of every package is private.
+- The `index` paths, such as `@ensforge/sdk/index`, are blocked: import the root instead.
+- `@ensforge/contracts/abis/*` and `@ensforge/contracts/deployments/*` are blocked: use `Abis` and `Deployments`.
+
+Each package also exports `./package.json`. The published packages serve every path from `dist/*.js`.

@@ -1,0 +1,46 @@
+---
+title: ABIs
+description: "Call ENSv1, ENSv2 and the L2 name systems with viem using the as const ABIs of @ensforge/contracts."
+---
+
+`Abis` holds the ABIs of the ENS contracts as `as const` arrays. Pass one to viem's `readContract`,
+`writeContract`, `encodeFunctionData` or `decodeEventLog`, and viem types the function names, arguments and results.
+
+<Example file="11_contracts/01_abis-with-viem.ts" />
+
+## Groups
+
+| Group            | ABIs of                                                                                                   |
+| ---------------- | --------------------------------------------------------------------------------------------------------- |
+| `Abis.v1`        | ENSv1 from ens-contracts: the registry, registrars and controllers, the NameWrapper, resolvers, reverse registrars, DNS contracts and the Universal Resolver |
+| `Abis.v2`        | ENSv2 from contracts-v2: registries, the ETH registrar, resolvers, migration and HCA contracts           |
+| `Abis.shared`    | What ENSv1 and ENSv2 share: token standards, ERC-165, the resolver profiles, and every error and event   |
+| `Abis.basenames` | Basenames, `base.eth` names on Base                                                                       |
+| `Abis.celonames` | Celonames, `celo.eth` names on Celo                                                                       |
+| `Abis.durin`     | Durin L2 subname registries. Durin is experimental upstream.                                              |
+| `Abis.namespace` | Namespace L2 subnames                                                                                     |
+| `Abis.safe`      | The Safe v1.4.1 singleton, its proxy factory and `MultiSendCallOnly`                                      |
+
+Each group holds full contract ABIs, such as `Abis.v1.ensRegistry`, `Abis.v1.nameWrapper` and
+`Abis.v2.permissionedRegistry`. Under `interfaces`, it holds the trimmed ABIs of the interfaces callers code against,
+such as `Abis.v2.interfaces.registry` for `IRegistry`.
+
+## Which ABI to use
+
+- To call one deployed contract, use its full ABI from `v1` or `v2`, and its address from
+  [`Deployments`](/docs/contracts/deployments).
+- To call any contract that implements an interface, such as any ENSv2 registry, use the ABI under `interfaces`.
+- To call a resolver, use the resolver profile ABIs in `Abis.shared`, such as `textResolver`, `addrResolver` and
+  `contenthashResolver`. ENSv1 and ENSv2 resolvers share them. Check which profiles a resolver supports with
+  [ERC-165](/docs/contracts/roles-and-interface-ids#check-what-a-contract-supports) first.
+- To decode a revert from any ENS call, use `Abis.shared.errors`: every custom error of the `v1` and `v2` ABIs, merged
+  by signature, plus errors ENS calls raise from outside them.
+- To decode logs, use `Abis.shared.events`.
+
+## Where the ABIs come from
+
+The ABIs are generated from pinned deployment records of `ens-contracts` and `contracts-v2`, such as v1.7.0 and v2.0.2. A
+contract's ABI is the superset of its mainnet and Sepolia records, and its TSDoc links the record it came from. The
+sdk calls ENS with the same ABIs.
+
+Reference: [Abis](/docs/reference/contracts/Abis).

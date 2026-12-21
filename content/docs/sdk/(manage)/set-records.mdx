@@ -1,0 +1,87 @@
+---
+title: Set records
+description: "Write a name's texts, addresses and content hash in one transaction, check a form first, and type an app's own records."
+---
+
+This page shows how to write a name's records: text records, addresses, the content hash and the others a resolver
+holds. Every change goes in one transaction, whatever resolver the name uses. To read records, see
+[Addresses](/docs/sdk/addresses).
+
+## Update a profile
+
+[`Records.set`](/docs/reference/sdk/Records#set) takes the name and the records to change. `null` deletes a record. A
+record left out keeps its value.
+
+<Example file="05_managing/01_records/30_set-records.ts" />
+
+ensforge finds the resolver the name's registry holds and reads its kind on chain. ENSv1 resolvers and ENSv2's
+PermissionedResolver both work. Every record goes in one `multicall` on that resolver.
+
+| Option        | What it writes                                                                                        |
+| ------------- | ----------------------------------------------------------------------------------------------------- |
+| `texts`       | Text records by key. `Records.textKeys` lists the standard ones; any key works.                      |
+| `addresses`   | Addresses by coin symbol (`"eth"`, `"btc"`) or decimal coin type, each checked in its coin's format. |
+| `contentHash` | The content hash as a URI, such as `ipfs://<cid>` (ENSIP-7).                                          |
+| `abi`         | The ABI record (ENSIP-4), as JSON by default.                                                         |
+| `pubkey`      | The SECP256k1 public key. PermissionedResolvers do not store one.                                     |
+| `nameRecord`  | The `name` record (ENSIP-3).                                                                          |
+| `interfaces`  | ERC-165 interface implementers by interface ID.                                                       |
+| `data`        | Data records (ENSIP-24) by key.                                                                       |
+
+A name in an L2 namespace, such as a Basename, is written on its L2, to its resolver there. The client needs a
+transport for that chain.
+
+## Errors before signing
+
+The write checks the name, the resolver and the signer before the wallet prompt:
+
+- [`AuthorizationError`](/docs/reference/sdk/AuthorizationError) (`NotOwner`, `MissingRoles`, `FuseBurned`): the
+  signer may not write the records. [`Permission.check`](/docs/sdk/roles-and-permissions) answers the same question
+  ahead of time.
+- [`ResolverError`](/docs/reference/sdk/ResolverError) (`ResolverNotFound`, `ResolverNotDeployed`,
+  `ResolverProfileUnsupported`): the resolver cannot take the records. A resolver that keeps its records off-chain
+  fails with `ResolverOffchain`.
+- [`InputError`](/docs/reference/sdk/InputError) (`InvalidName`, `InvalidAddress`, `InvalidCoinType`,
+  `InvalidContentHash`, `InvalidRecordValue`): a value is malformed.
+
+An ERC-7884 resolver that takes writes through its gateway gets an off-chain step: the signer signs the write
+(EIP-712) and ensforge posts it to the gateway.
+
+## Check a form before writing
+
+[`Records.validate`](/docs/reference/sdk/Records#validate) runs the value checks of `Records.set` without reading the
+chain. Use it while the user types.
+
+<Example file="05_managing/01_records/01_validating-input.ts" />
+
+It resolves to the changes as given, or rejects with the `InputError` the write would fail with. It does not check
+what the name and its resolver allow: that needs the chain.
+
+## Replace every record
+
+`clear: true` deletes every record before the new ones are written, in the same transaction.
+
+<Example file="05_managing/01_records/20_replace-records.ts" />
+
+On a PermissionedResolver, clearing gives the name a fresh record set, which needs the `link` role. A resolver that
+cannot clear keeps some records, with the warning `RECORDS_MAY_REMAIN`.
+
+`resolver` writes the records to another resolver and points the name at it in the same step. To move a name and its
+records, see [Change the resolver](/docs/sdk/change-the-resolver).
+
+## Type an app's own records
+
+[`Records.schema`](/docs/reference/sdk/Records#schema) declares the records an app uses, each with an Effect `Schema`
+codec from the app's type to the stored value. [`Records.getTyped`](/docs/reference/sdk/Records#gettyped) reads and
+decodes them in one request.
+
+<Example file="05_managing/01_records/10_typed-records.ts" />
+
+[`Records.setTyped`](/docs/reference/sdk/Records#settyped) encodes typed values and writes them as `Records.set`
+does.
+
+<Example file="05_managing/01_records/40_set-typed-records.ts" />
+
+A text record's codec encodes to a string, such as `Schema.fromJsonString(...)` for JSON. A data record's codec
+encodes to hex bytes. A stored value its codec cannot decode fails the read with `ResolverError` (`RecordInvalid`). A
+value it cannot encode fails the write with `InputError` (`InvalidRecordValue`).

@@ -1,0 +1,92 @@
+---
+title: Set up Vitest
+description: "Install @ensforge/testing, point devnet's Vitest plugin at an ENS devnet, and write tests that read and write names."
+---
+
+This page sets up Vitest to run tests on an ENS devnet, and writes a first test that reads a seeded name and one
+that writes as its owner.
+
+## Install
+
+```npm
+npm install -D @ensforge/testing @ensforge/sdk devnet effect viem vitest
+```
+
+The devnets run on anvil, from Foundry. Install anvil 1.10.1, the version ensforge tests with.
+
+## Configure the plugin
+
+Export a declaration from a file of your own, and point devnet's Vitest plugin at it.
+
+```ts
+// test/devnet.ts
+export { Mainnet } from "@ensforge/testing/EnsDevnet"
+```
+
+```ts
+// vitest.config.ts
+import { devnet } from "devnet/vitest/plugin"
+import { defineConfig } from "vitest/config"
+
+export default defineConfig({
+  plugins: [devnet({ config: "./test/devnet.ts", export: "Mainnet" })]
+})
+```
+
+The plugin starts the devnet, and each Vitest worker attaches to one. Each test runs between a snapshot and a revert, so tests never see each
+other's writes.
+
+## Read in a test
+
+`devnetTest(Mainnet)` from `devnet/vitest` is Vitest's `test` with the devnet's chains in its context. The ENS chain is
+`l1`. Select a fixture, make a client with `DevnetClient.make(l1)`, and call the sdk.
+
+```ts
+const test = devnetTest(Mainnet)
+
+test("reads a wrapped name", async ({ l1 }) => {
+  const fixture = await l1.fixtures.byId("v1.wrapped")
+  const ens = DevnetClient.make(l1)
+
+  const state = await Name.get(ens, { name: fixture.name })
+
+  expect(state.kind).toBe("v1-wrapped")
+})
+```
+
+The body of a test is ordinary sdk code. This one reads a fixture and checks it against the account that owns it:
+
+<Example file="12_testing/01_reading-a-seeded-name.ts" />
+
+## Write in a test
+
+Sign as the dev account a fixture belongs to: `DevnetClient.make(l1, { account: Accounts.alice })`. The write is mined
+on the devnet and reverted after the test.
+
+<Example file="12_testing/10_writing-as-an-account.ts" />
+
+## With the Effect API
+
+`DevnetTest.layer` from `devnet/vitest/effect` runs `@effect/vitest` tests on the devnet. `DevnetClient.layer(l1)`
+provides the client to the sdk's Effect API.
+
+```ts
+DevnetTest.layer(Mainnet)("names", (it) => {
+  it.effect("reads an unwrapped name", () =>
+    Effect.gen(function*() {
+      const l1 = yield* Devnet.chain(Mainnet, "l1")
+      const fixture = yield* l1.fixtures.byId("v1.unwrapped")
+
+      const state = yield* Name.get({ name: fixture.name }).pipe(Effect.provide(DevnetClient.layer(l1)))
+
+      assert.strictEqual(state.kind, "v1-unwrapped")
+    }))
+})
+```
+
+## Caching
+
+The first run deploys ENS and seeds every fixture, which takes a while. The state is cached in `.devnet/cache`, so
+later runs load it. Keep `.devnet/` out of version control. In CI, cache the folder between runs.
+
+Reference: [EnsDevnet](/docs/reference/testing/EnsDevnet), [DevnetClient](/docs/reference/testing/DevnetClient).

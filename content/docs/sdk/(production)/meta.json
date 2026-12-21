@@ -1,0 +1,3 @@
+{
+  "pages": ["errors", "rpc-setup", "choosing-an-indexer", "caching", "cancelling", "block-options", "testing-your-app"]
+}

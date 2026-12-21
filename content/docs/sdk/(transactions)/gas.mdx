@@ -1,0 +1,34 @@
+---
+title: Gas
+description: "Estimate what a write costs, how ensforge sets each transaction's gas limit, and who can pay for gas instead of the user."
+---
+
+This page shows how to estimate what a write costs before it is sent, and how ensforge sets gas when it sends.
+
+## Estimate a write
+
+`Write.estimateGas` takes a write, an array of writes, or a plan. It returns:
+
+- `gas`: gas for every step, with ensforge's headroom added.
+- `value`: the wei the calls send, such as a registration's price.
+- `plan`: the plan it estimated.
+
+Pass a plan to estimate exactly what the wallet will be asked to send. The example in
+[Send a write](/docs/sdk/send-a-write#check-a-write-before-sending-it) estimates a plan before sending it.
+
+A step that would revert fails the estimate with the same error a send would report.
+
+## How gas limits are set
+
+- Each transaction sent outside a bundle gets its estimate plus 20% headroom as its gas limit.
+- A planner that knows better than an estimate sets the step's `gas`, and that limit is used instead.
+- From a Safe, ensforge sets no limit: the Safe's wallet sets the gas of the transaction that executes the call.
+- ensforge sets no fee per gas: viem or the wallet chooses it.
+
+## Let someone else pay
+
+- An ERC-7677 paymaster pays for EIP-5792 bundles: pass `paymaster` to `Write.send`. See
+  [Wallets](/docs/sdk/wallets#batch-steps-with-eip-5792).
+- A plan's `fees` lists costs beyond the calls' own values, with `sponsored` set when a paymaster or relayer pays.
+- An ENS smart account sends writes through a bundler, paid from its EntryPoint deposit or by a paymaster. See
+  [HCA executors](/docs/sdk/executors).

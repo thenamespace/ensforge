@@ -1,0 +1,73 @@
+---
+title: Writing
+description: "Send writes from components with named write hooks or useWrite, show their progress, and review a plan before the wallet prompt."
+---
+
+Write hooks send ENS writes from components and track the latest send. This page shows the named write hooks,
+`useWrite` for any write, progress, and reviewing a write before the wallet prompt.
+
+The provider's client needs a signer: a `wallet`, a local `account`, or a wagmi client from `fromConfig`. See
+[the provider](/docs/react/provider#wagmi-apps).
+
+## Named write hooks
+
+Each named write hook sends the options of the sdk write it mirrors. `send` takes them, plus the options of
+`Write.send` such as `via` or `account`.
+
+<Example file="10_react/02_writing/01_set-records.ts" />
+
+| Hook                                                          | Sends                                                     |
+| ------------------------------------------------------------- | --------------------------------------------------------- |
+| `useSetRecords`, `useSetTypedRecords`                         | `Records.set`, `Records.setTyped`                         |
+| `useSetResolver`                                              | `Resolver.set`                                            |
+| `useRegister`, `useRenew`                                     | `Registration.register`, `Registration.renew`             |
+| `useTransferName`                                             | `Name.transfer`                                           |
+| `useCreateSubname`                                            | `Subname.create`                                          |
+| `useReplaceRegistry`                                          | `Registry.replace`                                        |
+| `useSetPrimaryName`, `useSignClaim`                           | `PrimaryName.set`, and a signed L2 claim for anyone to relay |
+| `useMigrate`                                                  | `Migration.migrate`                                       |
+| `useAddAgentRegistration`, `useRemoveAgentRegistration` (unstable) | ENSIP-25 agent registrations                         |
+
+## What a write hook returns
+
+| Field       | Meaning                                                                                           |
+| ----------- | ------------------------------------------------------------------------------------------------- |
+| `send`      | Sends. The outcome lands in `status`, `data` and `error`.                                         |
+| `sendAsync` | Sends and returns a Promise of this send's own outcome, even when later sends start.              |
+| `status`    | `idle`, `pending`, `success` or `error`, for the latest send started.                             |
+| `isPending` | The latest send is running.                                                                       |
+| `data`      | The latest send's `Write.Result`: its value, plan, hashes and receipts.                           |
+| `error`     | What the latest send failed with, such as `AuthorizationError` or `WalletError` (`UserRejected`). |
+| `steps`     | The latest send's progress, one event per step change: `waiting`, `submitted`, `confirmed`, `failed`. |
+| `reset`     | Clears the state and the steps.                                                                   |
+
+- Each component has its own state.
+- `send`, `sendAsync` and `reset` keep their identity across renders.
+- `reset` never interrupts a send, since a sent transaction cannot be taken back. The send's `sendAsync` promise
+  still settles.
+
+## Any write with `useWrite`
+
+`useWrite` sends any write, or several writes merged into one plan. Use it for writes without a named hook, or to send
+writes together. `usePrepare` plans a write without sending it: its steps, calls and warnings, for a review screen.
+
+<Example file="10_react/02_writing/10_review-and-send.ts" />
+
+- `usePrepare` is a read. It is cached by the writes' keys, so a write made again on each render is planned once.
+- Planning fails before any prompt when the plan cannot run, such as when the signer lacks a permission.
+- `usePreview` takes the plan and reads what it would change: each name's fields, records and roles before and
+  after.
+
+See [Plans and preview](/docs/sdk/plans-and-preview), [Merge writes](/docs/sdk/merge-writes) and [Progress and resume](/docs/sdk/progress-and-resume) in the sdk guides.
+
+## After a write
+
+Once a send succeeds, the reads of the names and addresses its plan touched refresh.
+
+- Chain reads refresh at once.
+- Indexer reads, such as `useSubnames`, refresh once the indexer reports the write's block.
+- A send that fails after one of its steps was confirmed refreshes them too.
+- `useSetPrimaryName` refreshes reads on the client's chain once the write lands on the plan's chain.
+
+Reference: [WriteHooks](/docs/reference/react/WriteHooks), [RecordsWriteHooks](/docs/reference/react/RecordsWriteHooks),
+[PlanHooks](/docs/reference/react/PlanHooks).

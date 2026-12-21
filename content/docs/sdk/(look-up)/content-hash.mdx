@@ -1,0 +1,25 @@
+---
+title: Content hash
+description: "Read the website or file a name points to (ENSIP-7) and turn it into a URL a browser loads."
+---
+
+A name's content hash points at a website or file on a decentralized network, such as IPFS. Read it, then turn it
+into an HTTP URL through a gateway.
+
+<Example file="02_reading/01_records/40_website.ts" />
+
+`Records.getContentHash` decodes the record to `{ protocol, value, uri }`. The protocols are `ipfs`, `ipns`, `bzz`
+(Swarm), `ar` (Arweave), `onion`, `onion3`, `sia`, `adnl` and `tonstorage`. It returns `null` when the record is not
+set, and fails with `ResolverError` (`RecordNotFound`) instead with `strict: true`.
+
+`ContentHash.toGatewayUrl` turns an `ipfs://`, `ipns://`, `bzz://` or `ar://` URI into a URL on `https://ipfs.io`,
+`https://api.gateway.ethswarm.org` or `https://arweave.net`, or on the gateways you pass. Other URIs come back as they
+are.
+
+`Records.get` reads the content hash with other records when you pass `contentHash: true`.
+
+`ContentHash.encode` and `ContentHash.decode` convert between a URI and the record's bytes without any request.
+
+## Reference
+
+[Records.getContentHash](/docs/reference/sdk/Records#getcontenthash) and [ContentHash](/docs/reference/sdk/ContentHash).

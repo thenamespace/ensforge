@@ -1,0 +1,141 @@
+---
+title: Frameworks
+description: "Use @ensforge/react with Vite, Next.js and TanStack Start, and render prefetched reads on the server."
+---
+
+`@ensforge/react` works in any React 19 app. This page shows where the provider goes in Vite, Next.js and TanStack
+Start, and how to prefetch reads on the server so the first HTML has them.
+
+## Vite and other client-only apps
+
+Render `EnsforgeProvider` around the app. Nothing runs on a server, so hooks read in the browser when they mount.
+
+```tsx
+createRoot(root).render(
+  <EnsforgeProvider client={ens}>
+    <App />
+  </EnsforgeProvider>
+)
+```
+
+## How server rendering works
+
+`Prefetch` reads on the server, and `HydrationBoundary` loads what it read into the browser's cache before its children
+render. Hooks below the boundary render the prefetched values on the server and while the browser hydrates, so both
+render the same HTML.
+
+<Example file="10_react/03_server-rendering/01_prefetch.ts" />
+
+- Make one prefetch per request with `Prefetch.make()`. A prefetch shared between requests keeps every read it ever
+  made, and sends them all.
+- `Prefetch.read` resolves once the read settles and never rejects. A failed read is not sent, so the browser reads
+  it again.
+- A hook renders a prefetched value when it uses the same read definition and options, with a client of the same
+  chain, account and indexer (`Ensforge.cacheKey`). `useName` uses `NameReads.get`, and `useRecords` uses
+  `RecordsReads.get`.
+- `Prefetch.dehydrate` returns JSON. Bigints and bytes are tagged, and entries have no `undefined` fields.
+- Reads that were not prefetched render as loading on the server, without reading, and read in the browser.
+  `useSuspenseRead` throws on the server for them, so React renders the Suspense fallback there and reports a
+  recoverable error.
+- A read definition's `key` must be the same on the server and in the browser, or the hydrated value is skipped.
+
+<Example file="10_react/03_server-rendering/10_hydrate.ts" />
+
+## Next.js App Router
+
+Put the provider in a client module, and use it in the root layout.
+
+```tsx
+// app/providers.tsx
+"use client"
+
+import { EnsforgeProvider } from "@ensforge/react"
+import { ens } from "./ens"
+
+export const Providers = ({ children }: { children: React.ReactNode }) => (
+  <EnsforgeProvider client={ens}>{children}</EnsforgeProvider>
+)
+```
+
+Prefetch in a server component, and pass the state to `HydrationBoundary`. Server components import `Prefetch` and
+the read definitions from `@ensforge/react`: they have no React code. The hooks and `HydrationBoundary` are client
+modules.
+
+```tsx
+// app/[name]/page.tsx
+import { HydrationBoundary, NameReads, Prefetch } from "@ensforge/react"
+import { ens } from "../ens"
+import { Owner } from "./owner"
+
+export default async function Page({ params }: { params: Promise<{ name: string }> }) {
+  const { name } = await params
+  const prefetch = Prefetch.make()
+  await Prefetch.read(prefetch, ens, NameReads.get, { name })
+
+  return (
+    <HydrationBoundary state={Prefetch.dehydrate(prefetch)}>
+      <Owner name={name} />
+    </HydrationBoundary>
+  )
+}
+```
+
+To stream, do not await the read, and dehydrate with `{ streaming: true }`. Reads still loading are sent as promises
+that settle in the browser. React server components stream them.
+
+```tsx
+void Prefetch.read(prefetch, ens, IndexerReads.getSubnames, { name })
+const state = Prefetch.dehydrate(prefetch, { streaming: true })
+```
+
+## Next.js Pages Router
+
+Prefetch in `getServerSideProps` or `getStaticProps` and return the state as a prop. It is plain JSON, so Next.js
+accepts it as is. Do not stream here: streamed state holds promises, which page props cannot carry.
+
+```tsx
+export const getServerSideProps = async ({ params }) => {
+  const prefetch = Prefetch.make()
+  await Prefetch.read(prefetch, ens, NameReads.get, { name: params.name })
+
+  return { props: { state: Prefetch.dehydrate(prefetch) } }
+}
+
+export default function Page({ state }) {
+  return (
+    <HydrationBoundary state={state}>
+      <Owner />
+    </HydrationBoundary>
+  )
+}
+```
+
+## TanStack Start
+
+Put `EnsforgeProvider` in the root route's component. Prefetch in a route's `loader` and render the state in a
+`HydrationBoundary`. TanStack Start streams promises, so a loader can return streamed state.
+
+```tsx
+export const Route = createFileRoute("/$name")({
+  loader: async ({ params }) => {
+    const prefetch = Prefetch.make()
+    await Prefetch.read(prefetch, ens, NameReads.get, { name: params.name })
+
+    return Prefetch.dehydrate(prefetch)
+  },
+  component: () => (
+    <HydrationBoundary state={Route.useLoaderData()}>
+      <Owner />
+    </HydrationBoundary>
+  )
+})
+```
+
+## Clients on the server
+
+- Make the server's client with the same chain and indexer as the browser's, so their cache keys match.
+- The account is part of the key. A browser client with a connected account reads under other keys than a server
+  client without one, so it reads again instead of using the prefetched values.
+- Give the server's client its own RPC transports. Public RPCs are rate limited.
+
+Reference: [Prefetch](/docs/reference/react/Prefetch), [HydrationBoundary](/docs/reference/react/HydrationBoundary).

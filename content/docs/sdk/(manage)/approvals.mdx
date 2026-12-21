@@ -1,0 +1,64 @@
+---
+title: Approvals
+description: "Approve operators for all of an account's names, an address for one name's token, or a delegate for a name's records."
+---
+
+This page shows the three ways an owner lets another account act on its names, and how to read each one. On ENSv2,
+roles do most of this work: see [Roles and permissions](/docs/sdk/roles-and-permissions).
+
+| Approval   | Who it lets act                                       | Where                                                          |
+| ---------- | ----------------------------------------------------- | -------------------------------------------------------------- |
+| Operator   | One account, for every name the owner holds there      | The ENSv1 registry, the `.eth` registrar, the NameWrapper, an ENSv2 registry |
+| Token      | One address, for one name's token                     | ENSv1 `.eth` second-level names, wrapped names, L2 names       |
+| Delegate   | One account, for one name's records                   | The name's PublicResolver                                      |
+
+## Read approvals
+
+[`Approval.getOperator`](/docs/reference/sdk/Approval#getoperator),
+[`Approval.getToken`](/docs/reference/sdk/Approval#gettoken) and
+[`Approval.getDelegate`](/docs/reference/sdk/Approval#getdelegate) read each kind.
+
+<Example file="05_managing/06_approvals/01_reading-approvals.ts" />
+
+With `name`, an operator read goes to the contract that holds the name: its ENSv2 registry, the NameWrapper for a
+wrapped name, the `.eth` registrar for an unwrapped second-level name, or the ENSv1 registry for an unwrapped subname.
+Pass `contract` (`"registry"`, `"registrar"`, `"wrapper"` or an address) to pick one directly.
+
+## Approve an operator
+
+[`Approval.setOperator`](/docs/reference/sdk/Approval#setoperator) approves or revokes an operator for everything the
+signer holds on a contract.
+
+<Example file="05_managing/06_approvals/30_approve-operator.ts" />
+
+<Callout type="warn">
+  An operator on an ENSv2 registry gets every role the signer holds there. `Role.revoke` cannot take them away: only
+  `approved: false` does.
+</Callout>
+
+## Approve an address for one name
+
+[`Approval.setToken`](/docs/reference/sdk/Approval#settoken) approves one address for one name's token, or clears the
+approval with `to: null`.
+
+<Example file="05_managing/06_approvals/40_approve-token.ts" />
+
+- The signer must hold the token or be its holder's operator.
+- ENSv2 names and unwrapped subnames have no token approval: they fail with
+  [`NameError`](/docs/reference/sdk/NameError) (`UnsupportedProtocol`).
+- On a wrapped name, the approved address may only extend the expiry of a child that burned `canExtendExpiry`. A
+  wrapped name that burned `cannotApprove` keeps its approval forever: the write fails with
+  [`AuthorizationError`](/docs/reference/sdk/AuthorizationError) (`FuseBurned`).
+
+## Approve a delegate for records
+
+[`Approval.setDelegate`](/docs/reference/sdk/Approval#setdelegate) lets an account write one name's records on its
+resolver.
+
+<Example file="05_managing/06_approvals/20_approve-delegate.ts" />
+
+- Only the owner the resolver checks may approve. Anyone else fails with `AuthorizationError` (`NotOwner`).
+- The resolver keeps delegates per owner. When the name changes hands, the delegate loses access.
+- A PermissionedResolver has roles, not delegates: it fails with [`ResolverError`](/docs/reference/sdk/ResolverError)
+  (`ResolverProfileUnsupported`). Use `Permission.setRecordAccess`, which picks roles or a delegate for the resolver.
+- A Basenames or Linea name's delegate is approved on its L2.

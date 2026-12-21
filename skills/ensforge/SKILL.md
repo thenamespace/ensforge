@@ -31,5 +31,5 @@ The guides, examples, API reference (`ai-docs/reference/`) and source in that pa
 ## Working with existing code
 
 Read the call sites and run the existing tests before changing them. Code written for ensforge 1.2
-(`ens.records.get(...)`) needs the 1.3 shapes: follow the upgrade guide linked from `AGENTS.md`. Run the affected
-tests afterwards and report any failure you can still reproduce.
+(`ens.record.get(...)`) needs the 1.3 shapes: follow the "Upgrading from 1.2" guide linked from `AGENTS.md`. Run
+the affected tests afterwards and report any failure you can still reproduce.

@@ -1,0 +1,47 @@
+---
+title: Advanced
+description: "Make read definitions of your own with Read.make, and use the atoms the hooks are built on with Effect Atom."
+---
+
+The hooks are built on two pieces you can use directly: read definitions (`Read`) and Effect Atom atoms
+(`EnsforgeAtom`). This page uses the sdk's Effect API, `@ensforge/sdk/effect`.
+
+## Read definitions
+
+A `Read` pairs a stable `key` with an Effect function that reads with the provided `Ensforge` client. `useRead`,
+`useSuspenseRead`, `Prefetch.read` and `EnsforgeAtom.read` all take one. The `*Reads` namespaces hold one per sdk read.
+`Read.make` makes your own, such as a composition of sdk reads.
+
+<Example file="10_react/01_reading/10_any-read.ts" />
+
+- Make each read once, at the top level of a module. Two reads with one key and different `run` functions in one app
+  are an error.
+- The key must be the same on the server and in the browser, or hydrated values are skipped and read again.
+- Values go to the browser through a JSON codec that keeps bigints and bytes. Pass `schema`, a `Schema.Codec` to
+  JSON, for values with classes or dates.
+- `Read.keyOf(read, client, options)` returns the cache key of one answer: `ensforge:<client>:<read>:<options>`. The
+  options are canonical: fields sorted, `undefined` fields, callbacks and `signal` dropped, the top-level `name`,
+  `names` and `parent` normalized, and top-level addresses lowercased.
+
+## Effect Atom
+
+`EnsforgeAtom` gives the atoms the hooks read, for apps that use Effect Atom directly. It follows `effect/reactivity`,
+which is unstable, so `EnsforgeAtom` may change in a minor release.
+
+<Example file="10_react/10_effect-atom.ts" />
+
+| Function                    | Gives                                                                                    |
+| --------------------------- | ---------------------------------------------------------------------------------------- |
+| `EnsforgeAtom.read`         | The atom of a read: the same one a hook reads for that client, read and options.        |
+| `EnsforgeAtom.pages`        | The pages of a paged read. Setting the atom loads the next page.                         |
+| `EnsforgeAtom.write`        | Atoms that send writes: `result`, `steps` and `send`, with their own state.              |
+| `EnsforgeAtom.invalidate`   | Refreshes the cached reads of names and accounts in a registry.                          |
+| `Prefetch.registry`         | The registry a prefetch reads into.                                                      |
+
+- Every freshness gets its own atom over one shared read: one request, one cached value.
+- A write sent through `EnsforgeAtom.write` or a write hook refreshes the atoms it touched.
+- `EnsforgeProvider` makes a registry for its subtree. Pass `registry={false}` to use the one of an Effect Atom
+  `RegistryProvider` above it, so your atoms and the hooks share it.
+
+Reference: [Read](/docs/reference/react/Read), [EnsforgeAtom](/docs/reference/react/EnsforgeAtom),
+[Prefetch](/docs/reference/react/Prefetch).
