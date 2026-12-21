@@ -193,7 +193,9 @@ export class HcaPaymasterRejected extends Data.TaggedError("HcaPaymasterRejected
 }
 
 /**
- * An execution through `executor` failed: it reverted, or a custom executor rejected with a foreign error.
+ * An executor could not run or follow an execution: a custom executor or the Rhinestone SDK rejected with a foreign
+ * error, or a resumed reference names no executor of the route. A reverted execution fails with `ChainError`
+ * (`TransactionReverted`) instead.
  *
  * **Details**
  *
@@ -246,7 +248,8 @@ export class HcaExecutionTimeout extends Data.TaggedError("HcaExecutionTimeout")
  *
  * **Details**
  *
- * Code `HCA_UPGRADE_NOT_ALLOWED`. Retrying fails the same way. `Hca.getUpgrade` reads the same answer.
+ * Code `HCA_UPGRADE_NOT_ALLOWED`. Retrying fails the same way. `Hca.getUpgrade` reads the same answer. An undeployed
+ * HCA fails with `reason: "not-approved"`.
  *
  * @stability stable
  * @category errors
