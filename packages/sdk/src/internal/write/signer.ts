@@ -1,11 +1,11 @@
 import * as Effect from "effect/Effect"
-import type { Account, Address } from "viem"
+import { type Account, type Address, createClient, custom } from "viem"
 
 import type * as Ensforge from "../../Ensforge.ts"
 import type * as EnsforgeError from "../../EnsforgeError.ts"
 import * as WalletError from "../../WalletError.ts"
 import { stateOf } from "../ensforge/ensforge.ts"
-import { addressOf, type WalletClient } from "../ensforge/wallet.ts"
+import { addressOf, isLocalAccount, type WalletClient } from "../ensforge/wallet.ts"
 import { onChain } from "./chainSwitch.ts"
 
 /**
@@ -21,7 +21,7 @@ export interface Signer {
 
 /**
  * The wallet that signs on `chainId`, switched to it, and its account: the call's `account`, then the client's, then
- * the wallet's.
+ * the wallet's. A call's local account signs without a wallet, through the chain's read client.
  *
  * @internal
  */
@@ -32,7 +32,12 @@ export const resolveSigner = Effect.fnUntraced(function*(
 ): Effect.fn.Return<Signer, EnsforgeError.EnsforgeError> {
   const state = stateOf(ens)
   const context = { chainId }
-  const wallet = yield* state.walletOn(chainId)
+  const configured = yield* state.walletOn(chainId)
+  const reader = state.clientOf(chainId)
+  const wallet = configured ??
+    (isLocalAccount(account) && reader !== undefined
+      ? createClient({ account, chain: reader.chain, transport: custom(reader) })
+      : undefined)
   if (wallet === undefined) {
     return yield* new WalletError.WalletError({ reason: new WalletError.WalletNotConfigured({}), ...context })
   }

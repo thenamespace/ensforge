@@ -179,6 +179,22 @@ DevnetTest.layer(Mainnet, { isolate: true })("Write modes on the Mainnet devnet"
       assert.strictEqual(result.receipts.at(-1)?.status, "success")
     }))
 
+  it.effect("signs with a call's local account when the client has no wallet or account", () =>
+    Effect.gen(function*() {
+      const { l1, setName, nonce } = yield* withWallet({ atomic: false })
+      const layer = Ensforge.layer({
+        chain: l1.chain,
+        transports: { [l1.chainId]: http(l1.rpcUrl) },
+        deployment: DevnetClient.deployment(l1)
+      })
+      const before = yield* nonce()
+
+      const result = yield* Write.send(setName("a.eth"), { account: Accounts.alice }).pipe(Effect.provide(layer))
+
+      assert.strictEqual(result.receipts.at(-1)?.status, "success")
+      assert.strictEqual(yield* nonce(), before + 1)
+    }))
+
   it.effect("never bundles in sequential mode, and resolves without receipts at zero confirmations", () =>
     Effect.gen(function*() {
       const { layer, wallet, writes } = yield* withWallet({ atomic: true })
