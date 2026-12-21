@@ -372,8 +372,9 @@ export declare namespace route {
  * - Routes are never implicit: a write goes through the HCA only when `via` names this route.
  * - The first executor whose capabilities fit sends each execution. `HcaExecutor.owner()`, the default, has the owner
  *   send `executeByOwner` transactions. An undeployed HCA is deployed first.
- * - With `funding: "auto"`, a write that spends tokens from the HCA asks the owner for an ERC-2612 permit while it
- *   prepares, so the tokens move with the first execution.
+ * - With `funding: "auto"`, a write that spends tokens the HCA lacks moves the shortfall from the owner: an ERC-2612
+ *   permit the owner signs while the write prepares, spent by the first execution, when the executor sends; else a
+ *   `transfer` the owner sends first, as with `HcaExecutor.owner()`.
  * - The route's error type includes the errors of the executors passed.
  *
  * **Example** (Setting records as the HCA)
@@ -424,8 +425,8 @@ export declare namespace execute {
  *
  * **Details**
  *
- * Sent through `Hca.route()` unless the send passes another `via`. The HCA makes plain calls only: it never
- * delegatecalls.
+ * Without `via`, the owner sends the calls as one `executeByOwner` transaction, deploying the HCA first when needed.
+ * With `via: Hca.route(…)`, the route's executor runs them. The HCA makes plain calls only: it never delegatecalls.
  *
  * **Example** (Sending ETH from the HCA)
  *
