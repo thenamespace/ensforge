@@ -435,7 +435,8 @@ export declare namespace getAvatar {
  * - An NFT avatar (`eip155:<chain>/erc721:<contract>/<id>`) counts only when the name's ETH address holds the token.
  *   Its metadata is fetched and its image returned. The token is read on its own chain when the client reaches it.
  * - It returns `null` when the record is not set or the avatar does not load. With `strict` it fails instead: with
- *   `ResolverError` (`RecordNotFound`) or `GatewayError`.
+ *   `ResolverError` (`RecordNotFound`) for no record, `ResolverError` (`RecordInvalid`) for a record that resolves
+ *   to no image, such as an NFT the name's address does not hold, or `GatewayError` for metadata that does not load.
  *
  * **Example** (Showing an avatar)
  *
@@ -487,8 +488,8 @@ export declare namespace getHeader {
  *
  * The record has the avatar's format (ENSIP-12) and resolves as `Records.getAvatar` does: URLs pass through, storage
  * URIs go through the gateways, and an NFT counts only when the name's ETH address holds it. It returns `null` when
- * the record is not set or the image does not load. With `strict` it fails instead: with `ResolverError`
- * (`RecordNotFound`) or `GatewayError`.
+ * the record is not set or the image does not load. With `strict` it fails instead, as `Records.getAvatar` does: with
+ * `ResolverError` (`RecordNotFound` or `RecordInvalid`) or `GatewayError`.
  *
  * **Example** (Showing a header)
  *

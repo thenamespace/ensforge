@@ -165,7 +165,17 @@ const readImage = Effect.fnUntraced(function*(
   })
 
   // Without `strict`, an image that does not load, such as one behind a dead gateway, is `null`.
-  return yield* strict ? resolved : Effect.orElseSucceed(resolved, () => null)
+  if (!strict) return yield* Effect.orElseSucceed(resolved, () => null)
+
+  const url = yield* resolved
+  if (url === null) {
+    return yield* new ResolverError.ResolverError({
+      reason: new ResolverError.RecordInvalid({ record: key, detail: "the record resolves to no image" }),
+      ...context
+    })
+  }
+
+  return url
 })
 
 /** @internal */

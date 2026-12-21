@@ -90,12 +90,13 @@ export class RecordNotFound
 }
 
 /**
- * A record holds a value its schema does not decode (`Records.getTyped`, `Records.decodeTyped`).
+ * A record holds a value that does not decode: one its schema rejects (`Records.getTyped`, `Records.decodeTyped`),
+ * or, with `strict`, an avatar or header that resolves to no image (`Records.getAvatar`, `Records.getHeader`).
  *
  * **Details**
  *
- * Code `RECORD_INVALID`. Retrying fails the same way. `record` names the record, such as `text com.example`, and
- * `cause` is the `SchemaError`.
+ * Code `RECORD_INVALID`. Retrying fails the same way. `record` names the record, such as `text com.example` or
+ * `avatar`. For a schema, `cause` is the `SchemaError`.
  *
  * @stability stable
  * @category errors
@@ -106,7 +107,7 @@ export class RecordInvalid
 {
   readonly code = "RECORD_INVALID"
   readonly isRetryable: boolean = false
-  readonly hint: string = "Write the record again with a value the schema encodes, or widen the schema."
+  readonly hint: string = "Write the record again with a value that decodes, or widen the schema."
   override get message(): string {
     return internal.withDetail(`The record ${this.record} does not decode`, this.detail)
   }

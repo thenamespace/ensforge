@@ -315,18 +315,22 @@ DevnetTest.layer(Mainnet)("Records reads on the Mainnet devnet", (it) => {
     { meta: { cases: ["K34"] } }
   )
 
-  it.effect("fails with RecordNotFound for a name without an avatar, with strict", () =>
+  it.effect("fails with strict instead of answering null: RecordNotFound without an avatar, RecordInvalid without an image", () =>
     Effect.gen(function*() {
       const { l1, layer } = yield* mainnetClient
-      const fixture = yield* l1.fixtures.byId("records.btc-taproot")
+      const ids = ["records.btc-taproot", "records.avatar.unknown-scheme", "records.avatar.erc721-not-owned"] as const
+      const fixtures = yield* Effect.forEach(ids, (id) => l1.fixtures.byId(id))
 
-      const [avatar, error] = yield* Effect.all([
-        Records.getAvatar({ name: fixture.name }),
-        Effect.flip(Records.getAvatar({ name: fixture.name, strict: true }))
-      ]).pipe(Effect.provide(layer))
+      const errors = yield* Effect.forEach(
+        fixtures,
+        (fixture) => Effect.flip(Records.getAvatar({ name: fixture.name, strict: true }))
+      ).pipe(Effect.provide(layer))
 
-      assert.isNull(avatar)
-      assert.deepStrictEqual([error._tag, error.reason._tag], ["ResolverError", "RecordNotFound"])
+      assert.deepStrictEqual(errors.map((error) => [error._tag, error.reason._tag]), [
+        ["ResolverError", "RecordNotFound"],
+        ["ResolverError", "RecordInvalid"],
+        ["ResolverError", "RecordInvalid"]
+      ])
     }))
   it.effect(
     "reads the same records from a resolver that advertises ERC-7996 multicall and from one that does not",
