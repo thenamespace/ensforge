@@ -209,8 +209,8 @@ export declare namespace deploy {
       | ReadonlyArray<{ readonly account: Address; readonly roles: ReadonlyArray<Role.RegistryName> | bigint }>
       | undefined
     /**
-     * Leaves the owner without the roles that take subnames back (`Role.registryBitmaps.unemancipated`), so subnames
-     * are safe from it. `false` by default.
+     * Leaves the owner without the roles that take subnames back (`canTransferAdmin`, `setSubregistry`, `setResolver`,
+     * `unregister` and their admin roles), so subnames are safe from it. `false` by default.
      */
     readonly emancipated?: boolean | undefined
     /** An ENSv2 name to make the new registry the subregistry of, in the same plan. */
@@ -256,14 +256,14 @@ export declare namespace deploy {
  * - The registry's address is known before sending: it is in `plan.deploys`, and the result's `value.registry`.
  * - `owner` gets every root role but `wasReserved`; with `emancipated`, none of the roles that take subnames back.
  * - With `attachTo`, the plan also makes the registry the name's subregistry and records its parent (`setParent`).
- *   When the deploying account is not the owner, it also gets the root `setParent` role for that call.
+ *   When the deploying account is not the owner, it also gets the root `setParent` role, and keeps it.
  * - A name that already has a subregistry fails with `NameError` (`SubregistryExists`) unless `replace`.
  * - Fails with `ConfigError` (`UnsupportedOnDeployment`) on a deployment without ENSv2.
  *
  * **Gotchas**
  *
- * - `SubregistryExists` is checked when the plan is made, and checked again right before the step is sent when the
- *   name's label is known.
+ * - `SubregistryExists` is checked when the plan is made. When the name's label is known, a subregistry set or changed
+ *   before the step is sent fails it with `PlanError` (`PlanStale`).
  * - The address depends on the deploying account and `salt`: send the plan from the account it was prepared for. A
  *   `salt` that account already used fails with `InputError` (`SaltTaken`).
  *
