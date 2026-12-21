@@ -17,7 +17,6 @@
     "**/coverage",
     "**/.data",
     "tmp/**",
-    "legacy/**",
     "research/**",
     "**/CHANGELOG.md",
     "scripts/test/oxlint/fixtures/**",

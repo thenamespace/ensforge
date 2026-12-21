@@ -14,7 +14,6 @@
 **/reports
 .vscode
 research
-legacy
 scratchpad
 .data
 **/.devnet

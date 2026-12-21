@@ -4,14 +4,10 @@ pre-commit:
   jobs:
     - name: format
       glob: "*.{ts,tsx,js,jsx,mjs,json,md}"
-      exclude:
-        - "legacy/**"
       run: pnpm exec dprint fmt --allow-no-files {staged_files}
       stage_fixed: true
     - name: lint
       glob: "*.{ts,tsx,js,jsx,mjs}"
-      exclude:
-        - "legacy/**"
       run: pnpm exec oxlint --deny-warnings --disable-nested-config {staged_files}
 
 commit-msg:

@@ -24,7 +24,6 @@
     "pnpm-lock.yaml",
     "LLMS.md",
     "tmp/**",
-    "legacy/**",
     "research/**",
     "packages/*/etc",
     "**/.output",

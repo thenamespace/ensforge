@@ -38,10 +38,9 @@ packages/testing/  @ensforge/testing: the ENS devnet, seeded names and arbitrari
 scripts/       repository tooling: checks, code generation, release checks, lint rules
 scratchpad/    ad hoc probes (ignored by git)
 .changeset/    pending release notes
-legacy/        the 1.2.0 tree, for reference during the 1.3.0 rewrite (deleted before 1.3.0 ships)
 ```
 
-Keep a change within the package that owns the behaviour. Never change or import anything under `legacy/`.
+Keep a change within the package that owns the behaviour.
 
 ## Workflow
 

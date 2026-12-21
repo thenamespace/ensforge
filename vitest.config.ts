@@ -6,7 +6,6 @@ export const exclude = [
   "**/.*/**",
   "**/node_modules/**",
   "**/dist/**",
-  "**/legacy/**",
   "**/benchmark/**",
   "**/typetest/**",
   "**/typeperf/**",

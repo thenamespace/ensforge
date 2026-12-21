@@ -38,8 +38,6 @@ laid out like the Effect repository. Read this file before changing anything, th
 - `scratchpad/`: ad hoc probes: `scratchpad/<name>.ts`, run with `node`, deleted afterwards. Git ignores everything
   there but its skeleton.
 - `.changeset/`: pending release notes.
-- `legacy/`: the 1.2.0 tree, kept only as a reference during the 1.3.0 rewrite. It is deleted before 1.3.0 ships.
-  Never import from it, edit it or fix it. Every tool ignores it.
 
 Dependencies point inward toward `@ensforge/sdk`. Framework adapters may depend on the sdk; the sdk never depends on
 React or an application runtime.
@@ -148,8 +146,8 @@ layers apart:
 - A feature imports only its own or its ancestors' `internal/` (`ensforge/no-foreign-internal`).
 - The sdk never imports React, and `@ensforge/contracts` never imports Effect.
 
-Never disable a rule file-wide. `pnpm lint` passes `--disable-nested-config` so the configs under `legacy/` are never
-loaded.
+Never disable a rule file-wide. `pnpm lint` passes `--disable-nested-config` so an untracked folder's own oxlint
+config, such as one in `research/`, is never loaded.
 
 Packages export their source during development (`"./*": "./src/*.ts"`) and their build when published
 (`publishConfig.exports` → `dist`), so tests and type checks never need a build. Builds are `tsc -b` plus Babel's
@@ -204,13 +202,12 @@ and encoders that replace a dependency.
 - Improve code as you go. Split a module that grows past one responsibility, extract a shared concept when it
   has a second use, and rename or restructure what reads badly. Leave each file you touch better than you
   found it.
-- Legacy and the 1.3.0 plans are guides, not specs. Port an idea from `legacy/` only when it is the best design,
-  and deviate from a plan when the result is clearer, more modular or more correct. Record the deviation in the
-  plan and the phase's progress file.
+- Plans are guides, not specs. Deviate from a plan when the result is clearer, more modular or more correct, and
+  record the deviation in the plan and the phase's progress file.
 - Breaking changes are allowed during the rewrite when they give a better long-term design. Record each one under
   "Behaviour changes from 1.2" in the phase's progress file, for the upgrade guide.
 - You may change any code in the repository, earlier phases' included, when it makes the result better: add,
-  rewrite or delete without asking first. Legacy code is never a reason to keep a design.
+  rewrite or delete without asking first.
 - The rewrite owes no compatibility with 1.2's API. Add, rename or remove a public function when the result is
   more modular or clearer, and do not keep an API only because 1.2 had it.
 - Record every devnet bug, gap or awkward API you meet in `research/devnet-improvements.md` (not committed), with
