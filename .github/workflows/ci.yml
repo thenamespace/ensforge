@@ -168,8 +168,8 @@ jobs:
         with:
           path: .devnet/cache
           key: >-
-            devnet-state-${{ env.FOUNDRY_VERSION }}-${{ hashFiles('packages/sdk/test/devnet/**',
-            'packages/contracts/src/**', 'pnpm-lock.yaml', 'patches/**') }}
+            devnet-state-${{ env.FOUNDRY_VERSION }}-${{ hashFiles('packages/testing/{src,artifacts}/**',
+            'packages/sdk/test/devnet/**', 'packages/contracts/src/**', 'pnpm-lock.yaml', 'patches/**') }}
       # A miss means an input changed, so the new layers are first built twice and compared.
       - if: steps.cache.outputs.cache-hit != 'true'
         run: node scripts/bin.ts devnet-state --determinism
@@ -211,8 +211,8 @@ jobs:
         with:
           path: .devnet/cache
           key: >-
-            devnet-state-${{ env.FOUNDRY_VERSION }}-${{ hashFiles('packages/sdk/test/devnet/**',
-            'packages/contracts/src/**', 'pnpm-lock.yaml', 'patches/**') }}
+            devnet-state-${{ env.FOUNDRY_VERSION }}-${{ hashFiles('packages/testing/{src,artifacts}/**',
+            'packages/sdk/test/devnet/**', 'packages/contracts/src/**', 'pnpm-lock.yaml', 'patches/**') }}
           fail-on-cache-miss: true
       - uses: actions/cache/restore@v6.1.0
         with:
@@ -225,7 +225,7 @@ jobs:
           REPORT: tmp/reports/chain-${{ matrix.node || 'default' }}-${{ matrix.shard }}.json
         run: |
           mapfile -t files < <(node scripts/bin.ts test-shards --shard "$SHARD/3" --durations tmp/test-durations \
-            'packages/{sdk,react}/test/chain/**/*.chain.test.{ts,tsx}')
+            'packages/{sdk,react,testing}/test/chain/**/*.chain.test.{ts,tsx}')
           if [ "${#files[@]}" -eq 0 ] || [ -z "${files[0]}" ]; then echo "no files in this shard"; exit 0; fi
           pnpm exec vitest run --project '@ensforge/*/devnet*' \
             --reporter=default --reporter=json --outputFile.json="$REPORT" "${files[@]}"

@@ -34,6 +34,7 @@ the project settings in `.zed/` install the dprint, Oxc and tsgo extensions and 
 packages/contracts/  @ensforge/contracts: ENS ABIs, deployment addresses, roles and interface IDs
 packages/sdk/  @ensforge/sdk: the SDK for ENS, with a Promise API and an Effect API
 packages/react/  @ensforge/react: React hooks for the SDK
+packages/testing/  @ensforge/testing: the ENS devnet, seeded names and arbitraries for app tests
 scripts/       repository tooling: checks, code generation, release checks, lint rules
 scratchpad/    ad hoc probes (ignored by git)
 .changeset/    pending release notes
@@ -85,12 +86,13 @@ private packages need no changeset.
 - Each package keeps its tests in `test/`, mirroring `src/`, written with `@effect/vitest`. Packages export their
   source during development, so tests need no build.
 - No test doubles: use real implementations and test layers. No fixed sleeps, polling races or retries.
-- Tests that need a chain run on the `devnet` package: `packages/sdk/test/chain/**/*.chain.test.ts`, in the
-  `@ensforge/sdk/devnet` projects. The devnets are declared in `packages/sdk/test/devnet/`. A test runs on `Mainnet`
-  unless its name ends in `.v1.chain.test.ts` (`V1Live`) or `.sepolia.chain.test.ts` (`Sepolia`).
-- Each devnet seeds the fixtures in `packages/sdk/test/devnet/fixtures/`: named states that serve the cases of
+- Tests that need a chain run on the `devnet` package: `packages/{sdk,react,testing}/test/chain/**`, in the
+  `devnet` projects. The devnets are declared in `packages/testing/src/EnsDevnet.ts`. A test runs on `Mainnet`
+  unless its name ends in `.v1.chain.test.ts` (`V1Live`), `.sepolia.chain.test.ts` (`Sepolia`) or `.l2.chain.test.ts`
+  (`L2`).
+- Each devnet seeds the fixtures in `packages/testing/src/internal/fixtures/`: named states that serve the cases of
   the edge-case catalog (`packages/sdk/test/fixtures/catalog/*.json`, one file per axis). Tests select them with `l1.fixtures.forCase("O08")` and the like.
-- The devnet deploys the committed artifacts in `packages/sdk/test/devnet/artifacts/`. `pnpm devnet:artifacts`
+- The devnet deploys the committed artifacts in `packages/testing/artifacts/`. `pnpm devnet:artifacts`
   re-derives them from the pinned sources in `scripts/devnetArtifacts/`. Runtime artifacts (code copied from mainnet)
   keep their committed code unless `ENSFORGE_MAINNET_RPC_URL` is set.
 - Every test has 10 seconds. A test that needs longer belongs in smaller tests or a hook.

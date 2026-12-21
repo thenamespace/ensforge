@@ -40,8 +40,8 @@ jobs:
         with:
           path: .devnet/cache
           key: >-
-            devnet-state-${{ env.FOUNDRY_VERSION }}-${{ hashFiles('packages/sdk/test/devnet/**',
-            'packages/contracts/src/**', 'pnpm-lock.yaml', 'patches/**') }}
+            devnet-state-${{ env.FOUNDRY_VERSION }}-${{ hashFiles('packages/testing/{src,artifacts}/**',
+            'packages/sdk/test/devnet/**', 'packages/contracts/src/**', 'pnpm-lock.yaml', 'patches/**') }}
       - if: steps.cache.outputs.cache-hit != 'true'
         run: node scripts/bin.ts devnet-state --force
       - run: node scripts/bin.ts devnet-state --check
@@ -77,7 +77,7 @@ jobs:
         with:
           path: .devnet/cache
           key: >-
-            devnet-state-${{ env.FOUNDRY_VERSION }}-${{ hashFiles('packages/sdk/test/devnet/**',
-            'packages/contracts/src/**', 'pnpm-lock.yaml', 'patches/**') }}
+            devnet-state-${{ env.FOUNDRY_VERSION }}-${{ hashFiles('packages/testing/{src,artifacts}/**',
+            'packages/sdk/test/devnet/**', 'packages/contracts/src/**', 'pnpm-lock.yaml', 'patches/**') }}
           fail-on-cache-miss: true
       - run: pnpm test:fuzz

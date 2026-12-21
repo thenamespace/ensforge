@@ -21,8 +21,12 @@ laid out like the Effect repository. Read this file before changing anything, th
 - `packages/react`: `@ensforge/react`. React hooks over the sdk's Effect functions, run in Effect Atom. Hook and
   component modules are re-exported flat from the barrel (`// @barrel-flat`); data modules (`Read`, `Freshness`) are
   namespaces. `src/internal/run.ts` is its one run boundary. Tests render with `react-dom` in jsdom; its chain tests
-  (`test/chain/**/*.chain.test.tsx`, project `@ensforge/react/devnet`) run on the sdk's `Mainnet` devnet, imported
-  as `@ensforge/sdk/test/devnet`.
+  (`test/chain/**/*.chain.test.tsx`, project `@ensforge/react/devnet`) run on the `Mainnet` devnet of
+  `@ensforge/testing`.
+- `packages/testing`: `@ensforge/testing`. The ENS devnet kit for app tests and for ensforge's own: the devnet
+  declarations (`EnsDevnet`), accounts, the fixture API, a client wired to a devnet (`DevnetClient`) and name
+  arbitraries. The setup modules and seeded fixtures live in `src/internal/`, the contract artifacts in `artifacts/`
+  and their pinned sources in `contracts/`.
 - `scripts/`: the repository's tooling, one Effect CLI (`node scripts/bin.ts <command>`): checks, code generation,
   release checks, and the ensforge oxlint rules (`scripts/oxlint/`).
 - `scratchpad/`: ad hoc probes: `scratchpad/<name>.ts`, run with `node`, deleted afterwards. Git ignores everything
@@ -212,10 +216,11 @@ races, and test file names (`*.test.ts`, fixtures `*.fixture.ts`, helpers `*.tes
 - Unit tests live in `test/unit/` and run in their package's project (`@ensforge/sdk`, `@ensforge/contracts`).
 - Internal modules are reached through the `tsconfig.tests.json` path aliases (`@ensforge/sdk/internal/...`), and
   only when no public function carries the behaviour yet.
-- Tests that need a chain run only on the owner's `devnet` package, as `packages/sdk/test/chain/**/*.chain.test.ts`
-  in the `@ensforge/sdk/devnet` projects, against the declarations in `packages/sdk/test/devnet/`: `Mainnet`, or
-  `V1Live` and `Sepolia` for names ending in `.v1.chain.test.ts` and `.sepolia.chain.test.ts`, and `Captured` (committed
-  mainnet and Sepolia state, with recorded gateway answers served by MSW) for `.captured.chain.test.ts`. They need anvil
+- Tests that need a chain run only on the owner's `devnet` package, as `packages/{sdk,testing}/test/chain/**/*.chain.test.ts`
+  in the `@ensforge/sdk/devnet` and `@ensforge/testing/devnet` projects, against the declarations of
+  `@ensforge/testing/EnsDevnet`: `Mainnet`, or `V1Live`, `Sepolia` and `L2` for names ending in `.v1.chain.test.ts`,
+  `.sepolia.chain.test.ts` and `.l2.chain.test.ts`. The sdk's `Captured` (committed mainnet and Sepolia state, with
+  recorded gateway answers served by MSW, in `packages/sdk/test/devnet/`) runs `.captured.chain.test.ts`. They need anvil
   1.10.1. Run them from the repository root, so the plugin and `devnet state build` share `.devnet/cache`.
 - The services lane (`pnpm test:services`, projects `@ensforge/sdk/services` and `@ensforge/react/services` in
   `vitest.services.ts`) runs `packages/sdk/test/services/**/*.services.test.ts`, and React's
@@ -229,7 +234,7 @@ races, and test file names (`*.test.ts`, fixtures `*.fixture.ts`, helpers `*.tes
   `waitForIndexed` and uses fixtures no other test in its file changes.
 - A test that covers a catalog case declares it in its options, `{ meta: { cases: ["O08"] } }`, as a literal.
   `pnpm coverage:ledger` fails on unknown ids and on n/a cases that are tagged or seeded.
-- Chain tests read seeded name states from the fixtures (`packages/sdk/test/devnet/fixtures/`), selected with
+- Chain tests read seeded name states from the fixtures (`packages/testing/src/internal/fixtures/`), selected with
   `l1.fixtures.byId`, `forCase`, `where` or `one`, never by registering their own names when a fixture exists. Each
   fixture checks its own state while the devnet builds, so a bad seed fails the build. Use the devnet's Effect API in
   tests (`l1.use`, `l1.send`), never `Effect.promise` or `await`.

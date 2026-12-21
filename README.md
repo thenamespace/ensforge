@@ -13,6 +13,7 @@ names. It works on ENSv1 and ENSv2 alike, with a Promise API and an optional Eff
 | [`@ensforge/sdk`](./packages/sdk/README.md)             | The SDK: names, records, registration, accounts |
 | [`@ensforge/contracts`](./packages/contracts/README.md) | ENS ABIs, interfaces and deployment addresses   |
 | [`@ensforge/react`](./packages/react/README.md)         | React hooks for the SDK                         |
+| [`@ensforge/testing`](./packages/testing/README.md)     | An ENS devnet for app tests, with seeded names  |
 
 `@ensforge/react` joins this branch as the rewrite reaches it.
 

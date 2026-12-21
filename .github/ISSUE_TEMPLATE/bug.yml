@@ -16,6 +16,7 @@ body:
         - "@ensforge/sdk"
         - "@ensforge/react"
         - "@ensforge/contracts"
+        - "@ensforge/testing"
     validations:
       required: true
   - type: input

@@ -8,7 +8,8 @@ on:
     paths:
       - packages/sdk/test/services/**
       - packages/react/test/services/**
-      - packages/sdk/test/devnet/**
+      - packages/testing/src/**
+      - packages/testing/artifacts/**
       - vitest.services.ts
       - .github/workflows/services.yml
   schedule:
@@ -49,7 +50,7 @@ jobs:
         with:
           path: .cache/bigname-image
           key: >-
-            bigname-image-${{ hashFiles('packages/sdk/test/services/bigname/**', 'packages/sdk/test/devnet/**',
+            bigname-image-${{ hashFiles('packages/sdk/test/services/bigname/**', 'packages/testing/{src,artifacts}/**',
             'packages/contracts/src/**', 'pnpm-lock.yaml') }}
       - if: steps.image.outputs.cache-hit == 'true'
         run: docker load --input .cache/bigname-image/image.tar
