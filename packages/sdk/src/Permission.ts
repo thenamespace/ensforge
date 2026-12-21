@@ -17,6 +17,7 @@ import type * as AuthorizationError from "./AuthorizationError.ts"
 import type * as ConfigError from "./ConfigError.ts"
 import type * as Ensforge from "./Ensforge.ts"
 import type * as InputError from "./InputError.ts"
+import * as explainer from "./internal/permission/explain.ts"
 import * as reads from "./internal/permission/summary.ts"
 import { run } from "./internal/run.ts"
 import * as writes from "./internal/write/write.ts"
@@ -312,6 +313,184 @@ export declare namespace get {
  */
 export const get = (ens: Ensforge.Ensforge, options: get.Parameters & SignalOption): Promise<Summary> =>
   run(reads.get(ens, options), options)
+
+/**
+ * An ENSv2 change `Permission.explain` explains beyond the operations `Permission.check` answers.
+ *
+ * **Details**
+ *
+ * - `createSubnames`: the `registrar` role at the root of the name's subregistry (`Subname.create`).
+ * - `upgradeRegistry`: the `upgrade` role at the root of the name's subregistry (`Registry.upgrade`).
+ * - `grantRoles`: granting and revoking the name's registry roles: each role's admin role on the name's token or at
+ *   its registry's root (`Role.grant`, `Role.revoke`).
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type RegistryAction = "createSubnames" | "upgradeRegistry" | "grantRoles"
+
+/**
+ * A change `Permission.explain` explains: an operation, or an ENSv2 registry action.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type Action = Operation | RegistryAction
+
+/**
+ * An account that may perform an action, and why.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export interface Holder {
+  readonly address: Address
+  readonly via: Authority
+  /** The ENSv2 resource the roles were found on; `null` for root roles and other authorities. */
+  readonly resource: bigint | null
+  /** Why, as a phrase that follows the address: `"holds setResolver on the name's token"`. */
+  readonly reason: string
+}
+
+/**
+ * The asked account's answer for one action: its `Check`, a sentence saying why, and its HCA when only the HCA may act.
+ *
+ * **Details**
+ *
+ * - `reason`: why it may act, or what it lacks: the `AuthorizationError` message, or why no one may.
+ * - `hca`: the account's HCA when the account may not act and its HCA may. Send the write through `Hca.route`.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type AccountCheck = Check & { readonly reason: string; readonly hca: Address | null }
+
+/**
+ * One action on the name: the rule, who may perform it, and the asked account's answer.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export interface ActionExplanation {
+  readonly action: Action
+  /** Who the contract lets perform it, in one sentence. */
+  readonly rule: string
+  /** The contract that enforces it; `null` when none does, such as without a resolver. */
+  readonly contract: Address | null
+  /** Why no account may perform it, such as a burned fuse or the name's status; `null` otherwise. */
+  readonly blocked: string | null
+  /** The accounts that may perform it, owners first, each checked on chain. */
+  readonly holders: ReadonlyArray<Holder>
+  /** The answer for `account`; `null` without one. */
+  readonly account: AccountCheck | null
+}
+
+/**
+ * Who may do what with a name, and why.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export interface Explanation {
+  readonly name: string
+  readonly status: Name.Status
+  readonly protocol: "v1" | "v2"
+  readonly wrapped: boolean
+  /** The NameWrapper fuses burned on the name; empty when it is not wrapped. */
+  readonly fuses: ReadonlyArray<Wrapper.Fuse>
+  /**
+   * Where the holders came from. `"chain"`: the accounts the chain names (holder, manager, registrant, the registrar
+   * token's approved address, the owner the resolver checks) and `account`. `"indexer"`: those and every account the
+   * indexer lists with permissions over the name.
+   */
+  readonly holdersFrom: "chain" | "indexer"
+  readonly account: Address | null
+  /** The asked account's HCA, checked too; `null` without an account or HCAs on the chain. */
+  readonly hca: Address | null
+  /** The actions that apply to the name, then its records. Empty when no registry holds it. */
+  readonly actions: ReadonlyArray<ActionExplanation>
+}
+
+/**
+ * Types of `Permission.explain`.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+export declare namespace explain {
+  /**
+   * What `Permission.explain` explains.
+   *
+   * @stability stable
+   * @category models
+   * @since 1.3.0
+   */
+  export type Parameters = Ensforge.Ensforge.ReadOptions & {
+    readonly name: string
+    /** An account to answer for: what it may do, and what it lacks. */
+    readonly account?: Address | undefined
+    /**
+     * The records to explain, selected as `Records.get` selects them. The `avatar` text, the ETH address and the
+     * content hash by default.
+     */
+    readonly records?: Records.Selection | undefined
+    /**
+     * Where to find holders: `"chain"` only, or the client's indexer too. `"indexer"` when the client has one.
+     */
+    readonly holders?: "chain" | "indexer" | undefined
+  }
+}
+
+/**
+ * Explains who may do what with a name, and why: every action that applies to it, and its records, with the rule,
+ * the accounts that may perform it and the asked account's answer.
+ *
+ * **Details**
+ *
+ * - The actions follow the name's model: an ENSv1 name's registry manager and `.eth` registrant, a wrapped name's
+ *   NameWrapper owner and fuses, an ENSv2 name's token holder and registry roles, and the resolver's owner, approvals
+ *   or PermissionedResolver roles for records.
+ * - Every holder is checked on chain with the engine `Permission.check` uses. The indexer only nominates accounts:
+ *   operators and role holders, which the chain cannot list.
+ * - With `account`, each action answers for it, as `Permission.check` would, with its reason. When the account's HCA
+ *   may act and the account may not, `hca` names it.
+ * - Fails with `ConfigError` (`IndexerNotConfigured`) for `holders: "indexer"` on a client without an indexer, and
+ *   with the indexer's errors when it fails.
+ *
+ * **Gotchas**
+ *
+ * - Holders are as complete as their sources. Without an indexer, operators and role holders other than `account`
+ *   are missing. A PublicResolver's delegates are never listed.
+ * - The answer holds for the block read. The indexer may lag it.
+ *
+ * **Example** (Who may change a name, and may this account?)
+ *
+ * ```ts
+ * import { Ensforge, Permission } from "@ensforge/sdk"
+ * import { mainnet } from "viem/chains"
+ *
+ * const ens = Ensforge.make({ chain: mainnet })
+ * const explanation = await Permission.explain(ens, {
+ *   name: "nick.eth",
+ *   account: "0xb8c2C29ee19D8307cb7255e1Cd9CbDE883A267d5"
+ * })
+ * for (const { action, rule, holders, account } of explanation.actions) {
+ *   console.log(action, rule, holders.map((holder) => `${holder.address} ${holder.reason}`), account?.reason)
+ * }
+ * ```
+ *
+ * @stability stable
+ * @category reading
+ * @since 1.3.0
+ */
+export const explain = (ens: Ensforge.Ensforge, options: explain.Parameters & SignalOption): Promise<Explanation> =>
+  run(explainer.explain(ens, options), options)
 
 /**
  * Types of `Permission.setRecordAccess`.
