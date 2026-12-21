@@ -62,8 +62,8 @@ Sending a plan prepared earlier is safe:
 - It is simulated again before the wallet prompt.
 - A step's preconditions are read again right before it. A plan prepared before its name changed fails with
   [`PlanError`](/docs/reference/sdk/PlanError) (`PlanStale`). Prepare it again.
-- A plan sent from another account than its own fails with `PlanError` (`PlanAccountMismatch`), and one for another
-  chain with `PlanError` (`PlanChainMismatch`).
+- A plan sent from another account than its own fails with `PlanError` (`PlanAccountMismatch`).
+- A plan is sent on the chain it was prepared for, whatever chain the client reads ENS on.
 - `Plan.fromJsonUnsafe` throws `PlanError` (`PlanInvalid`) for text that is not a plan. `Plan.fromJson` returns the
   same failure in a `Result`.
 
