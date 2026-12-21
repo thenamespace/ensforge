@@ -1,6 +1,6 @@
 /**
- * ENS devnets for app tests: ENSv1 and ENSv2 deployed from their real artifacts, the NameWrapper, resolvers, CCIP-Read
- * gateways and seeded name states (fixtures), declared for the owner's `devnet` package.
+ * ENS devnets for app tests, declared for the `devnet` package. Each runs ENSv1 and ENSv2 deployed from their real
+ * artifacts, with the NameWrapper, resolvers, CCIP-Read gateways and seeded name states (fixtures).
  *
  * @stability unstable
  * @since 1.3.0

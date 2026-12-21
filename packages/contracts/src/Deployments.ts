@@ -1,6 +1,6 @@
 /**
- * ENS deployment profiles: the contract addresses of ENSv1 and ENSv2 on each supported chain, the behaviour that
- * differs between deployments, the L2 namespaces they resolve, and where the addresses come from.
+ * ENS deployment profiles: the ENSv1 and ENSv2 contract addresses on each supported chain. Each profile also says
+ * what behaviour differs between deployments, which L2 namespaces they resolve, and where the addresses come from.
  *
  * **Example** (Reading an address)
  *

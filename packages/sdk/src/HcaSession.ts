@@ -1,6 +1,6 @@
 /**
- * HCA sessions: the owner approves a session key once, and the key then sends executions of the HCA within a fixed
- * policy (register names, write one resolver's records, set the owner's primary name), without further prompts.
+ * HCA sessions: the owner approves a session key once, and the key then acts for the HCA without further prompts.
+ * The key stays within a fixed policy: register names, write one resolver's records, and set the owner's primary name.
  *
  * @stability stable
  * @since 1.3.0
