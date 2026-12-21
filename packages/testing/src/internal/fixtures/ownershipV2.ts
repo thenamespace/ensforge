@@ -50,6 +50,38 @@ const lifecycle = (
   })
 })
 
+// A `.eth` name of Alice's whose `setResolver` role Carol holds. The roles a `.eth` owner can grant are all in the
+// regeneration set: granting one gives the token a new ID.
+const delegated = (id: string, label: string, cases: ReadonlyArray<string>, roles: string): Fixture => ({
+  id,
+  cases,
+  tags: { kind: "v2-native", state: "registered", roles },
+  v2: true,
+  postlaunch: Effect.fnUntraced(function*(c) {
+    const v2 = yield* c.v2
+
+    const name = yield* registerV2(c, { label, owner: Accounts.alice, duration: durations.active })
+    yield* c.call(v2.ethRegistry, "grantRoles", [name.tokenId, Roles.registry.setResolver, Accounts.carol.address], {
+      account: Accounts.alice
+    })
+    const tokenId = yield* c.read(v2.ethRegistry, "findTokenId", [label])
+
+    return { ...name, originalTokenId: name.tokenId, tokenId, delegate: Accounts.carol.address }
+  }),
+  check: Effect.fnUntraced(function*(c, facts) {
+    const v2 = yield* c.v2
+
+    const has = yield* c.read(v2.ethRegistry, "hasRoles", [
+      BigInt(String(facts["tokenId"])),
+      Roles.registry.setResolver,
+      Accounts.carol.address
+    ])
+
+    yield* c.expect("carol can set the resolver", has, true)
+    yield* c.expect("regenerated", facts["tokenId"] !== facts["originalTokenId"], true)
+  })
+})
+
 /**
  * ENSv2 `.eth` ownership: the lifecycle, re-registration, roles and token regeneration, operators and reservations.
  */
@@ -97,36 +129,10 @@ export const ownershipV2: ReadonlyArray<Fixture> = [
       yield* c.expect("old token dead", old, zeroAddress)
     })
   },
-  {
-    id: "v2.roles",
-    cases: ["M:A24", "M:D7", "W27"],
-    tags: { kind: "v2-native", state: "registered", roles: "delegated" },
-    v2: true,
-    // The roles a `.eth` owner can grant are all in the regeneration set: granting one gives the token a new ID.
-    postlaunch: Effect.fnUntraced(function*(c) {
-      const v2 = yield* c.v2
-
-      const name = yield* registerV2(c, { label: "v2-delegated", owner: Accounts.alice, duration: durations.active })
-      yield* c.call(v2.ethRegistry, "grantRoles", [name.tokenId, Roles.registry.setResolver, Accounts.carol.address], {
-        account: Accounts.alice
-      })
-      const tokenId = yield* c.read(v2.ethRegistry, "findTokenId", ["v2-delegated"])
-
-      return { ...name, originalTokenId: name.tokenId, tokenId, delegate: Accounts.carol.address }
-    }),
-    check: Effect.fnUntraced(function*(c, facts) {
-      const v2 = yield* c.v2
-
-      const has = yield* c.read(v2.ethRegistry, "hasRoles", [
-        BigInt(String(facts["tokenId"])),
-        Roles.registry.setResolver,
-        Accounts.carol.address
-      ])
-
-      yield* c.expect("carol can set the resolver", has, true)
-      yield* c.expect("regenerated", facts["tokenId"] !== facts["originalTokenId"], true)
-    })
-  },
+  delegated("v2.roles", "v2-delegated", ["M:A24", "M:D7", "W27"], "delegated"),
+  // Its own name for the write that revokes the delegate: the services lane never reverts, and `v2.roles` must keep
+  // its delegate for the tests that read it.
+  delegated("v2.roles.revocable", "v2-revocable", ["M:A24"], "delegated-revocable"),
   {
     id: "v2.regenerated",
     sepolia: true,

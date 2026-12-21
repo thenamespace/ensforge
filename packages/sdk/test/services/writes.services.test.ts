@@ -33,7 +33,7 @@ DevnetTest.layer(Indexed)("writes that ask bigname before signing", (it) => {
       () =>
         Effect.gen(function*() {
           const { l1, layer, bigname } = yield* indexedSigner(Accounts.alice)
-          const fixture = yield* l1.fixtures.byId("v2.roles")
+          const fixture = yield* l1.fixtures.byId("v2.roles.revocable")
           const label = fixture.name.slice(0, fixture.name.indexOf("."))
           yield* bigname.waitForIndexed()
 
