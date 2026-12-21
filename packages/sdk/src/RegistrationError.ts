@@ -106,7 +106,8 @@ export class CommitmentNotFound
 }
 
 /**
- * The registration or renewal duration is below the registrar's minimum.
+ * The registration or renewal duration is below the registrar's minimum, or a renewal is too short to leave a name in
+ * its grace period registered for a day.
  *
  * **Details**
  *
