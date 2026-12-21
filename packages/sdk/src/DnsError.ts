@@ -53,7 +53,7 @@ export class DnssecProofFailed extends Data.TaggedError("DnssecProofFailed")<Ens
 }
 
 /**
- * The oracle holds a newer proof for the record set.
+ * The DNS registrar already imported a proof signed later than this one.
  *
  * **Details**
  *
