@@ -37,7 +37,7 @@ export interface Ensforge extends Pipeable.Pipeable, Inspectable.Inspectable {
   readonly chain: { readonly id: number; readonly name: string }
   /** The ENS contracts on that chain. */
   readonly deployment: Deployments.Profile
-  /** The default signer's address, or `undefined` without a wallet or account. */
+  /** The default signer's address, or `undefined` without an account, or when the wallet is a getter. */
   readonly account: Address | undefined
   /** The settings the client was made with, defaults filled in. */
   readonly config: Ensforge.Config
