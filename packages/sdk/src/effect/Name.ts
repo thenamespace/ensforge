@@ -427,8 +427,8 @@ export const watch = <const S extends Records.Selection = {}>(
   )
 
 /**
- * Transfers a name to another account, on ENSv1 or ENSv2; see `Name.transfer` in the Promise API. The same write as
- * there: send it with `Write.send`.
+ * Transfers a name to another account, on ENSv1, ENSv2, or the L2 of a name in an L2 namespace; see `Name.transfer` in
+ * the Promise API. The same write as there: send it with `Write.send`.
  *
  * @stability stable
  * @category writing
