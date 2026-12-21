@@ -23,13 +23,14 @@ const l1 = Chain.ethereum({ chainId: 31337, anvil: { mining: { mode: "auto" } } 
  * ENS as on Ethereum mainnet: ENSv1 with its older contract generations, ENSv2 at contracts-v2 v2.0.2 after the
  * premigration and the launch, the HCA contracts and the L2 families' Ethereum resolvers, with every fixture seeded
  * (`l1.fixtures`) and the gateways ENS resolution reaches served locally (`l1.gateways`). Rent is paid in mock USDC
- * and DAI, and HCAs run on EntryPoint v0.7 with devnet's bundler. The L2 chains are on `L2`.
+ * and DAI, and HCAs run on EntryPoint v0.7 with devnet's bundler. The Safe v1.4.1 singleton and proxy factory sit at
+ * their canonical addresses, for Safe accounts. The L2 chains are on `L2`.
  *
  * @internal
  */
 export class Mainnet extends Devnet.make("ens-mainnet").add({ l1 }).enable(
   canonical({ chains: ["l1"], include: ["multicall3", "permit2", "universalSigValidator"] }),
-  aa({ chains: ["l1"], entryPoints: ["0.7"], accounts: ["simple"] }),
+  aa({ chains: ["l1"], entryPoints: ["0.7"], accounts: ["simple", "safe@1.4.1"] }),
   tokens({
     chains: ["l1"],
     tokens: { USDC: { decimals: 6, name: "USD Coin" }, DAI: { decimals: 18, name: "Dai Stablecoin" } }

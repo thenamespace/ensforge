@@ -6,7 +6,7 @@
  */
 import * as Data from "effect/Data"
 import * as Predicate from "effect/Predicate"
-import type { Hex } from "viem"
+import type { Address, Hex } from "viem"
 
 import type * as EnsforgeError from "./EnsforgeError.ts"
 import * as internal from "./internal/errors/ensforgeError.ts"
@@ -213,7 +213,32 @@ export class BundlePartiallyLanded extends Data.TaggedError("BundlePartiallyLand
 }
 
 /**
- * No receipt arrived within the timeout.
+ * A Safe executed a transaction its owners signed, and the transaction's calls failed: the Safe logged
+ * `ExecutionFailure`.
+ *
+ * **Details**
+ *
+ * Code `SAFE_EXECUTION_FAILED`. `safeTxHash` is the Safe transaction the owners signed, and `hash` the transaction
+ * that executed it. The Safe used its nonce, so the calls never run. Retrying sends them as a new Safe transaction.
+ *
+ * @stability stable
+ * @category errors
+ * @since 1.3.0
+ */
+export class SafeExecutionFailed extends Data.TaggedError("SafeExecutionFailed")<
+  EnsforgeError.ReasonFields & { readonly safe: Address; readonly safeTxHash: Hex; readonly hash: Hex }
+> {
+  readonly code = "SAFE_EXECUTION_FAILED"
+  readonly isRetryable: boolean = false
+  readonly hint: string = "Simulate the calls from the Safe to see why they failed, then propose them again."
+  override get message(): string {
+    return internal.withDetail("The Safe executed the transaction, and its calls failed", this.detail)
+  }
+}
+
+/**
+ * No receipt arrived within the timeout. From a Safe, its owners did not sign and execute the Safe transaction
+ * (`safeTxHash`) in time.
  *
  * **Details**
  *
@@ -224,7 +249,12 @@ export class BundlePartiallyLanded extends Data.TaggedError("BundlePartiallyLand
  * @since 1.3.0
  */
 export class ReceiptTimeout extends Data.TaggedError("ReceiptTimeout")<
-  EnsforgeError.ReasonFields & { readonly hash?: Hex | undefined; readonly bundleId?: string | undefined }
+  EnsforgeError.ReasonFields & {
+    readonly hash?: Hex | undefined
+    readonly bundleId?: string | undefined
+    /** The Safe transaction that was still waiting for its owners. */
+    readonly safeTxHash?: Hex | undefined
+  }
 > {
   readonly code = "RECEIPT_TIMEOUT"
   readonly isRetryable: boolean = false
@@ -255,6 +285,27 @@ export class NonceConflict extends Data.TaggedError("NonceConflict")<EnsforgeErr
 }
 
 /**
+ * The node cannot simulate what was asked: it lacks `eth_simulateV1`, or ignores the block times a simulation sets.
+ *
+ * **Details**
+ *
+ * Code `SIMULATION_UNSUPPORTED`. Retrying the same node fails again.
+ *
+ * @stability stable
+ * @category errors
+ * @since 1.3.0
+ */
+export class SimulationUnsupported extends Data.TaggedError("SimulationUnsupported")<EnsforgeError.ReasonFields> {
+  readonly code = "SIMULATION_UNSUPPORTED"
+  readonly isRetryable: boolean = false
+  readonly hint: string =
+    "Use an RPC that supports `eth_simulateV1` with block overrides, such as a recent Geth, Reth or anvil."
+  override get message(): string {
+    return internal.withDetail("The node cannot simulate the plan", this.detail)
+  }
+}
+
+/**
  * The reason behind a `ChainError`.
  *
  * @stability stable
@@ -270,8 +321,10 @@ export type Reason =
   | TransactionReverted
   | TransactionReplaced
   | BundlePartiallyLanded
+  | SafeExecutionFailed
   | ReceiptTimeout
   | NonceConflict
+  | SimulationUnsupported
 
 /**
  * A request to the chain failed. `isRetryable` says whether the same call can succeed again.

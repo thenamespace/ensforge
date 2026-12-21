@@ -105,8 +105,9 @@ export declare namespace Write {
     | GatewayError.GatewayError
 
   /**
-   * A step's progress, reported to `onStep` as it happens: `waiting` before a step's chain-time wait, `submitted`
-   * once sent, `confirmed` once its receipts arrived, and `failed` with the error that stopped the send.
+   * A step's progress, reported to `onStep` as it happens: `waiting` before a step's chain-time wait,
+   * `awaiting-signatures` once a Safe proposed it and until its owners execute it, `submitted` once sent, `confirmed`
+   * once its receipts arrived, and `failed` with the error that stopped the send.
    *
    * @stability stable
    * @category models
@@ -115,13 +116,17 @@ export declare namespace Write {
   export interface Event {
     readonly planId: string
     readonly step: Plan.Step
-    readonly status: "waiting" | "submitted" | "confirmed" | "failed"
+    readonly status: "waiting" | "awaiting-signatures" | "submitted" | "confirmed" | "failed"
     /** The step's transactions, once submitted; none for an off-chain step. */
     readonly hashes?: ReadonlyArray<Hex> | undefined
     /** The EIP-5792 bundle the step went in. */
     readonly bundleId?: string | undefined
     /** What the route (`via`) returned for the step, when one sent it. */
     readonly reference?: string | undefined
+    /** The Safe transaction the Safe's owners sign, while the step awaits their signatures. */
+    readonly safeTxHash?: Hex | undefined
+    /** How many of the Safe's owners must sign, while the step awaits their signatures. */
+    readonly threshold?: number | undefined
     readonly error?: EnsforgeError.EnsforgeError | undefined
   }
 
@@ -425,6 +430,10 @@ export const isVia: (u: unknown) => u is Write.Via<unknown> = route.isVia
  * - A failing simulation stops the send before the wallet prompt, with the revert explained: a plan prepared before
  *   its name changed fails with `PlanError` `PlanStale`.
  * - `onStep` is called synchronously with each step's progress.
+ * - From a Safe (a contract account with `getThreshold` and `VERSION`), the wallet answers with a `safeTxHash` the
+ *   owners sign, not a transaction. The step is reported as `awaiting-signatures`, and the send follows the Safe's
+ *   `ExecutionSuccess` and `ExecutionFailure` logs (Safe v1.3 and later) to the transaction that executed it, for up
+ *   to `safeTimeout`. An execution that failed rejects with `ChainError` `SafeExecutionFailed`.
  *
  * **Example** (Sending calls)
  *
@@ -480,6 +489,13 @@ export declare namespace send {
     readonly confirmations?: number | undefined
     /** How long to wait for each receipt or bundle, in milliseconds. */
     readonly timeout?: number | undefined
+    /**
+     * From a Safe, how long to wait for its owners to sign and execute each Safe transaction, in milliseconds. A send
+     * that times out fails with `ReceiptTimeout`; `Write.resume` waits for the same Safe transaction again.
+     *
+     * @default 86_400_000 (a day)
+     */
+    readonly safeTimeout?: number | undefined
     /**
      * How steps reach the wallet.
      *
@@ -593,6 +609,8 @@ export function estimateGas(
  *
  * - A transaction the wallet sped up while ensforge waited for it is saved under its replacement's hash, so resuming
  *   confirms the step instead of sending it again.
+ * - A Safe transaction the owners had not executed yet is saved with its `safeTxHash`, so resuming waits for its
+ *   execution instead of proposing it again.
  *
  * **Gotchas**
  *

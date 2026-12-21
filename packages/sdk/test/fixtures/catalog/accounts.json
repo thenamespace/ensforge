@@ -108,6 +108,51 @@
       "domains": [
         "plan"
       ]
+    },
+    {
+      "id": "A12",
+      "title": "An app asks who may change a name, and why one account may not",
+      "component": "app",
+      "expected": "Each action lists the accounts the chain allows with their authority, and the account's missing role, burned fuse or HCA route",
+      "domains": [
+        "perm"
+      ]
+    },
+    {
+      "id": "A13",
+      "title": "A Safe (multisig) sends a write: the wallet answers with a `safeTxHash`, not a transaction",
+      "component": "app",
+      "expected": "The write waits for the owners' signatures and resolves to the transaction that executed it",
+      "domains": [
+        "plan"
+      ]
+    },
+    {
+      "id": "A14",
+      "title": "A Safe executes a write whose calls fail (`ExecutionFailure`)",
+      "component": "app",
+      "expected": "Typed error naming the Safe transaction and the executing transaction",
+      "domains": [
+        "plan"
+      ]
+    },
+    {
+      "id": "A15",
+      "title": "A Safe write is interrupted while its owners sign, then resumes",
+      "component": "app",
+      "expected": "Resume waits for the same Safe transaction; it is not proposed again",
+      "domains": [
+        "plan"
+      ]
+    },
+    {
+      "id": "A16",
+      "title": "A step of several calls stops after some were sent, then resumes",
+      "component": "app",
+      "expected": "Resume confirms the calls already sent and sends only the rest",
+      "domains": [
+        "plan"
+      ]
     }
   ]
 }

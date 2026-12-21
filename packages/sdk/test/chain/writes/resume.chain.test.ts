@@ -116,4 +116,53 @@ DevnetTest.layer(Mainnet, { isolate: true })("Write.resume on the Mainnet devnet
       assert.deepStrictEqual(events, ["0.calls:confirmed", "1.calls:failed"])
       assert.strictEqual(after, before + 2)
     }), { meta: { cases: ["A11"] } })
+
+  it.effect(
+    "sends the calls of a step that were not sent before it stopped, and only those",
+    () =>
+      Effect.gen(function*() {
+        const l1 = yield* Devnet.chain(Mainnet, "l1")
+        const storage = Plan.memoryStorage()
+        // Without atomic bundles the step's two calls go one transaction at a time: the first wallet approves one.
+        const layerOf = (rejectAfter: number | undefined) =>
+          Ensforge.layer({
+            chain: l1.chain,
+            transports: { [l1.chainId]: http(l1.rpcUrl) },
+            deployment: toDeployment(l1),
+            wallet: l1.wallet(accounts.alice, { atomic: false, rejectAfter }).client,
+            storage,
+            publicRpc: false
+          })
+        const setName = (name: string) => ({
+          to: l1.ensV1.reverseRegistrar.address,
+          data: encodeFunctionData({ abi: Abis.v1.reverseRegistrar, functionName: "setName", args: [name] })
+        })
+        const write = Write.fromCalls({
+          operation: "Test.setName",
+          calls: [setName("first.eth"), setName("second.eth")]
+        })
+        const nonce = () => l1.use((client) => client.getTransactionCount({ address: accounts.alice.address }))
+        const before = yield* nonce()
+
+        const stopped = yield* Effect.flip(Write.send(write, { simulate: false }).pipe(Effect.provide(layerOf(1))))
+        const events: Array<string> = []
+        const resumed = yield* Write.resume({ id: stopped.planId ?? "" }, {
+          onStep: (event) => events.push(`${event.step.id}:${event.status}`)
+        }).pipe(Effect.provide(layerOf(undefined)))
+        const name = yield* l1.use((client) =>
+          client.readContract({
+            address: l1.ensV1.publicResolver.address,
+            abi: Abis.v1.publicResolver,
+            functionName: "name",
+            args: [namehash(`${accounts.alice.address.slice(2).toLowerCase()}.addr.reverse`)]
+          })
+        )
+
+        assert.strictEqual(yield* nonce(), before + 2)
+        assert.strictEqual(resumed.hashes.length, 2)
+        assert.strictEqual(name, "second.eth")
+        assert.deepStrictEqual(events, ["calls:submitted", "calls:confirmed"])
+      }),
+    { meta: { cases: ["A16"] } }
+  )
 })

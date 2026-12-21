@@ -41,6 +41,7 @@ export interface SendOptions extends PlanOptions {
   readonly simulate?: boolean | undefined
   readonly confirmations?: number | undefined
   readonly timeout?: number | undefined
+  readonly safeTimeout?: number | undefined
   readonly onStep?: ((event: Write.Write.Event) => void) | undefined
   readonly mode?: Write.Write.Mode | undefined
   readonly maxBundleCalls?: number | undefined
@@ -162,6 +163,8 @@ const sendPrepared = Effect.fnUntraced(function*(
     simulate: options.simulate ?? ens.config.simulate,
     confirmations: options.confirmations ?? 1,
     timeout: options.timeout,
+    // Owners of a multisig sign when they can: a day, and `Write.resume` waits again after that.
+    safeTimeout: options.safeTimeout ?? 86_400_000,
     onStep: options.onStep,
     mode: options.mode ?? "auto",
     // MetaMask's limit; other wallets take more, which `maxBundleCalls` allows.
