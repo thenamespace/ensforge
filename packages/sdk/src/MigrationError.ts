@@ -20,7 +20,8 @@ const TypeId = "~@ensforge/sdk/MigrationError" as const
  * **Details**
  *
  * Code `NOT_ELIGIBLE`. Retrying fails the same way until each blocker is cleared, for example by renewing the name,
- * migrating its parent first or running `Wrapper.sync`. `Migration.get` reads the same blockers.
+ * migrating its parent first or running `Wrapper.sync`. `Migration.get` reads the blockers known before planning; the
+ * rest appear only when `Migration.migrate` plans.
  *
  * @stability stable
  * @category errors
