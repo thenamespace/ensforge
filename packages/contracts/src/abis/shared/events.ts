@@ -2023,6 +2023,27 @@ export const events = [
     type: "event"
   },
   {
+    inputs: [
+      {
+        indexed: true,
+        name: "node",
+        type: "bytes32"
+      },
+      {
+        indexed: true,
+        name: "indexedKey",
+        type: "string"
+      },
+      {
+        indexed: false,
+        name: "key",
+        type: "string"
+      }
+    ],
+    name: "TextChanged",
+    type: "event"
+  },
+  {
     anonymous: false,
     inputs: [
       {

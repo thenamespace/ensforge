@@ -127,7 +127,7 @@ describe("Event.decode", () => {
         "nick.eth"
       ],
       [
-        logOf(v1.publicResolver, eventOf("TextChanged"), {
+        logOf(v1.publicResolver, eventOf("TextChanged", ["node", "indexedKey", "key", "value"]), {
           node,
           indexedKey: "url",
           key: "url",
@@ -214,7 +214,14 @@ describe("Event.decode", () => {
 
   it("has no protocol for record events of a resolver the deployment does not list", () => {
     const [event] = Event.decode(ens, {
-      logs: [logOf(stranger, eventOf("TextChanged"), { node, indexedKey: "url", key: "url", value: "x" })]
+      logs: [
+        logOf(stranger, eventOf("TextChanged", ["node", "indexedKey", "key", "value"]), {
+          node,
+          indexedKey: "url",
+          key: "url",
+          value: "x"
+        })
+      ]
     })
 
     assert.strictEqual(event?.protocol, null)
@@ -222,7 +229,12 @@ describe("Event.decode", () => {
   })
 
   it("skips logs that are not ENS events, that do not decode, or that are pending", () => {
-    const text = logOf(v1.publicResolver, eventOf("TextChanged"), { node, indexedKey: "url", key: "url", value: "x" })
+    const text = logOf(v1.publicResolver, eventOf("TextChanged", ["node", "indexedKey", "key", "value"]), {
+      node,
+      indexedKey: "url",
+      key: "url",
+      value: "x"
+    })
     // An ERC-20 transfer shares ERC-721's topic but indexes only two arguments.
     const erc20 = {
       ...logOf(stranger, eventOf("Transfer", ["from", "to", "tokenId"]), { from: alice, to: stranger, tokenId: 1n })
