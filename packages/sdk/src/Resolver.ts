@@ -11,6 +11,7 @@ import type { Address, Hex } from "viem"
 import type * as AuthorizationError from "./AuthorizationError.ts"
 import type * as ConfigError from "./ConfigError.ts"
 import type * as Ensforge from "./Ensforge.ts"
+import type * as IndexerError from "./IndexerError.ts"
 import type * as InputError from "./InputError.ts"
 import * as reads from "./internal/resolver/get.ts"
 import { run } from "./internal/run.ts"
@@ -446,6 +447,7 @@ export declare namespace set {
     | ResolverError.ResolverError
     | AuthorizationError.AuthorizationError
     | ConfigError.ConfigError
+    | IndexerError.IndexerError
 }
 
 /**
@@ -456,7 +458,8 @@ export declare namespace set {
  * - `"default"` is ENSv1's public resolver. An ENSv2 name fails with `NameError` (`UnsupportedProtocol`): give it a
  *   resolver of its own, such as one from `Resolver.deploy`.
  * - An address without code fails with `ResolverError` (`ResolverNotDeployed`) unless `allowNonContract` is set: a
- *   name pointed at it resolves nothing.
+ *   name pointed at it resolves nothing. `allowNonContract` applies only with `records: "keep"`: a copy or a clear
+ *   needs a deployed resolver.
  * - An account that may not change the name's resolver fails with `AuthorizationError` before anything is signed.
  * - The name must be registered: an expired, reserved or unregistered name fails with `NameError`.
  * - A Basenames or Linea name is pointed at a resolver on its L2, so the plan's `chainId` is the L2's and the client
@@ -658,7 +661,8 @@ export declare namespace deploy {
  *
  * **Gotchas**
  *
- * - Through `via`, the route's account deploys the resolver; it and the signer both get every role.
+ * - Through `via`, the route's account deploys the resolver. When `owner` is the signer, the route's account gets every
+ *   role too; otherwise only `owner` does.
  * - The address depends on the deploying account and `salt`: send the plan from the account it was prepared for. A
  *   `salt` that account already used fails with `InputError` (`SaltTaken`), whose `address` is the existing resolver.
  *
