@@ -17,6 +17,16 @@ names. It works on ENSv1 and ENSv2 alike, with a Promise API and an optional Eff
 
 `@ensforge/react` joins this branch as the rewrite reaches it.
 
+## Agent skill
+
+Install the skill so your coding agent uses ensforge and the guides bundled with the installed version:
+
+```sh
+npx skills add thenamespace/ensforge
+```
+
+Or point your agent at [`skills/ensforge/SKILL.md`](./skills/ensforge/SKILL.md).
+
 ## Contributing
 
 Requires Node.js 26.15.1 or later and pnpm 12.

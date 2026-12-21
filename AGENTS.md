@@ -33,6 +33,8 @@ laid out like the Effect repository. Read this file before changing anything, th
   `@ensforge/ai-docs/devnet`). See `ai-docs/README.md`.
 - `scripts/`: the repository's tooling, one Effect CLI (`node scripts/bin.ts <command>`): checks, code generation,
   release checks, and the ensforge oxlint rules (`scripts/oxlint/`).
+- `skills/ensforge/SKILL.md`: the agent skill users install (`npx skills add thenamespace/ensforge`). It points at the
+  `AGENTS.md` each package ships; keep it short and in step with `ai-docs/`.
 - `scratchpad/`: ad hoc probes: `scratchpad/<name>.ts`, run with `node`, deleted afterwards. Git ignores everything
   there but its skeleton.
 - `.changeset/`: pending release notes.
