@@ -319,7 +319,7 @@ export class RegistryNotEmancipated extends Data.TaggedError("RegistryNotEmancip
 }
 
 /**
- * Setting a subregistry would replace one that holds names.
+ * Setting a subregistry would replace the one the name has.
  *
  * **Details**
  *
@@ -342,7 +342,7 @@ export class SubregistryExists extends Data.TaggedError("SubregistryExists")<Ens
 }
 
 /**
- * No ENSv2 registry holds the name or its parent.
+ * The name has no subregistry, or the given subregistry address has no code.
  *
  * **Details**
  *
@@ -384,7 +384,8 @@ export class UnsupportedProtocol
 }
 
 /**
- * The locked migration route needs a locked wrapped name.
+ * The call needs a locked wrapped name (`cannotUnwrap` burned): the locked migration route, or emancipating a subname
+ * under it.
  *
  * **Details**
  *
@@ -397,10 +398,10 @@ export class UnsupportedProtocol
 export class NameNotLocked extends Data.TaggedError("NameNotLocked")<EnsforgeError.ReasonFields> {
   readonly code = "NAME_NOT_LOCKED"
   readonly isRetryable: boolean = false
-  readonly hint: string = "Migrate it through the unlocked route."
+  readonly hint: string = "Burn `cannotUnwrap` on the name first, or, to migrate it, use the unlocked route."
   override get message(): string {
     return internal.withDetail(
-      "The wrapped name is not locked, so it cannot use the locked migration route",
+      "The wrapped name is not locked: `cannotUnwrap` is not burned",
       this.detail
     )
   }
