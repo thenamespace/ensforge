@@ -52,8 +52,8 @@ before and after. It returns only the values that differ.
 
 ## Prepare on a server, sign in the browser
 
-A plan is plain data. `Plan.toJson` writes it with bigints as decimal strings, and `Plan.fromJson` reads it back,
-checking its shape.
+A plan is plain data. `Plan.toJson` writes it with bigints as decimal strings, and `Plan.fromJsonUnsafe` reads it
+back, checking its shape.
 
 <Example file="06_writes/02_plans/10_plan-as-json.ts" />
 
@@ -64,6 +64,7 @@ Sending a plan prepared earlier is safe:
   [`PlanError`](/docs/reference/sdk/PlanError) (`PlanStale`). Prepare it again.
 - A plan sent from another account than its own fails with `PlanError` (`PlanAccountMismatch`), and one for another
   chain with `PlanError` (`PlanChainMismatch`).
-- `Plan.fromJson` throws `PlanError` (`PlanInvalid`) for text that is not a plan.
+- `Plan.fromJsonUnsafe` throws `PlanError` (`PlanInvalid`) for text that is not a plan. `Plan.fromJson` returns the
+  same failure in a `Result`.
 
 To send several writes as one plan, see [Merge writes](/docs/sdk/merge-writes).

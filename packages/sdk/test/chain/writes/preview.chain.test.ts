@@ -78,7 +78,7 @@ DevnetTest.layer(Mainnet, { isolate: true })("Plan.preview on the Mainnet devnet
           Write.prepare(Approval.setToken({ name, to: Accounts.carol.address })),
           Write.prepare(Approval.setOperator({ name, operator: Accounts.carol.address, approved: true }))
         ]).pipe(
-          Effect.flatMap(Plan.merge),
+          Effect.flatMap((plans) => Effect.fromResult(Plan.merge(plans))),
           Effect.flatMap((plan) => Plan.preview({ plan })),
           Effect.provide(layer)
         )

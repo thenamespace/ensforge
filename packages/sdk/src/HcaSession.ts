@@ -143,7 +143,7 @@ const SessionJson = Schema.fromJsonString(Schema.toCodecJson(Session))
  * })
  *
  * const text = HcaSession.toJson(session)
- * const read = HcaSession.fromJson(text)
+ * const read = HcaSession.fromJsonUnsafe(text)
  *
  * read.terms.maxRefundAmount // => 100_000_000n
  * read instanceof HcaSession.Session // => true
@@ -158,29 +158,51 @@ export const toJson = (session: Session): string => Schema.encodeSync(SessionJso
 /**
  * Reads a session `HcaSession.toJson` wrote, checking its shape.
  *
- * **Details**
+ * **Gotchas**
  *
- * Throws `InputError` (`InvalidArgument`) when the text is not a session.
+ * - Fails with `InputError` (`InvalidArgument`) when the text is not a session.
  *
+ * **Example** (Rejecting text that is not a session)
+ *
+ * ```ts import.meta.vitest
+ * import { HcaSession } from "@ensforge/sdk"
+ * import { Result } from "effect"
+ *
+ * Result.isFailure(HcaSession.fromJson("{}")) // => true
+ * ```
+ *
+ * @see fromJsonUnsafe
  * @stability stable
- * @category encoding
+ * @category decoding
  * @since 1.3.0
  */
-export const fromJson = (text: string): Session =>
-  Result.getOrThrow(
-    Result.mapError(
-      Schema.decodeUnknownResult(SessionJson)(text),
-      (cause) =>
-        new InputError.InputError({
-          reason: new InputError.InvalidArgument({
-            argument: "session",
-            detail: "pass text HcaSession.toJson wrote",
-            cause
-          }),
-          operation: "HcaSession.fromJson"
-        })
-    )
+export const fromJson = (text: string): Result.Result<Session, InputError.InputError> =>
+  Result.mapError(
+    Schema.decodeUnknownResult(SessionJson)(text),
+    (cause) =>
+      new InputError.InputError({
+        reason: new InputError.InvalidArgument({
+          argument: "session",
+          detail: "pass text HcaSession.toJson wrote",
+          cause
+        }),
+        operation: "HcaSession.fromJson"
+      })
   )
+
+/**
+ * Reads a session `HcaSession.toJson` wrote, throwing when the text is not one.
+ *
+ * **Gotchas**
+ *
+ * - Throws `InputError` (`InvalidArgument`) when the text is not a session.
+ *
+ * @see fromJson
+ * @stability stable
+ * @category decoding
+ * @since 1.3.0
+ */
+export const fromJsonUnsafe = (text: string): Session => Result.getOrThrow(fromJson(text))
 
 /**
  * Types of `HcaSession.authorize`.

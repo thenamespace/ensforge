@@ -9,8 +9,8 @@ A `Plan` is the transactions a write sends, grouped into steps, as plain data.
   (`waitFor`), such as a registration's commitment age.
 - `Plan.preview(ens, { plan })` simulates the plan with `eth_simulateV1` and returns every value it would change,
   before and after: owners, resolvers, expiries, fuses, roles, records, primary names and operator approvals.
-- `Plan.toJson` and `Plan.fromJson` move a plan between processes. Bigints are written as decimal strings.
-- `Write.prepare(ens, [a, b])` plans writes in order as one plan. `Plan.merge([p1, p2])` merges plans prepared before.
+- `Plan.toJson` and `Plan.fromJsonUnsafe` move a plan between processes. Bigints are written as decimal strings.
+- `Write.prepare(ens, [a, b])` plans writes in order as one plan. `Plan.mergeUnsafe([p1, p2])` merges plans prepared before.
   Plans for different chains or accounts cannot merge.
 - Sending a plan checks it again: a plan prepared before its name changed fails with `PlanError` (`PlanStale`), and a
   plan sent from another account with `PlanError` (`PlanAccountMismatch`).
@@ -63,5 +63,5 @@ export const program = async (ens: Ensforge.Ensforge, name: string) => {
   and send it from the browser with the user's wallet.
 - **[Sending several writes as one plan](./20_merging.ts)**:
   Pass an array of writes to plan them in order as one plan, or merge plans
-  prepared before with `Plan.merge`. A wallet with EIP-5792 batching sends the
+  prepared before with `Plan.mergeUnsafe`. A wallet with EIP-5792 batching sends the
   merged steps as one bundle.

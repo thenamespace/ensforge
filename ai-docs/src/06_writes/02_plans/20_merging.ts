@@ -2,7 +2,7 @@
  * @title Sending several writes as one plan
  *
  * Pass an array of writes to plan them in order as one plan, or merge plans
- * prepared before with `Plan.merge`. A wallet with EIP-5792 batching sends the
+ * prepared before with `Plan.mergeUnsafe`. A wallet with EIP-5792 batching sends the
  * merged steps as one bundle.
  */
 import { type Ensforge, Name, Plan, Records, Write } from "@ensforge/sdk"
@@ -24,7 +24,7 @@ export const program = async (ens: Ensforge.Ensforge, name: string) => {
   // `PlanError` (`PlanChainMismatch`, `PlanAccountMismatch`).
   const first = await Write.prepare(ens, profile, { account: owner })
   const second = await Write.prepare(ens, links, { account: owner })
-  const merged = Plan.merge([first, second])
+  const merged = Plan.mergeUnsafe([first, second])
 
   return {
     together: together.steps.map((step) => step.id),

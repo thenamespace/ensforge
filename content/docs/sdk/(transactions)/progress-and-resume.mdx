@@ -51,5 +51,5 @@ the step's contracts.
 
 ## Progress as JSON
 
-`Plan.toJson` writes a progress as well as a plan. `Plan.progressFromJson` reads it back, and throws `PlanError`
-(`PlanInvalid`) for anything else. A custom storage uses both.
+`Plan.toJson` writes a progress as well as a plan. `Plan.progressFromJsonUnsafe` reads it back, and throws
+`PlanError` (`PlanInvalid`) for anything else. `Plan.progressFromJson` returns the same failure in a `Result`. A custom storage uses both.

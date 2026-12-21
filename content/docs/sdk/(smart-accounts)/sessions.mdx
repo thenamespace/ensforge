@@ -40,8 +40,9 @@ The policy allows, with no value:
 
 ## Store a session and check it
 
-A `Session` holds no secret. `HcaSession.toJson` writes it, with bigints as decimal strings, and `HcaSession.fromJson`
-reads it back, throwing `InputError` (`InvalidArgument`) for anything else.
+A `Session` holds no secret. `HcaSession.toJson` writes it, with bigints as decimal strings, and
+`HcaSession.fromJsonUnsafe` reads it back, throwing `InputError` (`InvalidArgument`) for anything else.
+`HcaSession.fromJson` returns the same failure in a `Result`.
 
 `HcaSession.getStatus` reads whether a stored session can still authorize executions on the client's chain:
 

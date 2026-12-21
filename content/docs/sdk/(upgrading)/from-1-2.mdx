@@ -402,7 +402,7 @@ const plan = await Write.prepare(ens, Records.set({ name, texts }))
 | `ens.plan.get({ id })`                           | `Write.getProgress(ens, { id })`                       |
 | `ens.plan.list(options)`                         | `Write.listProgress(ens, options)`                     |
 | `ens.plan.reconcile(options)`                    | `Write.reconcile(ens, options)`                        |
-| `Plan.serialize`, `deserialize`, `deserializeRecord` | `Plan.toJson`, `Plan.fromJson`, `Plan.progressFromJson` |
+| `Plan.serialize`, `deserialize`, `deserializeRecord` | `Plan.toJson`, `Plan.fromJsonUnsafe`, `Plan.progressFromJsonUnsafe` |
 | `Plan.Record`                                    | `Plan.Progress`                                        |
 
 - The options that shaped a send (`account`, `simulate`, `mode`, `maxBundleCalls`, `paymaster`, `via`, `onStep`,
@@ -412,9 +412,9 @@ const plan = await Write.prepare(ens, Records.set({ name, texts }))
   submitted.
 - The result has `value`, `plan`, `hash`, `hashes`, `receipts` and `bundleId`. `value` is the write's own result, such
   as a deployed resolver's address.
-- `Write.send(ens, [a, b])` and `Write.prepare(ens, [a, b])` merge writes into one plan. `Plan.merge` merges prepared
-  plans.
-- `Plan.fromJson` and `Plan.progressFromJson` check the shape. `references` is always present. `Plan.account` is
+- `Write.send(ens, [a, b])` and `Write.prepare(ens, [a, b])` merge writes into one plan. `Plan.mergeUnsafe` merges
+  prepared plans.
+- `Plan.fromJson` and `Plan.progressFromJson` check the shape and return a `Result`; their `Unsafe` forms throw. `references` is always present. `Plan.account` is
   optional.
 - `Write.Event` gains `planId`, `bundleId` and `reference`. A Safe step reports `awaiting-signatures`.
 - `Write.fromCalls({ calls })` makes a write from your own contract calls. `Plan.preview` is new.

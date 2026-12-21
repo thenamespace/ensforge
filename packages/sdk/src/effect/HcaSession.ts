@@ -6,6 +6,7 @@
  * @since 1.3.0
  */
 import * as Effect from "effect/Effect"
+import type * as Result from "effect/Result"
 
 import type * as EnsforgeError from "../EnsforgeError.ts"
 import * as Root from "../HcaSession.ts"
@@ -73,12 +74,19 @@ export const toJson: (session: Root.Session) => string = Root.toJson
  * Reads a session `HcaSession.toJson` wrote, failing with `InputError` (`InvalidArgument`) when the text is not one.
  *
  * @stability stable
- * @category encoding
+ * @category decoding
  * @since 1.3.0
  */
-export const fromJson = (text: string): Effect.Effect<Root.Session, InputError.InputError> =>
-  // `Root.fromJson` throws only the `InputError` it documents.
-  Effect.try({ try: () => Root.fromJson(text), catch: (error) => error as InputError.InputError })
+export const fromJson: (text: string) => Result.Result<Root.Session, InputError.InputError> = Root.fromJson
+
+/**
+ * Reads a session `HcaSession.toJson` wrote, throwing when the text is not one.
+ *
+ * @stability stable
+ * @category decoding
+ * @since 1.3.0
+ */
+export const fromJsonUnsafe: (text: string) => Root.Session = Root.fromJsonUnsafe
 
 /**
  * The owner approves a session key for their HCA; see `HcaSession.authorize` in the Promise API.

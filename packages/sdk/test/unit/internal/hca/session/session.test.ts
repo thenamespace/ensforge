@@ -44,7 +44,7 @@ const contracts = (sessionDomain: HcaContracts["sessionDomain"]): HcaContracts =
 describe("HcaSession", () => {
   it("reads back what toJson wrote, bigints exactly", () => {
     const text = HcaSession.toJson(session)
-    const read = HcaSession.fromJson(text)
+    const read = HcaSession.fromJsonUnsafe(text)
 
     assert.instanceOf(read, HcaSession.Session)
     assert.instanceOf(read.terms, HcaSession.Terms)
@@ -56,10 +56,10 @@ describe("HcaSession", () => {
     Effect.gen(function*() {
       const broken = HcaSession.toJson(session).replace(session.hca, "0x12")
 
-      const error = yield* Effect.flip(HcaSessionEffect.fromJson(broken))
+      const error = yield* Effect.flip(Effect.fromResult(HcaSessionEffect.fromJson(broken)))
 
       assert.strictEqual(error.reason._tag, "InvalidArgument")
-      assert.throws(() => HcaSession.fromJson("{}"), /not a valid `session`/)
+      assert.throws(() => HcaSession.fromJsonUnsafe("{}"), /not a valid `session`/)
     }))
 
   it("signs under the deployment's session domain and labels the session with the domain signed (D3, L42)", () => {

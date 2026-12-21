@@ -19,13 +19,13 @@ export const program = async () => {
   })
 
   // On a server, keep progress in your own store: a database, a key-value
-  // store, a `fetch` API. `Plan.toJson` and `Plan.progressFromJson` turn
+  // store, a `fetch` API. `Plan.toJson` and `Plan.progressFromJsonUnsafe` turn
   // progress into text and back.
   const rows = new Map<string, string>()
   const storage: Plan.Storage = {
     get: async (id) => {
       const row = rows.get(id)
-      return row === undefined ? undefined : Plan.progressFromJson(row)
+      return row === undefined ? undefined : Plan.progressFromJsonUnsafe(row)
     },
     set: async (progress) => {
       rows.set(progress.plan.id, Plan.toJson(progress))
@@ -33,7 +33,7 @@ export const program = async () => {
     delete: async (id) => {
       rows.delete(id)
     },
-    list: async () => [...rows.values()].map(Plan.progressFromJson)
+    list: async () => [...rows.values()].map(Plan.progressFromJsonUnsafe)
   }
   const server = Ensforge.make({
     chain: mainnet,

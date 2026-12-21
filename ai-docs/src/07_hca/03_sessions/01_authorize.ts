@@ -28,7 +28,7 @@ export const program = async (ens: Ensforge.Ensforge, name: string) => {
 
   // The session holds no secret. Store it, or send it to the key's holder.
   const stored = HcaSession.toJson(session)
-  const restored = HcaSession.fromJson(stored)
+  const restored = HcaSession.fromJsonUnsafe(stored)
 
   // `problem` is `"expired"`, `"revoked"`, `"chain"` or `"signing-domain"`
   // when the session can no longer be used.

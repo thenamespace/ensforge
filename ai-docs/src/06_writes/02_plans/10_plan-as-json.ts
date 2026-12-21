@@ -20,9 +20,10 @@ export const program = async (ens: Ensforge.Ensforge, name: string) => {
   // transport.
   const body = Plan.toJson(prepared)
 
-  // In the browser: read the plan back. `Plan.fromJson` checks its shape and
-  // throws `PlanError` (`PlanInvalid`) for anything else.
-  const plan = Plan.fromJson(body)
+  // In the browser: read the plan back. `Plan.fromJsonUnsafe` checks its shape
+  // and throws `PlanError` (`PlanInvalid`) for anything else. `Plan.fromJson`
+  // returns the same failure in a `Result`.
+  const plan = Plan.fromJsonUnsafe(body)
 
   // The browser's client would now call `Write.send(ens, plan)`. Sending a
   // plan simulates it again first, and a precondition that changed since it

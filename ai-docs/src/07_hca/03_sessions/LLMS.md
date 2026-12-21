@@ -6,7 +6,7 @@ A session lets a key the app holds send the HCA's executions within a fixed poli
 - The policy allows `.eth` registrations to the owner, record writes on the session's one resolver, the owner's
   primary name, payment approvals to the registrar, and one refund-token pull. `HcaSession.checkCalls` checks calls
   against it before anything is signed.
-- `HcaSession.toJson` and `HcaSession.fromJson` store a session. It holds no secret.
+- `HcaSession.toJson` and `HcaSession.fromJsonUnsafe` store a session. It holds no secret.
 - `HcaSession.getStatus` says whether a session is still valid, and why not: `expired`, `revoked`, `chain` or
   `signing-domain`.
 - Send with the session through `Hca.route({ executors: [HcaExecutor.rhinestone({ sdk, sessionSigner })], session })`.
@@ -43,7 +43,7 @@ export const program = async (ens: Ensforge.Ensforge, name: string) => {
 
   // The session holds no secret. Store it, or send it to the key's holder.
   const stored = HcaSession.toJson(session)
-  const restored = HcaSession.fromJson(stored)
+  const restored = HcaSession.fromJsonUnsafe(stored)
 
   // `problem` is `"expired"`, `"revoked"`, `"chain"` or `"signing-domain"`
   // when the session can no longer be used.

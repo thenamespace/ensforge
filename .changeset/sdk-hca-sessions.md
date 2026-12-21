@@ -5,7 +5,7 @@
 HCA sessions and HCA funding move from `@ensforge/hca` into `@ensforge/sdk`, in the new `HcaSession` module.
 
 - `HcaSession.authorize(ens, { sessionKey, validUntil })` replaces `hca.authorizeSession`. It signs under the session domain of the client's deployment: Rhinestone's `SmartSessionEmissary` domain on mainnet, and the `ENS HCA Authorization` domain of contracts-v2 v2.0.2 on Sepolia. 1.2 refused to sign on Sepolia.
-- `HcaSession.Session` and `HcaSession.Terms` are Schema classes. `HcaSession.toJson` and `HcaSession.fromJson` store a session and read it back. `fromJson` fails with `InputError` `InvalidArgument` for text that is not a session.
+- `HcaSession.Session` and `HcaSession.Terms` are Schema classes. `HcaSession.toJson` and `HcaSession.fromJson` store a session and read it back. `fromJson` returns a `Result` that fails with `InputError` `InvalidArgument` for text that is not a session; `fromJsonUnsafe` throws it.
 - `HcaSession.getStatus(ens, { session })` replaces `hca.getSession`. It reports `"chain"`, `"expired"`, `"revoked"` or `"signing-domain"`.
 - `HcaSession.checkCalls(ens, { session, calls })` replaces `hca.checkSessionCalls`. It fails with `HcaError` `HcaActionNotAllowed`, naming the call.
 - `HcaSession.revokeAll()` replaces `hca.revokeSessions` and `hca.revokeSessionsSync`. It deploys an undeployed HCA first, so sessions approved for its address are revoked too.

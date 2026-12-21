@@ -1,15 +1,14 @@
 /**
- * Write plans: the transactions a write sends, step by step, as plain data. The same types as the Promise API, with
- * failures in the error channel.
+ * Write plans: the transactions a write sends, step by step, as plain data. The same types and pure helpers as the
+ * Promise API, with the failures of reads in the error channel.
  *
  * @stability stable
  * @since 1.3.0
  */
 import * as Effect from "effect/Effect"
+import type * as Result from "effect/Result"
 
 import type * as EnsforgeError from "../EnsforgeError.ts"
-import * as internal from "../internal/plan/plan.ts"
-import * as schema from "../internal/plan/schema.ts"
 import * as previewing from "../internal/preview/preview.ts"
 import * as Plan_ from "../Plan.ts"
 import type * as PlanError from "../PlanError.ts"
@@ -229,30 +228,56 @@ export const localStorage: (key?: string) => Plan_.Storage = Plan_.localStorage
  * @category combinators
  * @since 1.3.0
  */
-export const merge = (
+export const merge: (
   plans: readonly [Plan_.Plan, ...ReadonlyArray<Plan_.Plan>]
-): Effect.Effect<Plan_.Plan, PlanError.PlanError> => Effect.fromResult(internal.merge(plans))
+) => Result.Result<Plan_.Plan, PlanError.PlanError> = Plan_.merge
+
+/**
+ * Merges plans into one that sends them in order, throwing when they cannot be merged.
+ *
+ * @stability stable
+ * @category combinators
+ * @since 1.3.0
+ */
+export const mergeUnsafe: (plans: readonly [Plan_.Plan, ...ReadonlyArray<Plan_.Plan>]) => Plan_.Plan = Plan_.mergeUnsafe
 
 /**
  * Reads a plan `Plan.toJson` wrote, failing with `PlanError` (`PlanInvalid`) when the text is not a plan.
  *
  * @stability stable
- * @category encoding
+ * @category decoding
  * @since 1.3.0
  */
-export const fromJson = (text: string): Effect.Effect<Plan_.Plan, PlanError.PlanError> =>
-  Effect.fromResult(schema.fromJson(text))
+export const fromJson: (text: string) => Result.Result<Plan_.Plan, PlanError.PlanError> = Plan_.fromJson
+
+/**
+ * Reads a plan `Plan.toJson` wrote, throwing when the text is not one.
+ *
+ * @stability stable
+ * @category decoding
+ * @since 1.3.0
+ */
+export const fromJsonUnsafe: (text: string) => Plan_.Plan = Plan_.fromJsonUnsafe
 
 /**
  * Reads progress `Plan.toJson` wrote, failing with `PlanError` (`PlanInvalid`) when the text is not a plan's
  * progress.
  *
  * @stability stable
- * @category encoding
+ * @category decoding
  * @since 1.3.0
  */
-export const progressFromJson = (text: string): Effect.Effect<Plan_.Progress, PlanError.PlanError> =>
-  Effect.fromResult(schema.progressFromJson(text))
+export const progressFromJson: (text: string) => Result.Result<Plan_.Progress, PlanError.PlanError> =
+  Plan_.progressFromJson
+
+/**
+ * Reads progress `Plan.toJson` wrote, throwing when the text is not a plan's progress.
+ *
+ * @stability stable
+ * @category decoding
+ * @since 1.3.0
+ */
+export const progressFromJsonUnsafe: (text: string) => Plan_.Progress = Plan_.progressFromJsonUnsafe
 
 /**
  * Shows what sending a plan would change, before anyone signs it; see `Plan.preview` in the Promise API.

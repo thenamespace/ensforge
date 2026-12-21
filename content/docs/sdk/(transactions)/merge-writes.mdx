@@ -17,7 +17,8 @@ const { value: [first, second] } = await Write.send(ens, [writeA, writeB])
 
 ## Merge plans prepared separately
 
-`Plan.merge` merges plans prepared before, such as on different screens of a flow.
+`Plan.mergeUnsafe` merges plans prepared before, such as on different screens of a flow. `Plan.merge` returns its
+failure in a `Result` instead of throwing.
 
 <Example file="06_writes/02_plans/20_merging.ts" />
 

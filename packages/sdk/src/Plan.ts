@@ -534,6 +534,46 @@ export const isPlan: (u: unknown) => u is Plan = schema.isPlan
  *
  * **Gotchas**
  *
+ * - Fails with `PlanError` (`PlanChainMismatch`) when the plans are for different chains.
+ * - Fails with `PlanError` (`PlanAccountMismatch`) when they are for different accounts.
+ *
+ * **Example** (Merging two plans)
+ *
+ * ```ts import.meta.vitest
+ * import { Plan } from "@ensforge/sdk"
+ * import { Result } from "effect"
+ *
+ * const plan = (operation: string): Plan.Plan => ({
+ *   id: operation,
+ *   operation,
+ *   chainId: 1,
+ *   steps: [{ id: "set", description: operation, calls: [] }],
+ *   calls: [],
+ *   requirements: [],
+ *   warnings: [],
+ *   deploys: []
+ * })
+ *
+ * const merged = Result.getOrThrow(Plan.merge([plan("Record.set"), plan("Name.transfer")]))
+ *
+ * merged.operation // => "Record.set+Name.transfer"
+ * merged.steps.map((step) => step.id) // => ["0.set", "1.set"]
+ * Result.isFailure(Plan.merge([plan("Record.set"), { ...plan("Name.transfer"), chainId: 10 }])) // => true
+ * ```
+ *
+ * @see mergeUnsafe
+ * @stability stable
+ * @category combinators
+ * @since 1.3.0
+ */
+export const merge = (plans: readonly [Plan, ...ReadonlyArray<Plan>]): Result.Result<Plan, PlanError.PlanError> =>
+  internal.merge(plans)
+
+/**
+ * Merges plans into one that sends them in order, throwing when they cannot be merged.
+ *
+ * **Gotchas**
+ *
  * - Throws `PlanError` (`PlanChainMismatch`) when the plans are for different chains.
  * - Throws `PlanError` (`PlanAccountMismatch`) when they are for different accounts.
  *
@@ -553,36 +593,15 @@ export const isPlan: (u: unknown) => u is Plan = schema.isPlan
  *   deploys: []
  * })
  *
- * const merged = Plan.merge([plan("Record.set"), plan("Name.transfer")])
- *
- * merged.operation // => "Record.set+Name.transfer"
- * merged.steps.map((step) => step.id) // => ["0.set", "1.set"]
+ * Plan.mergeUnsafe([plan("Record.set"), plan("Name.transfer")]).operation // => "Record.set+Name.transfer"
  * ```
  *
+ * @see merge
  * @stability stable
  * @category combinators
  * @since 1.3.0
  */
-export function merge(plans: readonly [Plan, ...ReadonlyArray<Plan>]): Plan {
-  return Result.getOrThrow(internal.merge(plans))
-}
-
-/**
- * Types of `Plan.merge`.
- *
- * @stability stable
- * @since 1.3.0
- */
-export declare namespace merge {
-  /**
-   * What `Plan.merge` throws.
-   *
-   * @stability stable
-   * @category models
-   * @since 1.3.0
-   */
-  export type ErrorType = PlanError.PlanError
-}
+export const mergeUnsafe = (plans: readonly [Plan, ...ReadonlyArray<Plan>]): Plan => Result.getOrThrow(merge(plans))
 
 /**
  * Writes a plan or its progress as JSON, bigints as decimal strings.
@@ -603,7 +622,7 @@ export declare namespace merge {
  *   deploys: []
  * }
  *
- * Plan.fromJson(Plan.toJson(plan)).requirements // => [{ kind: "balance", amount: 10n }]
+ * Plan.fromJsonUnsafe(Plan.toJson(plan)).requirements // => [{ kind: "balance", amount: 10n }]
  * ```
  *
  * @stability stable
@@ -617,64 +636,86 @@ export const toJson: (value: Plan | Progress) => string = schema.toJson
  *
  * **Gotchas**
  *
- * - Throws `PlanError` (`PlanInvalid`) when the text is not a plan.
+ * - Fails with `PlanError` (`PlanInvalid`) when the text is not a plan.
  *
+ * **Example** (Reading a stored plan)
+ *
+ * ```ts import.meta.vitest
+ * import { Plan } from "@ensforge/sdk"
+ * import { Result } from "effect"
+ *
+ * const plan: Plan.Plan = {
+ *   id: "p1",
+ *   operation: "Record.set",
+ *   chainId: 1,
+ *   steps: [],
+ *   calls: [],
+ *   requirements: [],
+ *   warnings: [],
+ *   deploys: []
+ * }
+ *
+ * Result.getOrThrow(Plan.fromJson(Plan.toJson(plan))).operation // => "Record.set"
+ * Result.isFailure(Plan.fromJson("{}")) // => true
+ * ```
+ *
+ * @see fromJsonUnsafe
  * @stability stable
- * @category encoding
+ * @category decoding
  * @since 1.3.0
  */
-export function fromJson(text: string): Plan {
-  return Result.getOrThrow(schema.fromJson(text))
-}
+export const fromJson: (text: string) => Result.Result<Plan, PlanError.PlanError> = schema.fromJson
 
 /**
- * Types of `Plan.fromJson`.
+ * Reads a plan `Plan.toJson` wrote, throwing when the text is not one.
  *
+ * **Gotchas**
+ *
+ * - Throws `PlanError` (`PlanInvalid`) when the text is not a plan.
+ *
+ * @see fromJson
  * @stability stable
+ * @category decoding
  * @since 1.3.0
  */
-export declare namespace fromJson {
-  /**
-   * What `Plan.fromJson` throws.
-   *
-   * @stability stable
-   * @category models
-   * @since 1.3.0
-   */
-  export type ErrorType = PlanError.PlanError
-}
+export const fromJsonUnsafe = (text: string): Plan => Result.getOrThrow(fromJson(text))
 
 /**
  * Reads progress `Plan.toJson` wrote, checking its shape.
  *
  * **Gotchas**
  *
- * - Throws `PlanError` (`PlanInvalid`) when the text is not a plan's progress.
+ * - Fails with `PlanError` (`PlanInvalid`) when the text is not a plan's progress.
  *
+ * **Example** (Rejecting text that is not progress)
+ *
+ * ```ts import.meta.vitest
+ * import { Plan } from "@ensforge/sdk"
+ * import { Result } from "effect"
+ *
+ * Result.isFailure(Plan.progressFromJson("{}")) // => true
+ * ```
+ *
+ * @see progressFromJsonUnsafe
  * @stability stable
- * @category encoding
+ * @category decoding
  * @since 1.3.0
  */
-export function progressFromJson(text: string): Progress {
-  return Result.getOrThrow(schema.progressFromJson(text))
-}
+export const progressFromJson: (text: string) => Result.Result<Progress, PlanError.PlanError> = schema.progressFromJson
 
 /**
- * Types of `Plan.progressFromJson`.
+ * Reads progress `Plan.toJson` wrote, throwing when the text is not a plan's progress.
  *
+ * **Gotchas**
+ *
+ * - Throws `PlanError` (`PlanInvalid`) when the text is not a plan's progress.
+ *
+ * @see progressFromJson
  * @stability stable
+ * @category decoding
  * @since 1.3.0
  */
-export declare namespace progressFromJson {
-  /**
-   * What `Plan.progressFromJson` throws.
-   *
-   * @stability stable
-   * @category models
-   * @since 1.3.0
-   */
-  export type ErrorType = PlanError.PlanError
-}
+export const progressFromJsonUnsafe = (text: string): Progress => Result.getOrThrow(progressFromJson(text))
 
 /**
  * Keeps progress in memory, for one process: the default storage.

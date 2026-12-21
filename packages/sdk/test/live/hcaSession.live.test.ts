@@ -51,7 +51,7 @@ layer(liveClient("hcaSession"), { excludeTestServices: true })("HcaSession on Se
 
   it.effect("round-trips the session through JSON", () =>
     Effect.gen(function*() {
-      const read = yield* HcaSession.fromJson(HcaSession.toJson(session))
+      const read = yield* Effect.fromResult(HcaSession.fromJson(HcaSession.toJson(session)))
 
       assert.instanceOf(read, HcaSession.Session)
       assert.deepStrictEqual(read, session)

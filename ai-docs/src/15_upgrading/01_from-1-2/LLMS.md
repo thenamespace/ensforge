@@ -58,7 +58,7 @@ throws, as 1.2 did.
   `{ names: [{ name, expiry }], paid }`.
 - `plan.send(p)` → `Write.send(ens, p)`. `plan.resume({ id })` → `Write.resume(ens, { id })`. `plan.get` →
   `Write.getProgress`. `plan.list` → `Write.listProgress`. `plan.reconcile` → `Write.reconcile`.
-- `Plan.serialize`, `deserialize`, `deserializeRecord` → `Plan.toJson`, `fromJson`, `progressFromJson`.
+- `Plan.serialize`, `deserialize`, `deserializeRecord` → `Plan.toJson`, `fromJsonUnsafe`, `progressFromJsonUnsafe` (`fromJson` and `progressFromJson` return a `Result`).
   `Plan.Record` → `Plan.Progress`.
 - `Write.send(ens, [a, b])` merges writes into one plan. `Write.fromCalls({ calls })` sends raw calls.
 - `ens.dns.setRecords` has no 1.3 function: send the resolver's `setDNSRecords` with `Write.fromCalls`.

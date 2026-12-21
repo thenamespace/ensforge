@@ -61,7 +61,7 @@ layer(liveClient("write", { storage }), { excludeTestServices: true })("Plans an
       const simulation = yield* Write.simulate(plan)
       const estimate = yield* Write.estimateGas(plan)
       const preview = yield* Plan.preview({ plan })
-      const decoded = yield* Plan.fromJson(Plan.toJson(plan))
+      const decoded = yield* Effect.fromResult(Plan.fromJson(Plan.toJson(plan)))
       yield* Write.send(plan)
       const description = yield* Records.getText({ name, key: "description" })
 
@@ -111,7 +111,7 @@ layer(liveClient("write", { storage }), { excludeTestServices: true })("Plans an
       const plans = yield* Effect.forEach(["one", "two", "three"], (value) =>
         Write.prepare(Records.set({ name, texts: { [`merged.${value}`]: value } })))
 
-      const merged = yield* Plan.merge([plans[0]!, plans[1]!, plans[2]!])
+      const merged = yield* Effect.fromResult(Plan.merge([plans[0]!, plans[1]!, plans[2]!]))
       const result = yield* Write.send(merged)
       const texts = yield* Records.get({ name, texts: ["merged.one", "merged.two", "merged.three"] })
 
@@ -148,7 +148,7 @@ layer(liveClient("write", { storage }), { excludeTestServices: true })("Plans an
         const events: Array<string> = []
         yield* Write.resume({ id }, { onStep: (event) => events.push(`${event.step.id}:${event.status}`) })
         const finished = yield* Write.getProgress({ id })
-        const progressJson = yield* Plan.progressFromJson(Plan.toJson(finished))
+        const progressJson = yield* Effect.fromResult(Plan.progressFromJson(Plan.toJson(finished)))
         const texts = yield* Records.get({ name, texts: ["resumed.one", "resumed.two", "resumed.three"] })
 
         assert.deepStrictEqual([stopped._tag, stopped.reason._tag], ["WalletError", "UserRejected"])
