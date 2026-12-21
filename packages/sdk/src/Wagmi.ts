@@ -34,10 +34,10 @@ export type Config = Parameters<typeof getPublicClient>[0]
  * **Details**
  *
  * - Needs wagmi 3. With wagmi 2, pass its viem clients to `Ensforge.fromViem`.
- * - The ENS chain is `chainId`, else mainnet when the config has it, else the first configured chain ensforge ships a
- *   deployment for. Every chain of the config is read through wagmi's client for it; `transports` adds or overrides.
+ * - The ENS chain is `chainId`, else the chain of `deployment`, else mainnet when the config has it, else the first
+ *   configured chain ensforge ships a deployment for. Every chain of the config is read through wagmi's client for it; `transports` adds or overrides.
  * - The wallet is looked up on every write, so account and connector changes are followed. With no wallet connected,
- *   writes fail with `WalletError` (`WalletNotConfigured`).
+ *   writes fail with `WalletError`: `AccountNotFound` when the write needs an account, else `WalletNotConfigured`.
  * - `Ensforge.cacheKey` reads the connected account on each call, so caches keyed by it, such as `@ensforge/react`'s,
  *   follow account switches.
  * - A wallet on another chain is asked to switch through wagmi first. Writes on a chain the config does not have
@@ -84,7 +84,8 @@ export declare namespace fromConfig {
     /**
      * The ENS chain.
      *
-     * @default mainnet when configured, else the first configured chain with a built-in deployment
+     * @default the chain of `deployment`, else mainnet when configured, else the first configured chain with a built-in
+     *   deployment
      */
     readonly chainId?: number | undefined
   }
