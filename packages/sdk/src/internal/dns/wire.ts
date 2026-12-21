@@ -10,7 +10,7 @@ import * as GatewayError from "../../GatewayError.ts"
  *
  * @internal
  */
-export const RecordType = { txt: 16 } as const
+export const RecordType = { txt: 16, ds: 43, dnskey: 48 } as const
 
 /**
  * One resource record in DNS wire format (RFC 1035), its owner name in lowercase.
@@ -30,8 +30,12 @@ export interface ResourceRecord {
  */
 export interface SignedSet {
   readonly typeCovered: number
+  readonly algorithm: number
   readonly expiration: number
   readonly inception: number
+  readonly keyTag: number
+  /** The signer's name in lowercase, `""` for the root. */
+  readonly signer: string
   readonly records: ReadonlyArray<ResourceRecord>
 }
 
@@ -65,23 +69,14 @@ const readName = (
   }
 }
 
-/**
- * Parses the `rrset` of a signed RRSet, as `DNSSECImpl.verifyRRSet` takes it: the RRSIG header without its signature,
- * then the records it signs. Fails with `GatewayResponseInvalid` on malformed data.
- *
- * @internal
- */
-export const parseSignedSet = (rrset: Hex): Result.Result<SignedSet, GatewayError.GatewayResponseInvalid> =>
+// Resource records in wire format from `start` to the end of `bytes`.
+const readRecords = (
+  bytes: Uint8Array,
+  start: number
+): Result.Result<ReadonlyArray<ResourceRecord>, GatewayError.GatewayResponseInvalid> =>
   Result.gen(function*() {
-    const bytes = hexToBytes(rrset)
-    // RRSIG RDATA: type covered (2), algorithm (1), labels (1), original TTL (4), expiration (4), inception (4), key
-    // tag (2), then the signer's name.
-    const typeCovered = yield* uint16(bytes, 0)
-    const expiration = yield* uint32(bytes, 8)
-    const inception = yield* uint32(bytes, 12)
-    let [, offset] = yield* readName(bytes, 18)
-
     const records: Array<ResourceRecord> = []
+    let offset = start
     while (offset < bytes.length) {
       const [name, end] = yield* readName(bytes, offset)
       // TYPE (2), CLASS (2), TTL (4), then RDLENGTH (2) and the data.
@@ -94,8 +89,77 @@ export const parseSignedSet = (rrset: Hex): Result.Result<SignedSet, GatewayErro
       offset = dataStart + length
     }
 
-    return { typeCovered, expiration, inception, records }
+    return records
   })
+
+/**
+ * Parses resource records in wire format laid end to end, such as the DNSSEC oracle's trust anchors. Fails with
+ * `GatewayResponseInvalid` on malformed data.
+ *
+ * @internal
+ */
+export const parseRecords = (
+  data: Hex
+): Result.Result<ReadonlyArray<ResourceRecord>, GatewayError.GatewayResponseInvalid> => readRecords(hexToBytes(data), 0)
+
+/**
+ * Parses the `rrset` of a signed RRSet, as `DNSSECImpl.verifyRRSet` takes it: the RRSIG header without its signature,
+ * then the records it signs. Fails with `GatewayResponseInvalid` on malformed data.
+ *
+ * @internal
+ */
+export const parseSignedSet = (rrset: Hex): Result.Result<SignedSet, GatewayError.GatewayResponseInvalid> =>
+  Result.gen(function*() {
+    const bytes = hexToBytes(rrset)
+    // RRSIG RDATA: type covered (2), algorithm (1), labels (1), original TTL (4), expiration (4), inception (4), key
+    // tag (2), then the signer's name.
+    const typeCovered = yield* uint16(bytes, 0)
+    const algorithm = bytes[2] ?? 0
+    const expiration = yield* uint32(bytes, 8)
+    const inception = yield* uint32(bytes, 12)
+    const keyTag = yield* uint16(bytes, 16)
+    const [signer, offset] = yield* readName(bytes, 18)
+    const records = yield* readRecords(bytes, offset)
+
+    return { typeCovered, algorithm, expiration, inception, keyTag, signer, records }
+  })
+
+/**
+ * A DS record's fields (RFC 4034 §5.1): the key tag and algorithm of the DNSKEY it names, and its digest type.
+ *
+ * @internal
+ */
+export const parseDs = (
+  data: Uint8Array
+): Result.Result<
+  { readonly keyTag: number; readonly algorithm: number; readonly digestType: number },
+  GatewayError.GatewayResponseInvalid
+> =>
+  data.length < 4
+    ? malformed()
+    : Result.map(uint16(data, 0), (keyTag) => ({ keyTag, algorithm: data[2] ?? 0, digestType: data[3] ?? 0 }))
+
+/**
+ * A DNSKEY record's fields (RFC 4034 §2.1) and its key tag (appendix B).
+ *
+ * @internal
+ */
+export const parseDnskey = (
+  data: Uint8Array
+): Result.Result<
+  { readonly keyTag: number; readonly flags: number; readonly algorithm: number },
+  GatewayError.GatewayResponseInvalid
+> => {
+  if (data.length < 4) return malformed()
+
+  const sum = data.reduce((total, byte, index) => total + (index % 2 === 0 ? byte << 8 : byte), 0)
+
+  return Result.map(uint16(data, 0), (flags) => ({
+    keyTag: (sum + (sum >> 16)) & 0xffff,
+    flags,
+    algorithm: data[3] ?? 0
+  }))
+}
 
 /**
  * The character-strings of a TXT record's data (RFC 1035 §3.3.14): DNS splits a value over 255 bytes into several.

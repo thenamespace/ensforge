@@ -27,6 +27,7 @@ import * as adapters from "./internal/indexer/adapter.ts"
 import * as internal from "./internal/indexer/indexer.ts"
 import * as pagination from "./internal/indexer/paginate.ts"
 import * as reads from "./internal/indexer/reads.ts"
+import * as waiting from "./internal/indexer/waitForBlock.ts"
 import { run } from "./internal/run.ts"
 
 const TypeId = "~@ensforge/sdk/Indexer" as const
@@ -1759,3 +1760,69 @@ export function getNamespace(
  */
 export const getStatus = (ens: Ensforge.Ensforge, options?: SignalOption): Promise<IndexerModel.IndexerStatus> =>
   run(reads.getStatus(ens), options)
+
+/**
+ * Types of `Indexer.waitForBlock`.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+export declare namespace waitForBlock {
+  /**
+   * What `Indexer.waitForBlock` waits for.
+   *
+   * @stability stable
+   * @category models
+   * @since 1.3.0
+   */
+  export interface Parameters {
+    /** The block the indexer must have indexed, such as a write receipt's `blockNumber`. */
+    readonly blockNumber: bigint
+    /**
+     * The chain of the block: an L2 for a name that lives there.
+     *
+     * @default the client's chain
+     */
+    readonly chainId?: number | undefined
+    /**
+     * How long to wait, in milliseconds.
+     *
+     * @default 60000
+     */
+    readonly timeout?: number | undefined
+  }
+}
+
+/**
+ * Waits until the indexer has indexed a block, so indexer reads after a write show it. Resolves with the chain's
+ * status once `indexed` reaches `blockNumber`.
+ *
+ * **Details**
+ *
+ * - It polls `Indexer.getStatus` every 2 seconds. A lagging indexer and one failing for now (`isRetryable`) are asked
+ *   again; any other failure rejects at once.
+ * - It fails with `IndexerError` (`IndexerBehind`) when `timeout` passes first, and with `IndexerError`
+ *   (`IndexerUnsupported`) when the indexer's status does not report the chain or the indexer serves no status.
+ * - Chain reads need no wait: `Write.send` resolves after the receipts.
+ *
+ * **Example** (Reading a new subname from the indexer)
+ *
+ * ```ts
+ * import { Ensforge, Indexer, IndexerBigname, Subname, Write } from "@ensforge/sdk"
+ * import { mainnet } from "viem/chains"
+ *
+ * const ens = Ensforge.make({ chain: mainnet, wallet: walletClient, indexer: IndexerBigname.make() })
+ * const { receipts } = await Write.send(ens, Subname.create({ name: "pay.alice.eth", owner: "0xB0b…" }))
+ *
+ * await Indexer.waitForBlock(ens, { blockNumber: receipts.at(-1)!.blockNumber })
+ * const subnames = await Indexer.getSubnames(ens, { name: "alice.eth" })
+ * ```
+ *
+ * @stability stable
+ * @category reading
+ * @since 1.3.0
+ */
+export const waitForBlock = (
+  ens: Ensforge.Ensforge,
+  options: waitForBlock.Parameters & SignalOption
+): Promise<IndexerModel.ChainStatus> => run(waiting.waitForBlock(ens, options), options)

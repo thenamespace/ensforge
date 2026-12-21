@@ -9,6 +9,7 @@ import * as Effect from "effect/Effect"
 
 import * as Root from "../Dns.ts"
 import type * as EnsforgeError from "../EnsforgeError.ts"
+import * as diagnosis from "../internal/dns/diagnose.ts"
 import * as reads from "../internal/dns/get.ts"
 import { Ensforge } from "./Ensforge.ts"
 
@@ -109,6 +110,19 @@ export const getOffchainResolver = (
   options: GatewayParameters
 ): Effect.Effect<OffchainResolver | null, EnsforgeError.EnsforgeError, Ensforge> =>
   Effect.flatMap(Ensforge, (ens) => reads.getOffchainResolver(ens, options))
+
+/**
+ * Explains, zone by zone, whether ENS's DNSSEC oracle accepts the proof of a DNS name's `_ens` record; see
+ * `Dns.diagnose` in the Promise API.
+ *
+ * @stability stable
+ * @category reading
+ * @since 1.3.0
+ */
+export const diagnose = (
+  options: GatewayParameters
+): Effect.Effect<Root.diagnose.Result, EnsforgeError.EnsforgeError, Ensforge> =>
+  Effect.flatMap(Ensforge, (ens) => diagnosis.diagnose(ens, options))
 
 /**
  * Reads the DNS records and the zonehash a name stores on its resolver; see `Dns.getRecords` in the Promise API.

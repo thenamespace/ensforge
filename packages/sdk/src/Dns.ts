@@ -20,6 +20,7 @@ import type * as DnsError from "./DnsError.ts"
 import type * as Ensforge from "./Ensforge.ts"
 import type * as GatewayError from "./GatewayError.ts"
 import type * as InputError from "./InputError.ts"
+import * as diagnosis from "./internal/dns/diagnose.ts"
 import * as reads from "./internal/dns/get.ts"
 import { run } from "./internal/run.ts"
 import * as writes from "./internal/write/write.ts"
@@ -333,6 +334,187 @@ export const getOffchainResolver = (
   ens: Ensforge.Ensforge,
   options: GatewayOptions
 ): Promise<OffchainResolver | null> => run(reads.getOffchainResolver(ens, options), options)
+
+/**
+ * Types of `Dns.diagnose`.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+export declare namespace diagnose {
+  /**
+   * Why a DNS name's `_ens` record does or does not prove its owner: each zone of its DNSSEC proof, the record, and
+   * the first set the DNSSEC oracle refuses.
+   *
+   * @stability stable
+   * @category models
+   * @since 1.3.0
+   */
+  export interface Result {
+    /** The normalized name. */
+    readonly name: string
+    /** The DNSSEC oracle the proof was checked against: ENSv1's `DNSSECImpl`, which the DNS registrar trusts. */
+    readonly oracle: Address
+    /** Each zone of the proof, root first, down to the zone that signs the record. */
+    readonly zones: ReadonlyArray<Zone>
+    readonly record: OwnerRecord
+    /**
+     * - `valid`: the oracle verifies the whole proof, and the record names an owner.
+     * - `proof-invalid`: the oracle refuses a set of the proof; `problem` says which and why.
+     * - `record-missing`: the proof verifies, but there is no `_ens` TXT record with `a=<address>`.
+     */
+    readonly verdict: "valid" | "proof-invalid" | "record-missing"
+    /** The first set of the proof the oracle refuses, or `null` when it refuses none. */
+    readonly problem: Problem | null
+  }
+
+  /**
+   * One zone of a DNSSEC proof: the DS records its parent publishes for it and its own DNSKEYs.
+   *
+   * @stability stable
+   * @category models
+   * @since 1.3.0
+   */
+  export interface Zone {
+    /** The zone, such as `com`; `.` for the root. */
+    readonly zone: string
+    /** Its DS records in its parent zone. The root's are the trust anchors the oracle holds. */
+    readonly ds: ReadonlyArray<Ds>
+    readonly dnskeys: ReadonlyArray<Dnskey>
+    /** The signatures over its DS set (made by the parent) and its DNSKEY set (made by itself), in proof order. */
+    readonly signatures: ReadonlyArray<Signature>
+    /** Whether the oracle verifies its sets: `false` for the zone it refuses, `null` for zones after that one. */
+    readonly verified: boolean | null
+  }
+
+  /**
+   * A DS record: the DNSKEY of the child zone it vouches for, by key tag and algorithm, and how it hashes it.
+   *
+   * @stability stable
+   * @category models
+   * @since 1.3.0
+   */
+  export interface Ds {
+    readonly keyTag: number
+    readonly algorithm: number
+    /** The digest type: `2` for SHA-256. */
+    readonly digestType: number
+    /** Whether the oracle has a verifier for `digestType`. */
+    readonly digestSupported: boolean
+  }
+
+  /**
+   * A DNSKEY record.
+   *
+   * @stability stable
+   * @category models
+   * @since 1.3.0
+   */
+  export interface Dnskey {
+    readonly keyTag: number
+    readonly flags: number
+    /** The signing algorithm: `8` for RSA/SHA-256, `13` for ECDSA P-256. */
+    readonly algorithm: number
+    /** Whether it is a key-signing key (flag SEP), the key a DS record usually names. */
+    readonly secureEntryPoint: boolean
+    /** Whether the oracle has a verifier for `algorithm`. */
+    readonly algorithmSupported: boolean
+  }
+
+  /**
+   * The RRSIG over one set of the proof.
+   *
+   * @stability stable
+   * @category models
+   * @since 1.3.0
+   */
+  export interface Signature {
+    /** The type of the records it signs: `DS`, `DNSKEY` or `TXT`. */
+    readonly type: string
+    /** The zone that signed it; `.` for the root. */
+    readonly signer: string
+    /** The key tag of the DNSKEY that signed it. */
+    readonly keyTag: number
+    readonly algorithm: number
+    /** Whether the oracle has a verifier for `algorithm`. */
+    readonly algorithmSupported: boolean
+    /** When it becomes valid, in Unix seconds. */
+    readonly inception: number
+    /** When it expires, in Unix seconds. */
+    readonly expiration: number
+  }
+
+  /**
+   * The `_ens` TXT record that names a DNS name's owner for the DNS registrar.
+   *
+   * @stability stable
+   * @category models
+   * @since 1.3.0
+   */
+  export interface OwnerRecord {
+    /** `_ens.<name>`. */
+    readonly name: string
+    /** Its TXT records; empty when it does not exist. */
+    readonly txt: ReadonlyArray<string>
+    /** The address its first `a=<address>` names, or `null`. */
+    readonly dnsOwner: Address | null
+    /** Its signature, or `null` when it does not exist. */
+    readonly signature: Signature | null
+    /** Whether the oracle verifies it: `null` when it does not exist or a zone above it fails. */
+    readonly verified: boolean | null
+  }
+
+  /**
+   * The set of a proof the oracle refuses, and why.
+   *
+   * @stability stable
+   * @category models
+   * @since 1.3.0
+   */
+  export interface Problem {
+    /** The name of the refused set, such as `com` or `_ens.example.com`; `.` for the root. */
+    readonly zone: string
+    /** The type of its records: `DS`, `DNSKEY` or `TXT`. */
+    readonly type: string
+    /** The oracle's error, such as `NoMatchingProof` or `SignatureExpired`. */
+    readonly error: string
+    /** What it means, in words. */
+    readonly detail: string
+  }
+}
+
+/**
+ * Explains, zone by zone, whether ENS's DNSSEC oracle accepts the proof of a DNS name's `_ens` record, and which set
+ * it refuses: what to show when an import fails.
+ *
+ * **Details**
+ *
+ * - It fetches the proof from the DNSSEC gateways (ENSIP-17), as `Dns.claim` does, and asks the oracle to verify each
+ *   prefix of it: the first prefix it refuses names the refused set, with the oracle's error.
+ * - Each zone lists its DS records (for the root, the oracle's trust anchors), its DNSKEYs and the signatures over
+ *   them, each with whether the oracle supports its algorithm or digest type. A root signed by a key no anchor names,
+ *   as on Sepolia after the root's key rollover, shows as a root DNSKEY set the oracle refuses.
+ * - Nothing is written. It checks DNSSEC only: `Dns.getStatus` says whether the name is imported and what to do next.
+ * - Fails as `Dns.getStatus` does. A proof whose records do not parse fails with `GatewayError`
+ *   (`GatewayResponseInvalid`).
+ *
+ * **Example** (Explaining a failed import)
+ *
+ * ```ts
+ * import { Dns, Ensforge } from "@ensforge/sdk"
+ * import { mainnet } from "viem/chains"
+ *
+ * const ens = Ensforge.make({ chain: mainnet })
+ * const report = await Dns.diagnose(ens, { name: "example.com" })
+ * if (report.problem !== null) console.log(`${report.problem.zone} ${report.problem.type}: ${report.problem.detail}`)
+ * ```
+ *
+ * @stability stable
+ * @category reading
+ * @since 1.3.0
+ */
+export const diagnose = (ens: Ensforge.Ensforge, options: GatewayOptions): Promise<diagnose.Result> =>
+  run(diagnosis.diagnose(ens, options), options)
 
 /**
  * Types of `Dns.getRecords`.

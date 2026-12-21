@@ -39,6 +39,24 @@ DevnetTest.layer(Indexed)("bigname after writes", (it) => {
     )
 
     it.effect(
+      "serves a write once waitForBlock has seen the block of its receipt",
+      () =>
+        Effect.gen(function*() {
+          const { layer } = yield* indexedSigner(accounts.alice)
+          const name = "waited.sub.v2-parent.eth"
+          const { receipts } = yield* Write.send(Subname.create({ name, resolver: null })).pipe(Effect.provide(layer))
+          const blockNumber = receipts[receipts.length - 1]!.blockNumber
+
+          const status = yield* Indexer.waitForBlock({ blockNumber }).pipe(Effect.provide(layer))
+          const indexed = yield* Indexer.getName({ name }).pipe(Effect.provide(layer))
+
+          assert.isAtLeast(Number(status.indexed), Number(blockNumber))
+          assert.strictEqual(indexed?.name, name)
+        }),
+      { meta: { cases: ["I21"] } }
+    )
+
+    it.effect(
       "serves a regenerated token's new ID under the same registration ID",
       () =>
         Effect.gen(function*() {

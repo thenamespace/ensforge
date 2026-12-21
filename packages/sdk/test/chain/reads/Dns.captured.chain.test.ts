@@ -1,6 +1,6 @@
 import { assert } from "@effect/vitest"
 import { Dns, Ensforge } from "@ensforge/sdk/effect"
-import { parseSignedSet } from "@ensforge/sdk/internal/dns/wire"
+import { parseDnskey, parseSignedSet } from "@ensforge/sdk/internal/dns/wire"
 import { Devnet } from "devnet/effect"
 import { DevnetTest } from "devnet/vitest/effect"
 import * as Effect from "effect/Effect"
@@ -48,16 +48,40 @@ DevnetTest.layer(Captured)("DNS reads against mainnet's and Sepolia's real contr
             Dns.getStatus({ name: "ens.domains" }),
             Dns.getProof({ name: "ens.domains" })
           ]).pipe(Effect.provide(mainnet))
-          // The secure entry points (flags 257) among the root's DNSKEYs, by key tag (RFC 4034, appendix B).
+          // The secure entry points (flags 257) among the root's DNSKEYs, by key tag.
           const rootKeys = Result.getOrThrow(parseSignedSet(proof.rrsets[0]!.rrset)).records
-          const ksks = rootKeys.filter((key) => key.data[0] === 1 && key.data[1] === 1).map((key) => {
-            const sum = key.data.reduce((total, byte, index) => total + (index % 2 === 0 ? byte << 8 : byte), 0)
-
-            return (sum + (sum >> 16)) & 0xffff
-          })
+          const ksks = rootKeys.map((key) => Result.getOrThrow(parseDnskey(key.data))).filter((key) =>
+            key.flags === 257
+          )
+            .map((key) => key.keyTag)
 
           assert.includeMembers(ksks, [20326, 38696])
           assert.deepStrictEqual([status.proofValid, status.action], [true, "none"])
+        }),
+      { meta: { cases: ["D13"] } }
+    )
+
+    it.effect(
+      "diagnoses each zone of a real proof, and Sepolia's root as signed by a key the oracle anchors no longer name",
+      () =>
+        Effect.gen(function*() {
+          const [mainnet, sepolia] = yield* Effect.all([capturedClient("mainnet"), capturedClient("sepolia")])
+
+          const domains = yield* Dns.diagnose({ name: "ens.domains" }).pipe(Effect.provide(mainnet))
+          const gregskril = yield* Dns.diagnose({ name: "gregskril.com" }).pipe(Effect.provide(sepolia))
+
+          const root = gregskril.zones[0]
+          assert.deepStrictEqual(domains.zones.map(({ zone, verified }) => [zone, verified]), [
+            [".", true],
+            ["domains", true],
+            ["ens.domains", true]
+          ])
+          assert.strictEqual(domains.verdict, "valid")
+          assert.deepStrictEqual(
+            [gregskril.verdict, gregskril.problem?.zone, gregskril.problem?.type, gregskril.problem?.error],
+            ["proof-invalid", ".", "DNSKEY", "NoMatchingProof"]
+          )
+          assert.notInclude(root?.ds.map(({ keyTag }) => keyTag), root?.signatures[0]?.keyTag)
         }),
       { meta: { cases: ["D13"] } }
     )

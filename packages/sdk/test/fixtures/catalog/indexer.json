@@ -197,6 +197,15 @@
         "idx"
       ],
       "notApplicable": "About upstream documentation; ensforge decodes events from the contracts' ABIs, which its event tests check"
+    },
+    {
+      "id": "I21",
+      "title": "Indexer read right after a write",
+      "component": "bigname",
+      "expected": "`Indexer.waitForBlock` resolves once the write's block is indexed, and the read shows the write",
+      "domains": [
+        "idx"
+      ]
     }
   ]
 }

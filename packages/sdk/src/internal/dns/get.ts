@@ -37,9 +37,13 @@ const dnsParts = (name: string, context: EnsforgeError.Context): Result.Result<P
     return Result.succeed(parts)
   })
 
-// What every gateway read starts with, before any request but the gateway provider's: the DNS name, the reader on
-// the ENS chain at the client's block tag, and the gateways.
-const prepare = Effect.fnUntraced(function*(
+/**
+ * What every gateway read starts with, before any request but the gateway provider's: the DNS name, the reader on the
+ * ENS chain at the client's block tag, and the gateways.
+ *
+ * @internal
+ */
+export const prepare = Effect.fnUntraced(function*(
   ens: Ensforge.Ensforge,
   options: Dns.GatewayParameters,
   operation: string

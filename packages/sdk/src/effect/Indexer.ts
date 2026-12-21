@@ -13,6 +13,7 @@ import * as Root from "../Indexer.ts"
 import type * as IndexerModel from "../IndexerModel.ts"
 import * as pagination from "../internal/indexer/paginate.ts"
 import * as reads from "../internal/indexer/reads.ts"
+import * as waiting from "../internal/indexer/waitForBlock.ts"
 import { Ensforge } from "./Ensforge.ts"
 
 /**
@@ -414,3 +415,15 @@ export const getNamespace: {
  */
 export const getStatus = (): Effect.Effect<IndexerModel.IndexerStatus, EnsforgeError.EnsforgeError, Ensforge> =>
   Effect.flatMap(Ensforge, (ens) => reads.getStatus(ens))
+
+/**
+ * Waits until the indexer has indexed a block; see `Indexer.waitForBlock` in the Promise API.
+ *
+ * @stability stable
+ * @category reading
+ * @since 1.3.0
+ */
+export const waitForBlock = (
+  options: Root.waitForBlock.Parameters
+): Effect.Effect<IndexerModel.ChainStatus, EnsforgeError.EnsforgeError, Ensforge> =>
+  Effect.flatMap(Ensforge, (ens) => waiting.waitForBlock(ens, options))

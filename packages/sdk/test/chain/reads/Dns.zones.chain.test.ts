@@ -253,4 +253,56 @@ DevnetTest.layer(Mainnet)("DNS names whose zones the devnet's DNSSEC gateway pro
       }),
     { meta: { cases: ["X07"] } }
   )
+
+  it.effect(
+    "diagnoses a refused proof at the set the oracle refuses, with the oracle's error",
+    () =>
+      Effect.gen(function*() {
+        const { l1, layer } = yield* mainnetClient
+        const ids = ["expired", "not-yet-valid", "unknown-algorithm", "wildcard"]
+        const fixtures = yield* Effect.forEach(ids, (id) => l1.fixtures.byId(`dns.proof.${id}`))
+
+        const reports = yield* Effect.forEach(fixtures, (fixture) => Dns.diagnose({ name: fixture.name })).pipe(
+          Effect.provide(layer)
+        )
+
+        assert.deepStrictEqual(
+          reports.map(({ verdict, problem }) => [verdict, problem?.zone, problem?.type, problem?.error]),
+          [
+            ["proof-invalid", ".", "DNSKEY", "SignatureExpired"],
+            ["proof-invalid", ".", "DNSKEY", "SignatureNotValidYet"],
+            ["proof-invalid", "_ens.ensforge-algorithm.com", "TXT", "NoMatchingProof"],
+            ["proof-invalid", "_ens.ensforge-wildcard.com", "TXT", "InvalidLabelCount"]
+          ]
+        )
+        assert.strictEqual(reports[2]?.record.signature?.algorithmSupported, false)
+      }),
+    { meta: { cases: ["D11", "D03"] } }
+  )
+
+  it.effect(
+    "diagnoses a verified proof that names an owner as valid, and a name without an _ens record as record-missing",
+    () =>
+      Effect.gen(function*() {
+        const { l1, layer } = yield* mainnetClient
+        const fixture = yield* l1.fixtures.byId("dns.owner.lowercase")
+
+        const [valid, missing] = yield* Effect.all([
+          Dns.diagnose({ name: fixture.name }),
+          Dns.diagnose({ name: "ensforge-missing.com" })
+        ]).pipe(Effect.provide(layer))
+
+        assert.deepStrictEqual(
+          [
+            valid.verdict,
+            valid.record.dnsOwner,
+            valid.record.verified,
+            valid.zones.map(({ zone, verified }) => [zone, verified])
+          ],
+          ["valid", accounts.alice.address, true, [[".", true]]]
+        )
+        assert.deepStrictEqual([missing.verdict, missing.record.txt, missing.problem], ["record-missing", [], null])
+      }),
+    { meta: { cases: ["D01", "D02"] } }
+  )
 })

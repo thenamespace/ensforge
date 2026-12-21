@@ -2,6 +2,9 @@ import { assert, describe, it } from "@effect/vitest"
 import { Indexer as PromiseIndexer } from "@ensforge/sdk"
 import { Indexer, IndexerBigname } from "@ensforge/sdk/effect"
 import * as Effect from "effect/Effect"
+import * as Fiber from "effect/Fiber"
+import * as Queue from "effect/Queue"
+import * as TestClock from "effect/testing/TestClock"
 import { labelhash } from "viem"
 import { sepolia } from "viem/chains"
 
@@ -213,4 +216,76 @@ describe("Indexer reads", () => {
 
     assert.deepStrictEqual([error?._tag, error?.code], ["ConfigError", "INDEXER_NOT_CONFIGURED"])
   })
+})
+
+describe("Indexer.waitForBlock", () => {
+  // An indexer whose mainnet status advances `step` blocks from block 100 each time it is asked, offering each answer
+  // to `polled`.
+  const advancing = (step: bigint, polled?: Queue.Queue<bigint>) => {
+    let indexed = 100n - step
+    const chain = {
+      status: "ready" as const,
+      latest: null,
+      safe: null,
+      finalized: null,
+      lagBlocks: null,
+      lagSeconds: null
+    }
+
+    return PromiseIndexer.make({
+      id: "advancing",
+      getStatus: () => {
+        indexed += step
+        if (polled !== undefined) Queue.offerUnsafe(polled, indexed)
+
+        return Effect.succeed({ status: "ready", chains: { 1: { ...chain, indexed } } })
+      }
+    })
+  }
+
+  it.effect("polls every 2 seconds until the block is indexed, and answers the chain's status", () =>
+    Effect.gen(function*() {
+      const polled = yield* Queue.unbounded<bigint>()
+      const fiber = yield* Indexer.waitForBlock({ blockNumber: 104n }).pipe(
+        Effect.provide(layerWith(advancing(2n, polled))),
+        Effect.forkChild
+      )
+
+      assert.strictEqual(yield* Queue.take(polled), 100n)
+      yield* Effect.yieldNow
+      yield* TestClock.adjust("1 second")
+      yield* Effect.yieldNow
+      assert.strictEqual(yield* Queue.size(polled), 0)
+      yield* TestClock.adjust("1 second")
+      assert.strictEqual(yield* Queue.take(polled), 102n)
+      yield* Effect.yieldNow
+      yield* TestClock.adjust("2 seconds")
+      const status = yield* Fiber.join(fiber)
+
+      assert.strictEqual(status.indexed, 104n)
+    }))
+
+  it.effect("fails with IndexerBehind when the timeout passes first", () =>
+    Effect.gen(function*() {
+      const fiber = yield* Indexer.waitForBlock({ blockNumber: 101n, timeout: 10_000 }).pipe(
+        Effect.provide(layerWith(advancing(0n))),
+        Effect.flip,
+        Effect.forkChild
+      )
+
+      yield* TestClock.adjust("10 seconds")
+      const error = yield* Fiber.join(fiber)
+
+      assert.deepStrictEqual([error.code, error.operation], ["INDEXER_BEHIND", "Indexer.waitForBlock"])
+    }))
+
+  it.effect("fails with IndexerUnsupported when the status does not report the chain", () =>
+    Effect.gen(function*() {
+      const error = yield* Indexer.waitForBlock({ blockNumber: 1n, chainId: 8453 }).pipe(
+        Effect.provide(layerWith(advancing(1n))),
+        Effect.flip
+      )
+
+      assert.strictEqual(error.code, "INDEXER_UNSUPPORTED")
+    }))
 })
