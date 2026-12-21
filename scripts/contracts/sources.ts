@@ -66,7 +66,9 @@ export const groups = {
   durin: "Durin contract ABIs: L2 subname registries behind an L1 resolver.",
   "durin/interfaces": "The parts of the Durin ABIs that ensforge reads.",
   namespace: "Namespace contract ABIs: L2 subnames of Namespace parent names.",
-  "namespace/interfaces": "The parts of the Namespace ABIs that ensforge reads."
+  "namespace/interfaces": "The parts of the Namespace ABIs that ensforge reads.",
+  safe: "Safe smart account ABIs: the Safe singleton, its proxy factory and `MultiSendCallOnly`, v1.4.1.",
+  "safe/interfaces": "The parts of the Safe ABIs that ensforge reads: what tells a Safe apart, and its executions."
 } as const
 
 /** An ABI group. */
@@ -677,6 +679,33 @@ export const entries: { readonly [key: string]: Entry } = {
   "namespace/interfaces/nodeRegistryResolver": {
     summary: "The functions ensforge reads from Namespace's NodeRegistryResolver: a parent's registry.",
     source: { kind: "pick", from: "namespace/nodeRegistryResolver", names: ["nodeRegistries"] }
+  },
+
+  // Safe accounts: a write from a Safe lands only once its owners sign, as the Safe's execution of a `safeTxHash`.
+  "safe/safe": {
+    summary: "The Safe v1.4.1 singleton every Safe proxy delegates to: owners, threshold and `execTransaction`.",
+    see: sourcifyUrl(1, "0x41675C099F32341bf84BFc5382aF534df5C7461a"),
+    source: sourcify(1, "0x41675C099F32341bf84BFc5382aF534df5C7461a")
+  },
+  "safe/safeProxyFactory": {
+    summary: "The Safe v1.4.1 proxy factory, which deploys a Safe proxy and sets it up in one call.",
+    see: sourcifyUrl(1, "0x4e1DCf7AD4e460CfD30791CCC4F9c8a4f820ec67"),
+    source: sourcify(1, "0x4e1DCf7AD4e460CfD30791CCC4F9c8a4f820ec67")
+  },
+  "safe/multiSendCallOnly": {
+    summary:
+      "The Safe v1.4.1 `MultiSendCallOnly` library a Safe delegates to, to run several calls as one transaction.",
+    see: sourcifyUrl(1, "0x9641d764fc13c8B624c04430C7356C1C7C8102e2"),
+    source: sourcify(1, "0x9641d764fc13c8B624c04430C7356C1C7C8102e2")
+  },
+  "safe/interfaces/safe": {
+    summary: "The members ensforge reads from a Safe: its version and threshold, and the events of its executions. "
+      + "Safe v1.3 logs the same events without indexing `txHash`.",
+    source: {
+      kind: "pick",
+      from: "safe/safe",
+      names: ["ExecutionFailure", "ExecutionSuccess", "VERSION", "getThreshold"]
+    }
   }
 }
 

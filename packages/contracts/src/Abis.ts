@@ -1,6 +1,7 @@
 /**
- * The ABIs of the ENS contracts and the L2 name systems ensforge reads, as viem-ready `as const` arrays. Each group
- * holds full contract ABIs and, under `interfaces`, the trimmed ABIs of the interfaces callers code against.
+ * The ABIs of the ENS contracts, the L2 name systems and the Safe accounts ensforge reads, as viem-ready `as const`
+ * arrays. Each group holds full contract ABIs and, under `interfaces`, the trimmed ABIs of the interfaces callers code
+ * against.
  *
  * **Example** (Reading the owner of a name)
  *
@@ -72,3 +73,11 @@ export * as durin from "./abis/durin.ts"
  * @since 1.3.0
  */
 export * as namespace from "./abis/namespace.ts"
+
+/**
+ * Safe smart account ABIs: the Safe v1.4.1 singleton, its proxy factory and `MultiSendCallOnly`.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+export * as safe from "./abis/safe.ts"
