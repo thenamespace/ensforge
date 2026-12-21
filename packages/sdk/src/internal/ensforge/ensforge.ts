@@ -171,6 +171,32 @@ export const make = (
   return Result.succeed(self)
 }
 
+/**
+ * A copy of a client that reads chain `chainId` through `client`, with its own multicall batcher and memo, so no
+ * answer read through one is served to the other. Everything else, its signer and config included, is shared.
+ *
+ * @internal
+ */
+export const withReadClient = (
+  ens: Ensforge.Ensforge,
+  chainId: number,
+  client: Ensforge.ViemClient
+): Ensforge.Ensforge => {
+  const state = stateOf(ens)
+  const { multicall } = ens.config.batch
+  const batcher = multicall === false ? undefined : makeResolver(client, multicall)
+  const self = Object.create(Proto)
+  Object.defineProperties(self, Object.getOwnPropertyDescriptors(ens))
+  states.set(self, {
+    ...state,
+    clientOf: (id) => id === chainId ? client : state.clientOf(id),
+    batcherOf: (id) => id === chainId ? batcher : state.batcherOf(id),
+    memo: new Map()
+  })
+
+  return self
+}
+
 /** @internal */
 export const fromViem = (
   client: Ensforge.ViemClientLike,

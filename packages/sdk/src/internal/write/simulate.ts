@@ -9,6 +9,7 @@ import type * as EnsforgeError from "../../EnsforgeError.ts"
 import type * as Plan from "../../Plan.ts"
 import { fromViem } from "../errors/fromViem.ts"
 import { fromRevert } from "../errors/revert.ts"
+import { waitBlocks } from "../plan/waitBlocks.ts"
 
 /**
  * Where simulation runs: the chain's read client and the account the calls run as.
@@ -109,20 +110,9 @@ const simulateInOrder = (target: Target, calls: ReadonlyArray<Plan.Call>) =>
 // registration is simulated after its commitment has aged. `None` when the node ignores the block times asked for:
 // a step after a wait would then fail only because no time passed.
 const simulateAcrossWaits = Effect.fnUntraced(function*(target: Target, steps: ReadonlyArray<Plan.Step>) {
-  const segments: Array<Array<Plan.Step>> = []
-  for (const step of steps) {
-    const last = segments.at(-1)
-    if (last === undefined || step.waitFor !== undefined) segments.push([step])
-    else last.push(step)
-  }
-
   const latest = yield* tryRpc(target, () => getBlock(target.client))
   const one = BigInt(1)
-  let time = latest.timestamp
-  const blocks = segments.map((segment, index) => {
-    const wait = segment[0]?.waitFor
-    const after = wait?.since === undefined ? time + one + (wait?.seconds ?? BigInt(0)) : wait.since + wait.seconds
-    time = after > time ? after : time + one
+  const blocks = waitBlocks(steps, latest.timestamp).map(({ steps: segment, time }, index) => {
     const calls = Arr.flatMap(segment, (step) => step.calls)
 
     return {

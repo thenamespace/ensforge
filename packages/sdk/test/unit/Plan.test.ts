@@ -1,7 +1,9 @@
 import { assert, describe, it } from "@effect/vitest"
 import { Plan, PlanError } from "@ensforge/sdk"
-import { Plan as EffectPlan } from "@ensforge/sdk/effect"
+import { Ensforge, Plan as EffectPlan } from "@ensforge/sdk/effect"
 import * as Effect from "effect/Effect"
+import { custom } from "viem"
+import { mainnet } from "viem/chains"
 
 const owner = "0x00000000000000000000000000000000000000aa"
 
@@ -103,4 +105,21 @@ describe("Plan", () => {
       assert.match(String(error), /localStorage is not available/u)
     }
   })
+
+  it.effect("fails with SimulationUnsupported when the RPC lacks eth_simulateV1", () =>
+    Effect.gen(function*() {
+      const layer = Ensforge.layer({
+        chain: mainnet,
+        transports: {
+          [mainnet.id]: custom({
+            request: () => Promise.reject(Object.assign(new Error("Method not found"), { code: -32601 }))
+          })
+        },
+        publicRpc: false
+      })
+
+      const error = yield* Effect.flip(EffectPlan.preview({ plan: plan() })).pipe(Effect.provide(layer))
+
+      assert.deepInclude(error, { _tag: "ChainError", code: "SIMULATION_UNSUPPORTED", planId: "p1" })
+    }), { meta: { cases: ["F08"] } })
 })

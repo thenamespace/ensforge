@@ -7,10 +7,13 @@
  */
 import * as Effect from "effect/Effect"
 
+import type * as EnsforgeError from "../EnsforgeError.ts"
 import * as internal from "../internal/plan/plan.ts"
 import * as schema from "../internal/plan/schema.ts"
+import * as previewing from "../internal/preview/preview.ts"
 import * as Plan_ from "../Plan.ts"
 import type * as PlanError from "../PlanError.ts"
+import { Ensforge } from "./Ensforge.ts"
 
 /**
  * The transactions a write sends, grouped into steps; see `Plan.Plan` in the Promise API.
@@ -148,6 +151,42 @@ export type OffchainWrite = Plan_.OffchainWrite
 export type WarningCode = Plan_.WarningCode
 
 /**
+ * What sending a plan would change; see `Plan.Preview` in the Promise API.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type Preview = Plan_.Preview
+
+/**
+ * One value a plan changes; see `Plan.Change` in the Promise API.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type Change = Plan_.Change
+
+/**
+ * A change of one field of a name; see `Plan.NameChange` in the Promise API.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type NameChange<F extends string, A> = Plan_.NameChange<F, A>
+
+/**
+ * A record write a plan hands to a resolver's gateway, which a preview cannot simulate.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type OffchainChange = Plan_.OffchainChange
+
+/**
  * Checks whether a value has the shape of a plan.
  *
  * @stability stable
@@ -214,3 +253,15 @@ export const fromJson = (text: string): Effect.Effect<Plan_.Plan, PlanError.Plan
  */
 export const progressFromJson = (text: string): Effect.Effect<Plan_.Progress, PlanError.PlanError> =>
   Effect.fromResult(schema.progressFromJson(text))
+
+/**
+ * Shows what sending a plan would change, before anyone signs it; see `Plan.preview` in the Promise API.
+ *
+ * @stability stable
+ * @category reading
+ * @since 1.3.0
+ */
+export const preview = (
+  options: Plan_.preview.Parameters
+): Effect.Effect<Plan_.Preview, EnsforgeError.EnsforgeError, Ensforge> =>
+  Effect.flatMap(Ensforge, (ens) => previewing.preview(ens, options))

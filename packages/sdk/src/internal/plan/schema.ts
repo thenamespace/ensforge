@@ -52,6 +52,7 @@ const warningCodes = [
   "SUBNAMES_UNCHECKED",
   "REGISTRY_PARENT_UNSET",
   "REGISTRY_UPGRADE_AVAILABLE",
+  "SUBREGISTRY_PARENT_UNCHANGED",
   "ROLES_RETAINED",
   "TRANSFER_UNSAFE",
   "RECORD_CONTROL_RETAINED",
@@ -115,6 +116,10 @@ const ProgressSchema = Schema.Struct({
   submitted: Schema.Record(Schema.String, Schema.Array(Hex)),
   bundles: Schema.Record(Schema.String, Schema.String),
   references: Schema.Record(Schema.String, Schema.String),
+  // Optional, so progress saved before Safe support still decodes.
+  safeTransactions: Schema.optional(
+    Schema.Record(Schema.String, Schema.Struct({ safeTxHash: Hex, fromBlock: Schema.BigInt }))
+  ),
   error: Schema.optional(Schema.String),
   updatedAt: Schema.Number
 })

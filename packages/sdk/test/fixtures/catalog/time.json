@@ -115,11 +115,10 @@
       "id": "T12",
       "title": "Expiry polling near grace end (±5 min)",
       "component": "app",
-      "expected": "Switches on",
+      "expected": "Switches on; `Name.watch` reads the state again at the first block past the expiry or grace end",
       "domains": [
         "name"
-      ],
-      "notApplicable": "ENS app UI polling cadence; ensforge reads chain time on demand (T10)"
+      ]
     },
     {
       "id": "T13",
@@ -156,6 +155,16 @@
       "expected": "Re-validate",
       "domains": [
         "plan"
+      ]
+    },
+    {
+      "id": "T17",
+      "title": "Previewing a plan with a chain-time wait (commit, then register)",
+      "component": "plan",
+      "expected": "`Plan.preview` simulates the steps after the wait in a later block, timed past it",
+      "domains": [
+        "plan",
+        "reg"
       ]
     }
   ]

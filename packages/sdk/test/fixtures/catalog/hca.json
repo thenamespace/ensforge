@@ -67,6 +67,16 @@
         "hca"
       ],
       "notApplicable": "blocked by KL-52: ClaimFieldMismatch and FundingPolicyFailed come from the funding validator behind Rhinestone's orchestrator, which Rhinestone SDK 3.3.0 cannot reach for a standalone HCA"
+    },
+    {
+      "id": "Z08",
+      "title": "Previewing a plan routed through the signer's HCA",
+      "component": "plan",
+      "expected": "The signer's calls run through its HCA, and the preview shows what the HCA changes",
+      "domains": [
+        "plan",
+        "hca"
+      ]
     }
   ]
 }

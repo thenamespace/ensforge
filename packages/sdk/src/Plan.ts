@@ -8,11 +8,19 @@
 import * as Result from "effect/Result"
 import type { Address, Hex } from "viem"
 
+import type * as ContentHash from "./ContentHash.ts"
+import type * as Ensforge from "./Ensforge.ts"
 import type * as EnsforgeError from "./EnsforgeError.ts"
 import * as internal from "./internal/plan/plan.ts"
 import * as schema from "./internal/plan/schema.ts"
 import * as storage from "./internal/plan/storage.ts"
+import * as previewing from "./internal/preview/preview.ts"
+import { run } from "./internal/run.ts"
+import type * as Name from "./Name.ts"
 import type * as PlanError from "./PlanError.ts"
+import type * as Records from "./Records.ts"
+import type * as Role from "./Role.ts"
+import type * as Wrapper from "./Wrapper.ts"
 
 /**
  * The transactions a write sends, grouped into steps, with what they need and what they cost.
@@ -207,6 +215,7 @@ export interface Warning {
  * - `SUBNAMES_UNCHECKED`: no indexer is configured, so ensforge could not check the name for subnames.
  * - `REGISTRY_PARENT_UNSET`: the registry is attached without `setParent`, because the name's label is unknown.
  * - `REGISTRY_UPGRADE_AVAILABLE`: the registry runs an older implementation than the deployment's latest.
+ * - `SUBREGISTRY_PARENT_UNCHANGED`: a replaced registry's subnames keep registries that still name it as their parent.
  * - `ROLES_RETAINED`: other accounts keep roles on a transferred ENSv2 name.
  * - `TRANSFER_UNSAFE`: an ENSv2 transfer uses `unsafeTransfer`, because the registry refuses a safe one; the message
  *   says why.
@@ -220,8 +229,10 @@ export interface Warning {
  * - `RECORDS_AFTER_MIGRATION`: a migration copies records to PublicResolverV2 after the irreversible transfer.
  * - `RECORDS_FROM_CUSTOM_RESOLVER`: a migration copies records read from a resolver that is not one of ENS's public
  *   resolvers; check the new profile.
- * - `RECORDS_NOT_COPIED`: a migration leaves some records on the name's ENSv1 resolver; the message lists them.
- * - `RECORDS_MAY_BE_INCOMPLETE`: a migration could not list every record of the name, so the copy may miss some.
+ * - `RECORDS_NOT_COPIED`: a migration or resolver change leaves some records on the name's old resolver; the message
+ *   lists them.
+ * - `RECORDS_MAY_BE_INCOMPLETE`: a migration or resolver change could not list every record of the name, so the copy
+ *   may miss some.
  * - `RECORDS_READ_ONLY`: a migrated name keeps its ENSv1 public resolver, whose records nobody can change any more.
  * - `MANAGER_NOT_PRESERVED`: a migration cannot grant the name's ENSv1 manager its roles; the message says why.
  * - `SUBNAMES_NOT_RECREATED`: a migration does not carry a name's subnames over: none are listed and no indexer found
@@ -248,6 +259,7 @@ export type WarningCode =
   | "SUBNAMES_UNCHECKED"
   | "REGISTRY_PARENT_UNSET"
   | "REGISTRY_UPGRADE_AVAILABLE"
+  | "SUBREGISTRY_PARENT_UNCHANGED"
   | "ROLES_RETAINED"
   | "TRANSFER_UNSAFE"
   | "RECORD_CONTROL_RETAINED"
@@ -312,6 +324,13 @@ export interface Progress {
   readonly bundles: Readonly<Record<string, string>>
   /** What a route (`Write.via`) returned for each step it sent, by step id. */
   readonly references: Readonly<Record<string, string>>
+  /**
+   * The Safe transactions sent for each step whose owners had not executed them yet, by step id: the `safeTxHash` they
+   * sign, and the block its execution is looked for from. A step leaves this once its execution is found.
+   */
+  readonly safeTransactions?:
+    | Readonly<Record<string, { readonly safeTxHash: Hex; readonly fromBlock: bigint }>>
+    | undefined
   /** The failure's message, when `status` is `"failed"`. */
   readonly error?: string | undefined
   /** When the progress last changed, in milliseconds since the epoch. */
@@ -350,6 +369,103 @@ export interface Estimate {
   readonly gas: bigint
   /** Wei the calls send. */
   readonly value: bigint
+}
+
+/**
+ * What sending a plan would change, read before and after simulating it: `Plan.preview`'s answer.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export interface Preview {
+  readonly plan: Plan
+  /** The block the plan was simulated on top of. */
+  readonly blockNumber: bigint
+  /** Every value the plan changes: name by name in the order the plan touches them, then primary names. */
+  readonly changes: ReadonlyArray<Change>
+  /**
+   * The steps a resolver's gateway applies instead of a transaction (ERC-7884). They cannot be simulated, so what they
+   * change is not in `changes`.
+   */
+  readonly offchain: ReadonlyArray<OffchainChange>
+}
+
+/**
+ * A record write a plan hands to a resolver's gateway, which `Plan.preview` cannot simulate.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export interface OffchainChange {
+  /** The step's id. */
+  readonly step: string
+  readonly description: string
+  /** The gateway that applies it. */
+  readonly url: string
+  /** The resolver call the gateway applies, such as `setText`. */
+  readonly data: Hex
+}
+
+/**
+ * One value a plan changes: a field of a name, one of its records or its roles, or an address's primary name.
+ *
+ * **Details**
+ *
+ * `field` tells them apart, and the fields that say which record or account it is (`key`, `coinType`, `account`, ...)
+ * come with it. `before` and `after` are what reads such as `Name.get`, `Records.get`, `Wrapper.getFuses` and
+ * `PrimaryName.get` answer before and after the plan.
+ *
+ * - `status`, `owner`, `manager`, `registrant`, `resolver`, `subregistry`, `expiry`, `wrapped`, `migrated`: the fields
+ *   of `Name.State`.
+ * - `fuses`: the burned NameWrapper fuses.
+ * - `roles`: an account's ENSv2 registry roles on the name.
+ * - `text`, `address`, `contentHash`, `abi`, `pubkey`, `nameRecord`, `interface`, `data`: a record, as `Records.get`
+ *   reads it.
+ * - `recordsCleared`: the resolver cleared every record of the name. Records the plan sets again show as changes of
+ *   their own.
+ * - `primaryName`: an address's primary name on Ethereum.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type Change =
+  | NameChange<"status", Name.Status>
+  | NameChange<"owner" | "manager" | "registrant" | "resolver" | "subregistry", Address | null>
+  | NameChange<"expiry", bigint | null>
+  | NameChange<"wrapped" | "migrated", boolean>
+  | NameChange<"fuses", ReadonlyArray<Wrapper.Fuse>>
+  | NameChange<"roles", ReadonlyArray<Role.RegistryName>> & { readonly account: Address }
+  | NameChange<"text", string | null> & { readonly key: string }
+  | NameChange<"address", string | null> & { readonly coinType: bigint }
+  | NameChange<"contentHash", ContentHash.Decoded | null>
+  | NameChange<"abi", Records.AbiRecord | null>
+  | NameChange<"pubkey", { readonly x: Hex; readonly y: Hex } | null>
+  | NameChange<"nameRecord", string | null>
+  | NameChange<"interface", Address | null> & { readonly interfaceId: Hex }
+  | NameChange<"data", Hex | null> & { readonly key: string }
+  | { readonly field: "recordsCleared"; readonly name: string }
+  | {
+    readonly field: "primaryName"
+    readonly address: Address
+    readonly before: string | null
+    readonly after: string | null
+  }
+
+/**
+ * A change of one field of a name, from `before` to `after`.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export interface NameChange<F extends string, A> {
+  readonly field: F
+  readonly name: string
+  readonly before: A
+  readonly after: A
 }
 
 /**
@@ -553,3 +669,91 @@ export const memoryStorage: () => Storage = storage.memoryStorage
  * @since 1.3.0
  */
 export const localStorage = (key: string = "ensforge:plans"): Storage => storage.localStorage(key)
+
+/**
+ * Shows what sending a plan would change, before anyone signs it: for each name it touches, the owner, manager,
+ * resolver, expiry, fuses, roles and records before and after, and the primary names of the addresses it touches.
+ *
+ * **Details**
+ *
+ * - The plan's calls are simulated with `eth_simulateV1` on top of the latest block, in order, a new block after each
+ *   wait (a registration's commitment age). The names are then read twice, at the latest block and after the
+ *   simulated ones, with the same reads as `Name.get`, `Records.get`, `Wrapper.getFuses` and `PrimaryName.get`. Only
+ *   values that differ are returned.
+ * - The plan runs as `account`, else the client's signer, else the plan's account, as `Write.simulate` runs it. A plan
+ *   prepared with a route (`Write.prepare(ens, write, { via })`) is simulated as the route rewrote it, such as the
+ *   signer's calls through its HCA.
+ * - The records compared are those the simulated calls emit events for. Roles come from the ENSv2 registry's role
+ *   events.
+ * - Off-chain steps (ERC-7884) are listed in `offchain`, not simulated.
+ * - Fails with `ChainError` (`SimulationUnsupported`) when the RPC lacks `eth_simulateV1` or ignores its block times,
+ *   and with the error of the first call that would revert, as `Write.simulate` reports it.
+ *
+ * **Gotchas**
+ *
+ * - The names compared are the plan's `touches` and those its events spell. A plan from `Write.fromCalls` without
+ *   `touches` shows only what its events name.
+ * - A route that sends through a relayer, not as the signer, may need more than the signer's own calls: such a plan
+ *   can fail to simulate.
+ *
+ * **Example** (Showing a write's changes before sending it)
+ *
+ * ```ts
+ * import { Ensforge, Plan, Records, Write } from "@ensforge/sdk"
+ * import { mainnet } from "viem/chains"
+ *
+ * const ens = Ensforge.make({ chain: mainnet, account: "0xA11ce…" })
+ * const plan = await Write.prepare(ens, Records.set({ name: "alice.eth", texts: { url: "https://alice.xyz" } }))
+ * const { changes } = await Plan.preview(ens, { plan })
+ * for (const change of changes) console.log(change.field, change.before, change.after)
+ * ```
+ *
+ * @see Write.simulate
+ * @stability stable
+ * @category reading
+ * @since 1.3.0
+ */
+export const preview = (ens: Ensforge.Ensforge, options: preview.Options): Promise<Preview> =>
+  run(previewing.preview(ens, options), options)
+
+/**
+ * Types of `Plan.preview`.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+export declare namespace preview {
+  /**
+   * What `Plan.preview` simulates: the plan, and the account it runs as.
+   *
+   * @stability stable
+   * @category models
+   * @since 1.3.0
+   */
+  export interface Parameters {
+    readonly plan: Plan
+    /** The account the calls run as: the client's signer, else the plan's account, when unset. */
+    readonly account?: Address | undefined
+  }
+
+  /**
+   * Options for `Plan.preview`.
+   *
+   * @stability stable
+   * @category models
+   * @since 1.3.0
+   */
+  export interface Options extends Parameters {
+    /** Aborts the preview: it rejects with `signal.reason` and stops its RPC requests. */
+    readonly signal?: AbortSignal | undefined
+  }
+
+  /**
+   * What `Plan.preview` fails with.
+   *
+   * @stability stable
+   * @category models
+   * @since 1.3.0
+   */
+  export type ErrorType = EnsforgeError.EnsforgeError
+}
