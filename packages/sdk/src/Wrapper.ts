@@ -187,7 +187,8 @@ export interface Data {
   readonly unknownFuses: number
   /**
    * When the NameWrapper expires the name, in seconds since the epoch: a `.eth` second-level name's registrar expiry
-   * plus its 90-day grace period, a subname's own, at most its parent's. `null` when it has none.
+   * plus its 90-day grace period, a subname's own, at most its parent's. `null` when it has none. It is what the
+   * NameWrapper last recorded: after a renewal that skipped the NameWrapper it lags until `Wrapper.sync`.
    */
   readonly expiry: bigint | null
   /** The chain whose NameWrapper holds the name: the client's ENS chain, or Linea for a Linea name. */
@@ -533,7 +534,8 @@ export declare namespace sync {
  *   hides the owner and fuses a migration is planned from until the sync lands.
  * - A renewal through `Registration.renew` syncs the name as well. Syncing a name already in sync changes nothing.
  * - Any account may send it, for any number of names in one call.
- * - Each name must be a wrapped `.eth` second-level name not past its grace period, else `NameError`.
+ * - Each name must be a wrapped `.eth` second-level name not past its grace period: another kind of name fails with
+ *   `InputError` (`InvalidName`), and an unwrapped or expired one with `NameError`.
  * - It needs a deployment with ENSv2: `ConfigError` (`UnsupportedOnDeployment`) otherwise.
  *
  * **Example** (Syncing a NameWrapper expiry)
