@@ -48,7 +48,10 @@ const model: Model = {
   files: [
     {
       file: "packages/sdk/src/Records.ts",
-      moduleJSDoc: { raw: "/**\n * Reads `{ name }` records.\n *\n * @stability stable\n * @since 1.3.0\n */" },
+      moduleJSDoc: {
+        raw:
+          "/**\n * Reads `{ name }` records. Each read takes a client.\n *\n * @stability stable\n * @since 1.3.0\n */"
+      },
       imports: { module: promise, barrel: { type: "namespace", module: "@ensforge/sdk" } }
     },
     {
@@ -115,7 +118,7 @@ const generateFrom = Effect.fnUntraced(function*(model: Model) {
 const generate = generateFrom(model)
 
 describe("writeReference", () => {
-  it.effect("puts an sdk module's Promise and Effect APIs on one page, in tabs, with its types under its functions", () =>
+  it.effect("puts an sdk module's Promise and Effect APIs on one page, in tabs, with its types under its functions, under a one-sentence meta description", () =>
     Effect.gen(function*() {
       const { read, summary } = yield* generate
 
@@ -185,7 +188,7 @@ describe("writeReference", () => {
       assert.isBelow(error.indexOf("### ResolverError"), error.indexOf("### RecordNotFound"))
       assert.include(
         readme,
-        "- [`@ensforge/sdk/Records`](sdk/Records.md): Reads `{ name }` records. Stability: stable."
+        "- [`@ensforge/sdk/Records`](sdk/Records.md): Reads `{ name }` records. Each read takes a client. Stability: stable."
       )
       assert.isFalse(yield* exists("ai-docs/reference/sdk/Removed.md"))
     }).pipe(Effect.provide(NodeServices.layer)))

@@ -107,6 +107,16 @@ export const moduleGroups = (
 export const summaryOf = (module: ReferenceModule): string =>
   (module.description.split(/\n\s*\n/u)[0] ?? "").replace(/\s*\n\s*/gu, " ").trim()
 
+/**
+ * A module's meta description: the summary's first sentence, so search results show it whole. A sentence ends at a
+ * period followed by a capital or a backtick, so `Records.get` and "e.g." stay inside it.
+ */
+const metaDescriptionOf = (module: ReferenceModule): string => {
+  const summary = summaryOf(module)
+
+  return /^.+?[.!?](?=\s+[A-Z`])/u.exec(summary)?.[0] ?? summary
+}
+
 /** The heading of a category: its name with a capital first letter. */
 const categoryTitle = (category: string) => `${category.charAt(0).toUpperCase()}${category.slice(1)}`
 
@@ -138,7 +148,7 @@ export const renderModulePage = (module: ReferenceModule, context: RenderContext
     ...(module.stability === undefined ? [] : [`Stability: ${module.stability}.`])
   ], " ")
   const header = flavor === "mdx"
-    ? `---\ntitle: ${module.name}\ndescription: ${JSON.stringify(summaryOf(module))}\n---`
+    ? `---\ntitle: ${module.name}\ndescription: ${JSON.stringify(metaDescriptionOf(module))}\n---`
     : `# ${module.importPath}`
   const links = flavor === "md"
     ? [
