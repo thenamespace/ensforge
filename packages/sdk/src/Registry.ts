@@ -520,8 +520,13 @@ export declare namespace replace {
   export interface Options {
     /** The ENSv2 name whose subregistry is replaced. */
     readonly name: string
-    /** Picks the new registry's address with the deploying account. Random by default. */
+    /** Picks the new registry's address with the deploying account. Random by default. Not with `registry`. */
     readonly salt?: bigint | undefined
+    /**
+     * The registry an interrupted replacement of `name` deployed, to finish it: nothing is deployed, and only what the
+     * registry lacks is copied.
+     */
+    readonly registry?: Address | undefined
   }
 
   /**
@@ -532,7 +537,7 @@ export declare namespace replace {
    * @since 1.3.0
    */
   export interface Value {
-    /** The new registry's address. */
+    /** The new registry's address: the one deployed, or `registry` when given. */
     readonly registry: Address
   }
 
@@ -572,6 +577,14 @@ export declare namespace replace {
  * - The registry's subnames and role holders come from the client's indexer, so it needs one: otherwise `ConfigError`
  *   (`IndexerNotConfigured`). Every value is read on chain, and the role holders must account for every role the
  *   registry counts: otherwise `IndexerError` (`IndexerBehind`).
+ * - An interrupted send continues with `Write.resume` while its progress is saved. Without it, pass the registry the
+ *   first send deployed as `registry` (its address is in `plan.deploys`): the plan deploys nothing, skips what that
+ *   registry already holds, copies the rest and switches. A subname copied before gets the resolver, subregistry,
+ *   expiry and roles the old registry has now.
+ * - `registry` must be a user registry with no parent or `name`'s, that gives every account but the sender the old
+ *   registry's root roles, and that holds no subname with another owner or status than the old one: otherwise
+ *   `InputError` (`InvalidArgument`). With copying left to do, the sender needs every root role on it: otherwise
+ *   `AuthorizationError` (`MissingRoles`).
  *
  * **Gotchas**
  *
@@ -581,6 +594,7 @@ export declare namespace replace {
  * - ERC-1155 approvals and the registry's metadata URI are not copied. A subname known only by its labelhash, whose
  *   label not even the LabelStore knows, fails with `InputError` (`InvalidArgument`).
  * - Only user registries can be replaced: a wrapper registry fails with `InputError` (`InvalidArgument`).
+ * - Finishing into `registry` does not remove subnames it holds that the old registry dropped since.
  *
  * **Example** (Replacing a registry)
  *
@@ -599,6 +613,17 @@ export declare namespace replace {
  * const ens = Ensforge.make({ chain: mainnet, wallet: walletClient, indexer })
  * const { value } = await Write.send(ens, Registry.replace({ name: "alice.eth" }))
  * console.log(value.registry)
+ * ```
+ *
+ * **Example** (Finishing an interrupted replacement)
+ *
+ * ```ts
+ * import { Ensforge, Registry, Write } from "@ensforge/sdk"
+ * import { mainnet } from "viem/chains"
+ *
+ * const ens = Ensforge.make({ chain: mainnet, wallet: walletClient, indexer })
+ * // The address the first send's plan deployed, from `plan.deploys`.
+ * await Write.send(ens, Registry.replace({ name: "alice.eth", registry: "0x1111111111111111111111111111111111111111" }))
  * ```
  *
  * @stability stable

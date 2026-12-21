@@ -268,6 +268,16 @@
         "registry",
         "sub"
       ]
+    },
+    {
+      "id": "H28",
+      "title": "Registry repair interrupted after the deploy or part way through the copy",
+      "component": "registry",
+      "expected": "Finishing into the registry the first run deployed deploys nothing, copies only the subnames and roles it lacks, then switches the parent's subregistry (apps-monorepo `registryRepair.ts` `existing`)",
+      "domains": [
+        "registry",
+        "sub"
+      ]
     }
   ]
 }

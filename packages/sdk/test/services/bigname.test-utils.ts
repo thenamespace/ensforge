@@ -36,11 +36,15 @@ export const indexedClient = Effect.gen(function*() {
 })
 
 /**
- * `indexedClient` signing as `account`, with a plan storage of its own.
+ * `indexedClient` signing as `account`, with a plan storage of its own. With `rejectAfter`, it signs through a devnet
+ * wallet that sends one call per transaction and rejects every send after that many.
  *
  * @internal
  */
-export const indexedSigner = Effect.fnUntraced(function*(account: PrivateKeyAccount) {
+export const indexedSigner = Effect.fnUntraced(function*(
+  account: PrivateKeyAccount,
+  options?: { readonly rejectAfter?: number | undefined }
+) {
   const l1 = yield* Devnet.chain(Indexed, "l1")
   const bigname = yield* Bigname
 
@@ -52,7 +56,9 @@ export const indexedSigner = Effect.fnUntraced(function*(account: PrivateKeyAcco
       transports: { [l1.chainId]: http(l1.rpcUrl) },
       deployment: DevnetClient.deployment(l1),
       indexer: IndexerBigname.make({ url: bigname.url }),
-      account,
+      ...(options?.rejectAfter === undefined
+        ? { account }
+        : { wallet: l1.wallet(account, { atomic: false, rejectAfter: options.rejectAfter }).client }),
       storage: Plan.memoryStorage(),
       publicRpc: false
     })

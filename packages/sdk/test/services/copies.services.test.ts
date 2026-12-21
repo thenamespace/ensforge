@@ -7,7 +7,7 @@ import { factAddress } from "@ensforge/testing/Fixtures"
 import { texts } from "@ensforge/testing/internal/fixtures/values"
 import { DevnetTest } from "devnet/vitest/effect"
 import * as Effect from "effect/Effect"
-import { getAddress, hexToBigInt, labelhash } from "viem"
+import { getAddress, hexToBigInt, labelhash, zeroAddress } from "viem"
 
 import { indexedSigner } from "./bigname.test-utils.ts"
 import { Bigname } from "./Bigname.ts"
@@ -115,6 +115,59 @@ DevnetTest.layer(Indexed)("copies that ask bigname what to carry over", (it) => 
           assert.strictEqual(deepState.owner, Accounts.bob.address)
         }),
       { meta: { cases: ["H27"] } }
+    )
+
+    it.effect(
+      "finishes a replacement stopped part way through its copy, without deploying or copying again",
+      () =>
+        Effect.gen(function*() {
+          // The wallet approves the deploy, the registry's `setParent` and one of the two subnames, then stops.
+          const stopping = yield* indexedSigner(Accounts.alice, { rejectAfter: 3 })
+          const { l1, layer, bigname } = yield* indexedSigner(Accounts.alice)
+          const { name: child, facts } = yield* l1.fixtures.byId("v2.linked")
+          const parent = child.split(".").slice(2).join(".")
+          const shared = factAddress(facts, "registry")
+          yield* bigname.waitForIndexed()
+
+          const registry = yield* Effect.gen(function*() {
+            const stopped = yield* Effect.flip(Write.send(Registry.replace({ name: parent })))
+            const progress = yield* Write.getProgress({ id: stopped.planId ?? "" })
+
+            return progress.plan.deploys[0]?.address ?? zeroAddress
+          }).pipe(Effect.provide(stopping.layer))
+          const { refused, finished, info } = yield* Effect.gen(function*() {
+            const refused = yield* Effect.flip(Write.prepare(Registry.replace({ name: parent, registry: shared })))
+            const finished = yield* Write.send(Registry.replace({ name: parent, registry }))
+            const info = yield* Registry.get({ name: parent, strict: true })
+
+            return { refused, finished, info }
+          }).pipe(Effect.provide(layer))
+          const { owners, sharedParent } = yield* Effect.all({
+            owners: Effect.forEach(["a", "alias"], (label) =>
+              l1.use((client) =>
+                client.readContract({
+                  address: registry,
+                  abi: Abis.v2.userRegistry,
+                  functionName: "findOwner",
+                  args: [label]
+                })
+              )),
+            sharedParent: l1.use((client) =>
+              client.readContract({ address: shared, abi: Abis.v2.userRegistry, functionName: "getParent" })
+            )
+          })
+
+          assert.strictEqual(refused.reason._tag, "InvalidArgument")
+          assert.deepStrictEqual(finished.plan.steps.map((step) => [step.id, step.calls.length]), [
+            ["copy", 1],
+            ["switch", 2]
+          ])
+          assert.strictEqual(finished.value.registry, registry)
+          assert.strictEqual(info.address, registry)
+          assert.deepStrictEqual(owners, [Accounts.alice.address, Accounts.alice.address])
+          assert.deepStrictEqual([getAddress(sharedParent[0]), sharedParent[1]], [registry, "a"])
+        }),
+      { meta: { cases: ["H28"] } }
     )
   })
 })
