@@ -1,9 +1,10 @@
 import { Abis, Fuses, Roles } from "@ensforge/contracts"
 import * as Effect from "effect/Effect"
-import { type Address, encodeAbiParameters, getAbiItem, hexToBigInt, zeroAddress } from "viem"
+import { type Address, encodeAbiParameters, getAbiItem, hexToBigInt, namehash, zeroAddress } from "viem"
 
 import { accounts, moduleDeployer } from "../accounts.ts"
 import { labelId } from "./builders/names.ts"
+import { setV1Records } from "./builders/records.ts"
 import { registerV1, wrappedSubname } from "./builders/v1.ts"
 import type * as Context from "./Context.ts"
 import { days, durations } from "./durations.ts"
@@ -24,6 +25,9 @@ export const migrationData = (label: string, owner: Address, resolver: Address) 
     subregistry: zeroAddress,
     resolver
   }])
+
+// The text record `migration.wrapped-unlocked` keeps on its ENSv1 PublicResolver.
+const wrappedUrl = "https://m-wrapped.example"
 
 /**
  * Registers an ENSv1 `.eth` name and reserves it on ENSv2, as premigration (mainnet phase 2) does; migration then
@@ -118,7 +122,18 @@ export const migration: ReadonlyArray<Fixture> = [
     v2: true,
     launched: true,
     sepolia: true,
-    prelaunch: (c) => registerAndReserve(c, { label: "m-wrapped", wrapped: true }),
+    // Its records stay on the ENSv1 PublicResolver after the migration, for a copy to PublicResolverV2.
+    prelaunch: Effect.fnUntraced(function*(c) {
+      const name = yield* registerAndReserve(c, { label: "m-wrapped", wrapped: true })
+      yield* setV1Records(c, {
+        resolver: name.resolver,
+        node: name.node,
+        from: accounts.alice,
+        records: { texts: { url: wrappedUrl } }
+      })
+
+      return { ...name, url: wrappedUrl }
+    }),
     postlaunch: Effect.fnUntraced(function*(c, facts) {
       const v2 = yield* c.v2
 
@@ -137,7 +152,16 @@ export const migration: ReadonlyArray<Fixture> = [
 
       return { owner: accounts.alice.address }
     }),
-    check: (c) => checkMigrated(c, "m-wrapped")
+    check: Effect.fnUntraced(function*(c, facts) {
+      yield* checkMigrated(c, "m-wrapped")
+
+      const url = yield* c.read(
+        { address: factAddress(facts, "resolver"), abi: Abis.v1.publicResolver },
+        "text",
+        [namehash("m-wrapped.eth"), "url"]
+      )
+      yield* c.expect("url", url, wrappedUrl)
+    })
   },
   {
     id: "migration.locked",

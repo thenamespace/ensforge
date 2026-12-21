@@ -4,8 +4,8 @@ import { type Hex, isHex } from "viem"
 
 import type * as EnsforgeError from "../../EnsforgeError.ts"
 import { callIndexer } from "../indexer/call.ts"
-import type { RecordSelection } from "../records/copy.ts"
 import type { Reader } from "../rpc/reader.ts"
+import type { RecordSelection } from "./copy.ts"
 
 /**
  * The record keys an indexer has seen set for a name.
@@ -13,10 +13,10 @@ import type { Reader } from "../rpc/reader.ts"
  * @internal
  */
 export interface RecordInventory {
-  /** The keys a migration copies, as the indexer spells them (`text:url`, `addr:60`, `contenthash`). */
+  /** The keys a copy reads, as the indexer spells them (`text:url`, `addr:60`, `contenthash`). */
   readonly keys: ReadonlyArray<string>
   readonly selection: RecordSelection
-  /** Keys a migration cannot copy: public keys (no ENSv2 resolver stores one) and keys of unknown kinds. */
+  /** Keys a copy cannot carry over: public keys (no ENSv2 resolver stores one) and keys of unknown kinds. */
   readonly skipped: ReadonlyArray<string>
   /** The indexer listed every key. */
   readonly complete: boolean
@@ -25,7 +25,7 @@ export interface RecordInventory {
 const decimal = /^\d+$/u
 
 /**
- * Every record key the indexer lists for `name` on its current resolver, sorted into what a migration copies and
+ * Every record key the indexer lists for `name` on its current resolver, sorted into what a copy reads and
  * what it cannot. `null` without an indexer, with one that serves no record inventory, or when it does not know the
  * name: the caller then fails closed or copies the common keys.
  *

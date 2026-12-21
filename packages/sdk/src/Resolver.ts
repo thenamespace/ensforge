@@ -5,6 +5,7 @@
  * @stability stable
  * @since 1.3.0
  */
+import * as Effect from "effect/Effect"
 import type { Address, Hex } from "viem"
 
 import type * as AuthorizationError from "./AuthorizationError.ts"
@@ -314,6 +315,87 @@ export const resolve = (
 ): Promise<resolve.Result> => run(reads.resolve(ens, options), options)
 
 /**
+ * The records a name's resolver holds that a copy carries to another resolver, as `Resolver.set` with
+ * `records: "copy"` writes them.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export interface RecordCopy {
+  /** The resolver the records are read from: the name's own. `null` when it has none, and nothing is copied. */
+  readonly resolver: Address | null
+  /** The records the copy writes, as `Records.set` takes them. */
+  readonly records: Records.Changes
+  /**
+   * Keys the copy leaves behind, in the indexer's spelling (`text:url`, `addr:60`, `contenthash`, `pubkey`): records
+   * the resolver serves only off-chain, values no codec decodes, public keys and keys of unknown kinds.
+   */
+  readonly notCopied: ReadonlyArray<string>
+  /**
+   * Whether the copy sees every record: an indexer listed every key, and the resolver keeps its records on chain.
+   * Without an indexer only the common keys are read. An ENSIP-10 or DNS resolver may answer from a gateway, which no
+   * copy reads.
+   */
+  readonly complete: boolean
+}
+
+/**
+ * Types of `Resolver.getRecordCopy`.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+export declare namespace getRecordCopy {
+  /**
+   * What `Resolver.getRecordCopy` reads.
+   *
+   * @stability stable
+   * @category models
+   * @since 1.3.0
+   */
+  export type Parameters = Ensforge.Ensforge.BlockOptions & { readonly name: string }
+}
+
+/**
+ * Reads what `Resolver.set` with `records: "copy"` would copy from a name's resolver, to show before switching.
+ *
+ * **Details**
+ *
+ * - The keys come from the indexer's record inventory, and each value from the name's own resolver, never through a
+ *   CCIP-Read gateway. Without an indexer it reads the common keys only, and `complete` is `false`.
+ * - A key that cannot be carried over is in `notCopied`, such as a public key. A resolver that may answer from a
+ *   gateway makes the copy incomplete: its off-chain records cannot be read.
+ * - A name without a resolver of its own has nothing to copy: `resolver` is `null`.
+ *
+ * **Example** (Previewing a copy)
+ *
+ * ```ts
+ * import { Ensforge, Resolver } from "@ensforge/sdk"
+ * import { mainnet } from "viem/chains"
+ *
+ * const ens = Ensforge.make({ chain: mainnet })
+ * const copy = await Resolver.getRecordCopy(ens, { name: "nick.eth" })
+ * console.log(copy.records.texts, copy.notCopied)
+ * ```
+ *
+ * @stability stable
+ * @category reading
+ * @since 1.3.0
+ */
+export const getRecordCopy = (
+  ens: Ensforge.Ensforge,
+  options: getRecordCopy.Parameters & SignalOption
+): Promise<RecordCopy> =>
+  run(
+    Effect.flatMap(
+      Effect.promise(() => import("./internal/resolver/recordCopy.ts")),
+      (copies) => copies.getRecordCopy(ens, options)
+    ),
+    options
+  )
+
+/**
  * Types of `Resolver.set`.
  *
  * @stability stable
@@ -336,6 +418,19 @@ export declare namespace set {
     readonly resolver: Address | "default" | null
     /** Accept an address without code, such as a resolver deployed later at a known address. */
     readonly allowNonContract?: boolean | undefined
+    /**
+     * What happens to the name's records. `"keep"` writes none: the name resolves to what the new resolver holds for
+     * it. `"copy"` first writes the current resolver's records on the new one, replacing any it held for the name.
+     * `"clear"` first deletes the new resolver's records for the name.
+     *
+     * @default "keep"
+     */
+    readonly records?: "keep" | "copy" | "clear" | undefined
+    /**
+     * With `records: "copy"`, copy what can be read when some records cannot be: off-chain records, keys no indexer
+     * lists, or every key but the common ones without an indexer. The plan warns about what stays behind.
+     */
+    readonly allowIncompleteRecords?: boolean | undefined
   }
 
   /**
@@ -354,7 +449,7 @@ export declare namespace set {
 }
 
 /**
- * Points a name at a resolver, or removes its resolver.
+ * Points a name at a resolver, or removes its resolver, keeping, copying or clearing its records.
  *
  * **Details**
  *
@@ -366,12 +461,22 @@ export declare namespace set {
  * - The name must be registered: an expired, reserved or unregistered name fails with `NameError`.
  * - A Basenames or Linea name is pointed at a resolver on its L2, so the plan's `chainId` is the L2's and the client
  *   must reach it. Names of other L2 namespaces fail with `NameError` (`NameExternal`).
+ * - `records: "copy"` and `"clear"` write on the new resolver and switch the name to it in one step, records first,
+ *   so the name never resolves to an empty profile. Like `Records.set` with `resolver`.
  *
  * **Gotchas**
  *
  * - Linea names resolve from Ethereum only through Linea's PublicResolver: any other resolver fails with
  *   `ConfigError` (`UnsupportedOnDeployment`).
  * - A Linea name that burned `cannotSetResolver` fails with `AuthorizationError` (`FuseBurned`).
+ * - The signer must be able to write records on the new resolver: on a PermissionedResolver it needs the setter roles,
+ *   and ENSv2's PublicResolver takes records only for names the NameWrapper knows. Otherwise the plan fails with
+ *   `AuthorizationError` or `ResolverError` (`ResolverProfileUnsupported`) before anything is signed.
+ * - The copy reads the keys an indexer lists from the current resolver itself, never through a CCIP-Read gateway.
+ *   Records it cannot read, a resolver that may serve records off-chain (an ENSIP-10 or DNS resolver), keys no indexer
+ *   lists, or no indexer at all fail with `InputError` (`RecordsUnknown`) unless `allowIncompleteRecords`.
+ * - Copying to the resolver the name already uses fails with `InputError` (`InvalidArgument`). Removing the resolver
+ *   (`null`) takes only `records: "keep"`.
  *
  * **Example** (Removing a resolver)
  *
@@ -392,6 +497,16 @@ export declare namespace set {
  *
  * const ens = Ensforge.make({ chain: mainnet, wallet: walletClient })
  * await Write.send(ens, Resolver.set({ name: "alice.eth", resolver: "default" }))
+ * ```
+ *
+ * **Example** (Moving a profile to a new resolver)
+ *
+ * ```ts
+ * import { Ensforge, Resolver, Write } from "@ensforge/sdk"
+ * import { mainnet } from "viem/chains"
+ *
+ * const ens = Ensforge.make({ chain: mainnet, wallet: walletClient })
+ * await Write.send(ens, Resolver.set({ name: "alice.eth", resolver: "default", records: "copy" }))
  * ```
  *
  * @stability stable

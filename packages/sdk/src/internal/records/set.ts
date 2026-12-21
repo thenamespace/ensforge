@@ -27,7 +27,24 @@ import type { PlanContext } from "../write/write.ts"
 import { coinTypesOf, recordCalls, resolverCall } from "./write/calls.ts"
 import { holdsRecords, readWriteTarget, storedAbiContentTypes, unsupportedRecords } from "./write/profiles.ts"
 
-const operation = "Records.set"
+/**
+ * How another write plans through `Records.set`: the operation its errors and plan name, and the records it copies from
+ * the name's current resolver when it switches resolvers. `copy` reads with the reader that reaches that resolver.
+ *
+ * @internal
+ */
+export interface PlanExtension {
+  readonly operation: string
+  readonly copy?:
+    | ((
+      reader: Reader,
+      from: Address
+    ) => Effect.Effect<
+      { readonly records: Records.Changes; readonly warnings: ReadonlyArray<Plan.Warning> },
+      EnsforgeError.EnsforgeError
+    >)
+    | undefined
+}
 
 const changesOf = (options: Records.set.Options): Records.Changes => ({
   texts: options.texts,
@@ -88,13 +105,16 @@ const nothingToWrite = (options: Records.set.Options, context: EnsforgeError.Con
  * @internal
  */
 export const plan = Effect.fnUntraced(function*(
-  options: Records.set.Options,
-  { account, reader: ensReader, sender: routedSender }: PlanContext
+  given: Records.set.Options,
+  { account, reader: ensReader, sender: routedSender }: PlanContext,
+  extension: PlanExtension = { operation: "Records.set" }
 ): Effect.fn.Return<Plan.Plan, EnsforgeError.EnsforgeError> {
+  const { operation } = extension
+  let options = given
   const context = { ...ensReader.context, operation, ensName: options.name }
   const reader: Reader = { ...ensReader, context }
   const parts = yield* Effect.fromResult(toParts(options.name, context))
-  const changes = changesOf(options)
+  let changes = changesOf(options)
   // Values are checked before any read: input the chain would never see fails without a request.
   const encoded = yield* recordCalls(parts, changes, { keying: "node" }, context)
   if (encoded.length === 0 && options.clear !== true && options.resolver === undefined) {
@@ -135,6 +155,14 @@ export const plan = Effect.fnUntraced(function*(
   }
 
   const switching = options.resolver !== undefined && (current === null || !isAddressEqual(current, resolver))
+  const warnings: Array<Plan.Warning> = []
+  // A copy is read off the resolver the name leaves, before anything is written.
+  if (extension.copy !== undefined && switching && current !== null) {
+    const copied = yield* extension.copy(target, current)
+    options = { ...options, ...copied.records }
+    changes = changesOf(options)
+    warnings.push(...copied.warnings)
+  }
   const resolverChange = !switching
     ? undefined
     : fork === undefined
@@ -150,7 +178,6 @@ export const plan = Effect.fnUntraced(function*(
 
   // Switching to a resolver that already holds records for the name would merge the new ones into them, and on a
   // PermissionedResolver change every name linked to the same record set: start the name afresh unless `clear: false`.
-  const warnings: Array<Plan.Warning> = []
   let clear = options.clear === true
   if (switching && options.clear === undefined) {
     const holds = yield* holdsRecords(target, resolver, parts, writeTarget)
@@ -250,7 +277,16 @@ export const plan = Effect.fnUntraced(function*(
       calls: stepCalls
     })
   }
-  if (steps.length === 0) return yield* nothingToWrite(options, context)
+  if (steps.length === 0) {
+    return yield* options.resolver === undefined ? nothingToWrite(options, context) : new InputError.InputError({
+      reason: new InputError.InvalidArgument({
+        argument: "resolver",
+        input: options.resolver,
+        detail: `${parts.name} already uses this resolver, and there are no records to write`
+      }),
+      ...context
+    })
+  }
 
   return makePlan({
     operation,

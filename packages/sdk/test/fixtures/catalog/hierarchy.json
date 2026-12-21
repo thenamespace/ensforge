@@ -248,6 +248,26 @@
         "resolver",
         "name"
       ]
+    },
+    {
+      "id": "H26",
+      "title": "Subname whose ancestor expires before it (\"resolves until\")",
+      "component": "registry",
+      "expected": "Stops resolving at the earliest expiry among the name and its ENSv2 ancestors, which answer no entry past expiry; an ENSv1 subname keeps its record until its `.eth` 2LD expires (manager `profileShownExpiry.ts`, portal `getResolvingExpiry`)",
+      "domains": [
+        "name",
+        "sub"
+      ]
+    },
+    {
+      "id": "H27",
+      "title": "Name moved off its subregistry onto a fresh registry (registry repair)",
+      "component": "registry",
+      "expected": "Copy every live subname with its owner, expiry, resolver, subregistry and role holders, re-parent the subnames' registries, then switch the parent's subregistry last (apps-monorepo `registryRepair.ts`)",
+      "domains": [
+        "registry",
+        "sub"
+      ]
     }
   ]
 }

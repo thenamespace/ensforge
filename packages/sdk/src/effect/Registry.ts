@@ -1,6 +1,6 @@
 /**
  * ENSv2 registries: what a registry is, its parent and canonical name, and whether it can be upgraded; and the writes
- * that deploy, attach, describe and upgrade them.
+ * that deploy, attach, describe, upgrade and replace them.
  *
  * @stability stable
  * @since 1.3.0
@@ -104,3 +104,12 @@ export const setUri: typeof Root.setUri = Root.setUri
  * @since 1.3.0
  */
 export const upgrade: typeof Root.upgrade = Root.upgrade
+
+/**
+ * Moves an ENSv2 name's subnames to a new UserRegistry and makes it the name's subregistry; see `Registry.replace` in the Promise API. The same write as there: send it with `Write.send`.
+ *
+ * @stability stable
+ * @category writing
+ * @since 1.3.0
+ */
+export const replace: typeof Root.replace = Root.replace

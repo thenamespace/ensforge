@@ -1,7 +1,7 @@
 import { assert } from "@effect/vitest"
 import { Abis } from "@ensforge/contracts"
 import { Plan } from "@ensforge/sdk"
-import { Ensforge, Resolver, Role, Write } from "@ensforge/sdk/effect"
+import { Ensforge, Records, Resolver, Role, Write } from "@ensforge/sdk/effect"
 import { Devnet } from "devnet/effect"
 import { DevnetTest } from "devnet/vitest/effect"
 import * as Effect from "effect/Effect"
@@ -11,6 +11,7 @@ import type { PrivateKeyAccount } from "viem/accounts"
 import { accounts } from "../../devnet/accounts.ts"
 import permissionedResolverImpl from "../../devnet/artifacts/v2/PermissionedResolverImpl.json" with { type: "json" }
 import { toDeployment } from "../../devnet/deployment.ts"
+import { texts } from "../../devnet/fixtures/values.ts"
 import { Mainnet } from "../../devnet/index.ts"
 import { encodedString, resolve, textCall } from "../chain.test-utils.ts"
 
@@ -175,5 +176,114 @@ DevnetTest.layer(Mainnet, { isolate: true })("Resolver writes on the Mainnet dev
 
       assert.strictEqual(refused.reason._tag, "UpgradeNotApproved")
       assert.strictEqual(getAddress(sliceHex(slot ?? "0x", 12)), getAddress(implementation.address))
+    }))
+  it.effect.each(
+    [
+      ["an ENSv1 name", "records.v1", accounts.alice],
+      ["an ENSv2 name", "records.v2", accounts.bob]
+    ] as const
+  )(
+    "copies the records of %s to a new PermissionedResolver before switching to it",
+    ([, id, holder]) =>
+      Effect.gen(function*() {
+        const { l1, layer } = yield* ensforgeOn(holder)
+        const { name } = yield* l1.fixtures.byId(id)
+
+        const { info, plan, profile } = yield* Effect.gen(function*() {
+          const { value } = yield* Write.send(Resolver.deploy())
+          const write = Resolver.set({
+            name,
+            resolver: value.resolver,
+            records: "copy",
+            allowIncompleteRecords: true
+          })
+          const plan = yield* Write.prepare(write)
+          yield* Write.send(write)
+          const info = yield* Resolver.get({ name, strict: true })
+          const profile = yield* Records.get({ name, texts: ["url", "description"], addresses: ["eth"] })
+
+          return { info, plan, profile }
+        }).pipe(Effect.provide(layer))
+
+        assert.strictEqual(info.kind, "permissioned-resolver")
+        assert.strictEqual(plan.calls[0]?.to, info.address)
+        assert.include(plan.warnings.map((warning) => warning.code), "RECORDS_MAY_BE_INCOMPLETE")
+        assert.deepStrictEqual(profile.texts, { url: texts.url, description: texts.description })
+        assert.strictEqual(profile.addresses.eth, holder.address)
+      }),
+    { meta: { cases: ["R36", "M:B5"] } }
+  )
+
+  it.effect(
+    "copies a migrated ENSv1 name's records from its ENSv1 PublicResolver to PublicResolverV2",
+    () =>
+      Effect.gen(function*() {
+        const { l1, layer } = yield* ensforgeOn(accounts.alice)
+        const { name, facts } = yield* l1.fixtures.byId("migration.wrapped-unlocked")
+        const publicResolverV2 = l1.ensV2.publicResolver.address
+
+        yield* Write.send(
+          Resolver.set({ name, resolver: publicResolverV2, records: "copy", allowIncompleteRecords: true })
+        ).pipe(Effect.provide(layer))
+        const url = yield* l1.use((client) =>
+          client.readContract({
+            address: publicResolverV2,
+            abi: Abis.shared.textResolver,
+            functionName: "text",
+            args: [namehash(name), "url"]
+          })
+        )
+
+        assert.strictEqual(url, facts["url"])
+      }),
+    { meta: { cases: ["R36", "M:B3"] } }
+  )
+
+  it.effect(
+    "previews a copy, and refuses it before signing when no indexer lists the record keys",
+    () =>
+      Effect.gen(function*() {
+        const { l1, layer } = yield* ensforgeOn(accounts.alice)
+        const { name } = yield* l1.fixtures.byId("records.v1")
+
+        const { copy, refused } = yield* Effect.gen(function*() {
+          const copy = yield* Resolver.getRecordCopy({ name })
+          const { value } = yield* Write.send(Resolver.deploy())
+          const refused = yield* Effect.flip(
+            Write.prepare(Resolver.set({ name, resolver: value.resolver, records: "copy" }))
+          )
+
+          return { copy, refused }
+        }).pipe(Effect.provide(layer))
+
+        assert.isFalse(copy.complete)
+        assert.strictEqual(copy.resolver, l1.ensV1.publicResolver.address)
+        assert.strictEqual(copy.records.texts?.["url"], texts.url)
+        assert.strictEqual(
+          copy.records.contentHash,
+          "ipfs://bafybeibj6lixxzqtsb45ysdjnupvqkufgdvzqbnvmhw2kf7cfkesy7r7d4"
+        )
+        assert.strictEqual(refused.reason._tag, "RecordsUnknown")
+      }),
+    { meta: { cases: ["R37"] } }
+  )
+
+  it.effect("refuses to copy an ENSv2 name's records to PublicResolverV2, which cannot hold them", () =>
+    Effect.gen(function*() {
+      const { l1, layer } = yield* ensforgeOn(accounts.bob)
+      const { name } = yield* l1.fixtures.byId("records.v2")
+
+      const error = yield* Effect.flip(
+        Write.prepare(
+          Resolver.set({
+            name,
+            resolver: l1.ensV2.publicResolver.address,
+            records: "copy",
+            allowIncompleteRecords: true
+          })
+        )
+      ).pipe(Effect.provide(layer))
+
+      assert.strictEqual(error.reason._tag, "ResolverProfileUnsupported")
     }))
 })

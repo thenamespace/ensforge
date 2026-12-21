@@ -6,10 +6,9 @@ import type * as EnsforgeError from "../../EnsforgeError.ts"
 import * as MigrationError from "../../MigrationError.ts"
 import type * as Plan from "../../Plan.ts"
 import type * as Records from "../../Records.ts"
-import { readRecordCopy, type RecordSelection } from "../records/copy.ts"
+import { profileCopy } from "../records/profileCopy.ts"
 import { resolverCall } from "../records/write/calls.ts"
 import type { Context, Inspection } from "./model.ts"
-import { recordInventory } from "./recordInventory.ts"
 
 /**
  * The records a migration writes on a name's new resolver, and the warnings about what it leaves behind.
@@ -19,53 +18,6 @@ import { recordInventory } from "./recordInventory.ts"
 export interface RecordsToCopy {
   readonly records: Records.Changes | undefined
   readonly warnings: ReadonlyArray<Plan.Warning>
-}
-
-// What `allowIncompleteRecords` copies without an indexer: the ENSIP-5 global keys, the ENSIP-18 profile keys and the
-// common service keys; Bitcoin, Litecoin, Dogecoin, Solana, then the ETH address, common EVM chains (ENSIP-11) and the
-// default EVM address.
-const commonSelection: RecordSelection = {
-  texts: [
-    "avatar",
-    "header",
-    "display",
-    "description",
-    "email",
-    "url",
-    "location",
-    "keywords",
-    "notice",
-    "phone",
-    "name",
-    "timezone",
-    "pgp",
-    "com.twitter",
-    "com.x",
-    "com.github",
-    "com.discord",
-    "com.reddit",
-    "com.linkedin",
-    "com.youtube",
-    "org.telegram",
-    "xyz.farcaster",
-    "io.keybase",
-    "org.matrix"
-  ],
-  coinTypes: [
-    BigInt(60),
-    BigInt(0),
-    BigInt(2),
-    BigInt(3),
-    BigInt(501),
-    ...Arr.map([10, 137, 324, 8453, 42161, 59144, 534352], (chainId) => BigInt(0x80000000 + chainId)),
-    BigInt(0x80000000)
-  ],
-  contentHash: true,
-  abi: false,
-  interfaces: [],
-  data: [],
-  nameRecord: false,
-  probe: true
 }
 
 // Setter calldata per resolver call: within one step's gas at the cost model's 700 gas per stored byte.
@@ -106,27 +58,15 @@ export const recordsToCopy = Effect.fnUntraced(function*(
       ensName: name
     })
 
-  const inventory = yield* recordInventory(reader, name)
-  if (inventory === null && !allowIncomplete) {
+  const copy = yield* profileCopy(reader, resolver, inspection.parts)
+  if (!copy.listed && !allowIncomplete) {
     return yield* recordsUnknown(
       [],
       "no indexer lists its record keys; pass `records`, keep its resolver, or pass `allowIncompleteRecords`"
     )
   }
-
-  const copy = yield* readRecordCopy(
-    reader,
-    resolver,
-    inspection.parts,
-    inventory === null ? commonSelection : { ...inventory.selection, probe: true }
-  )
-  // Without an inventory a common key the resolver has no profile for is simply not set; a public key still counts.
-  const left = Arr.dedupe(
-    inventory === null
-      ? Arr.filter(copy.unreadable, (key) => key === "pubkey")
-      : [...inventory.skipped, ...copy.unreadable]
-  )
-  if (inventory !== null && (left.length > 0 || !inventory.complete) && !allowIncomplete) {
+  const left = copy.notCopied
+  if (copy.listed && (left.length > 0 || !copy.complete) && !allowIncomplete) {
     return yield* recordsUnknown(
       left,
       left.length > 0
@@ -142,15 +82,15 @@ export const recordsToCopy = Effect.fnUntraced(function*(
       message: `${name}'s ${Arr.join(left, ", ")} records are not copied; they stay on its ENSv1 resolver.`
     })
   }
-  if (inventory === null || !inventory.complete) {
+  if (!copy.complete) {
     warnings.push({
       code: "RECORDS_MAY_BE_INCOMPLETE",
-      message: inventory === null
+      message: !copy.listed
         ? `Only the common records of ${name} are copied; any other stays on its ENSv1 resolver.`
         : `The indexer could not list every record of ${name}; check its new profile.`
     })
   }
-  const records = isEmpty(copy.changes) ? undefined : copy.changes
+  const records = isEmpty(copy.records) ? undefined : copy.records
   if (records !== undefined && !inspection.publicResolver) {
     warnings.push({
       code: "RECORDS_FROM_CUSTOM_RESOLVER",

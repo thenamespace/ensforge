@@ -333,6 +333,37 @@
         "record",
         "resolver"
       ]
+    },
+    {
+      "id": "R35",
+      "title": "Resolver changed while watching a name: records then come from the new resolver",
+      "component": "sdk",
+      "expected": "Follow the new resolver's record events from the next block",
+      "domains": [
+        "resolver",
+        "record"
+      ]
+    },
+    {
+      "id": "R36",
+      "title": "Resolver change that copies the name's records to the new resolver",
+      "component": "sdk",
+      "expected": "Write the records on the new resolver before pointing the name at it, so the name never resolves to an empty profile (ens-app-v3 `migrateProfile`, `migrateProfileWithReset`)",
+      "domains": [
+        "resolver",
+        "record"
+      ]
+    },
+    {
+      "id": "R37",
+      "title": "Record copy that cannot carry every record: off-chain records, keys no indexer lists",
+      "component": "sdk",
+      "expected": "Refuse before signing with the keys it would leave behind, unless the caller accepts an incomplete copy; values are read from the resolver itself, never through a gateway",
+      "domains": [
+        "resolver",
+        "record",
+        "gateway"
+      ]
     }
   ]
 }

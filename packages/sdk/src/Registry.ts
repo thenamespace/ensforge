@@ -1,6 +1,6 @@
 /**
  * ENSv2 registries: what a registry is, its parent and canonical name, and whether it can be upgraded; and the writes
- * that deploy, attach, describe and upgrade them.
+ * that deploy, attach, describe, upgrade and replace them.
  *
  * @stability stable
  * @since 1.3.0
@@ -10,6 +10,7 @@ import type { Address } from "viem"
 import type * as AuthorizationError from "./AuthorizationError.ts"
 import type * as ConfigError from "./ConfigError.ts"
 import type * as Ensforge from "./Ensforge.ts"
+import type * as IndexerError from "./IndexerError.ts"
 import type * as InputError from "./InputError.ts"
 import * as reads from "./internal/registry/inspect.ts"
 import { run } from "./internal/run.ts"
@@ -501,3 +502,112 @@ export const upgrade = (options: upgrade.Options): Write.Write<void, upgrade.Err
     options,
     () => import("./internal/registry/plans.ts").then((planner) => planner.upgrade(options))
   ) as Write.Write<void, upgrade.ErrorType>
+
+/**
+ * Types of `Registry.replace`.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+export declare namespace replace {
+  /**
+   * What `Registry.replace` replaces.
+   *
+   * @stability stable
+   * @category models
+   * @since 1.3.0
+   */
+  export interface Options {
+    /** The ENSv2 name whose subregistry is replaced. */
+    readonly name: string
+    /** Picks the new registry's address with the deploying account. Random by default. */
+    readonly salt?: bigint | undefined
+  }
+
+  /**
+   * What `Registry.replace` returns once sent.
+   *
+   * @stability stable
+   * @category models
+   * @since 1.3.0
+   */
+  export interface Value {
+    /** The new registry's address. */
+    readonly registry: Address
+  }
+
+  /**
+   * What planning `Registry.replace` fails with.
+   *
+   * @stability stable
+   * @category models
+   * @since 1.3.0
+   */
+  export type ErrorType =
+    | InputError.InputError
+    | NameError.NameError
+    | AuthorizationError.AuthorizationError
+    | ConfigError.ConfigError
+    | IndexerError.IndexerError
+    | WalletError.WalletError
+}
+
+/**
+ * Moves an ENSv2 name's subnames to a new UserRegistry on the deployment's latest implementation, and makes it the
+ * name's subregistry.
+ *
+ * **Details**
+ *
+ * - Use it to leave a registry that cannot be upgraded or trusted, such as one whose `Registry.get` `build` is
+ *   `untrusted` or `unlisted`.
+ * - The new registry gets the old one's root roles. Each subname is registered again with its owner, expiry, resolver,
+ *   subregistry and the roles every account holds on it. Reserved subnames stay reserved; expired and unregistered
+ *   ones are not copied.
+ * - The plan deploys the registry, copies the subnames, then switches the name's subregistry last, so the name
+ *   resolves its subnames through the old registry until the switch.
+ * - The subnames' own registries are moved under the new one (`setParent`) where the sender holds that role; others
+ *   warn `SUBREGISTRY_PARENT_UNCHANGED`.
+ * - The sender needs the name's `setSubregistry` role: otherwise `AuthorizationError` (`MissingRoles`). It holds every
+ *   root role on the new registry while it copies, and gives back those the old registry did not give it.
+ * - The registry's subnames and role holders come from the client's indexer, so it needs one: otherwise `ConfigError`
+ *   (`IndexerNotConfigured`). Every value is read on chain, and the role holders must account for every role the
+ *   registry counts: otherwise `IndexerError` (`IndexerBehind`).
+ *
+ * **Gotchas**
+ *
+ * - A subname the indexer has not indexed yet is not copied. Wait for the indexer after registering subnames.
+ * - An account other than a subname's owner holding admin roles on it fails with `AuthorizationError`
+ *   (`CannotGrantRoles`): a registry gives a name's admin roles only to its owner.
+ * - ERC-1155 approvals and the registry's metadata URI are not copied. A subname known only by its labelhash, whose
+ *   label not even the LabelStore knows, fails with `InputError` (`InvalidArgument`).
+ * - Only user registries can be replaced: a wrapper registry fails with `InputError` (`InvalidArgument`).
+ *
+ * **Example** (Replacing a registry)
+ *
+ * ```ts import.meta.vitest
+ * import { Registry } from "@ensforge/sdk"
+ *
+ * Registry.replace({ name: "alice.eth" }).operation // => "Registry.replace"
+ * ```
+ *
+ * **Example** (Reading the new address)
+ *
+ * ```ts
+ * import { Ensforge, Registry, Write } from "@ensforge/sdk"
+ * import { mainnet } from "viem/chains"
+ *
+ * const ens = Ensforge.make({ chain: mainnet, wallet: walletClient, indexer })
+ * const { value } = await Write.send(ens, Registry.replace({ name: "alice.eth" }))
+ * console.log(value.registry)
+ * ```
+ *
+ * @stability stable
+ * @category writing
+ * @since 1.3.0
+ */
+export const replace = (options: replace.Options): Write.Write<replace.Value, replace.ErrorType> =>
+  writes.lazy(
+    "Registry.replace",
+    options,
+    () => import("./internal/registry/replace.ts").then((planner) => planner.replace(options))
+  ) as Write.Write<replace.Value, replace.ErrorType>

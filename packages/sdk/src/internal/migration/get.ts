@@ -5,10 +5,10 @@ import type * as EnsforgeError from "../../EnsforgeError.ts"
 import type * as Migration from "../../Migration.ts"
 import { requireAddress } from "../address.ts"
 import { parts as toParts } from "../name/parts.ts"
+import { recordInventory } from "../records/inventory.ts"
 import * as Reader from "../rpc/reader.ts"
 import { discoverSubnames } from "./discover.ts"
 import { inspectMigration } from "./inspect.ts"
-import { recordInventory } from "./recordInventory.ts"
 
 /** @internal */
 export const get = Effect.fn("Migration.get")(function*(

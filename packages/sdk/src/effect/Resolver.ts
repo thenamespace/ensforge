@@ -9,6 +9,7 @@ import * as Effect from "effect/Effect"
 
 import type * as EnsforgeError from "../EnsforgeError.ts"
 import * as reads from "../internal/resolver/get.ts"
+import * as copies from "../internal/resolver/recordCopy.ts"
 import * as Root from "../Resolver.ts"
 import { Ensforge } from "./Ensforge.ts"
 
@@ -96,7 +97,29 @@ export const resolve = (
   Effect.flatMap(Ensforge, (ens) => reads.resolve(ens, options))
 
 /**
- * Points a name at a resolver, or removes its resolver; see `Resolver.set` in the Promise API. The same write as there: send it with `Write.send`.
+ * The records a name's resolver holds that a copy carries to another resolver.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export type RecordCopy = Root.RecordCopy
+
+/**
+ * Reads what `Resolver.set` with `records: "copy"` would copy from a name's resolver; see `Resolver.getRecordCopy` in
+ * the Promise API.
+ *
+ * @stability stable
+ * @category reading
+ * @since 1.3.0
+ */
+export const getRecordCopy = (
+  options: Root.getRecordCopy.Parameters
+): Effect.Effect<RecordCopy, EnsforgeError.EnsforgeError, Ensforge> =>
+  Effect.flatMap(Ensforge, (ens) => copies.getRecordCopy(ens, options))
+
+/**
+ * Points a name at a resolver, or removes its resolver, keeping, copying or clearing its records; see `Resolver.set` in the Promise API. The same write as there: send it with `Write.send`.
  *
  * @stability stable
  * @category writing
