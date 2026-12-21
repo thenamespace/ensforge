@@ -190,9 +190,9 @@ export type ReadParameters = Ensforge.Ensforge.ReadOptions & {
   readonly name: string
   /**
    * Fail instead of answering `null`: with `ResolverError` when the name has no resolver, its resolver supports none
-   * of the records or the record is not set, with `GatewayError` (`GatewayRequestFailed`, status 404) when the name's
-   * gateway does not know it, and with `ConfigError` (`ChainNotConfigured`) when the name lives on an L2 the client
-   * does not reach.
+   * of the records, or, in the one-record reads (`getText`, `getAddress`, …), the record is not set; with
+   * `GatewayError` (`GatewayRequestFailed`, status 404) when the name's gateway does not know it; and with
+   * `ConfigError` (`ChainNotConfigured`) when the name lives on an L2 the client does not reach.
    */
   readonly strict?: boolean | undefined
 }
@@ -415,7 +415,7 @@ export declare namespace getAvatar {
    * @since 1.3.0
    */
   export type Parameters = ReadParameters & {
-    /** The IPFS, Arweave and Swarm gateways for the image URL, instead of the client's. */
+    /** The IPFS, Arweave and Swarm gateways for the image URL; each one left out keeps the client's. */
     readonly gateways?: Ensforge.Ensforge.Gateways | undefined
     /**
      * How long to wait for NFT metadata, in milliseconds.
@@ -643,7 +643,10 @@ export declare namespace set {
      * @default true when `resolver` switches to one that already holds records for the name
      */
     readonly clear?: boolean | undefined
-    /** Write to this resolver and point the name at it. `"default"` is ENSv1's public resolver. */
+    /**
+     * Write to this resolver and point the name at it. `"default"` is the deployment's public resolver (ENSv1 names) or
+     * the namespace's current resolver (Basenames and Linea names).
+     */
     readonly resolver?: Address | "default" | undefined
   }
 
