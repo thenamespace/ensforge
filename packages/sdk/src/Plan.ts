@@ -38,7 +38,7 @@ import type * as Wrapper from "./Wrapper.ts"
 export interface Plan {
   /** A random id, under which `Plan.Storage` keeps the plan's progress. */
   readonly id: string
-  /** The public function that prepared it, such as `"Record.set"`; merged plans join theirs with `+`. */
+  /** The public function that prepared it, such as `"Records.set"`; merged plans join theirs with `+`. */
   readonly operation: string
   /** The chain its calls are sent on. */
   readonly chainId: number
@@ -204,7 +204,8 @@ export interface Warning {
  * **Details**
  *
  * - `RECORDS_MAY_REMAIN`: the resolver cannot clear every record, so some may stay.
- * - `DEFAULT_PRIMARY_NAME_ETHEREUM_ONLY`: the default primary name applies on Ethereum only on this deployment.
+ * - `DEFAULT_PRIMARY_NAME_ETHEREUM_ONLY`: the name has only an Ethereum address, so it is the primary name on Ethereum
+ *   alone; set its default EVM address for other chains.
  * - `PRIMARY_NAME_ROUTED_TO_SIGNER`: a route cannot set this primary name, so the signer sends that step.
  * - `RESOLVER_ROLES_PARTIAL`: the account holds only some of the resolver's roles.
  * - `RESOLVER_SHARING_UNCHECKED`: ensforge could not check whether other names share the resolver.
@@ -554,11 +555,11 @@ export const isPlan: (u: unknown) => u is Plan = schema.isPlan
  *   deploys: []
  * })
  *
- * const merged = Result.getOrThrow(Plan.merge([plan("Record.set"), plan("Name.transfer")]))
+ * const merged = Result.getOrThrow(Plan.merge([plan("Records.set"), plan("Name.transfer")]))
  *
- * merged.operation // => "Record.set+Name.transfer"
+ * merged.operation // => "Records.set+Name.transfer"
  * merged.steps.map((step) => step.id) // => ["0.set", "1.set"]
- * Result.isFailure(Plan.merge([plan("Record.set"), { ...plan("Name.transfer"), chainId: 10 }])) // => true
+ * Result.isFailure(Plan.merge([plan("Records.set"), { ...plan("Name.transfer"), chainId: 10 }])) // => true
  * ```
  *
  * @see mergeUnsafe
@@ -593,7 +594,7 @@ export const merge = (plans: readonly [Plan, ...ReadonlyArray<Plan>]): Result.Re
  *   deploys: []
  * })
  *
- * Plan.mergeUnsafe([plan("Record.set"), plan("Name.transfer")]).operation // => "Record.set+Name.transfer"
+ * Plan.mergeUnsafe([plan("Records.set"), plan("Name.transfer")]).operation // => "Records.set+Name.transfer"
  * ```
  *
  * @see merge
@@ -613,7 +614,7 @@ export const mergeUnsafe = (plans: readonly [Plan, ...ReadonlyArray<Plan>]): Pla
  *
  * const plan: Plan.Plan = {
  *   id: "p1",
- *   operation: "Record.set",
+ *   operation: "Records.set",
  *   chainId: 1,
  *   steps: [],
  *   calls: [],
@@ -646,7 +647,7 @@ export const toJson: (value: Plan | Progress) => string = schema.toJson
  *
  * const plan: Plan.Plan = {
  *   id: "p1",
- *   operation: "Record.set",
+ *   operation: "Records.set",
  *   chainId: 1,
  *   steps: [],
  *   calls: [],
@@ -655,7 +656,7 @@ export const toJson: (value: Plan | Progress) => string = schema.toJson
  *   deploys: []
  * }
  *
- * Result.getOrThrow(Plan.fromJson(Plan.toJson(plan))).operation // => "Record.set"
+ * Result.getOrThrow(Plan.fromJson(Plan.toJson(plan))).operation // => "Records.set"
  * Result.isFailure(Plan.fromJson("{}")) // => true
  * ```
  *
