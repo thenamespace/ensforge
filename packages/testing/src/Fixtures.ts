@@ -112,6 +112,10 @@ export interface Selection {
 /**
  * The address fact `key` of a fixture, checksummed.
  *
+ * **Gotchas**
+ *
+ * Throws viem's `InvalidAddressError` when the fixture has no fact `key` or the fact is not an address.
+ *
  * **Example** (The registrant a fixture recorded)
  *
  * ```ts import.meta.vitest
