@@ -219,7 +219,8 @@ export class BundlePartiallyLanded extends Data.TaggedError("BundlePartiallyLand
  * **Details**
  *
  * Code `SAFE_EXECUTION_FAILED`. `safeTxHash` is the Safe transaction the owners signed, and `hash` the transaction
- * that executed it. The Safe used its nonce, so the calls never run. Retrying sends them as a new Safe transaction.
+ * that executed it. The Safe used its nonce, so the calls never run. Retrying the same calls likely fails the same
+ * way: simulate them from the Safe first.
  *
  * @stability stable
  * @category errors
