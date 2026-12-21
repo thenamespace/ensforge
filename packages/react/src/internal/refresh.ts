@@ -7,7 +7,6 @@ import * as Arr from "effect/Array"
 import * as Effect from "effect/Effect"
 import type * as AtomRegistry from "effect/reactivity/AtomRegistry"
 import * as Result from "effect/Result"
-import * as Schedule from "effect/Schedule"
 import type { TransactionReceipt } from "viem"
 import { getBlockNumber } from "viem/actions"
 
@@ -22,8 +21,8 @@ import { invalidate } from "./subjects.ts"
  * - What changed is the plan's: the names it `touches` and their parents (subname lists), the addresses it touches,
  *   and its signer (primary names, "my names" lists).
  * - `Write.send` waits for the receipts, so chain reads are fresh when it returns. Indexers lag the chain: their
- *   reads refresh once `Indexer.getStatus` reports the block on the plan's chain (an L2 for names that live there),
- *   polled every 2 seconds for a minute; an indexer without a status is given 5 seconds instead.
+ *   reads refresh once `Indexer.waitForBlock` sees the block on the plan's chain (an L2 for names that live there),
+ *   for up to a minute; an indexer without a status is given 5 seconds instead.
  * - Without receipts (a send that failed after a confirmed step), the block is the plan chain's latest.
  *
  * @internal
@@ -53,18 +52,7 @@ export const refreshAfterWrite = (
       (viem) => Effect.tryPromise(() => getBlockNumber(viem, { cacheTime: 0 }))
     ))
 
-    yield* Indexer.getStatus().pipe(
-      Effect.flatMap((status) => {
-        const indexed = status.chains[plan.chainId]?.indexed
-
-        return indexed != null && indexed >= block ? Effect.void : Effect.fail("behind" as const)
-      }),
-      // Only a lagging indexer, or one failing for now, is worth asking again; one without a status is not.
-      Effect.retry({
-        schedule: Schedule.spaced("2 seconds"),
-        times: 30,
-        while: (error) => error === "behind" || error.isRetryable
-      }),
+    yield* Indexer.waitForBlock({ blockNumber: block, chainId: plan.chainId }).pipe(
       Effect.catch(() => Effect.sleep("5 seconds"))
     )
     invalidate(registry, client, { ...subjects, indexer: true })

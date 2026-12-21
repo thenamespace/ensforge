@@ -8,12 +8,13 @@ import {
   useSetPrimaryName,
   useSetRecords,
   useSetResolver,
+  useSetTypedRecords,
   useSignClaim,
   useTransferName,
   type WriteResult
 } from "@ensforge/react"
 import { Plan, Registration, type Write } from "@ensforge/sdk"
-import { Ensforge, PrimaryName } from "@ensforge/sdk/effect"
+import { Ensforge, PrimaryName, Records } from "@ensforge/sdk/effect"
 import { Mainnet } from "@ensforge/sdk/test/devnet"
 import { accounts } from "@ensforge/sdk/test/devnet/accounts"
 import { ChainClock, Devnet } from "devnet/effect"
@@ -21,6 +22,7 @@ import { DevnetTest } from "devnet/vitest/effect"
 import * as Effect from "effect/Effect"
 import * as Fiber from "effect/Fiber"
 import * as Queue from "effect/Queue"
+import * as Schema from "effect/Schema"
 import type { PrivateKeyAccount } from "viem/accounts"
 
 import { renderHook } from "../hook.test-utils.tsx"
@@ -91,6 +93,25 @@ DevnetTest.layer(Mainnet)("named write hooks on the Mainnet devnet", (it) => {
 
         assert.strictEqual(operationOf(sent), "Records.set")
       }))
+
+    it.effect("useSetTypedRecords sends the schema's records encoded", () =>
+      Effect.gen(function*() {
+        const l1 = yield* Devnet.chain(Mainnet, "l1")
+        const { name } = yield* l1.fixtures.byId("records.v1")
+        const Profile = Records.schema({ texts: { "com.example.level": Schema.FiniteFromString } })
+
+        const sent = yield* sendThrough(accounts.alice, () => useSetTypedRecords(Profile), {
+          name,
+          records: { texts: { "com.example.level": 3 } }
+        })
+        const { client } = yield* mainnetClient()
+        const text = yield* Records.getText({ name, key: "com.example.level" }).pipe(
+          Effect.provideService(Ensforge.Ensforge, client)
+        )
+
+        assert.strictEqual(operationOf(sent), "Records.set")
+        assert.strictEqual(text, "3")
+      }), { meta: { cases: ["K46"] } })
 
     it.effect("useSetResolver sends Resolver.set", () =>
       Effect.gen(function*() {

@@ -11,6 +11,8 @@ import type * as CoinType from "@ensforge/sdk/CoinType"
 import * as Records from "@ensforge/sdk/effect/Records"
 import type * as EnsforgeError from "@ensforge/sdk/EnsforgeError"
 import type * as PromiseRecords from "@ensforge/sdk/Records"
+import * as Result from "effect/Result"
+import * as React from "react"
 
 import * as Read from "./Read.ts"
 import { type ReadConfig, type ReadResult, useRead } from "./ReadHooks.ts"
@@ -103,3 +105,57 @@ export const useRecords = <const O extends Records.ReadParameters & Records.Sele
   config?: ReadConfig | undefined
 ): ReadResult<Records.Records<O>, EnsforgeError.EnsforgeError> =>
   useRead(Read.make({ key: RecordsReads.get.key, run: Records.get<O> }), options, config)
+
+/**
+ * Reads the records a `Records.Schema` declares, decoded into its types: each record with its type, or `null` when
+ * it is not set.
+ *
+ * **Details**
+ *
+ * - It reads the schema's `selection` under the key of `RecordsReads.get`, so a prefetched selection renders here,
+ *   and decodes the answer as `Records.decodeTyped` does.
+ * - A record its codec does not decode turns the result into an error: `ResolverError` (`RecordInvalid`).
+ *
+ * **Example** (An app's settings)
+ *
+ * ```ts
+ * import { useTypedRecords } from "@ensforge/react"
+ * import { Records } from "@ensforge/sdk"
+ * import { Schema } from "effect"
+ *
+ * const Profile = Records.schema({
+ *   texts: { "com.example.settings": Schema.fromJsonString(Schema.Struct({ theme: Schema.String })) }
+ * })
+ *
+ * const { data } = useTypedRecords({ name: "nick.eth", schema: Profile })
+ *
+ * data?.texts["com.example.settings"]?.theme // string | undefined
+ * ```
+ *
+ * @see `Records.getTyped`
+ * @stability stable
+ * @category hooks
+ * @since 1.3.0
+ */
+export const useTypedRecords = <S extends Records.Schema>(
+  options: PromiseRecords.getTyped.Parameters<S> | undefined,
+  config?: ReadConfig | undefined
+): ReadResult<Records.Typed<S>, EnsforgeError.EnsforgeError> => {
+  const { schema, ...parameters } = options ?? {}
+  const read = useRead(
+    RecordsReads.get,
+    options === undefined || schema === undefined
+      ? undefined
+      : { ...parameters, name: options.name, ...schema.selection },
+    config
+  )
+  const decoded = React.useMemo(
+    () => schema === undefined || read.data === undefined ? undefined : Records.decodeTyped(schema, read.data),
+    [schema, read.data]
+  )
+
+  if (decoded === undefined) return { ...read, data: undefined }
+  if (Result.isFailure(decoded)) return { ...read, data: undefined, error: decoded.failure, status: "error" }
+
+  return { ...read, data: decoded.success }
+}

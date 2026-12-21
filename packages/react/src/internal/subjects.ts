@@ -87,6 +87,9 @@ const normalized = (subjects: Pick<Subjects, "names" | "addresses">): Pick<Subje
   addresses: Arr.dedupe(Arr.map(subjects.addresses, Str.toLowerCase))
 })
 
+// Reads outside `Indexer.*` whose answer depends on what the indexer lists: they refresh once it catches up.
+const indexerListed: ReadonlySet<string> = new Set(["AgentRegistration.get"])
+
 /**
  * The subjects of a read of `client`: the names and accounts in its options, and, given its value, those the value
  * mentions, so a write to a primary name's name refreshes the primary name.
@@ -108,7 +111,7 @@ export const subjectsOf = (
       addresses: [...fromOptions.addresses, ...fromValue.addresses]
     }),
     chainId: client.chain.id,
-    indexer: Str.startsWith("Indexer.")(read.key)
+    indexer: Str.startsWith("Indexer.")(read.key) || indexerListed.has(read.key)
   }
 }
 

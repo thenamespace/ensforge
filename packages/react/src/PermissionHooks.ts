@@ -27,3 +27,16 @@ export const usePermissions = (
   options: PromisePermission.get.Parameters | undefined,
   config?: ReadConfig | undefined
 ): ReadResult<Permission.Summary, EnsforgeError.EnsforgeError> => useRead(PermissionReads.get, options, config)
+
+/**
+ * Reads who may do what with a name, and why: each action's rule and holders, and the answer for `account`.
+ *
+ * @see `Permission.explain`
+ * @stability stable
+ * @category hooks
+ * @since 1.3.0
+ */
+export const usePermissionExplanation = (
+  options: PromisePermission.explain.Parameters | undefined,
+  config?: ReadConfig | undefined
+): ReadResult<Permission.Explanation, EnsforgeError.EnsforgeError> => useRead(PermissionReads.explain, options, config)

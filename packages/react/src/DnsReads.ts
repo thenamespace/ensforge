@@ -80,3 +80,18 @@ export const getRecords: Read.Read<
   PromiseDns.getRecords.Result,
   EnsforgeError.EnsforgeError
 > = Read.make({ key: "Dns.getRecords", run: Dns.getRecords })
+
+/**
+ * Reads why a DNS name's `_ens` record does or does not verify, zone by zone.
+ *
+ * **Details**
+ *
+ * The `Read` of `Dns.diagnose` in `@ensforge/sdk/effect`, keyed by its span name,
+ * `"Dns.diagnose"`.
+ *
+ * @stability stable
+ * @category constants
+ * @since 1.3.0
+ */
+export const diagnose: Read.Read<Dns.GatewayParameters, PromiseDns.diagnose.Result, EnsforgeError.EnsforgeError> = Read
+  .make({ key: "Dns.diagnose", run: Dns.diagnose })

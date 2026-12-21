@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest"
-import { Read } from "@ensforge/react"
+import { AgentRegistrationReads, Read } from "@ensforge/react"
 import { subjectsOf } from "@ensforge/react/internal/subjects"
 import { Ensforge } from "@ensforge/sdk"
 import * as Effect from "effect/Effect"
@@ -38,5 +38,7 @@ describe("subjectsOf", () => {
 
   it("tells indexer reads by their key", () => {
     assert.isTrue(subjectsOf(client, indexerRead, { name: "ens.eth" }).indexer)
+    // The indexer lists the agent keys whose values it reads on chain.
+    assert.isTrue(subjectsOf(client, AgentRegistrationReads.get, { name: "ens.eth" }).indexer)
   })
 })

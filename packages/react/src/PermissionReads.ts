@@ -40,3 +40,21 @@ export const check: Read.Read<PromisePermission.check.Parameters, Permission.Che
  */
 export const get: Read.Read<PromisePermission.get.Parameters, Permission.Summary, EnsforgeError.EnsforgeError> = Read
   .make({ key: "Permission.get", run: Permission.get })
+
+/**
+ * Reads who may do what with a name, and why.
+ *
+ * **Details**
+ *
+ * The `Read` of `Permission.explain` in `@ensforge/sdk/effect`, keyed by its span name,
+ * `"Permission.explain"`.
+ *
+ * @stability stable
+ * @category constants
+ * @since 1.3.0
+ */
+export const explain: Read.Read<
+  PromisePermission.explain.Parameters,
+  Permission.Explanation,
+  EnsforgeError.EnsforgeError
+> = Read.make({ key: "Permission.explain", run: Permission.explain })

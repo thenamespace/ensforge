@@ -1,4 +1,5 @@
 import { assert, describe, it } from "@effect/vitest"
+import * as AgentRegistrationReads from "@ensforge/react/AgentRegistrationReads"
 import * as ApprovalReads from "@ensforge/react/ApprovalReads"
 import * as DnsReads from "@ensforge/react/DnsReads"
 import * as EventReads from "@ensforge/react/EventReads"
@@ -9,6 +10,7 @@ import * as IndexerReads from "@ensforge/react/IndexerReads"
 import * as MigrationReads from "@ensforge/react/MigrationReads"
 import * as NameReads from "@ensforge/react/NameReads"
 import * as PermissionReads from "@ensforge/react/PermissionReads"
+import * as PlanReads from "@ensforge/react/PlanReads"
 import * as PrimaryNameReads from "@ensforge/react/PrimaryNameReads"
 import * as Read from "@ensforge/react/Read"
 import * as RecordsReads from "@ensforge/react/RecordsReads"
@@ -26,6 +28,7 @@ import { custom } from "viem"
 import { mainnet } from "viem/chains"
 
 const modules: ReadonlyArray<object> = [
+  AgentRegistrationReads,
   ApprovalReads,
   DnsReads,
   EventReads,
@@ -36,6 +39,7 @@ const modules: ReadonlyArray<object> = [
   MigrationReads,
   NameReads,
   PermissionReads,
+  PlanReads,
   PrimaryNameReads,
   RecordsReads,
   RegistrationReads,
@@ -84,7 +88,7 @@ const spanOf = Effect.fnUntraced(function*(read: Read.Read<object, unknown, unkn
 describe("Read definitions", () => {
   // Keys are a contract: hydration matches server and browser reads by key, so two reads may never share one.
   it("cover every sdk read, each under its own key", () => {
-    assert.strictEqual(reads.length, 60)
+    assert.strictEqual(reads.length, 66)
     assert.strictEqual(new Set(Arr.map(reads, (read) => read.key)).size, reads.length)
   })
 

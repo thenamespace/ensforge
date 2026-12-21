@@ -7,11 +7,13 @@ import {
   useAvatar,
   useMigrationStatus,
   useName,
+  usePermissionExplanation,
   usePermissions,
   usePrimaryName,
   useRecords,
   useRegistrationPrice,
-  useText
+  useText,
+  useTypedRecords
 } from "@ensforge/react"
 import type { Ensforge } from "@ensforge/sdk"
 import {
@@ -29,6 +31,7 @@ import { DevnetTest } from "devnet/vitest/effect"
 import * as Deferred from "effect/Deferred"
 import * as Effect from "effect/Effect"
 import * as Exit from "effect/Exit"
+import * as Schema from "effect/Schema"
 import * as React from "react"
 
 import { actUntil, render } from "../render.test-utils.ts"
@@ -107,6 +110,28 @@ DevnetTest.layer(Mainnet)("named read hooks on the Mainnet devnet", (it) => {
       assert.deepStrictEqual([hook.texts.url, hook.addresses.eth], ["https://ensforge.com", accounts.bob.address])
     }))
 
+  it.effect("useTypedRecords reads a schema's records, decoded", () =>
+    Effect.gen(function*() {
+      const { client, l1 } = yield* mainnetClient()
+      const { name } = yield* l1.fixtures.byId("records.v2")
+      const Profile = Records.schema({
+        texts: { url: Schema.URLFromString, "com.example.unset": Schema.String },
+        addresses: { eth: true }
+      })
+
+      const { hook, expected } = yield* answers(
+        client,
+        () => useTypedRecords({ name, schema: Profile }),
+        Records.getTyped({ name, schema: Profile })
+      )
+
+      assert.deepStrictEqual(hook, expected)
+      assert.deepStrictEqual(
+        [hook.texts.url?.href, hook.texts["com.example.unset"], hook.addresses.eth],
+        ["https://ensforge.com/", null, accounts.bob.address]
+      )
+    }), { meta: { cases: ["K46"] } })
+
   it.effect("usePrimaryName reads an address's primary name", () =>
     Effect.gen(function*() {
       const { client, l1 } = yield* mainnetClient()
@@ -145,7 +170,7 @@ DevnetTest.layer(Mainnet)("named read hooks on the Mainnet devnet", (it) => {
       assert.deepStrictEqual(price.hook, price.expected)
     }))
 
-  it.effect("usePermissions and useMigrationStatus read what an account may do", () =>
+  it.effect("usePermissions, usePermissionExplanation and useMigrationStatus read what an account may do", () =>
     Effect.gen(function*() {
       const { client, l1 } = yield* mainnetClient()
       const { name } = yield* l1.fixtures.byId("records.v2")
@@ -157,6 +182,11 @@ DevnetTest.layer(Mainnet)("named read hooks on the Mainnet devnet", (it) => {
         () => usePermissions({ name, account }),
         Permission.get({ name, account })
       )
+      const explanation = yield* answers(
+        client,
+        () => usePermissionExplanation({ name, account }),
+        Permission.explain({ name, account })
+      )
       const migration = yield* answers(
         client,
         () => useMigrationStatus({ name: migrated.name }),
@@ -164,6 +194,7 @@ DevnetTest.layer(Mainnet)("named read hooks on the Mainnet devnet", (it) => {
       )
 
       assert.deepStrictEqual(permissions.hook, permissions.expected)
+      assert.deepStrictEqual(explanation.hook, explanation.expected)
       assert.deepStrictEqual(migration.hook, migration.expected)
     }))
 })

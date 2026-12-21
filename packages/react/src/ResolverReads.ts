@@ -58,3 +58,21 @@ export const resolve: Read.Read<
   PromiseResolver.resolve.Result,
   EnsforgeError.EnsforgeError
 > = Read.make({ key: "Resolver.resolve", run: Resolver.resolve })
+
+/**
+ * Reads what changing a name's resolver with `records: "copy"` would copy.
+ *
+ * **Details**
+ *
+ * The `Read` of `Resolver.getRecordCopy` in `@ensforge/sdk/effect`, keyed by its span name,
+ * `"Resolver.getRecordCopy"`.
+ *
+ * @stability stable
+ * @category constants
+ * @since 1.3.0
+ */
+export const getRecordCopy: Read.Read<
+  PromiseResolver.getRecordCopy.Parameters,
+  Resolver.RecordCopy,
+  EnsforgeError.EnsforgeError
+> = Read.make({ key: "Resolver.getRecordCopy", run: Resolver.getRecordCopy })

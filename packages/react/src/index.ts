@@ -9,6 +9,24 @@
 // @barrel(*.ts): Auto-generated exports. Do not edit manually.
 
 /**
+ * @stability unstable
+ * @since 1.3.0
+ */
+export * from "./AgentRegistrationHooks.ts"
+
+/**
+ * @stability unstable
+ * @since 1.3.0
+ */
+export * as AgentRegistrationReads from "./AgentRegistrationReads.ts"
+
+/**
+ * @stability unstable
+ * @since 1.3.0
+ */
+export * from "./AgentRegistrationWriteHooks.ts"
+
+/**
  * @stability stable
  * @since 1.3.0
  */
@@ -138,6 +156,18 @@ export * as PermissionReads from "./PermissionReads.ts"
  * @stability stable
  * @since 1.3.0
  */
+export * from "./PlanHooks.ts"
+
+/**
+ * @stability stable
+ * @since 1.3.0
+ */
+export * as PlanReads from "./PlanReads.ts"
+
+/**
+ * @stability stable
+ * @since 1.3.0
+ */
 export * as Prefetch from "./Prefetch.ts"
 
 /**
@@ -217,6 +247,12 @@ export * from "./RegistrationWriteHooks.ts"
  * @since 1.3.0
  */
 export * as RegistryReads from "./RegistryReads.ts"
+
+/**
+ * @stability stable
+ * @since 1.3.0
+ */
+export * from "./RegistryWriteHooks.ts"
 
 /**
  * @stability stable

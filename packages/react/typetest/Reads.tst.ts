@@ -1,4 +1,5 @@
 import {
+  AgentRegistrationReads,
   ApprovalReads,
   DnsReads,
   EventReads,
@@ -9,6 +10,7 @@ import {
   MigrationReads,
   NameReads,
   PermissionReads,
+  PlanReads,
   PrimaryNameReads,
   type Read,
   RecordsReads,
@@ -20,6 +22,7 @@ import {
 } from "@ensforge/react"
 import type { Indexer as PromiseIndexer } from "@ensforge/sdk"
 import type {
+  AgentRegistration,
   Approval,
   Dns,
   Event,
@@ -30,6 +33,7 @@ import type {
   Migration,
   Name,
   Permission,
+  Plan,
   PrimaryName,
   Records,
   Registration,
@@ -51,6 +55,8 @@ type ReadOf<F extends (options: any) => Effect.Effect<any, any, any>> = Read.Rea
 
 describe("Read definitions", () => {
   it("take, return and fail with what their sdk function does", () => {
+    expect(AgentRegistrationReads.verify).type.toBe<ReadOf<typeof AgentRegistration.verify>>()
+    expect(AgentRegistrationReads.get).type.toBe<ReadOf<typeof AgentRegistration.get>>()
     expect(ApprovalReads.getOperator).type.toBe<ReadOf<typeof Approval.getOperator>>()
     expect(ApprovalReads.getToken).type.toBe<ReadOf<typeof Approval.getToken>>()
     expect(ApprovalReads.getDelegate).type.toBe<ReadOf<typeof Approval.getDelegate>>()
@@ -58,6 +64,7 @@ describe("Read definitions", () => {
     expect(DnsReads.getProof).type.toBe<ReadOf<typeof Dns.getProof>>()
     expect(DnsReads.getOffchainResolver).type.toBe<ReadOf<typeof Dns.getOffchainResolver>>()
     expect(DnsReads.getRecords).type.toBe<ReadOf<typeof Dns.getRecords>>()
+    expect(DnsReads.diagnose).type.toBe<ReadOf<typeof Dns.diagnose>>()
     expect(EventReads.get).type.toBe<ReadOf<typeof Event.get>>()
     expect(HcaReads.get).type.toBe<ReadOf<typeof Hca.get>>()
     expect(HcaReads.verify).type.toBe<ReadOf<typeof Hca.verify>>()
@@ -91,6 +98,8 @@ describe("Read definitions", () => {
     expect(NameReads.getLabel).type.toBe<ReadOf<typeof Name.getLabel>>()
     expect(PermissionReads.check).type.toBe<ReadOf<typeof Permission.check>>()
     expect(PermissionReads.get).type.toBe<ReadOf<typeof Permission.get>>()
+    expect(PermissionReads.explain).type.toBe<ReadOf<typeof Permission.explain>>()
+    expect(PlanReads.preview).type.toBe<ReadOf<typeof Plan.preview>>()
     expect(PrimaryNameReads.get).type.toBe<ReadOf<typeof PrimaryName.get>>()
     expect(RecordsReads.get).type.toBe<ReadOf<typeof Records.get>>()
     expect(RecordsReads.getAddress).type.toBe<ReadOf<typeof Records.getAddress>>()
@@ -107,6 +116,7 @@ describe("Read definitions", () => {
     expect(ResolverReads.get).type.toBe<ReadOf<typeof Resolver.get>>()
     expect(ResolverReads.getLink).type.toBe<ReadOf<typeof Resolver.getLink>>()
     expect(ResolverReads.resolve).type.toBe<ReadOf<typeof Resolver.resolve>>()
+    expect(ResolverReads.getRecordCopy).type.toBe<ReadOf<typeof Resolver.getRecordCopy>>()
     expect(RoleReads.get).type.toBe<ReadOf<typeof Role.get>>()
     expect(WrapperReads.getFuses).type.toBe<ReadOf<typeof Wrapper.getFuses>>()
   })

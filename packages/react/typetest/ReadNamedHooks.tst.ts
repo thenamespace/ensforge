@@ -1,5 +1,7 @@
-import { useAddress, useName, useRecords, useSubnames, useText } from "@ensforge/react"
-import type { EnsforgeError, IndexerModel, Name } from "@ensforge/sdk"
+import { useAddress, useName, usePreview, useRecords, useSubnames, useText, useTypedRecords } from "@ensforge/react"
+import type { EnsforgeError, IndexerModel, Name, Plan } from "@ensforge/sdk"
+import { Records } from "@ensforge/sdk"
+import * as Schema from "effect/Schema"
 import { describe, expect, it } from "tstyche"
 import type { Address } from "viem"
 
@@ -8,6 +10,7 @@ describe("named read hooks", () => {
     expect(useText({ name: "nick.eth", key: "url" }).data).type.toBe<string | null | undefined>()
     expect(useText({ name: "nick.eth", key: "url" }).error).type.toBe<EnsforgeError.EnsforgeError | undefined>()
     expect(useName({ name: "nick.eth" }).data).type.toBe<Name.State | undefined>()
+    expect(usePreview(undefined as { readonly plan: Plan.Plan } | undefined).data).type.toBe<Plan.Preview | undefined>()
   })
 
   it("narrow an address to its coin", () => {
@@ -21,6 +24,17 @@ describe("named read hooks", () => {
     expect(data?.texts.url).type.toBe<string | null | undefined>()
     expect(data?.addresses.eth).type.toBe<Address | null | undefined>()
     expect<NonNullable<typeof data>>().type.not.toHaveProperty("contentHash")
+  })
+
+  it("type a schema's records by their codecs", () => {
+    const Profile = Records.schema({
+      texts: { "com.example.level": Schema.FiniteFromString },
+      addresses: { eth: true }
+    })
+    const { data } = useTypedRecords({ name: "nick.eth", schema: Profile })
+
+    expect(data?.texts["com.example.level"]).type.toBe<number | null | undefined>()
+    expect(data?.addresses.eth).type.toBe<Address | null | undefined>()
   })
 
   it("list the items of a paged read", () => {
