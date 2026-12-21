@@ -93,7 +93,7 @@ export const recordDifferences = Effect.fnUntraced(function*(label: string, name
     if (status !== "ok") found.push(`${label}: ${key} ${status}`)
   }
   for (const key of texts) {
-    if (chain.success.texts[key] !== indexed.texts[key]) found.push(`${label}: text ${key}`)
+    if (chain.success.texts[key] !== (indexed.texts[key] ?? null)) found.push(`${label}: text ${key}`)
   }
   // bigname serves the record's bytes; `Records.get` decodes them (a zero EVM address is `null`).
   for (const coin of coins) {

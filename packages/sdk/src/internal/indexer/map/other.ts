@@ -71,7 +71,8 @@ export const records = (wire: Of<typeof Wire.NameRecords>): IndexerModel.Indexed
       value,
       reason: answer.failure_reason ?? answer.unsupported_reason ?? null
     }
-    if (answer.status !== "ok" || value === null) continue
+    // A deleted record stays in bigname's inventory with an empty value: unset, as `Records.get` reads it.
+    if (answer.status !== "ok" || value === null || value === "" || value === "0x") continue
 
     if (Str.startsWith("text:")(key)) texts[key.slice(5)] = value
     else if (Str.startsWith("addr:")(key)) addresses[key.slice(5)] = value
