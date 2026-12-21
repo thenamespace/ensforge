@@ -46,11 +46,11 @@ const TypeId = "~@ensforge/sdk/Indexer" as const
  */
 export interface Indexer extends Pipeable.Pipeable, Inspectable.Inspectable {
   readonly [TypeId]: typeof TypeId
-  /** The adapter's id, reported as `indexer` on every answer. */
+  /** The adapter's id, reported as `indexer` on its answers. A fallback's answers report the indexer that gave them. */
   readonly id: string
   /**
-   * The adapter and where it reads from, such as `bigname:https://api.bigname.sh`. Two indexers with the same key
-   * answer alike, so caches can share their answers.
+   * The adapter and where it reads from, such as `bigname:default`, or `bigname:<url>` with a custom `url`. Two
+   * indexers with the same key answer alike, so caches can share their answers.
    */
   readonly key: string
 }
@@ -695,7 +695,7 @@ export const isIndexer: (u: unknown) => u is Indexer = internal.isIndexer
  * - Queries arrive checked: names normalized, addresses checksummed, the namespace resolved.
  * - Answer `null` from reads of one resource (`getName`, `getRecords`, …) when it does not exist.
  * - Missing `Meta` fields get their defaults, and `indexer` is always the adapter's id. An answer that is not an
- *   object, or a page without `items`, fails with `IndexerError` (`IndexerResponseInvalid`).
+ *   object, or a page whose `items` is not an array, fails with `IndexerError` (`IndexerResponseInvalid`).
  * - Fail with an `IndexerError` to say how a failure counts, so `IndexerFallback` knows whether to move on.
  *
  * **Example** (An in-memory indexer)
