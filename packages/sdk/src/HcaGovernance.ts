@@ -15,10 +15,21 @@ import type * as Ensforge from "./Ensforge.ts"
 import type * as HcaError from "./HcaError.ts"
 import type * as InputError from "./InputError.ts"
 import * as reads from "./internal/hca/governance.ts"
-import { run, type RunOptions } from "./internal/run.ts"
+import { run } from "./internal/run.ts"
 import * as writes from "./internal/write/write.ts"
 import type * as WalletError from "./WalletError.ts"
 import type * as Write from "./Write.ts"
+
+/**
+ * Aborts a Promise call: it rejects with `signal.reason` and stops its requests.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export interface SignalOption {
+  readonly signal?: AbortSignal | undefined
+}
 
 /**
  * A role of the HCA upgrade set: `approve` adds and removes upgrade targets, `canName` names contracts, and each
@@ -99,7 +110,7 @@ export declare namespace get {
  * @category reading
  * @since 1.3.0
  */
-export const get = (ens: Ensforge.Ensforge, options: get.Parameters & RunOptions = {}): Promise<get.Value> =>
+export const get = (ens: Ensforge.Ensforge, options: get.Parameters & SignalOption = {}): Promise<get.Value> =>
   run(reads.get(ens, options), options)
 
 /**

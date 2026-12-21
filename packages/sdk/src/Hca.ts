@@ -18,7 +18,7 @@ import type * as HcaSession from "./HcaSession.ts"
 import type * as InputError from "./InputError.ts"
 import { lazyRoute } from "./internal/hca/lazyRoute.ts"
 import * as reads from "./internal/hca/reads.ts"
-import { run, type RunOptions } from "./internal/run.ts"
+import { run } from "./internal/run.ts"
 import * as writes from "./internal/write/write.ts"
 import type * as Plan from "./Plan.ts"
 import type * as WalletError from "./WalletError.ts"
@@ -27,6 +27,17 @@ import type * as Write from "./Write.ts"
 const AddressSchema = Schema.String.pipe(
   Schema.refine((s): s is Address => isAddress(s, { strict: false }), { expected: "an address" })
 )
+
+/**
+ * Aborts a Promise call: it rejects with `signal.reason` and stops its requests.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export interface SignalOption {
+  readonly signal?: AbortSignal | undefined
+}
 
 /**
  * A check an existing HCA fails, which makes it unsafe to use.
@@ -174,7 +185,7 @@ export declare namespace get {
  * @category reading
  * @since 1.3.0
  */
-export const get = (ens: Ensforge.Ensforge, options: get.Parameters & RunOptions = {}): Promise<Account> =>
+export const get = (ens: Ensforge.Ensforge, options: get.Parameters & SignalOption = {}): Promise<Account> =>
   run(Effect.map(reads.get(ens, options), (fields) => new Account(fields)), options)
 
 /**
@@ -194,7 +205,7 @@ export const get = (ens: Ensforge.Ensforge, options: get.Parameters & RunOptions
  * @category reading
  * @since 1.3.0
  */
-export const verify = (ens: Ensforge.Ensforge, options: get.Parameters & RunOptions = {}): Promise<Account> =>
+export const verify = (ens: Ensforge.Ensforge, options: get.Parameters & SignalOption = {}): Promise<Account> =>
   run(Effect.map(reads.verify(ens, options), (fields) => new Account(fields)), options)
 
 /**
@@ -240,7 +251,7 @@ export declare namespace predictAddress {
  */
 export const predictAddress = (
   ens: Ensforge.Ensforge,
-  options: predictAddress.Parameters & RunOptions = {}
+  options: predictAddress.Parameters & SignalOption = {}
 ): Promise<Address> => run(reads.predictAddress(ens, options), options)
 
 /**
@@ -264,7 +275,7 @@ export const predictAddress = (
  * @category reading
  * @since 1.3.0
  */
-export const getDeposit = (ens: Ensforge.Ensforge, options: get.Parameters & RunOptions = {}): Promise<bigint> =>
+export const getDeposit = (ens: Ensforge.Ensforge, options: get.Parameters & SignalOption = {}): Promise<bigint> =>
   run(reads.getDeposit(ens, options), options)
 
 /**
@@ -323,7 +334,7 @@ export declare namespace getUpgrade {
  */
 export const getUpgrade = (
   ens: Ensforge.Ensforge,
-  options: getUpgrade.Parameters & RunOptions
+  options: getUpgrade.Parameters & SignalOption
 ): Promise<getUpgrade.Value> => run(reads.getUpgrade(ens, options), options)
 
 /**

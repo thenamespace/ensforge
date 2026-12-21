@@ -20,8 +20,6 @@ import { resolveSigner } from "./signer.ts"
 import { estimatePlan, simulatePlan, type Target } from "./simulate.ts"
 import { type Input, planInput, type Prepared } from "./tuple.ts"
 
-export type { Input } from "./tuple.ts"
-
 /**
  * The options every pipeline function takes.
  *

@@ -16,8 +16,6 @@ import { type Confirmed, definitionOf } from "./write.ts"
 
 /**
  * What the pipeline takes: a write, writes to send as one plan, or a plan prepared before.
- *
- * @internal
  */
 export type Input = Write.Write.Any | Plan.Plan | ReadonlyArray<Write.Write.Any>
 

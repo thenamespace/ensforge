@@ -19,11 +19,22 @@ import * as InputError from "./InputError.ts"
 import { authorize as authorizeSession } from "./internal/hca/session/authorize.ts"
 import { checkSessionCalls } from "./internal/hca/session/checkCalls.ts"
 import * as status from "./internal/hca/session/status.ts"
-import { run, type RunOptions } from "./internal/run.ts"
+import { run } from "./internal/run.ts"
 import * as writes from "./internal/write/write.ts"
 import type * as Plan from "./Plan.ts"
 import type * as WalletError from "./WalletError.ts"
 import type * as Write from "./Write.ts"
+
+/**
+ * Aborts a Promise call: it rejects with `signal.reason` and stops its requests.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export interface SignalOption {
+  readonly signal?: AbortSignal | undefined
+}
 
 /**
  * The EIP-712 domain a session approval is signed under, by its deployment capability name.
@@ -254,7 +265,7 @@ export declare namespace authorize {
  * @category signing
  * @since 1.3.0
  */
-export const authorize = (ens: Ensforge.Ensforge, options: authorize.Options & RunOptions): Promise<Session> =>
+export const authorize = (ens: Ensforge.Ensforge, options: authorize.Options & SignalOption): Promise<Session> =>
   run(Effect.map(authorizeSession(ens, options), (fields) => new Session(fields)), options)
 
 /**
@@ -333,7 +344,7 @@ export declare namespace getStatus {
  */
 export const getStatus = (
   ens: Ensforge.Ensforge,
-  options: getStatus.Parameters & RunOptions
+  options: getStatus.Parameters & SignalOption
 ): Promise<getStatus.Value> => run(status.getStatus(ens, options.session), options)
 
 /**
@@ -381,7 +392,7 @@ export declare namespace checkCalls {
  * @category reading
  * @since 1.3.0
  */
-export const checkCalls = (ens: Ensforge.Ensforge, options: checkCalls.Parameters & RunOptions): Promise<void> =>
+export const checkCalls = (ens: Ensforge.Ensforge, options: checkCalls.Parameters & SignalOption): Promise<void> =>
   run(
     Effect.withSpan(Effect.fromResult(checkSessionCalls(ens, options.session, options.calls)), "HcaSession.checkCalls"),
     options
