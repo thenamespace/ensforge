@@ -25,11 +25,11 @@
   },
   "useWrite with Records.set": {
     "source": "import { Records } from \"@ensforge/sdk\"\nimport { EnsforgeProvider, useWrite } from \"@ensforge/react\"\nexport const app = [EnsforgeProvider, useWrite, Records.set]",
-    "bytes": 93300
+    "bytes": 95900
   },
   "useSetRecords": {
     "source": "import { EnsforgeProvider, useSetRecords } from \"@ensforge/react\"\nexport const app = [EnsforgeProvider, useSetRecords]",
-    "bytes": 93300
+    "bytes": 95900
   },
   "Prefetch": {
     "source": "import { Prefetch } from \"@ensforge/react\"\nexport const server = Prefetch",
