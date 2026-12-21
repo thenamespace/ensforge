@@ -157,8 +157,8 @@ export interface Status {
   readonly after: {
     /** The registry the name lands in. */
     readonly registry: Address | null
-    /** `wrapper-registry` for locked names; `user-registry` when subnames are recreated. */
-    readonly subregistry: "wrapper-registry" | "user-registry" | null
+    /** `wrapper-registry` for locked names, whose subnames the wrapper registry holds; else `null`. */
+    readonly subregistry: "wrapper-registry" | null
     readonly expiry: bigint | null
     /** Roles the owner gets on the name. */
     readonly roles: ReadonlyArray<Role.RegistryName>
