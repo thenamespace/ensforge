@@ -24,5 +24,8 @@ export const placeholderReference = defineDocs({
   }
 })
 
-/** The reference the site serves: the generated one when it has pages. */
-export const reference = generatedReference.docs.length > 0 ? generatedReference : placeholderReference
+/**
+ * The reference the site serves: the generated one when the generator ran. Decided at build time (`vite.config.ts`):
+ * in the browser every collection's `docs` is empty, so counting pages would pick the placeholder there.
+ */
+export const reference = import.meta.env.VITE_HAS_REFERENCE ? generatedReference : placeholderReference

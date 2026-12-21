@@ -1,4 +1,4 @@
-import { readdirSync } from "node:fs"
+import { existsSync, readdirSync } from "node:fs"
 
 import { tanstackStart } from "@tanstack/react-start/plugin/vite"
 
@@ -49,7 +49,9 @@ function sourceMaps(mode: string) {
 
 export default defineConfig(({ mode }) => ({
   define: {
-    "import.meta.env.VITE_RELEASE": JSON.stringify(release)
+    "import.meta.env.VITE_RELEASE": JSON.stringify(release),
+    // Whether `node scripts/bin.ts reference` wrote the API reference (`src/lib/content/reference.ts`).
+    "import.meta.env.VITE_HAS_REFERENCE": JSON.stringify(existsSync(".generated/reference/meta.json"))
   },
   server: {
     port: 3000

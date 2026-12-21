@@ -9,4 +9,6 @@ interface ImportMetaEnv {
   readonly VITE_POSTHOG_HOST?: string
   /** Git SHA of the deploy, set at build time. */
   readonly VITE_RELEASE: string
+  /** Whether the API reference was generated before the build. Set by `vite.config.ts`. */
+  readonly VITE_HAS_REFERENCE: boolean
 }
