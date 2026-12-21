@@ -130,22 +130,22 @@ export const upgradeOf = Effect.fnUntraced(function*(
   if (current === null) return { allowed: false, current, reason: null }
   if (isAddressEqual(current, implementation)) return { allowed: false, current, reason: "same" }
 
-  const { approved, predecessor } = yield* Effect.all({
-    approved: readContract(reader, {
-      address: account.upgradeSet,
-      abi: Abis.v2.permissionedAddressSet,
-      functionName: "includes",
-      args: [implementation]
-    }),
-    // An implementation that is not an HCA has no `canUpgradeFrom`, and accepts nothing.
-    predecessor: readContractOrUndefined(reader, {
-      address: implementation,
-      abi: Abis.v2.standaloneSingleOwnerHca,
-      functionName: "canUpgradeFrom",
-      args: [current]
-    })
-  }, { concurrency: "unbounded" })
-  const allowed = approved && predecessor === true
+  const approved = yield* readContract(reader, {
+    address: account.upgradeSet,
+    abi: Abis.v2.permissionedAddressSet,
+    functionName: "includes",
+    args: [implementation]
+  })
+  if (!approved) return { allowed: false, current, reason: "not-approved" }
+
+  // An implementation that is not an HCA has no `canUpgradeFrom`, and accepts nothing.
+  const predecessor = yield* readContractOrUndefined(reader, {
+    address: implementation,
+    abi: Abis.v2.standaloneSingleOwnerHca,
+    functionName: "canUpgradeFrom",
+    args: [current]
+  })
+  const allowed = predecessor === true
 
   return { allowed, current, reason: allowed ? "approved" : "not-approved" }
 })

@@ -125,6 +125,8 @@ DevnetTest.layer(Mainnet, { isolate: true })("Hca accounts on the Mainnet devnet
       const unapproved = yield* Effect.flip(Write.prepare(Hca.upgrade({ implementation: next.address }))).pipe(
         Effect.provide(layer)
       )
+      // An address with no code is no HCA implementation: not approved, rather than a failed read.
+      const codeless = yield* Hca.getUpgrade({ implementation: Accounts.carol.address }).pipe(Effect.provide(layer))
       // The new implementation accepts upgrades from what the upgrade set holds: the current one and itself.
       yield* Effect.forEach(
         [current, next.address],
@@ -139,6 +141,7 @@ DevnetTest.layer(Mainnet, { isolate: true })("Hca accounts on the Mainnet devnet
 
       assert.deepInclude(same.reason, { _tag: "HcaUpgradeNotAllowed", reason: "same" })
       assert.deepInclude(unapproved.reason, { _tag: "HcaUpgradeNotAllowed", reason: "not-approved" })
+      assert.deepStrictEqual(codeless, { allowed: false, current, reason: "not-approved" })
       assert.deepStrictEqual(allowed, { allowed: true, current, reason: "approved" })
       assert.strictEqual(upgraded.implementation, getAddress(next.address))
       assert.strictEqual(upgraded.initialImplementation, current)
