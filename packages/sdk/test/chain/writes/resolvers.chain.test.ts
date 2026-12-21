@@ -14,7 +14,7 @@ import type { PrivateKeyAccount } from "viem/accounts"
 import permissionedResolverImpl from "@ensforge/testing/artifacts/v2/PermissionedResolverImpl.json" with {
   type: "json"
 }
-import { encodedString, resolve, textCall } from "../chain.test-utils.ts"
+import { encodedString, resolve, textCall } from "@ensforge/testing/test/chain/chain.test-utils"
 
 // An ensforge client on the devnet's L1 that signs as `account`.
 const ensforgeOn = Effect.fnUntraced(function*(account: PrivateKeyAccount) {

@@ -52,6 +52,8 @@
       "@ensforge/testing": ["./packages/testing/src/index.ts"],
       // The devnet's committed contract artifacts, for tests that deploy one themselves.
       "@ensforge/testing/artifacts/*": ["./packages/testing/artifacts/*"],
+      // The chain tests' contract-level reads, shared with the sdk's chain tests.
+      "@ensforge/testing/test/chain/*": ["./packages/testing/test/chain/*.ts"],
       "@ensforge/testing/*": ["./packages/testing/src/*.ts"]
     },
     "plugins": [

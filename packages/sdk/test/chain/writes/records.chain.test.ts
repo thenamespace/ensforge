@@ -10,7 +10,7 @@ import * as Effect from "effect/Effect"
 import * as Schema from "effect/Schema"
 import { encodeAbiParameters, encodeFunctionData, namehash, parseAbi, toFunctionSelector, zeroAddress } from "viem"
 
-import { resolve } from "../chain.test-utils.ts"
+import { resolve } from "@ensforge/testing/test/chain/chain.test-utils"
 import { signerOn } from "./writes.test-utils.ts"
 
 const agentKey = "agent-registration[0x0000000000000000000000000000000000000001][1]"

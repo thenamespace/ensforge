@@ -13,7 +13,7 @@ import * as Result from "effect/Result"
 import { encodeFunctionData, http, namehash } from "viem"
 import type { PrivateKeyAccount } from "viem/accounts"
 
-import { encodedString, resolve, textCall } from "../chain.test-utils.ts"
+import { encodedString, resolve, textCall } from "@ensforge/testing/test/chain/chain.test-utils"
 
 // An ensforge client on the devnet's L1 that signs as `account`, with a plan storage of its own per test.
 const ensforgeOn = Effect.fnUntraced(function*(account: PrivateKeyAccount = Accounts.alice) {

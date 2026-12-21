@@ -6,7 +6,7 @@ import { texts } from "@ensforge/testing/internal/fixtures/values"
 import { DevnetTest } from "devnet/vitest/effect"
 import * as Effect from "effect/Effect"
 
-import { encodedString, textCall } from "../chain.test-utils.ts"
+import { encodedString, textCall } from "@ensforge/testing/test/chain/chain.test-utils"
 import { mainnetClient } from "./reads.test-utils.ts"
 
 DevnetTest.layer(Mainnet)("Resolver reads on the Mainnet devnet", (it) => {
