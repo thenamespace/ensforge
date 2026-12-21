@@ -102,6 +102,31 @@ export class InvalidContentHash
 }
 
 /**
+ * The value is not an ERC-7930 interoperable address ensforge can encode or decode.
+ *
+ * **Details**
+ *
+ * Code `INVALID_INTEROP_ADDRESS`. Retrying fails the same way.
+ *
+ * @stability stable
+ * @category errors
+ * @since 1.3.0
+ */
+export class InvalidInteropAddress
+  extends Data.TaggedError("InvalidInteropAddress")<EnsforgeError.ReasonFields & { readonly input: unknown }>
+{
+  readonly code = "INVALID_INTEROP_ADDRESS"
+  readonly isRetryable: boolean = false
+  readonly hint: string = "Pass ERC-7930 bytes, such as `0x00010000010114` followed by a 20-byte address."
+  override get message(): string {
+    return internal.withDetail(
+      `${internal.describeInput(this.input)} is not a valid ERC-7930 interoperable address`,
+      this.detail
+    )
+  }
+}
+
+/**
  * A record value cannot be encoded for its record type.
  *
  * **Details**
@@ -312,6 +337,7 @@ export type Reason =
   | InvalidAddress
   | InvalidCoinType
   | InvalidContentHash
+  | InvalidInteropAddress
   | InvalidRecordValue
   | InvalidDuration
   | InvalidExpiry
