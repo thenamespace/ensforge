@@ -74,7 +74,7 @@ export class ChainNotConfigured
   readonly code = "CHAIN_NOT_CONFIGURED"
   readonly isRetryable: boolean = false
   readonly hint: string =
-    "Add a transport for the chain to `transports`, or leave `publicRpc` on for a chain viem knows."
+    "Add a transport for the chain to `transports`. `publicRpc` covers only the ENS chain and the L2 chains ensforge ships a public RPC for."
   override get message(): string {
     return internal.withDetail(`The client cannot reach chain ${this.chainId}`, this.detail)
   }
@@ -123,7 +123,8 @@ export class CcipReadDisabled extends Data.TaggedError("CcipReadDisabled")<Ensfo
 }
 
 /**
- * The deployment, or this version of ensforge, does not offer a feature the call asked for.
+ * The deployment, this version of ensforge, or the wallet does not offer a feature the call asked for, such as a
+ * paymaster the wallet does not report.
  *
  * **Details**
  *
@@ -138,14 +139,15 @@ export class UnsupportedOnDeployment
 {
   readonly code = "UNSUPPORTED_ON_DEPLOYMENT"
   readonly isRetryable: boolean = false
-  readonly hint: string = "Use a deployment that has the feature, or leave the option out."
+  readonly hint: string = "Use a deployment or wallet that has the feature, or leave the option out."
   override get message(): string {
     return internal.withDetail(`${this.feature} is not available on this deployment`, this.detail)
   }
 }
 
 /**
- * A client or call option has a value ensforge cannot use, such as a negative batch size.
+ * A client or call option has a value ensforge cannot use, such as a viem client without a `chain`, or `paymaster` with
+ * `mode: "sequential"`.
  *
  * **Details**
  *
