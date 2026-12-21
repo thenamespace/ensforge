@@ -201,7 +201,7 @@ export type AddressSetRole = keyof typeof addressSet
  *
  * @see https://github.com/ensdomains/contracts-v2/blob/567be9ef11cb2820364ef9e07b11487d709e5962/contracts/src/resolver/PermissionedResolver.sol
  * @stability stable
- * @category utils
+ * @category encoding
  * @since 1.3.0
  */
 export const resolverResource = (
