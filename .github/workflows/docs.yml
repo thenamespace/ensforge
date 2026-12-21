@@ -1,0 +1,51 @@
+# Builds the docs site when the docs, the sources its API reference is generated from, or the AI docs change.
+# Prerendering crawls every internal link, so a broken link fails the build. Not part of `Required`: a docs failure
+# never blocks a package change. The AI docs examples run in CI's chain shards.
+name: Docs
+
+on:
+  pull_request:
+    paths:
+      - "apps/docs/**"
+      - "content/**"
+      - "ai-docs/**"
+      - "packages/*/src/**"
+      - "scripts/reference/**"
+      - "pnpm-lock.yaml"
+      - ".github/workflows/docs.yml"
+  push:
+    branches: [main]
+    paths:
+      - "apps/docs/**"
+      - "content/**"
+      - "ai-docs/**"
+      - "packages/*/src/**"
+      - "scripts/reference/**"
+      - "pnpm-lock.yaml"
+      - ".github/workflows/docs.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docs-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build
+    if: github.event_name != 'pull_request' || github.event.pull_request.user.login != 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      # The whole history: pages read their last change from git.
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          cache: pnpm
+      # Generates the API reference from TSDoc, then builds and prerenders the site.
+      - run: pnpm docs:build

@@ -25,7 +25,7 @@
     "devnet:artifacts": "node scripts/bin.ts devnet-artifacts",
     "devnet:capture": "node scripts/bin.ts devnet-capture",
     "devnet:state": "node scripts/bin.ts devnet-state",
-    "docs:build": "pnpm --filter @ensforge/docs build",
+    "docs:build": "node scripts/bin.ts reference && pnpm --filter @ensforge/docs build",
     "docs:check": "effect-kit-jsdocs --check",
     "docs:dev": "pnpm --filter @ensforge/docs dev",
     "docs:reference": "node scripts/bin.ts reference",
