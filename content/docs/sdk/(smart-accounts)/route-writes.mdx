@@ -26,8 +26,9 @@ A route is never applied implicitly. A write goes through the HCA only when `via
   it, the token approvals its calls need, and funding transfers.
 - Steps marked `from: "signer"` and off-chain steps stay with the signer.
 
-`Hca.execute({ calls })` makes plain calls from the HCA, in order and atomically. It is sent through `Hca.route()`
-unless the send passes another `via`. The HCA never delegatecalls.
+`Hca.execute({ calls })` makes plain calls from the HCA, in order and atomically. Without `via`, the owner sends them
+as one `executeByOwner` transaction, deploying the HCA first when needed. With `via: Hca.route(…)`, the route's executor
+runs them. The HCA never delegatecalls.
 
 ## Options
 
