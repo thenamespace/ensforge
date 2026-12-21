@@ -1,16 +1,16 @@
-import { createFileRoute, Outlet, useLocation } from "@tanstack/react-router";
+import { createFileRoute, Outlet, useLocation } from "@tanstack/react-router"
 
-import { MarketingFooter } from "@/components/marketing/footer";
-import { MarketingNav } from "@/components/marketing/nav";
-import { RevealObserver } from "@/components/marketing/reveal";
-import { InSiteFrame } from "@/components/marketing/site-frame";
+import { RevealObserver } from "../components/marketing/reveal.tsx"
+import { MarketingFooter } from "../features/shell/components/footer.tsx"
+import { MarketingNav } from "../features/shell/components/nav.tsx"
+import { InSiteFrame } from "../features/shell/model/site-frame.ts"
 
 export const Route = createFileRoute("/_marketing")({
-  component: MarketingLayout,
-});
+  component: MarketingLayout
+})
 
 function MarketingLayout() {
-  const pathname = useLocation({ select: (location) => location.pathname });
+  const pathname = useLocation({ select: (location) => location.pathname })
 
   return (
     <div className="flex min-h-screen flex-col bg-fd-background">
@@ -23,5 +23,5 @@ function MarketingLayout() {
       <MarketingFooter />
       <RevealObserver key={pathname} />
     </div>
-  );
+  )
 }

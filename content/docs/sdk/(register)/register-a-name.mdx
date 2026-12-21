@@ -1,0 +1,92 @@
+---
+title: Register a name
+description: "Register a .eth name in one write, with records and a primary name, commit first and register later, and resume."
+---
+
+This page shows how to register a `.eth` second-level name. A registration is a commit and a reveal: you commit to the
+name, wait for the commitment to age, then register it, so no one can take the name from the mempool. ensforge sends
+both as one write. Every new name is registered on ENSv2.
+
+You need a client with a wallet that holds the payment token. See [Create a client](/docs/sdk/create-a-client) and
+[Payment tokens](/docs/sdk/payment-tokens).
+
+## Register in one write
+
+[`Registration.register`](/docs/reference/sdk/Registration#register) returns a write.
+[`Write.send`](/docs/reference/sdk/Write#send) plans it, checks it and sends it. See [Send a write](/docs/sdk/send-a-write).
+
+<Example file="04_registration/02_registering/30_register-a-name.ts" />
+
+The plan waits for chain time between the commit and the reveal, so a registration takes a minute or more. `onStep`
+reports each step as it waits, is submitted and is confirmed.
+
+```mermaid
+sequenceDiagram
+  participant App as Your app
+  participant Wallet
+  participant Registrar as ETHRegistrar
+  App->>Wallet: commit step
+  Wallet->>Registrar: approve payment and commit
+  Note over App,Registrar: wait MIN_COMMITMENT_AGE + 1 seconds of chain time
+  App->>Wallet: register step
+  Wallet->>Registrar: register, then write the records
+  App->>Wallet: primaryName step
+```
+
+| Step          | What it sends                                                                                 |
+| ------------- | --------------------------------------------------------------------------------------------- |
+| `commit`      | The token approval, when the allowance is short, and the commitments.                         |
+| `register`    | The resolver deployment when one is needed, the registrations, and records on a shared resolver. |
+| `records`     | Records on a resolver that is not the signer's shared one.                                    |
+| `primaryName` | The primary name, with `primaryName: true`.                                                   |
+
+A wallet that sends EIP-5792 batches signs once before the wait and once after it.
+
+## Checks before the wallet prompt
+
+Every check runs when the write is sent, before the first prompt, so a registration that cannot succeed costs
+nothing:
+
+- A name that is not available fails with [`NameError`](/docs/reference/sdk/NameError) (`NameNotAvailable`).
+- A duration below the minimum fails with [`RegistrationError`](/docs/reference/sdk/RegistrationError)
+  (`DurationTooShort`).
+- A balance that does not cover the price fails with [`WalletError`](/docs/reference/sdk/WalletError)
+  (`InsufficientTokenBalance`).
+- A name that does not normalize, or a label the registrar does not sell, fails with
+  [`InputError`](/docs/reference/sdk/InputError) (`InvalidName`).
+
+To run them without sending, use [`Write.prepare`](/docs/reference/sdk/Write#prepare). It returns the plan.
+
+## Records, resolver and primary name
+
+- `records` take the shape [`Records.set`](/docs/sdk/set-records) takes, without `pubkey`. A resolver ensforge deploys
+  also gets the owner's ETH address, unless `addresses` sets one.
+- `primaryName: true` makes the one name the signer's primary name. See
+  [Set a primary name](/docs/sdk/set-a-primary-name).
+- `resolver` picks where the records live. By default, a name the signer owns gets the signer's shared
+  PermissionedResolver, the one the ENS app uses for the wallet, deployed once and reused. A name for another `owner`
+  gets a new PermissionedResolver. `"new"` always deploys one, an address uses that resolver, and `null` sets none.
+- `names` takes one name or several. Several names share one plan.
+
+## Commit now, register later
+
+[`Registration.commit`](/docs/reference/sdk/Registration#commit) sends only the commitment. Register later with the
+same options and the returned `secret`, possibly in another session.
+
+<Example file="04_registration/02_registering/20_commit-then-register.ts" />
+
+The commitment covers the owner, the duration and the resolver. Reveal with the same options and the same signer:
+the default shared resolver depends on the signer. A commitment that is not ready yet is waited for. One that expired,
+after the registrar's maximum commitment age, is made again with the warning `COMMITMENT_RECOMMITTED`.
+[`Registration.getCommitmentStatus`](/docs/reference/sdk/Registration#getcommitmentstatus) reads where a commitment
+is.
+
+## Resume after an interruption
+
+A send saves its progress to the client's `storage` after every submission. Give the client a storage that outlives
+the page, such as `Plan.localStorage()`, and resume pending registrations when the app starts.
+
+<Example file="04_registration/02_registering/10_resuming-registrations.ts" />
+
+Resume the saved plan rather than preparing the write again: preparing draws a new secret, which matches no
+commitment the first send made. See [Progress and resume](/docs/sdk/progress-and-resume).

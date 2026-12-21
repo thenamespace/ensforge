@@ -1,0 +1,79 @@
+---
+title: Manage registries
+description: "Describe an ENSv2 name's subregistry, deploy and attach one, set its token metadata, upgrade it or replace it."
+---
+
+This page shows how to manage the ENSv2 registry that holds a name's subnames, its subregistry. ENSv1 names have no
+subregistry. For how registries and roles fit together, see [Registries and roles](/docs/sdk/registries-and-roles).
+
+## Describe a registry
+
+[`Registry.get`](/docs/reference/sdk/Registry#get) describes a registry, by address or as a name's subregistry. It
+answers `null` for a name without one, or fails with [`NameError`](/docs/reference/sdk/NameError)
+(`RegistryNotFound`) with `strict: true`.
+
+<Example file="05_managing/04_registries/01_describing-a-registry.ts" />
+
+| Field           | What it says                                                                                     |
+| --------------- | ------------------------------------------------------------------------------------------------ |
+| `kind`          | `"root"`, `"eth"`, `"user"` (from `Registry.deploy`), `"wrapper"` (migrated from the NameWrapper) or `"unknown"`. |
+| `canonicalName` | The name whose subnames it holds, from the parent it records.                                    |
+| `emancipated`   | No root role holder can take its subnames back.                                                  |
+| `build`         | `"latest"`, `"earlier"`, `"untrusted"` or `"unlisted"`: which implementation it runs.            |
+| `upgrade`       | The latest implementation, whether the registry can move to it, and what blocks it.              |
+
+With `account`, `upgrade.blocker` also says whether that account holds the root `upgrade` role.
+
+## Give a name a registry
+
+[`Registry.deploy`](/docs/reference/sdk/Registry#deploy) deploys a UserRegistry through the VerifiableFactory. With
+`attachTo`, it becomes that name's subregistry in the same plan.
+
+<Example file="05_managing/04_registries/30_deploy-registry.ts" />
+
+The signer, or `owner`, gets every root role but `wasReserved`. `emancipated: true` leaves it without the roles that
+take subnames back. A name that has a subregistry fails with `NameError` (`SubregistryExists`) unless `replace: true`.
+The address is in `plan.deploys` before sending.
+
+You rarely need this before creating a subname: [`Subname.create`](/docs/sdk/subnames) deploys a subregistry for a
+parent without one.
+
+## Attach a registry
+
+[`Registry.attach`](/docs/reference/sdk/Registry#attach) makes a registry a name's subregistry. `registry: null`
+detaches it.
+
+<Example file="05_managing/04_registries/20_attach-registry.ts" />
+
+One registry may sit under several names. Its subnames resolve under each of them, and only the parent it records is
+canonical. `setParent` (the default) records the name as that parent. The registry must be a user or wrapper registry:
+any other address fails with [`InputError`](/docs/reference/sdk/InputError) (`InvalidAddress`).
+
+## Set token metadata
+
+[`Registry.setUri`](/docs/reference/sdk/Registry#seturi) sets the ERC-1155 metadata URI of the registry's tokens, and
+optionally a `renderer` contract. It needs the registry's root `setUri` role.
+
+<Example file="05_managing/04_registries/50_set-registry-uri.ts" />
+
+## Upgrade or replace a registry
+
+[`Registry.upgrade`](/docs/reference/sdk/Registry#upgrade) moves a registry to the deployment's latest implementation.
+It needs the root `upgrade` role, and an implementation that accepts the current one: otherwise `InputError`
+(`UpgradeNotApproved`). Registries created before contracts-v2 #505 stay on their implementation.
+
+[`Registry.replace`](/docs/reference/sdk/Registry#replace) moves a name's subnames to a new UserRegistry on the latest
+implementation instead. Use it for a registry that cannot be upgraded or trusted.
+
+<Example file="05_managing/04_registries/40_keep-registry-current.ts" />
+
+A replacement:
+
+- gives the new registry the old one's root roles, and registers each subname again with its owner, expiry,
+  resolver, subregistry and roles,
+- switches the name to the new registry last, so its subnames resolve through the old one until then,
+- needs an indexer to list the subnames and role holders: otherwise [`ConfigError`](/docs/reference/sdk/ConfigError)
+  (`IndexerNotConfigured`). A subname the indexer has not indexed yet is not copied.
+
+ERC-1155 approvals and the metadata URI are not copied. An interrupted replacement continues with `Write.resume`, or
+by passing the registry the first send deployed as `registry`.

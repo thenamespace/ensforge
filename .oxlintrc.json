@@ -1,0 +1,175 @@
+{
+  "$schema": "https://raw.githubusercontent.com/oxc-project/oxc/main/npm/oxlint/configuration_schema.json",
+  "extends": [
+    "./node_modules/@effect-kit/oxc/oxlintrc.json"
+  ],
+  "jsPlugins": [
+    "@effect-kit/oxc/oxlint",
+    "./scripts/oxlint/ensforge.ts",
+    {
+      "name": "landmines",
+      "specifier": "@interfere/landmines"
+    }
+  ],
+  "ignorePatterns": [
+    "**/dist",
+    "**/build",
+    "**/coverage",
+    "**/.data",
+    "tmp/**",
+    "research/**",
+    "**/CHANGELOG.md",
+    "scripts/test/oxlint/fixtures/**",
+    "packages/*/ai-docs/**",
+    "**/.output",
+    "**/.tanstack",
+    "**/.generated",
+    "apps/docs/src/routeTree.gen.ts"
+  ],
+  "rules": {
+    "effect/no-import-from-barrel-package": [
+      "error",
+      {
+        "checkPatterns": [
+          "^effect$",
+          "^effect/(.+/)?[a-z][a-z0-9]*$",
+          "^@effect/[^/]+$",
+          "^@effect/[^/]+/(.+/)?[a-z][a-z0-9]*$",
+          "^@ensforge/[^/]+$",
+          "^@ensforge/[^/]+/(.+/)?[a-z][a-z0-9]*$"
+        ],
+        "checkRelativeIndexImports": true
+      }
+    ],
+    "landmines/no-fixed-sleep": "error",
+    "landmines/no-flake-masking": "off",
+    "landmines/no-test-doubles": "error",
+    "landmines/no-unsignaled-poll": "error",
+    "landmines/strict-msw": "error",
+    "landmines/test-file-names": "error"
+  },
+  "overrides": [
+    {
+      "files": [
+        "**/{test,typetest,benchmark,typeperf,bundle,scripts,scratchpad}/**",
+        "**/vitest.*.ts",
+        "commitlint.config.ts",
+        "ai-docs/**"
+      ],
+      "rules": {
+        "effect/no-bigint-literals": "off",
+        "eslint/no-console": "off",
+        "effect/no-import-from-barrel-package": "off"
+      }
+    },
+    {
+      "files": [
+        "**/test/**"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "vitest",
+                "message": "Import from @effect/vitest instead."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "packages/sdk/src/**"
+      ],
+      "rules": {
+        "ensforge/no-effect-run": "error",
+        "ensforge/no-foreign-internal": "error",
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "react",
+                  "react/*",
+                  "react-dom",
+                  "react-dom/*"
+                ],
+                "message": "The sdk is framework-independent; React code lives in @ensforge/react."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "packages/sdk/src/internal/run.ts"
+      ],
+      "rules": {
+        "ensforge/no-effect-run": "off"
+      }
+    },
+    {
+      "files": [
+        "packages/react/**",
+        "apps/docs/**"
+      ],
+      "plugins": [
+        "typescript",
+        "import",
+        "oxc",
+        "eslint",
+        "unicorn",
+        "node",
+        "react"
+      ],
+      "rules": {
+        "react/rules-of-hooks": "error",
+        "react/exhaustive-deps": "error"
+      }
+    },
+    {
+      "files": [
+        "packages/react/src/**"
+      ],
+      "rules": {
+        "ensforge/no-effect-run": "error",
+        "ensforge/no-foreign-internal": "error"
+      }
+    },
+    {
+      "files": [
+        "packages/react/src/internal/run.ts"
+      ],
+      "rules": {
+        "ensforge/no-effect-run": "off"
+      }
+    },
+    {
+      "files": [
+        "packages/contracts/src/**"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "effect",
+                  "effect/*",
+                  "@effect/*"
+                ],
+                "message": "@ensforge/contracts is Effect-free: ABIs, addresses and pure helpers only."
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

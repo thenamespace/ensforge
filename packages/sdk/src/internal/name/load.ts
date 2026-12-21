@@ -1,38 +1,31 @@
-import { Effect } from "effect";
+import * as Effect from "effect/Effect"
 
-import type { NameKind } from "../../actions/name/get/types.js";
-import type { Client } from "../../client/types.js";
-import type { AnyError } from "../../errors/types.js";
-import type { Read } from "../../Types.js";
-import { classify } from "./classify.js";
-import { parseName } from "./normalize.js";
-import { readName, type NameData } from "./read.js";
-import { toNameState, type RegistryState } from "./state.js";
+import type * as EnsforgeError from "../../EnsforgeError.ts"
+import type * as Name from "../../Name.ts"
+import type { Reader } from "../rpc/reader.ts"
+import type { Parts } from "./parts.ts"
+import { type NameData, readName } from "./read.ts"
+import { classify, type RegistryState, toRegistryState } from "./state.ts"
 
 /**
- * A name's raw data, classification and registry state, as write planners need them. The
- * inherited resolver costs reads of its own; only `name.get` adds it.
+ * A name's registry data, its kind, and its state in ENS's registries.
+ *
+ * @internal
  */
-export type LoadedName = {
-  readonly data: NameData;
-  readonly kind: NameKind;
-  readonly state: RegistryState;
-};
+export interface Loaded {
+  readonly data: NameData
+  readonly kind: Name.Kind
+  readonly state: RegistryState
+}
 
-/** Normalizes, reads and classifies a name. */
-export const loadName = Effect.fnUntraced(function* (
-  client: Client,
-  name: string,
-  block: Read.BlockOptions = {},
-): Effect.fn.Return<LoadedName, AnyError> {
-  const parts = yield* parseName(name);
-  const data = yield* readName(client, parts, block);
-  const kind = classify(data, {
-    graveyard: client.deployment.v2?.migration.graveyard,
-    nameWrapper: client.deployment.v1?.contracts.nameWrapper,
-  });
+/**
+ * Reads and classifies a name in ENS's registries, in two batched rounds.
+ *
+ * @internal
+ */
+export const load = (reader: Reader, parts: Parts): Effect.Effect<Loaded, EnsforgeError.EnsforgeError> =>
+  Effect.map(readName(reader, parts), (data) => {
+    const kind = classify(data, reader.ens.deployment)
 
-  // A legacy ENSv1 deployment no longer registers or renews (after the ENSv2 launch).
-  const v1Registers = client.deployment.v1?.status !== "legacy";
-  return { data, kind, state: toNameState(data, kind, { v1Registers }) };
-});
+    return { data, kind, state: toRegistryState(data, kind, reader.ens.deployment) }
+  })

@@ -1,0 +1,19 @@
+[
+  {
+    "type": "function",
+    "name": "multicall",
+    "stateMutability": "view",
+    "inputs": [
+      {
+        "name": "data",
+        "type": "bytes[]"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "results",
+        "type": "bytes[]"
+      }
+    ]
+  }
+]

@@ -1,0 +1,42 @@
+---
+title: Custom calls
+description: "Send contract calls ensforge has no function for, and send writes through a relayer or account of your own."
+---
+
+This page shows how to send calls ensforge has no function for, with the same simulation, progress and error handling
+as every ensforge write. It also shows how to send writes through a route of your own, such as a relayer.
+
+## Calls as a write
+
+`Write.fromCalls` makes a write from contract calls. They are sent in order, as one step. ABIs come from
+[`@ensforge/contracts`](/docs/contracts).
+
+<Example file="06_writes/01_sending/20_custom-calls.ts" />
+
+- The write is sent on the client's ENS chain, unless `chainId` says otherwise.
+- `operation` names it in its plan, progress and errors. `description` labels its step for a progress display.
+- A revert is decoded against every ENS contract error, as for any other write.
+- Its value is `undefined`.
+
+`Plan.preview` shows only what the calls' events name for such a write, because it has no `touches`.
+
+## A route of your own
+
+A route sends writes for the signer: a smart account, a relayer, or another executor. `Write.via` makes one from
+Promise functions, and every member is optional.
+
+```ts
+const relayer = Write.via({ id: "relayer", send: async (step, context) => submitToRelayer(step) })
+```
+
+- A route is never applied implicitly. A write goes through it only when `via` is passed to `Write.send`,
+  `Write.prepare`, `Write.simulate`, `Write.estimateGas` or `Write.resume`.
+- `sender` returns the account the calls run as. Planners that deploy or grant to the sender read it.
+- `prepare` rewrites the plan. It must keep steps marked `from: "signer"`: the signer's wallet sends those.
+- `send` sends one step and returns a reference. `status` reports where that reference is: `pending`, `success` with
+  its hashes, or `failed`.
+- A route without `send` only rewrites plans, and its steps go to the wallet.
+- A rejection that is not an ensforge error becomes [`PlanError`](/docs/reference/sdk/PlanError) (`RouteFailed`),
+  with the rejection as its `cause`.
+
+ENS's smart account has a route of its own: [`Hca.route()`](/docs/sdk/route-writes).

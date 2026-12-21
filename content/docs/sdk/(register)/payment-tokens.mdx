@@ -1,0 +1,45 @@
+---
+title: Payment tokens
+description: "Pay for registrations and renewals in USDC, DAI or another ERC-20 the registrar's price oracle accepts."
+---
+
+This page shows how to choose the token a registration or renewal is paid in. The ENSv2 registrar takes ERC-20
+tokens, never ETH. USDC is the default.
+
+## Price a name in each token
+
+[`Registration.getParameters`](/docs/reference/sdk/Registration#getparameters) lists the deployment's tokens that the
+registrar's price oracle accepts now. Price the name in each one to let the user choose.
+
+<Example file="04_registration/01_prices/10_payment-tokens.ts" />
+
+## Pay with a token
+
+Every read and write that charges takes `paymentToken`:
+[`getPrice`](/docs/reference/sdk/Registration#getprice),
+[`getRenewalPrice`](/docs/reference/sdk/Registration#getrenewalprice),
+[`register`](/docs/reference/sdk/Registration#register), [`commit`](/docs/reference/sdk/Registration#commit) and
+[`renew`](/docs/reference/sdk/Registration#renew).
+
+| Value       | Token                                                        |
+| ----------- | ------------------------------------------------------------ |
+| `"usdc"`    | USDC, as the client's deployment lists it. The default.      |
+| `"dai"`     | DAI, as the client's deployment lists it.                    |
+| An address  | Any ERC-20 the registrar's price oracle accepts.             |
+
+```ts
+Registration.register({ names: "alice.eth", duration: Registration.years(1), paymentToken: "dai" })
+```
+
+A token the oracle refuses fails with [`RegistrationError`](/docs/reference/sdk/RegistrationError)
+(`PaymentTokenUnsupported`).
+
+## Approvals and balances
+
+ensforge adds the token approval to the plan. You never send it yourself.
+
+- A registration approves the price plus 2%, since the premium and the oracle can move the price before the reveal. An
+  allowance that already covers the price is reused.
+- A renewal approves the exact price, once per contract that renews: renewals have no premium.
+- The signer's balance is checked before the first wallet prompt. A balance that does not cover the price fails with
+  [`WalletError`](/docs/reference/sdk/WalletError) (`InsufficientTokenBalance`).

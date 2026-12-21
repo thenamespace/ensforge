@@ -1,19 +1,46 @@
-import { isAddressEqual, zeroAddress, type Account, type Address } from "viem";
+import * as Result from "effect/Result"
+import { type Address, getAddress, isAddress, isAddressEqual, zeroAddress } from "viem"
 
-/** `address`, or `null` when it is missing or the zero address, which ENS contracts use for none. */
-export const nonZeroAddress = (address: Address | null | undefined): Address | null =>
-  address === undefined || address === null || isAddressEqual(address, zeroAddress)
-    ? null
-    : address;
-
-/** Whether `a` is the address `b`; a missing `a` is no address. */
-export const sameAddress = (a: Address | null | undefined, b: Address): boolean =>
-  a !== null && a !== undefined && isAddressEqual(a, b);
+import type * as EnsforgeError from "../EnsforgeError.ts"
+import * as InputError from "../InputError.ts"
 
 /**
- * Address of an account option.
+ * `address`, or `null` for none: ENS contracts store the zero address for "unset".
  *
- * @stability unstable
+ * @internal
  */
-export const addressOf = (account: Account | Address | undefined): Address | undefined =>
-  typeof account === "object" ? account.address : account;
+export const nonZero = (address: Address | null | undefined): Address | null =>
+  address === undefined || address === null || isAddressEqual(address, zeroAddress) ? null : address
+
+/**
+ * Whether `address` is one of `addresses`, ignoring the ones a deployment leaves out.
+ *
+ * @internal
+ */
+export const isOneOf = (address: Address, addresses: ReadonlyArray<Address | undefined>): boolean =>
+  addresses.some((candidate) => candidate !== undefined && isAddressEqual(candidate, address))
+
+/**
+ * Whether `address` is `other`; no address is never anyone.
+ *
+ * @internal
+ */
+export const sameAddress = (address: Address | null | undefined, other: Address): boolean =>
+  address !== undefined && address !== null && isAddressEqual(address, other)
+
+/**
+ * `input` as a checksummed address, or `InvalidAddress` naming the option it came from.
+ *
+ * @internal
+ */
+export const requireAddress = (
+  input: string,
+  argument: string,
+  context: EnsforgeError.Context
+): Result.Result<Address, InputError.InputError> =>
+  isAddress(input) ? Result.succeed(getAddress(input)) : Result.fail(
+    new InputError.InputError({
+      reason: new InputError.InvalidAddress({ input, detail: `\`${argument}\` is not an address` }),
+      ...context
+    })
+  )

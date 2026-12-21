@@ -1,0 +1,33 @@
+---
+title: Contracts
+description: "ENS ABIs, deployment addresses, roles, interface IDs and fuses for viem, in @ensforge/contracts."
+---
+
+`@ensforge/contracts` holds the data needed to call ENS contracts with viem. It is the package the sdk reads its ABIs
+and addresses from, and it works on its own in any viem code.
+
+## What it has
+
+| Module            | Contents                                                                                  |
+| ----------------- | ----------------------------------------------------------------------------------------- |
+| `Abis`            | `as const` ABIs of ENSv1, ENSv2, the L2 name systems and the Safe contracts ensforge uses |
+| `Deployments`     | The addresses of ENSv1 and ENSv2 on mainnet and Sepolia, and the L2 namespaces they resolve |
+| `Roles`           | The ENSv2 role bitmaps of registries, PermissionedResolvers and address sets              |
+| `InterfaceIds`    | ERC-165 interface IDs of ENSv2 contracts and of the resolver profiles                     |
+| `Fuses`           | The NameWrapper fuses of ENSv1                                                            |
+| `VerifiableProxy` | The addresses ENSv2's VerifiableFactory deploys, before they are deployed                 |
+| `HcaSession`      | The EIP-712 session approval an HCA owner signs (unstable)                                |
+
+The ABIs are generated from pinned deployment records of `ens-contracts` and `contracts-v2`. The package has no
+Effect code, and `viem` is its only peer dependency.
+
+<Example file="11_contracts/01_abis-with-viem.ts" />
+
+## Next steps
+
+- [Installation](/docs/contracts/installation)
+- [ABIs](/docs/contracts/abis): call ENS contracts with viem.
+- [Deployments](/docs/contracts/deployments): addresses, profiles and L2 namespaces.
+- [Roles and interface IDs](/docs/contracts/roles-and-interface-ids): ENSv2 roles, ERC-165 checks, fuses and
+  predicted addresses.
+- The [API reference](/docs/reference/contracts) lists every export.

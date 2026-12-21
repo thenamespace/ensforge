@@ -1,112 +1,83 @@
 /**
- * Contract ABIs as `as const` arrays for viem's type inference, grouped by protocol.
+ * The ABIs of the ENS contracts, the L2 name systems and the Safe accounts ensforge reads, as viem-ready `as const`
+ * arrays. Each group holds full contract ABIs and, under `interfaces`, the trimmed ABIs of the interfaces callers code
+ * against.
  *
- * **Example** (Reading from a registry)
+ * **Example** (Reading the owner of a name)
  *
- * ```ts
- * import { Abis, Deployments } from "@ensforge/contracts"
- *
- * const owner = await client.readContract({
- *   address: Deployments.mainnet.v2.contracts.ethRegistry,
- *   abi: Abis.v2.permissionedRegistry,
- *   functionName: "ownerOf",
- *   args: [tokenId],
- * })
- * ```
- *
- * @since 1.0.0
- */
-
-/**
- * ENSv1 ABIs from ens-contracts, keyed by contract.
- *
- * **Example** (Reading a wrapped name owner)
- *
- * ```ts
- * import { Abis, Deployments } from "@ensforge/contracts"
- *
- * const owner = await client.readContract({
- *   address: Deployments.mainnet.v1.contracts.nameWrapper,
- *   abi: Abis.v1.nameWrapper,
- *   functionName: "ownerOf",
- *   args: [tokenId],
- * })
- * ```
- *
- * @stability stable
- */
-export * as v1 from "./abis/v1.js";
-
-/**
- * ENSv2 ABIs from contracts-v2, keyed by contract.
- *
- * @stability stable
- */
-export * as v2 from "./abis/v2.js";
-
-/**
- * ABIs shared by ENSv1 and ENSv2: token standards, resolver profiles, errors and events.
- *
- * **Example** (Reading a text record)
- *
- * ```ts
+ * ```ts import.meta.vitest
  * import { Abis } from "@ensforge/contracts"
+ * import { encodeFunctionData, namehash } from "viem"
  *
- * const url = await client.readContract({
- *   address: resolver,
- *   abi: Abis.shared.textResolver,
- *   functionName: "text",
- *   args: ["0x0000000000000000000000000000000000000000000000000000000000000000", "url"],
- * })
+ * const data = encodeFunctionData({ abi: Abis.v1.ensRegistry, functionName: "owner", args: [namehash("ens.eth")] })
+ *
+ * data.slice(0, 10) // => "0x02571be3"
  * ```
  *
  * @stability stable
+ * @since 1.3.0
  */
-export * as shared from "./abis/shared.js";
 
 /**
- * Basenames ABIs: `base.eth` and `basetest.eth` names on Base. Their registry is
- * `Abis.v1.ensRegistry`.
- *
- * **Example** (Reading a Basename's expiry)
- *
- * ```ts
- * import { Abis, Deployments } from "@ensforge/contracts"
- * import { labelhash } from "viem"
- *
- * const expires = await baseClient.readContract({
- *   address: Deployments.namespaces.basenames.mainnet.contracts.baseRegistrar,
- *   abi: Abis.basenames.baseRegistrar,
- *   functionName: "nameExpires",
- *   args: [BigInt(labelhash("jesse"))],
- * })
- * ```
+ * ENSv1 contract ABIs from ens-contracts: the registry, registrars, NameWrapper, resolvers and reverse registrars.
  *
  * @stability stable
- * @since 1.1.0
+ * @since 1.3.0
  */
-export * as basenames from "./abis/basenames.js";
+export * as v1 from "./abis/v1.ts"
 
 /**
- * Durin ABIs: ENS Labs' L2 registries, on many L2s. Durin is experimental upstream.
- *
- * @stability experimental
- * @since 1.1.0
- */
-export * as durin from "./abis/durin.js";
-
-/**
- * Celonames ABIs: `celo.eth` names on Celo.
+ * ENSv2 contract ABIs from contracts-v2: registries, the ETH registrar, resolvers, migration and HCA contracts.
  *
  * @stability stable
- * @since 1.1.0
+ * @since 1.3.0
  */
-export * as celonames from "./abis/celonames.js";
+export * as v2 from "./abis/v2.ts"
 
 /**
- * Namespace ABIs: L2 subnames issued through Namespace, on Base and OP Mainnet.
+ * ABIs shared by ENSv1 and ENSv2: token standards, ERC-165, resolver profiles, and every error and event.
  *
  * @stability stable
- * @since 1.1.0
+ * @since 1.3.0
  */
-export * as namespace from "./abis/namespace.js";
+export * as shared from "./abis/shared.ts"
+
+/**
+ * Basenames contract ABIs: `base.eth` names on Base.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+export * as basenames from "./abis/basenames.ts"
+
+/**
+ * Celonames contract ABIs: `celo.eth` names on Celo.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+export * as celonames from "./abis/celonames.ts"
+
+/**
+ * Durin contract ABIs: L2 subname registries behind an L1 resolver. Durin is experimental upstream.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+export * as durin from "./abis/durin.ts"
+
+/**
+ * Namespace contract ABIs: L2 subnames of Namespace parent names.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+export * as namespace from "./abis/namespace.ts"
+
+/**
+ * Safe smart account ABIs: the Safe v1.4.1 singleton, its proxy factory and `MultiSendCallOnly`.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+export * as safe from "./abis/safe.ts"

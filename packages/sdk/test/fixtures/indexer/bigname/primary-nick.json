@@ -1,0 +1,32 @@
+{
+  "data": {
+    "address": "0xb8c2c29ee19d8307cb7255e1cd9cbde883a267d5",
+    "coin_type": 60,
+    "namespace": "ens",
+    "answers": [
+      {
+        "source": "indexed",
+        "status": "not_found"
+      },
+      {
+        "source": "verified",
+        "status": "ok",
+        "name": "nick.eth"
+      }
+    ],
+    "verification": {
+      "status": "ok",
+      "name": "nick.eth"
+    }
+  },
+  "meta": {
+    "as_of": {
+      "1": {
+        "block_number": 26670520,
+        "block_hash": "0x66e4d64e51392c28fa8722f003ed3e4aeaaa756cb28f8b750234a865c23b4df6",
+        "timestamp": "1797756803"
+      }
+    },
+    "as_of_token": "7b22657468657265756d223a7b22626c6f636b5f68617368223a22307836366534643634653531333932633238666138373232663030336564336534616561616137353663623238663862373530323334613836356332336234646636222c22626c6f636b5f6e756d626572223a32363637303532302c22636861696e5f6964223a22657468657265756d2d6d61696e6e6574222c2274696d657374616d70223a22323032362d31322d32305430383a35333a32335a227d7d"
+  }
+}

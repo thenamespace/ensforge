@@ -1,7 +1,7 @@
 {
   "name": "@ensforge/sdk",
   "version": "1.2.0",
-  "description": "The SDK for ENS: look up names, read and write records, and register and manage names",
+  "description": "The SDK for ENS: look up names, read and write records, and register and manage names.",
   "keywords": [
     "ens",
     "ensv2",
@@ -14,11 +14,12 @@
     "subnames",
     "typescript",
     "viem",
-    "wagmi",
     "web3"
   ],
-  "homepage": "https://ensforge.com/docs/sdk",
-  "bugs": "https://github.com/thenamespace/ensforge/issues",
+  "homepage": "https://ensforge.com/docs",
+  "bugs": {
+    "url": "https://github.com/thenamespace/ensforge/issues"
+  },
   "license": "Apache-2.0",
   "author": "Namespace Inc.",
   "repository": {
@@ -27,109 +28,71 @@
     "directory": "packages/sdk"
   },
   "files": [
+    "src/**/*.ts",
+    "dist/**/*.js",
+    "dist/**/*.js.map",
+    "dist/**/*.d.ts",
+    "dist/**/*.d.ts.map",
     "CHANGELOG.md",
-    "dist",
-    "src"
+    "AGENTS.md",
+    "CLAUDE.md",
+    "ai-docs/**/*"
   ],
   "type": "module",
-  "sideEffects": false,
+  "sideEffects": [],
   "exports": {
-    ".": {
-      "workspace-source": "./src/index.ts",
-      "default": "./dist/index.js"
-    },
-    "./actions": {
-      "workspace-source": "./src/actions/index.ts",
-      "default": "./dist/actions/index.js"
-    },
-    "./effect": {
-      "workspace-source": "./src/effect.ts",
-      "default": "./dist/effect.js"
-    },
-    "./extension": {
-      "workspace-source": "./src/extension.ts",
-      "default": "./dist/extension.js"
-    },
-    "./indexer": {
-      "workspace-source": "./src/indexer/index.ts",
-      "default": "./dist/indexer/index.js"
-    },
-    "./wagmi": {
-      "workspace-source": "./src/wagmi/index.ts",
-      "default": "./dist/wagmi/index.js"
-    },
-    "./internal/*": {
-      "workspace-source": "./src/*.ts"
-    },
-    "./package.json": "./package.json"
+    "./package.json": "./package.json",
+    ".": "./src/index.ts",
+    "./effect": "./src/effect/index.ts",
+    "./*": "./src/*.ts",
+    "./internal/*": null,
+    "./index": null,
+    "./*/index": null
   },
   "publishConfig": {
-    "imports": {
-      "#/*": "./dist/*.js"
-    },
-    "exports": {
-      ".": "./dist/index.js",
-      "./actions": "./dist/actions/index.js",
-      "./effect": "./dist/effect.js",
-      "./extension": "./dist/extension.js",
-      "./indexer": "./dist/indexer/index.js",
-      "./wagmi": "./dist/wagmi/index.js",
-      "./package.json": "./package.json"
-    },
     "access": "public",
-    "provenance": true
+    "provenance": true,
+    "exports": {
+      "./package.json": "./package.json",
+      ".": "./dist/index.js",
+      "./effect": "./dist/effect/index.js",
+      "./*": "./dist/*.js",
+      "./internal/*": null,
+      "./index": null,
+      "./*/index": null
+    }
   },
   "scripts": {
-    "api:report": "ensforge-dev api-report",
-    "build": "ensforge-dev build",
-    "dev": "ensforge-dev build --watch",
-    "lint": "oxlint -c ../../.config/oxlint.config.ts --deny-warnings .",
-    "pack:check": "publint && attw --pack . --profile esm-only",
-    "typecheck": "tsc --noEmit",
-    "verify": "ensforge-dev verify",
-    "codegen": "ensforge-dev codegen",
-    "openapi": "ensforge-dev openapi"
+    "build": "tsc -b tsconfig.json && babel dist --plugins annotate-pure-calls --out-dir dist --source-maps && cd ../.. && node scripts/bin.ts copy-ai-docs --dir packages/sdk",
+    "codegen": "cd ../.. && node scripts/bin.ts codegen --dir packages/sdk"
   },
   "dependencies": {
+    "@adraffy/ens-normalize": "catalog:",
     "@ensdomains/address-encoder": "catalog:",
-    "@ensdomains/content-hash": "catalog:",
-    "@ensforge/contracts": "workspace:*",
-    "cborg": "catalog:",
-    "fflate": "catalog:"
-  },
-  "devDependencies": {
-    "@ensforge/tools": "workspace:*",
-    "viem": "catalog:",
-    "wagmi": "catalog:"
+    "@ensforge/contracts": "workspace:^"
   },
   "peerDependencies": {
-    "effect": "^4.1.4",
+    "effect": "^4.2.1",
     "viem": "^2.57.0",
-    "wagmi": ">=2.14.0 <4"
+    "wagmi": ">=3.0.0 <4"
   },
   "peerDependenciesMeta": {
     "wagmi": {
       "optional": true
     }
   },
-  "engines": {
-    "node": ">=20.19"
+  "devDependencies": {
+    "@effect/platform-node": "catalog:",
+    "@effect/vitest": "catalog:",
+    "@types/node": "catalog:",
+    "cborg": "catalog:",
+    "devnet": "catalog:",
+    "effect": "catalog:",
+    "msw": "catalog:",
+    "viem": "catalog:",
+    "wagmi": "catalog:"
   },
-  "ensforge": {
-    "api": [
-      ".",
-      "./actions",
-      "./effect",
-      "./indexer",
-      "./wagmi"
-    ],
-    "effectFree": [
-      ".",
-      "./actions",
-      "./indexer",
-      "./wagmi"
-    ],
-    "codegen": "sdk",
-    "openapi": true
+  "engines": {
+    "node": ">=22.19.0"
   }
 }

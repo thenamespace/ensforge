@@ -1,426 +1,243 @@
-import { Effect, Array as Arr } from "effect";
+import * as Abis from "@ensforge/contracts/Abis"
+import * as Arr from "effect/Array"
+import * as Effect from "effect/Effect"
+import { type Address, type Hex, isAddressEqual, zeroAddress } from "viem"
 
-import { Abis } from "@ensforge/contracts";
-import { isAddressEqual, isHex, zeroAddress, type Address, type Hex } from "viem";
-
-import type { PaymentToken } from "../../actions/registration/types.js";
-import type { Client } from "../../client/types.js";
-import { InvalidInputError } from "../../errors/classes/InvalidInputError.js";
-import { NameStateError } from "../../errors/classes/NameStateError.js";
-import { NotFoundError } from "../../errors/classes/NotFoundError.js";
-import type { AnyError } from "../../errors/types.js";
-import type { Plan } from "../../plan/Plan.js";
-import { sameAddress } from "../address.js";
-import { requireAddress } from "../name/write.js";
-import type { RecordWrites } from "../records/write-profiles.js";
-import { accountResolver, resolverWriters } from "../resolver/account.js";
-import { deployPermissionedResolver } from "../resolver/deploy.js";
-import * as Rpc from "../rpc/index.js";
-import { makeCommitment, randomSecret, resolverSalt } from "./commitment.js";
-import { requireRegistrationContracts, type RegistrationContracts } from "./contracts.js";
-import { requireDuration } from "./duration.js";
-import { normalizedWarnings, parseEthNames, type EthName } from "./labels.js";
-import { paymentTokenAddress, requirePaymentToken } from "./payment.js";
-import { referrerOf } from "./referrer.js";
-
-/** What `registration.commit` and `registration.register` take. */
-export type RegistrationInput = {
-  readonly names: string | readonly string[];
-  readonly duration: bigint;
-  readonly owner?: string | undefined;
-  /**
-   * `"owned"`: the sender's shared PermissionedResolver (the ENS app's address for the wallet, or
-   * for the HCA a route sends through); `"new"`: a new one per name; an address; `null`: none.
-   * By default the shared one for names the signer owns, and a new one per name otherwise.
-   */
-  readonly resolver?: string | null | undefined;
-  readonly records?: Omit<RecordWrites, "clear" | "pubkey"> | undefined;
-  readonly primaryName?: boolean | undefined;
-  readonly paymentToken?: PaymentToken | undefined;
-  readonly subregistry?: string | undefined;
-  readonly referrer?: Hex | undefined;
-  readonly secret?: Hex | undefined;
-};
-
-/** One name of a registration, ready to commit and register. */
-export type PreparedName = EthName & {
-  readonly commitment: Hex;
-  readonly resolver: Address;
-  /** The resolver deployment for this name, when ensforge creates its resolver. */
-  readonly deploy: Plan.Call | undefined;
-  readonly price: { readonly base: bigint; readonly premium: bigint };
-  /** Timestamp the commitment was made at, or `0n` when it has not been made. */
-  readonly committedAt: bigint;
-};
-
-/** A validated registration. */
-export type PreparedRegistration = {
-  readonly contracts: RegistrationContracts;
-  readonly names: readonly PreparedName[];
-  readonly owner: Address;
-  readonly signer: Address;
-  readonly secret: Hex;
-  readonly duration: bigint;
-  readonly subregistry: Address;
-  readonly referrer: Hex;
-  readonly token: Address;
-  readonly total: bigint;
-  readonly records: Omit<RecordWrites, "clear" | "pubkey"> | undefined;
-  /** The shared `"owned"` resolver's deployment, when it does not exist yet. */
-  readonly ownedDeploy: Plan.Call | undefined;
-  /** Warnings about the shared resolver. */
-  readonly warnings: readonly Plan.Warning[];
-  /** Explicit (or shared) resolver; records then need their own calls. */
-  readonly explicitResolver: Address | undefined;
-  /** Whether `explicitResolver` is the sender's shared resolver, which the sender writes. */
-  readonly shared: boolean;
-  readonly minCommitmentAge: bigint;
-  readonly maxCommitmentAge: bigint;
-  readonly now: bigint;
-};
-
-const invalid = (field: string, input: unknown, shortMessage: string) =>
-  new InvalidInputError({ code: "INVALID_RECORD_VALUE", field, input, shortMessage });
-
-/** Validates options that need no RPC: addresses, secret, and record/primary-name rules. */
-const validateOptions = Effect.fnUntraced(function* (
-  input: RegistrationInput,
-  signer: Address,
-  names: readonly EthName[],
-): Effect.fn.Return<
-  {
-    owner: Address;
-    subregistry: Address;
-    resolver: Address | "owned" | "new" | null;
-    secret: Hex;
-    records: Omit<RecordWrites, "clear" | "pubkey"> | undefined;
-  },
-  AnyError
-> {
-  const owner = input.owner === undefined ? signer : yield* requireAddress(input.owner, "owner");
-  // The registrar refuses the zero owner only at `register`, after the commitment was paid for.
-  if (isAddressEqual(owner, zeroAddress)) {
-    return yield* Effect.fail(
-      new InvalidInputError({
-        code: "INVALID_ADDRESS",
-        field: "owner",
-        input: owner,
-        shortMessage: "A name cannot be registered to the zero address.",
-      }),
-    );
-  }
-  const subregistry =
-    input.subregistry === undefined
-      ? zeroAddress
-      : yield* requireAddress(input.subregistry, "subregistry");
-  // One shared resolver per wallet, as the ENS app keeps; a name for someone else gets its own.
-  const resolver =
-    input.resolver === undefined
-      ? isAddressEqual(owner, signer)
-        ? "owned"
-        : "new"
-      : input.resolver === null || input.resolver === "owned" || input.resolver === "new"
-        ? input.resolver
-        : yield* requireAddress(input.resolver, "resolver");
-  // The shared resolver's address comes from the deployer, which must be the owner it serves.
-  if (resolver === "owned" && !isAddressEqual(owner, signer)) {
-    return yield* Effect.fail(
-      invalid("resolver", "owned", "The shared resolver is only for names the signer owns."),
-    );
-  }
-  if (input.secret !== undefined && !(isHex(input.secret) && input.secret.length === 66)) {
-    return yield* Effect.fail(invalid("secret", input.secret, "The secret must be 32 bytes."));
-  }
-
-  let records = input.records;
-  if (resolver === null && (records !== undefined || input.primaryName === true)) {
-    return yield* Effect.fail(
-      invalid("resolver", null, "Records and a primary name need a resolver."),
-    );
-  }
-  if (input.primaryName === true) {
-    // The reverse record is set for the signer, and must resolve back to it.
-    if (names.length !== 1) {
-      return yield* Effect.fail(
-        invalid("primaryName", names.length, "A primary name needs exactly one name."),
-      );
-    }
-    if (!isAddressEqual(owner, signer)) {
-      return yield* Effect.fail(
-        invalid("primaryName", owner, "Only the signer's own name can become its primary name."),
-      );
-    }
-    const eth = records?.addresses?.["eth"] ?? records?.addresses?.["60"];
-    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- `addresses` holds an address or null per coin type
-    if (eth !== undefined && !sameAddress(eth as Address | null, owner)) {
-      return yield* Effect.fail(
-        new NotFoundError({
-          code: "PRIMARY_NAME_MISMATCH",
-          shortMessage: "The eth address record must be the owner for a primary name.",
-        }),
-      );
-    }
-    if (eth === undefined) {
-      records = { ...records, addresses: { ...records?.addresses, eth: owner } };
-    }
-  }
-
-  // A resolver ensforge creates points the name at its owner unless the caller says otherwise.
-  const addresses = records?.addresses;
-  const managed = resolver === "new" || resolver === "owned";
-  if (managed && addresses?.["eth"] === undefined && addresses?.["60"] === undefined) {
-    records = { ...records, addresses: { ...addresses, eth: owner } };
-  }
-
-  return { owner, subregistry, resolver, secret: input.secret ?? randomSecret(), records };
-});
+import type * as EnsforgeError from "../../EnsforgeError.ts"
+import * as InputError from "../../InputError.ts"
+import * as NameError from "../../NameError.ts"
+import type * as Plan from "../../Plan.ts"
+import type * as Registration from "../../Registration.ts"
+import * as RegistrationError from "../../RegistrationError.ts"
+import * as ResolverError from "../../ResolverError.ts"
+import type { Parts } from "../name/parts.ts"
+import { recordCalls } from "../records/write/calls.ts"
+import { accountResolver } from "../resolver/account.ts"
+import { deployPermissionedResolver, writersOf } from "../resolver/deploy.ts"
+import { hasCode } from "../reverse/calls.ts"
+import { blockTimestamp, readContract, readContractOrUndefined } from "../rpc/readContract.ts"
+import type { Reader } from "../rpc/reader.ts"
+import { makeCommitment, resolverSalt } from "./commitment.ts"
+import { type RegistrationContracts, requireRegistrationContracts } from "./contracts.ts"
+import { requireDuration } from "./duration.ts"
+import { type RegistrationInput, registrationInput } from "./input.ts"
+import { ethNames } from "./names.ts"
+import { paymentTokenAddress, requirePaymentToken } from "./payment.ts"
+import { referrerOf } from "./referrer.ts"
+import type { PreparedName, RegisterArguments } from "./steps.ts"
 
 /**
- * Validates a registration and computes everything its plan needs, in two batched rounds:
- * availability, validity, prices and registrar parameters, then commitments and resolver
- * deployments. Fails before anything is sent when a name cannot be registered.
+ * A checked registration and everything its plan needs.
+ *
+ * @internal
  */
-export const prepareRegistration = Effect.fnUntraced(function* (
-  client: Client,
-  input: RegistrationInput,
-  signer: Address,
-  /** The account that sends `register` (an HCA through `via`): it deploys the names' resolvers. */
-  sender: Address = signer,
-): Effect.fn.Return<PreparedRegistration, AnyError> {
-  const names = yield* parseEthNames(input.names);
-  yield* requireDuration(input.duration);
-  const contracts = yield* requireRegistrationContracts(client);
-  const validated = yield* validateOptions(input, signer, names);
-  // The shared resolver is the sender's: through a route, the HCA deploys its own one.
-  const owned =
-    validated.resolver === "owned"
-      ? yield* accountResolver(client, {
-          account: sender,
-          writers: resolverWriters(sender, signer, signer),
+export interface PreparedRegistration extends RegisterArguments {
+  readonly contracts: RegistrationContracts
+  readonly names: ReadonlyArray<PreparedName>
+  readonly resolver: RegistrationInput["resolver"]
+  readonly records: RegistrationInput["records"]
+  readonly total: bigint
+  /** The sender's shared resolver, when the names use it, with its deployment when it has no code yet. */
+  readonly owned: { readonly address: Address; readonly deploy: Plan.Call | undefined } | undefined
+  readonly warnings: ReadonlyArray<Plan.Warning>
+  readonly minCommitmentAge: bigint
+  readonly maxCommitmentAge: bigint
+  readonly now: bigint
+}
+
+/**
+ * Checks a registration and computes what its plan needs in two batched rounds: availability, validity, prices and
+ * the registrar's parameters, then each name's commitment and resolver. Fails before anything is sent when a name
+ * cannot be registered.
+ *
+ * **Details**
+ *
+ * - `sender` is the account that sends `register`, the route's account through `via`: it deploys the resolvers, so
+ *   their addresses, and with them the commitments, depend on it.
+ * - A resolver or subregistry without code would take the calls and do nothing (M1), so both are refused.
+ *
+ * @internal
+ */
+export const prepareRegistration = Effect.fnUntraced(function*(
+  reader: Reader,
+  options: Registration.RegisterOptions,
+  accounts: { readonly signer: Address; readonly sender: Address; readonly secret: Hex }
+): Effect.fn.Return<PreparedRegistration, EnsforgeError.EnsforgeError> {
+  const { secret, sender, signer } = accounts
+  const { names, warnings } = yield* Effect.fromResult(ethNames(options.names, reader.context))
+  const duration = yield* Effect.fromResult(requireDuration(options.duration, "duration", reader.context))
+  const input = yield* Effect.fromResult(registrationInput(options, signer, names.length, reader.context))
+  const referrer = yield* Effect.fromResult(referrerOf(options.referrer, reader.context))
+  const contracts = yield* requireRegistrationContracts(reader)
+  const token = yield* Effect.fromResult(paymentTokenAddress(contracts, options.paymentToken, reader.context))
+  // Through a route, the shared resolver is the route's account's own, as in the ENS app.
+  const owned = input.resolver === "owned"
+    ? yield* accountResolver(reader, contracts.v2, { account: sender, writers: writersOf(sender, signer, signer) })
+    : undefined
+  const explicit = input.resolver !== null && input.resolver !== "owned" && input.resolver !== "new"
+    ? input.resolver
+    : undefined
+  const subregistry = isAddressEqual(input.subregistry, zeroAddress) ? undefined : input.subregistry
+  const registrar = { address: contracts.registrar, abi: Abis.v2.ethRegistrar, contractKind: "registrar" } as const
+
+  const round = yield* Effect.all({
+    resolverDeployed: explicit === undefined ? Effect.succeed(true) : hasCode(reader, explicit),
+    subregistryDeployed: subregistry === undefined ? Effect.succeed(true) : hasCode(reader, subregistry),
+    quotes: Effect.forEach(names, (parts) =>
+      Effect.all({
+        available: readContract(reader, { ...registrar, functionName: "isAvailable", args: [parts.label] }),
+        valid: readContract(reader, {
+          address: contracts.oracle,
+          abi: Abis.v2.standardRentPriceOracle,
+          functionName: "isValid",
+          args: [parts.label]
+        }),
+        price: readContractOrUndefined(reader, {
+          ...registrar,
+          functionName: "getRegisterPrice",
+          args: [parts.label, duration, token]
         })
-      : undefined;
-  const options = {
-    ...validated,
-    resolver:
-      validated.resolver === "owned"
-        ? owned?.address
-        : validated.resolver === "new"
-          ? undefined
-          : validated.resolver,
-  };
-  const token = yield* paymentTokenAddress(contracts, input.paymentToken);
-  const referrer = yield* referrerOf(input.referrer);
+      }, { concurrency: "unbounded" }), { concurrency: "unbounded" }),
+    accepted: requirePaymentToken(reader, contracts.oracle, token),
+    minDuration: readContract(reader, { ...registrar, functionName: "MIN_REGISTER_DURATION" }),
+    minCommitmentAge: readContract(reader, { ...registrar, functionName: "MIN_COMMITMENT_AGE" }),
+    maxCommitmentAge: readContract(reader, { ...registrar, functionName: "MAX_COMMITMENT_AGE" }),
+    now: blockTimestamp(reader)
+  }, { concurrency: "unbounded" })
 
-  const registrar = { address: contracts.registrar, abi: Abis.v2.ethRegistrar } as const;
-  const quotes = Effect.forEach(
-    names,
-    (name) =>
-      Effect.all(
-        {
-          available: Rpc.readContract(client, {
-            ...registrar,
-            functionName: "isAvailable",
-            args: [name.label],
-          }),
-          valid: Rpc.readContract(client, {
-            address: contracts.oracle,
-            abi: Abis.v2.standardRentPriceOracle,
-            functionName: "isValid",
-            args: [name.label],
-          }),
-          price: Rpc.readContractOrUndefined(client, {
-            ...registrar,
-            functionName: "getRegisterPrice",
-            args: [name.label, input.duration, token],
-          }),
-        },
-        { concurrency: "unbounded" },
-      ),
-    { concurrency: "unbounded" },
-  );
-  // Calls to an address without code succeed and do nothing: records would be lost, and a
-  // subregistry would hold no subnames.
-  const explicitResolver = typeof options.resolver === "string" ? options.resolver : undefined;
-  const subregistry = isAddressEqual(options.subregistry, zeroAddress)
-    ? undefined
-    : options.subregistry;
-  const { quoted, minDuration, minCommitmentAge, maxCommitmentAge, now, deployed } =
-    yield* Effect.all(
-      {
-        deployed: Effect.all(
-          {
-            resolver:
-              explicitResolver === undefined || owned !== undefined
-                ? Effect.succeed(true)
-                : Rpc.hasCode(client, explicitResolver),
-            subregistry:
-              subregistry === undefined ? Effect.succeed(true) : Rpc.hasCode(client, subregistry),
-          },
-          { concurrency: "unbounded" },
-        ),
-        quoted: quotes,
-        accepted: requirePaymentToken(client, contracts, token),
-        minDuration: Rpc.readContract(client, {
-          ...registrar,
-          functionName: "MIN_REGISTER_DURATION",
-        }),
-        minCommitmentAge: Rpc.readContract(client, {
-          ...registrar,
-          functionName: "MIN_COMMITMENT_AGE",
-        }),
-        maxCommitmentAge: Rpc.readContract(client, {
-          ...registrar,
-          functionName: "MAX_COMMITMENT_AGE",
-        }),
-        now: Rpc.blockTimestamp(client, {}),
-      },
-      { concurrency: "unbounded" },
-    );
-
-  if (!deployed.resolver) {
-    return yield* Effect.fail(
-      new NotFoundError({ code: "RESOLVER_NOT_DEPLOYED", resource: explicitResolver }),
-    );
+  if (explicit !== undefined && !round.resolverDeployed) {
+    return yield* new ResolverError.ResolverError({
+      reason: new ResolverError.ResolverNotDeployed({ resolver: explicit }),
+      ...reader.context
+    })
   }
-  if (!deployed.subregistry) {
-    return yield* Effect.fail(
-      new NotFoundError({
-        code: "REGISTRY_NOT_FOUND",
-        resource: subregistry,
-        shortMessage: `No contract is deployed at the subregistry address ${subregistry}.`,
-        hint: "Deploy the registry first, for example with registry.deploy.",
+  if (subregistry !== undefined && !round.subregistryDeployed) {
+    return yield* new NameError.NameError({
+      reason: new NameError.RegistryNotFound({ detail: `no contract is deployed at the subregistry ${subregistry}` }),
+      ...reader.context,
+      contract: subregistry
+    })
+  }
+  if (duration < round.minDuration) {
+    return yield* new RegistrationError.RegistrationError({
+      reason: new RegistrationError.DurationTooShort({
+        duration,
+        detail: `the minimum is ${round.minDuration} seconds`
       }),
-    );
+      ...reader.context
+    })
   }
-  if (input.duration < minDuration) {
-    return yield* Effect.fail(
-      new InvalidInputError({ code: "DURATION_TOO_SHORT", input: input.duration }),
-    );
-  }
-  for (const [index, name] of names.entries()) {
-    const quote = quoted[index];
+  for (const [index, parts] of names.entries()) {
+    const quote = round.quotes[index]
     if (quote?.valid !== true) {
-      return yield* Effect.fail(
-        new InvalidInputError({
-          code: "INVALID_NAME",
-          input: name.name,
-          shortMessage: `${name.name} cannot be registered (too short or not allowed).`,
-        }),
-      );
+      return yield* new InputError.InputError({
+        reason: new InputError.InvalidName({ input: parts.name, detail: "the registrar sells no such label" }),
+        ...reader.context,
+        ensName: parts.name
+      })
     }
     if (!quote.available) {
-      return yield* Effect.fail(
-        new NameStateError({
-          code: "NAME_NOT_AVAILABLE",
-          shortMessage: `${name.name} is not available.`,
-        }),
-      );
+      return yield* new NameError.NameError({
+        reason: new NameError.NameNotAvailable({}),
+        ...reader.context,
+        ensName: parts.name
+      })
     }
   }
 
-  const prepared = yield* Effect.forEach(
-    names,
-    (name, index) =>
-      prepareName(client, {
-        contracts,
-        name,
-        options,
-        signer,
-        sender,
-        referrer,
-        duration: input.duration,
-        price: quoted[index]?.price ?? [0n, 0n],
-      }),
-    { concurrency: "unbounded" },
-  );
+  const registration = {
+    registrar: contracts.registrar,
+    owner: input.owner,
+    secret,
+    subregistry: input.subregistry,
+    duration,
+    token,
+    referrer
+  }
+  const prepared = yield* Effect.forEach(names, (parts, index) =>
+    prepareName(reader, {
+      contracts,
+      parts,
+      registration,
+      deployer: sender,
+      writers: writersOf(sender, input.owner, signer),
+      resolver: owned?.address ?? explicit ?? (input.resolver === null ? zeroAddress : undefined),
+      records: input.records,
+      price: round.quotes[index]?.price ?? [BigInt(0), BigInt(0)]
+    }), { concurrency: "unbounded" })
 
   return {
+    ...registration,
     contracts,
     names: prepared,
-    owner: options.owner,
-    signer,
-    secret: options.secret,
-    duration: input.duration,
-    subregistry: options.subregistry,
-    referrer,
-    token,
-    total: Arr.reduce(prepared, 0n, (sum, name) => sum + name.price.base + name.price.premium),
-    records: options.records,
-    ownedDeploy: owned?.deploy,
-    warnings: [...normalizedWarnings(input.names, names), ...(owned?.warnings ?? [])],
-    explicitResolver: options.resolver ?? undefined,
-    shared: owned !== undefined,
-    minCommitmentAge,
-    maxCommitmentAge,
-    now,
-  };
-});
-
-/** Resolver, commitment and (when resuming) commitment time of one name. */
-const prepareName = Effect.fnUntraced(function* (
-  client: Client,
-  context: {
-    readonly contracts: RegistrationContracts;
-    readonly name: EthName;
-    readonly options: {
-      readonly owner: Address;
-      readonly subregistry: Address;
-      readonly resolver: Address | null | undefined;
-      readonly secret: Hex;
-      readonly records: Omit<RecordWrites, "clear" | "pubkey"> | undefined;
-    };
-    readonly signer: Address;
-    readonly sender: Address;
-    readonly referrer: Hex;
-    readonly duration: bigint;
-    readonly price: readonly [bigint, bigint];
-  },
-): Effect.fn.Return<PreparedName, AnyError> {
-  const { contracts, name, options } = context;
-  let resolver: Address = options.resolver ?? zeroAddress;
-  let deploy: Plan.Call | undefined;
-
-  if (options.resolver === undefined) {
-    // The resolver address must be known for the commitment, so it is a CREATE2 proxy whose
-    // salt comes from the secret: a resumed registration recomputes the same address.
-    const deployment = yield* deployPermissionedResolver(client, {
-      deployer: context.sender,
-      writers: resolverWriters(context.sender, options.owner, context.signer),
-      salt: resolverSalt(options.secret, name.label),
-      name,
-      records: options.records,
-    });
-    resolver = deployment.address;
-    deploy = deployment.call;
+    resolver: input.resolver,
+    records: input.records,
+    total: Arr.reduce(prepared, BigInt(0), (sum, name) => sum + name.price.base + name.price.premium),
+    owned,
+    warnings: [...warnings, ...(owned?.warnings ?? [])],
+    minCommitmentAge: round.minCommitmentAge,
+    maxCommitmentAge: round.maxCommitmentAge,
+    now: round.now
   }
+})
 
+// A name's resolver, commitment and, when it was committed before, commitment time.
+const prepareName = Effect.fnUntraced(function*(
+  reader: Reader,
+  options: {
+    readonly contracts: RegistrationContracts
+    readonly parts: Parts
+    readonly registration: RegisterArguments
+    readonly deployer: Address
+    readonly writers: ReadonlyArray<Address>
+    /** The resolver every name shares; `undefined` deploys one for this name. */
+    readonly resolver: Address | undefined
+    readonly records: RegistrationInput["records"]
+    readonly price: readonly [bigint, bigint]
+  }
+): Effect.fn.Return<PreparedName, EnsforgeError.EnsforgeError> {
+  const { parts, registration } = options
+  // The commitment holds the resolver's address, so a new one is a CREATE2 proxy salted from the secret: a resumed
+  // registration recomputes the same address. Its records are written while it initializes.
+  const deployment = options.resolver === undefined
+    ? deployPermissionedResolver(options.contracts.v2, {
+      deployer: options.deployer,
+      writers: options.writers,
+      grants: [],
+      salt: resolverSalt(registration.secret, parts.label),
+      records: options.records === undefined
+        ? []
+        : yield* recordCalls(parts, options.records, { keying: "name" }, reader.context)
+    })
+    : undefined
+  const resolver = options.resolver ?? deployment?.address ?? zeroAddress
   const commitment = makeCommitment({
-    label: name.label,
-    owner: options.owner,
-    secret: options.secret,
-    subregistry: options.subregistry,
+    label: parts.label,
+    owner: registration.owner,
+    secret: registration.secret,
+    subregistry: registration.subregistry,
     resolver,
-    duration: context.duration,
-    referrer: context.referrer,
-  });
+    duration: registration.duration,
+    referrer: registration.referrer
+  })
 
-  // The commitment may already be on-chain (`registration.commit`, or an interrupted
-  // registration); its resolver can only have been deployed if it was.
-  const committedAt = yield* Rpc.readContract(client, {
-    address: contracts.registrar,
+  // The commitment may be on chain already (`Registration.commit`, or an interrupted registration); its resolver can
+  // only have been deployed if it is.
+  const committedAt = yield* readContract(reader, {
+    address: registration.registrar,
     abi: Abis.v2.ethRegistrar,
     functionName: "commitmentAt",
     args: [commitment],
-  });
-  const deployed =
-    committedAt !== 0n && deploy !== undefined ? yield* Rpc.hasCode(client, resolver) : false;
+    contractKind: "registrar"
+  })
+  const deployed = committedAt !== BigInt(0) && deployment !== undefined ? yield* hasCode(reader, resolver) : false
 
   return {
-    ...name,
+    ...parts,
     commitment,
     resolver,
-    deploy: deployed ? undefined : deploy,
-    price: { base: context.price[0], premium: context.price[1] },
-    committedAt,
-  };
-});
+    deploy: deployed ? undefined : deployment?.call,
+    price: { base: options.price[0], premium: options.price[1] },
+    committedAt
+  }
+})

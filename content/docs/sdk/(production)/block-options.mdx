@@ -1,0 +1,47 @@
+---
+title: Block options
+description: "Read at a block number or a block tag, such as safe or finalized, for consistent or settled answers."
+---
+
+This page shows how to choose the block a read runs at. Pin several reads to one block number so they see the same
+state, or read at `safe` or `finalized` when the answer must not change with a reorg.
+
+## Read at a block
+
+Reads take `blockNumber` or `blockTag`, never both:
+
+- `blockNumber`: a `bigint`, such as a receipt's `blockNumber`.
+- `blockTag`: `"latest"`, `"safe"`, `"finalized"`, `"pending"` or `"earliest"`, as viem takes it.
+
+Without either, a read uses the client's `blockTag`, which defaults to `"latest"`. Set it in `Ensforge.make` to change
+the default for every read: `Ensforge.make({ chain: mainnet, blockTag: "safe" })`.
+
+<Example file="13_production/50_block-options.ts" />
+
+`Ensforge.viemClient(ens)` returns the viem client ensforge reads the ENS chain with, for the calls ensforge does not
+make, such as `getBlockNumber`.
+
+## Which tag to use
+
+| Tag         | When                                                                                             |
+| ----------- | ------------------------------------------------------------------------------------------------ |
+| `latest`    | Showing names and records. The default.                                                          |
+| `safe`      | A check that should not flip with a short reorg. It answers about an older block than `latest`.  |
+| `finalized` | A check before something irreversible, such as sending funds to a name. Older still.             |
+| a number    | Several reads that must agree, or reading the state a past transaction left.                     |
+
+## L2 names
+
+A block applies to the client's ENS chain. A name that lives on an L2 is read there at the L2's latest block, whatever
+`blockTag` says. With `blockNumber`, the read stays on the ENS chain instead.
+
+## Caching
+
+ensforge remembers where a name lives for a minute, to save requests. A read at a block you chose skips that memory:
+it answers about that block alone. See [Caching](/docs/sdk/caching).
+
+## Indexer reads
+
+Indexer reads do not take `blockNumber` or `blockTag`. They take `at`, an earlier answer's `asOfToken` or a time, and
+`finality`: `"latest"`, `"safe"` or `"finalized"`. `IndexerBigname` serves both. `IndexerGoldsky` serves only the
+latest state. See [Choosing an indexer](/docs/sdk/choosing-an-indexer).

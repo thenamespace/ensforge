@@ -1,54 +1,67 @@
-import { Effect } from "effect";
+import * as Effect from "effect/Effect"
 
-import type { Client } from "../../client/types.js";
-import { ConfigError } from "../../errors/classes/ConfigError.js";
-import { IndexerError } from "../../errors/classes/IndexerError.js";
-import { NotFoundError } from "../../errors/classes/NotFoundError.js";
-import type { AnyError } from "../../errors/types.js";
-import type { Method, Methods } from "../../indexer/Indexer.js";
-import { implementationOf } from "./registry.js";
+import * as ConfigError from "../../ConfigError.ts"
+import type * as Ensforge from "../../Ensforge.ts"
+import type * as EnsforgeError from "../../EnsforgeError.ts"
+import type * as Indexer from "../../Indexer.ts"
+import * as IndexerError from "../../IndexerError.ts"
+import { type Implementation, implementationsOf } from "./indexer.ts"
 
-/** Runs one query on the client's indexer. */
-export const callIndexer = <method extends Method>(
-  client: Client,
-  method: method,
-  query: Parameters<Methods[method]>[0],
-): Effect.Effect<ReturnType<Methods[method]>, AnyError> => {
-  const { indexer } = client.config;
+/**
+ * Asks the client's indexer one query. Its `IndexerError`s carry the read's context (`operation`, `ensName`).
+ *
+ * @internal
+ */
+export const callIndexer = <M extends Indexer.Indexer.Method>(
+  ens: Ensforge.Ensforge,
+  method: M,
+  query: Indexer.Indexer.Queries[M],
+  context: EnsforgeError.Context
+): Effect.Effect<Indexer.Indexer.Answers[M], EnsforgeError.EnsforgeError> => {
+  const indexer = ens.config.indexer
   if (indexer === undefined) {
-    return Effect.fail(new ConfigError({ code: "INDEXER_NOT_CONFIGURED" }));
+    return Effect.fail(new ConfigError.ConfigError({ reason: new ConfigError.IndexerNotConfigured({}), ...context }))
   }
 
-  const implementation = implementationOf(indexer);
-  if (implementation === undefined) {
-    return Effect.fail(
-      new ConfigError({
-        code: "INDEXER_NOT_CONFIGURED",
-        shortMessage: "The configured indexer was not built by ensforge.",
-        hint: "Create it with bigname(), goldsky(), fallback() or defineIndexer().",
-      }),
-    );
-  }
-
-  const run = implementation.methods[method];
+  const run = implementationsOf(indexer)?.[method] as Implementation<M> | undefined
   if (run === undefined) {
     return Effect.fail(
-      new IndexerError({
-        code: "INDEXER_UNSUPPORTED",
-        source: implementation.id,
-        shortMessage: `${implementation.id} does not support ${method}.`,
-      }),
-    );
+      new IndexerError.IndexerError({
+        reason: new IndexerError.IndexerUnsupported({ indexer: indexer.id, detail: `it does not serve ${method}` }),
+        ...context
+      })
+    )
   }
-  return run(query, { chainId: client.chain.id });
-};
 
-/** `null` as is, or `NotFoundError` (`INDEXER_NOT_FOUND`) with `strict`. */
-export const orNotFound = <value>(
-  result: value | null,
-  strict: boolean | undefined,
-  resource: string,
-): Effect.Effect<value | null, NotFoundError> =>
-  result === null && strict === true
-    ? Effect.fail(new NotFoundError({ code: "INDEXER_NOT_FOUND", resource }))
-    : Effect.succeed(result);
+  return run(query, { chainId: ens.chain.id }).pipe(
+    Effect.mapError((error) =>
+      error._tag === "IndexerError" && error.operation === undefined
+        ? new IndexerError.IndexerError({
+          reason: error.reason,
+          ...context,
+          ensName: error.ensName ?? context.ensName,
+          chainId: error.chainId
+        })
+        : error
+    )
+  )
+}
+
+/**
+ * `null` as is, or `IndexerError` (`IndexerNotFound`) with `strict`.
+ *
+ * @internal
+ */
+export const orNotFound = <A>(
+  answer: A | null,
+  options: { readonly strict?: boolean | undefined; readonly resource: string; readonly indexer: string | undefined },
+  context: EnsforgeError.Context
+): Effect.Effect<A | null, IndexerError.IndexerError> =>
+  answer === null && options.strict === true
+    ? Effect.fail(
+      new IndexerError.IndexerError({
+        reason: new IndexerError.IndexerNotFound({ indexer: options.indexer, resource: options.resource }),
+        ...context
+      })
+    )
+    : Effect.succeed(answer)

@@ -1,0 +1,65 @@
+---
+title: Resolvers and records
+description: "What a resolver is, the records it stores, how wildcards and CCIP-Read let one resolver serve many names, and who may write records."
+---
+
+A name's records, such as its addresses and text records, live on a resolver, not in the registry. This page explains
+the record types, how ENS finds the resolver for a name, and the kinds of resolver ensforge recognizes.
+
+## Records
+
+| Record         | What it holds                                                                 | Standard         |
+| -------------- | ----------------------------------------------------------------------------- | ---------------- |
+| Address        | An address per coin: ETH, other EVM chains by chain ID, Bitcoin and more.     | ENSIP-9, ENSIP-11 |
+| Text           | A string per key, such as `url`, `avatar`, `description` or `com.twitter`.    | ENSIP-5, ENSIP-18 |
+| Content hash   | A website or file on IPFS, IPNS, Swarm, Arweave and other networks.            | ENSIP-7          |
+| ABI            | A contract ABI, in one of several encodings.                                  | ENSIP-4          |
+| Public key     | A SECP256k1 public key.                                                       |                  |
+| Interface      | The contract that implements an ERC-165 interface for the name.               |                  |
+| Name           | The `name` record reverse resolution reads.                                   | ENSIP-3          |
+| Data           | Bytes per key.                                                                | ENSIP-24         |
+
+A coin is a coin type. ETH is `60`, other EVM chains are `0x80000000 | chainId` (ENSIP-11), and other coins use their
+SLIP-44 number. ensforge takes coins as a symbol (`"btc"`), a chain (`{ chainId: 8453 }`) or a coin type, and decodes
+each address in its coin's format. An EVM chain without an address of its own falls back to the name's default EVM
+address (ENSIP-19). See [CoinType](/docs/reference/sdk/CoinType).
+
+## Finding a name's resolver
+
+A name can set its own resolver. When it has none, ENS walks up to the nearest ancestor that has one. If that
+resolver supports wildcard resolution (ENSIP-10), it answers for the name too. One resolver can serve every subname
+of a name this way, without registering any of them.
+
+A resolver may answer from off-chain storage. It replies with a request to a gateway, the client fetches the answer,
+and the resolver checks it (CCIP-Read, EIP-3668). L2 names and off-chain subnames resolve this way through Ethereum.
+ensforge follows CCIP-Read on every read; `ccipRead: false` on the client turns it off.
+
+The Universal Resolver does all of this in one call. `Records.get` reads through it.
+
+## Kinds of resolver
+
+`Resolver.get` describes the resolver that serves a name:
+
+<Example file="02_reading/03_names/30_resolver.ts" />
+
+| `kind`                  | What it is                                                                     |
+| ----------------------- | ------------------------------------------------------------------------------ |
+| `public-resolver`       | ENSv1's PublicResolver, the current one or an older one.                       |
+| `public-resolver-v2`    | ENSv2's PublicResolverV2, for names the NameWrapper knows.                     |
+| `permissioned-resolver` | ENSv2's PermissionedResolver, with role-based permissions.                     |
+| `ens-v1-resolver`       | ENSv2's bridge that reads names still on ENSv1. It is read-only.               |
+| `ens-v2-resolver`       | ENSv1's bridge that reads migrated names from ENSv2. It is read-only.          |
+| `dns`                   | A DNS resolver: the off-chain DNS, TLD, alias or TXT resolver.                 |
+| `extended`              | Another ENSIP-10 resolver, usually a wildcard or CCIP-Read one.                |
+| `custom`                | Any other resolver.                                                            |
+
+`authorization` says who may write records: the name's `owner` with its approved accounts, accounts holding `roles`,
+or `none`. `inherited` is `true` when the resolver serves the name from an ancestor: records cannot be written for the
+name there. `profiles` lists the record types the resolver declares through ERC-165.
+
+## Reading records
+
+ensforge reads records with the `Records` module, and returns `null` for a record that is not set. With
+`strict: true`, a read fails with `ResolverError` instead: `ResolverNotFound` when nothing serves the name,
+`RecordNotFound` when the record is not set. See [Addresses](/docs/sdk/addresses) and
+[ResolverError](/docs/reference/sdk/ResolverError).

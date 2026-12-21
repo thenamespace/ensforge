@@ -1,0 +1,54 @@
+{
+  "axis": "M:D",
+  "title": "Name matrix: accounts",
+  "cases": [
+    {
+      "id": "M:D1",
+      "title": "Canonical owner"
+    },
+    {
+      "id": "M:D2",
+      "title": "v1 manager only"
+    },
+    {
+      "id": "M:D3",
+      "title": "v1 registrant only"
+    },
+    {
+      "id": "M:D4",
+      "title": "Operator via `setApprovalForAll` (registry, registrar, wrapper, v2 registry)"
+    },
+    {
+      "id": "M:D5",
+      "title": "Token-approved address (`approve`)"
+    },
+    {
+      "id": "M:D6",
+      "title": "Resolver delegate (`approve(node, delegate)`)"
+    },
+    {
+      "id": "M:D7",
+      "title": "v2 role holder without ownership"
+    },
+    {
+      "id": "M:D8",
+      "title": "Parent owner (wrapped parent-controlled child; v2 parent registry admin)"
+    },
+    {
+      "id": "M:D9",
+      "title": "HCA account"
+    },
+    {
+      "id": "M:D10",
+      "title": "Contract account (Ownable, ContractNamer)"
+    },
+    {
+      "id": "M:D11",
+      "title": "Unrelated account"
+    },
+    {
+      "id": "M:D12",
+      "title": "No wallet (read-only client)"
+    }
+  ]
+}

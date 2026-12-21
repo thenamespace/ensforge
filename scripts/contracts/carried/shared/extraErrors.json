@@ -1,0 +1,396 @@
+[
+  {
+    "type": "error",
+    "name": "ERC20InsufficientAllowance",
+    "inputs": [
+      {
+        "name": "spender",
+        "type": "address"
+      },
+      {
+        "name": "allowance",
+        "type": "uint256"
+      },
+      {
+        "name": "needed",
+        "type": "uint256"
+      }
+    ]
+  },
+  {
+    "type": "error",
+    "name": "ERC20InsufficientBalance",
+    "inputs": [
+      {
+        "name": "sender",
+        "type": "address"
+      },
+      {
+        "name": "balance",
+        "type": "uint256"
+      },
+      {
+        "name": "needed",
+        "type": "uint256"
+      }
+    ]
+  },
+  {
+    "type": "error",
+    "name": "ERC20InvalidApprover",
+    "inputs": [
+      {
+        "name": "approver",
+        "type": "address"
+      }
+    ]
+  },
+  {
+    "type": "error",
+    "name": "ERC20InvalidReceiver",
+    "inputs": [
+      {
+        "name": "receiver",
+        "type": "address"
+      }
+    ]
+  },
+  {
+    "type": "error",
+    "name": "ERC20InvalidSender",
+    "inputs": [
+      {
+        "name": "sender",
+        "type": "address"
+      }
+    ]
+  },
+  {
+    "type": "error",
+    "name": "ERC20InvalidSpender",
+    "inputs": [
+      {
+        "name": "spender",
+        "type": "address"
+      }
+    ]
+  },
+  {
+    "type": "error",
+    "name": "InvalidUpgradeTarget",
+    "inputs": [
+      {
+        "name": "currentImplementation",
+        "type": "address"
+      },
+      {
+        "name": "newImplementation",
+        "type": "address"
+      }
+    ]
+  },
+  {
+    "type": "error",
+    "name": "StorageHandledByL2",
+    "inputs": [
+      {
+        "name": "chainId",
+        "type": "uint256"
+      },
+      {
+        "name": "contractAddress",
+        "type": "address"
+      }
+    ]
+  },
+  {
+    "type": "error",
+    "name": "StorageHandledByOffChainDatabase",
+    "inputs": [
+      {
+        "name": "sender",
+        "type": "tuple",
+        "internalType": "struct IWriteDeferral.domainData",
+        "components": [
+          {
+            "name": "name",
+            "type": "string"
+          },
+          {
+            "name": "version",
+            "type": "string"
+          },
+          {
+            "name": "chainId",
+            "type": "uint64"
+          },
+          {
+            "name": "verifyingContract",
+            "type": "address"
+          }
+        ]
+      },
+      {
+        "name": "url",
+        "type": "string"
+      },
+      {
+        "name": "data",
+        "type": "tuple",
+        "internalType": "struct IWriteDeferral.messageData",
+        "components": [
+          {
+            "name": "functionSelector",
+            "type": "bytes4"
+          },
+          {
+            "name": "sender",
+            "type": "address"
+          },
+          {
+            "name": "parameters",
+            "type": "tuple[]",
+            "internalType": "struct IWriteDeferral.parameter[]",
+            "components": [
+              {
+                "name": "name",
+                "type": "string"
+              },
+              {
+                "name": "value",
+                "type": "string"
+              }
+            ]
+          },
+          {
+            "name": "expirationTimestamp",
+            "type": "uint256"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "type": "error",
+    "name": "OperationHandledOnchain",
+    "inputs": [
+      {
+        "name": "chainId",
+        "type": "uint256"
+      },
+      {
+        "name": "contractAddress",
+        "type": "address"
+      }
+    ]
+  },
+  {
+    "type": "error",
+    "name": "OperationHandledOffchain",
+    "inputs": [
+      {
+        "name": "sender",
+        "type": "tuple",
+        "internalType": "struct DomainData",
+        "components": [
+          {
+            "name": "name",
+            "type": "string"
+          },
+          {
+            "name": "version",
+            "type": "string"
+          },
+          {
+            "name": "chainId",
+            "type": "uint64"
+          },
+          {
+            "name": "verifyingContract",
+            "type": "address"
+          }
+        ]
+      },
+      {
+        "name": "url",
+        "type": "string"
+      },
+      {
+        "name": "data",
+        "type": "tuple",
+        "internalType": "struct MessageData",
+        "components": [
+          {
+            "name": "data",
+            "type": "bytes"
+          },
+          {
+            "name": "sender",
+            "type": "address"
+          },
+          {
+            "name": "expirationTimestamp",
+            "type": "uint256"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "type": "error",
+    "name": "CommitTooOld",
+    "inputs": [
+      {
+        "name": "latest",
+        "type": "uint256"
+      },
+      {
+        "name": "got",
+        "type": "uint256"
+      },
+      {
+        "name": "window",
+        "type": "uint256"
+      }
+    ]
+  },
+  {
+    "type": "error",
+    "name": "CommitTooNew",
+    "inputs": [
+      {
+        "name": "latest",
+        "type": "uint256"
+      },
+      {
+        "name": "got",
+        "type": "uint256"
+      }
+    ]
+  },
+  {
+    "type": "error",
+    "name": "InvalidProof",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "GameNotFound",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "InvalidGameTypeBitMask",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "OutputNotFound",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "TooManyProofs",
+    "inputs": [
+      {
+        "name": "max",
+        "type": "uint256"
+      }
+    ]
+  },
+  {
+    "type": "error",
+    "name": "RequestOverflow",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "InvalidRequest",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "InvalidStackIndex",
+    "inputs": [
+      {
+        "name": "index",
+        "type": "uint256"
+      },
+      {
+        "name": "count",
+        "type": "uint256"
+      },
+      {
+        "name": "reversed",
+        "type": "bool"
+      }
+    ]
+  },
+  {
+    "type": "error",
+    "name": "InvalidOutputIndex",
+    "inputs": [
+      {
+        "name": "index",
+        "type": "uint256"
+      },
+      {
+        "name": "count",
+        "type": "uint256"
+      }
+    ]
+  },
+  {
+    "type": "error",
+    "name": "StackOverflow",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "DataMissing",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "DataIsNotMod32",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "LengthNotMod32",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "MaxTreeLeafIndexExceed",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "WrongBytesLength",
+    "inputs": [
+      {
+        "name": "expectedLength",
+        "type": "uint256"
+      },
+      {
+        "name": "bytesLength",
+        "type": "uint256"
+      }
+    ]
+  },
+  {
+    "type": "error",
+    "name": "WrongProofLength",
+    "inputs": [
+      {
+        "name": "expectedLength",
+        "type": "uint256"
+      },
+      {
+        "name": "actualLength",
+        "type": "uint256"
+      }
+    ]
+  }
+]

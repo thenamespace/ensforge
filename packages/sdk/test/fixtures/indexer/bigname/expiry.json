@@ -1,0 +1,64 @@
+{
+  "data": [
+    {
+      "name": "superstables.eth",
+      "display_name": "superstables.eth",
+      "namespace": "ens",
+      "namehash": "0xe7c9b1088b51a3a2a97c4f62e491fdca2a223e331bb4e2536860884c8c76cdaf",
+      "owner": "0x22085ddf122bbe0c74bf8822a8b0034b34e7b00c",
+      "manager": "0x22085ddf122bbe0c74bf8822a8b0034b34e7b00c",
+      "status": "active",
+      "registered_at": "1790496023",
+      "created_at": "1790496023",
+      "expires_at": "1800000023",
+      "grace_ends_at": "1802419223",
+      "authority": "ens_v1",
+      "ens_v1": {
+        "expires_at": "1794643223",
+        "resolver": {
+          "chain_id": 1,
+          "address": "0xf29100983e058b709f3d539b0c765937b804ac15"
+        },
+        "wrapper_state": "unwrapped"
+      }
+    },
+    {
+      "name": "souissi.eth",
+      "display_name": "souissi.eth",
+      "namespace": "ens",
+      "namehash": "0x8dd1deb67ea8da2f92833ed255651db245ad616254bd1509b2c3664d05edd686",
+      "owner": "0x6c1dd5dd45980b17789bc653b1b8db65d29cb2b4",
+      "manager": "0x6c1dd5dd45980b17789bc653b1b8db65d29cb2b4",
+      "status": "active",
+      "registered_at": "1636858487",
+      "created_at": "1636858487",
+      "expires_at": "1800000047",
+      "grace_ends_at": "1802419247",
+      "authority": "ens_v1",
+      "ens_v1": {
+        "expires_at": "1794643247",
+        "resolver": {
+          "chain_id": 1,
+          "address": "0x4976fb03c32e5b8cfe2b6ccb31c09ba78ebaba41"
+        },
+        "wrapper_state": "unwrapped"
+      }
+    }
+  ],
+  "page": {
+    "cursor": null,
+    "next_cursor": "7b2276657273696f6e223a312c22736f7274223a22657870697265735f6174222c2266696c74657273223a7b22646174655f66616d696c79223a22657870697265735f6174222c22657870697265735f6166746572223a2231383030303030303030222c22657870697265735f6265666f7265223a2231383030303836343030222c226e616d657370616365223a22656e73222c226f72646572223a22617363227d2c226c6173745f6974656d223a7b22657870697265735f6174223a22323032372d30312d31355430383a30303a34375a222c226e616d65223a22736f75697373692e657468222c226e616d6568617368223a22307838646431646562363765613864613266393238333365643235353635316462323435616436313632353462643135303962326333363634643035656464363836222c226e616d657370616365223a22656e73227d2c22736e617073686f74223a6e756c6c7d",
+    "page_size": 2,
+    "total_count": null,
+    "has_more": true
+  },
+  "meta": {
+    "as_of": {
+      "1": {
+        "block_number": 26670520,
+        "block_hash": "0x66e4d64e51392c28fa8722f003ed3e4aeaaa756cb28f8b750234a865c23b4df6",
+        "timestamp": "1797756803"
+      }
+    }
+  }
+}

@@ -1,102 +1,125 @@
-import { type Effect, Array as Arr, Record as Rec } from "effect";
+import * as Roles from "@ensforge/contracts/Roles"
+import type { Hex } from "viem"
 
-import type { Roles } from "@ensforge/contracts";
+import * as AuthorizationError from "../../AuthorizationError.ts"
+import type * as Role from "../../Role.ts"
+import { sameAddress } from "../address.ts"
+import type { Check } from "./evaluate.ts"
+import type { Facts } from "./facts.ts"
 
-import type { RecordOperation } from "../../actions/permission/get/types.js";
-import type { Selection } from "../../actions/record/get/types.js";
-import type { AnyError } from "../../errors/types.js";
-import * as CoinType from "../../utils/CoinType.js";
-import { tryAny } from "../anyError.js";
-import type { RecordWrites } from "../records/write-profiles.js";
+/**
+ * One record a write changes on a name's resolver. Keys are already parsed: coin types and ABI content types are
+ * numbers.
+ *
+ * `link` covers `clear` too: a PermissionedResolver clears a name by linking it to a fresh record set.
+ *
+ * @internal
+ */
+export type RecordOperation =
+  | { readonly record: "text"; readonly key: string }
+  | { readonly record: "data"; readonly key: string }
+  | { readonly record: "address"; readonly coinType: bigint }
+  | { readonly record: "abi"; readonly contentType: bigint }
+  | { readonly record: "interface"; readonly interfaceId: Hex }
+  | { readonly record: "contentHash" | "name" | "pubkey" | "link" }
 
-/** The PermissionedResolver role each record needs; public keys are not stored there. */
-export const recordRoles: Record<
-  Exclude<RecordOperation["setRecord"], "pubkey">,
-  keyof typeof Roles.resolver
-> = {
+/**
+ * The PermissionedResolver role each record needs. PermissionedResolvers store no public keys.
+ *
+ * @internal
+ */
+export const recordRoles: { readonly [K in Exclude<RecordOperation["record"], "pubkey">]: Role.ResolverName } = {
   text: "setText",
-  address: "setAddr",
-  contentHash: "setContenthash",
-  abi: "setAbi",
-  name: "setName",
-  interface: "setInterface",
   data: "setData",
-  link: "link",
-};
+  address: "setAddr",
+  abi: "setAbi",
+  interface: "setInterface",
+  contentHash: "setContenthash",
+  name: "setName",
+  link: "link"
+}
 
 /**
- * The record operations a `record.set` write performs. A lone clear also writes a placeholder
- * text on a PermissionedResolver, to give the name a fresh record.
+ * The PermissionedResolver resource a record operation checks besides the root; `0` for records without a key.
+ *
+ * @internal
  */
-export const writeOperations = (writes: RecordWrites): RecordOperation[] => {
-  const operations = writeOperationsOf(writes);
-  return writes.clear === true && operations.length === 1
-    ? [...operations, { setRecord: "text", key: "description" }]
-    : operations;
-};
-
-const writeOperationsOf = (writes: RecordWrites): RecordOperation[] => [
-  ...Arr.map(Rec.keys(writes.texts ?? {}), (key) => ({ setRecord: "text" as const, key })),
-  ...Arr.map(Rec.keys(writes.addresses ?? {}), (key) => ({
-    setRecord: "address" as const,
-    key: /^\d+$/.test(key) ? BigInt(key) : key,
-  })),
-  ...(writes.contentHash === undefined ? [] : [{ setRecord: "contentHash" as const }]),
-  ...(writes.abi === undefined
-    ? []
-    : [{ setRecord: "abi" as const, key: writes.abi.contentType ?? 1n }]),
-  ...(writes.pubkey === undefined ? [] : [{ setRecord: "pubkey" as const }]),
-  ...(writes.nameRecord === undefined ? [] : [{ setRecord: "name" as const }]),
-  ...Arr.map(Rec.keys(writes.interfaces ?? {}), (key) => ({
-    setRecord: "interface" as const,
-    key,
-  })),
-  ...Arr.map(Rec.keys(writes.data ?? {}), (key) => ({ setRecord: "data" as const, key })),
-  ...(writes.clear === true ? [{ setRecord: "link" as const }] : []),
-];
-
-type SelectionOperation = {
-  readonly path: readonly [string, string?];
-  readonly operation: RecordOperation;
-};
+export const recordResource = (operation: RecordOperation): bigint => {
+  switch (operation.record) {
+    case "text":
+      return Roles.resolverResource({ text: operation.key })
+    case "data":
+      return Roles.resolverResource({ data: operation.key })
+    case "address":
+      return Roles.resolverResource({ address: operation.coinType })
+    case "abi":
+      return Roles.resolverResource({ abi: operation.contentType })
+    case "interface":
+      return Roles.resolverResource({ interface: operation.interfaceId })
+    default:
+      return BigInt(0)
+  }
+}
 
 /**
- * The record operations a `record.get`-style selection asks about, with their output paths. Fails
- * with `INVALID_COIN_TYPE` for an unknown coin.
+ * Whether the account may write a record: PermissionedResolver roles at the root or on the record's resource, or the
+ * owner, an operator or a delegate on a resolver that authorizes by node.
+ *
+ * @internal
  */
-export const selectionOperations = (
-  selection: Selection,
-): Effect.Effect<SelectionOperation[], AnyError> =>
-  tryAny((): SelectionOperation[] => [
-    ...Arr.map(selection.texts ?? [], (key) => ({
-      path: ["texts", key] as const,
-      operation: { setRecord: "text" as const, key },
-    })),
-    ...Arr.map(selection.addresses ?? [], (coin) => ({
-      path: ["addresses", String(coin)] as const,
-      operation: {
-        setRecord: "address" as const,
-        key: typeof coin === "bigint" ? coin : CoinType.from(coin),
-      },
-    })),
-    ...(selection.contentHash === true
-      ? [{ path: ["contentHash"] as const, operation: { setRecord: "contentHash" as const } }]
-      : []),
-    ...(selection.abi === undefined
-      ? []
-      : [{ path: ["abi"] as const, operation: { setRecord: "abi" as const } }]),
-    ...(selection.pubkey === true
-      ? [{ path: ["pubkey"] as const, operation: { setRecord: "pubkey" as const } }]
-      : []),
-    ...(selection.nameRecord === true
-      ? [{ path: ["nameRecord"] as const, operation: { setRecord: "name" as const } }]
-      : []),
-    ...Arr.map(selection.interfaces ?? [], (id) => ({
-      path: ["interfaces", id] as const,
-      operation: { setRecord: "interface" as const, key: id },
-    })),
-    ...Arr.map(selection.data ?? [], (key) => ({
-      path: ["data", key] as const,
-      operation: { setRecord: "data" as const, key },
-    })),
-  ]);
+export const evaluateRecord = (facts: Facts, operation: RecordOperation): Check => {
+  const resolver = facts.resolver
+  if (resolver === null) return { _tag: "Unsupported", detail: "the name has no resolver" }
+
+  switch (resolver._tag) {
+    case "Closed":
+      return { _tag: "Unsupported", detail: "the resolver takes no record writes" }
+    case "Roles": {
+      if (operation.record === "pubkey") {
+        return { _tag: "Unsupported", detail: "PermissionedResolvers do not store public keys" }
+      }
+
+      const name = recordRoles[operation.record]
+      const role = Roles.resolver[name]
+      const resource = recordResource(operation)
+      const held = resolver.rootRoles | (resolver.resourceRoles.get(resource) ?? BigInt(0))
+      if ((held & role) === role) {
+        return {
+          _tag: "Allowed",
+          authority: "roles",
+          contract: resolver.address,
+          resource: (resolver.rootRoles & role) === role ? undefined : resource
+        }
+      }
+
+      return {
+        _tag: "Denied",
+        contract: resolver.address,
+        reason: new AuthorizationError.MissingRoles({ roles: role, roleNames: [name], resource })
+      }
+    }
+    case "Owner": {
+      // A resolver without the PublicResolver approval functions has a permission model ensforge cannot read, unless
+      // it is an early PublicResolver: those let the owner write, and other accounts only through an `authorisations`
+      // table (February 2020) ensforge does not read.
+      if (resolver.operator === undefined && resolver.delegate === undefined && !resolver.publicResolver) {
+        return { _tag: "Unknown", contract: resolver.address }
+      }
+
+      const authority = sameAddress(resolver.owner, facts.account)
+        ? "owner"
+        : resolver.operator === true
+        ? "operator"
+        : resolver.delegate === true
+        ? "delegate"
+        : null
+      if (authority !== null) return { _tag: "Allowed", authority, contract: resolver.address }
+
+      return {
+        _tag: "Denied",
+        contract: resolver.address,
+        reason: new AuthorizationError.NotOwner(resolver.owner === null ? {} : { owner: resolver.owner })
+      }
+    }
+  }
+}

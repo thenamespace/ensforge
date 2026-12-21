@@ -1,41 +1,69 @@
-import { Array as Arr, String as Str } from "effect";
+import * as Arr from "effect/Array"
+import * as Result from "effect/Result"
+import * as Str from "effect/String"
+import { bytesToHex, type Hex } from "viem"
+import { labelhash as viemLabelhash, namehash as viemNamehash, packetToBytes } from "viem/ens"
 
-import type { Hex } from "viem";
-import { labelhash } from "viem/ens";
+import type * as EnsforgeError from "../../EnsforgeError.ts"
+import type * as InputError from "../../InputError.ts"
+import { encodedLabel, invalidName, normalize } from "./normalize.ts"
 
-import { dnsEncode, namehash } from "../../utils/Name.js";
+/**
+ * A normalized, non-root name with the hashes and encodings reads key on.
+ *
+ * @internal
+ */
+export interface Parts {
+  readonly name: string
+  readonly label: string
+  readonly labelhash: Hex
+  readonly node: Hex
+  readonly dns: Hex
+  /** The first label is known only by its hash (`[af2c…]`): label-keyed reads are skipped. */
+  readonly encodedLabel: boolean
+  /** A `.eth` second-level name such as `nick.eth`. */
+  readonly isEth2ld: boolean
+}
 
-/** The hashes and encodings of one normalized, non-root name. */
-export type NameParts = {
-  readonly name: string;
-  readonly label: string;
-  readonly labelhash: Hex;
-  readonly node: Hex;
-  readonly dns: Hex;
-  /** Whether the label is known only by its hash (`[af2c…]`); label-keyed reads are skipped. */
-  readonly encodedLabel: boolean;
-  /** Whether the name is a `.eth` second-level name such as `nick.eth`. */
-  readonly isEth2ld: boolean;
-};
+/**
+ * The parts of a name, normalizing it; the root has no state and fails as an invalid name.
+ *
+ * @internal
+ */
+export const parts = (name: string, context: EnsforgeError.Context): Result.Result<Parts, InputError.InputError> =>
+  Result.flatMap(normalize(name, context), (normalized) => {
+    if (normalized === "") return Result.fail(invalidName(name, { detail: "the root name has no state" }, context))
 
-/** Parts of a name that is already normalized and not the root. */
-export const nameParts = (name: string): NameParts => {
-  const labels = Str.split(".")(name);
-  const [label] = labels;
+    return Result.succeed(partsOf(normalized))
+  })
+
+/**
+ * The parts of a name that is already normalized and not the root.
+ *
+ * @internal
+ */
+export const partsOf = (normalized: string): Parts => {
+  const labels = Str.split(".")(normalized)
+  const label = labels[0] ?? ""
 
   return {
-    name,
+    name: normalized,
     label,
-    labelhash: labelhash(label),
-    node: namehash(name),
-    dns: dnsEncode(name),
-    encodedLabel: Str.startsWith("[")(label),
-    isEth2ld: labels.length === 2 && labels[1] === "eth",
-  };
-};
+    labelhash: viemLabelhash(label),
+    node: viemNamehash(normalized),
+    dns: bytesToHex(packetToBytes(normalized)),
+    encodedLabel: encodedLabel.test(label),
+    isEth2ld: labels.length === 2 && labels[1] === "eth"
+  }
+}
 
-/** The name without its first label; a single label is returned as it is. */
-export const parentOf = (name: string): string => {
-  const labels = Str.split(".")(name);
-  return labels.length === 1 ? name : Arr.join(Arr.drop(labels, 1), ".");
-};
+/**
+ * The name and each of its ancestors, from the name itself up to its TLD.
+ *
+ * @internal
+ */
+export const levelsOf = (normalized: string): ReadonlyArray<string> => {
+  const labels = Str.split(".")(normalized)
+
+  return Arr.map(labels, (_, index) => Arr.join(labels.slice(index), "."))
+}

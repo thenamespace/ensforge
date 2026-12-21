@@ -1,24 +1,24 @@
-import { pageSchema } from "fumadocs-core/source/schema";
-import { z } from "zod";
+import { pageSchema } from "fumadocs-core/source/schema"
+import { z } from "zod"
 
-import { type AuthorId, authors } from "./authors";
-import { blogCategories, blogPackages, blogTags } from "./taxonomy";
+import { type AuthorId, authors } from "./authors.ts"
+import { blogCategories, blogPackages, blogTags } from "./taxonomy.ts"
 
 /** A key on the CDN, e.g. `blog/<slug>/cover.webp`: no leading slash, no host. */
 export const cdnKey = z
   .string()
   .regex(
     /^(?!\/)(?!https?:)[\w\-./]+\.(png|jpe?g|webp|avif|gif|svg)$/,
-    "Use a CDN key like blog/<slug>/cover.webp, not a URL or an absolute path.",
-  );
+    "Use a CDN key like blog/<slug>/cover.webp, not a URL or an absolute path."
+  )
 
 /** Sizes are required so images reserve their space and feed `og:image:width`/`height`. */
 export const blogImage = z.object({
   src: cdnKey,
   alt: z.string().min(1),
   width: z.number().int().positive(),
-  height: z.number().int().positive(),
-});
+  height: z.number().int().positive()
+})
 
 export const blogSchema = pageSchema.extend({
   title: z.string().min(1).max(90),
@@ -35,8 +35,8 @@ export const blogSchema = pageSchema.extend({
   authors: z
     .array(
       z.custom<AuthorId>((id) => typeof id === "string" && Object.hasOwn(authors, id), {
-        error: "Unknown author: add it to src/lib/blog/authors.ts first.",
-      }),
+        error: "Unknown author: add it to src/lib/blog/authors.ts first."
+      })
     )
     .min(1),
   category: z.enum(blogCategories),
@@ -57,7 +57,7 @@ export const blogSchema = pageSchema.extend({
       /** For posts first published elsewhere. */
       canonical: z.url().optional(),
       noindex: z.boolean().optional(),
-      keywords: z.array(z.string()).max(10).optional(),
+      keywords: z.array(z.string()).max(10).optional()
     })
     .optional(),
 
@@ -65,14 +65,14 @@ export const blogSchema = pageSchema.extend({
   release: z
     .object({
       version: z.string().regex(/^\d+\.\d+\.\d+(-[\w.]+)?$/),
-      url: z.url().optional(),
+      url: z.url().optional()
     })
     .optional(),
 
   featured: z.boolean().default(false),
   series: z.object({ id: z.string(), order: z.number().int().positive() }).optional(),
   /** Slugs of other posts to suggest at the end. Falls back to shared tags. */
-  related: z.array(z.string()).max(3).optional(),
-});
+  related: z.array(z.string()).max(3).optional()
+})
 
-export type BlogFrontmatter = z.infer<typeof blogSchema>;
+export type BlogFrontmatter = z.infer<typeof blogSchema>

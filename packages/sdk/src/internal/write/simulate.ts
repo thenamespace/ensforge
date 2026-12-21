@@ -1,298 +1,234 @@
-import { Effect, Array as Arr, Option } from "effect";
+import * as Arr from "effect/Array"
+import * as Effect from "effect/Effect"
+import * as Option from "effect/Option"
+import type { Address, Hex } from "viem"
+import { call, estimateGas, getBlock, simulateBlocks, simulateCalls } from "viem/actions"
 
-import type { Address, Hex } from "viem";
-import {
-  call as viemCall,
-  estimateGas as viemEstimateGas,
-  getBlock,
-  simulateBlocks,
-  simulateCalls,
-} from "viem/actions";
-
-import type { Client } from "../../client/types.js";
-import { ContractRevertError } from "../../errors/classes/ContractRevertError.js";
-import type { AnyError } from "../../errors/types.js";
-import type { Plan } from "../../plan/Plan.js";
-import { toAnyError } from "../anyError.js";
-import { fromPromise } from "../rpc/fromPromise.js";
-import { withHeadroom } from "./gas.js";
+import type * as Ensforge from "../../Ensforge.ts"
+import type * as EnsforgeError from "../../EnsforgeError.ts"
+import type * as Plan from "../../Plan.ts"
+import { fromViem } from "../errors/fromViem.ts"
+import { fromRevert } from "../errors/revert.ts"
+import { waitBlocks } from "../plan/waitBlocks.ts"
 
 /**
- * Steps that can run against current state: everything before the first wait. Later steps depend
- * on time passing after earlier ones are mined (e.g. register after commit): {@link simulatePlan}
- * runs them in later simulated blocks when the node can, and they are simulated again right
- * before they are sent.
+ * Where simulation runs: the chain's read client and the account the calls run as.
+ *
+ * @internal
  */
-export const simulatableSteps = (plan: Plan): readonly Plan.Step[] => {
-  const firstWait = Arr.findFirstIndex(plan.steps, (step) => step.waitFor !== undefined);
-  return Option.isNone(firstWait) ? plan.steps : Arr.take(plan.steps, firstWait.value);
-};
+export interface Target {
+  readonly client: Ensforge.ViemClient
+  readonly chainId: number
+  readonly account: Address | undefined
+  readonly operation: string
+}
 
-/** The outcome of one call: its error when it failed, and the gas it used. */
-type CallOutcome = { readonly error: AnyError | undefined; readonly gas: bigint | undefined };
+interface Outcome {
+  readonly error: EnsforgeError.EnsforgeError | undefined
+  readonly gas: bigint | undefined
+}
 
-/** One simulated call's outcome, with a revert without data reported as a revert. */
+const contextOf = (target: Target, contract?: Address) => ({
+  operation: target.operation,
+  chainId: target.chainId,
+  account: target.account,
+  contract
+})
+
+const tryRpc = <A>(target: Target, f: () => Promise<A>, contract?: Address) =>
+  Effect.tryPromise({ try: f, catch: (error) => fromViem(error, contextOf(target, contract)) })
+
+/**
+ * Steps that run against current state: those before the first wait. Later steps need time to pass after earlier
+ * ones are mined (register after commit), so they are simulated again right before they are sent.
+ *
+ * @internal
+ */
+export const simulatableSteps = (plan: Plan.Plan): ReadonlyArray<Plan.Step> => {
+  const firstWait = plan.steps.findIndex((step) => step.waitFor !== undefined)
+
+  return firstWait === -1 ? plan.steps : plan.steps.slice(0, firstWait)
+}
+
+// A failed call is a revert, with or without data. Its data decodes against every ENS error; without data viem would
+// call it "zero data", which reads as a missing contract.
 const outcomeOf = (
   result: {
-    readonly status: "success" | "failure";
-    readonly data: Hex;
-    readonly error?: unknown;
-    readonly gasUsed: bigint;
+    readonly status: "success" | "failure"
+    readonly data: Hex
+    readonly gasUsed: bigint
+    readonly error?: unknown
   },
-  context: {
-    readonly contract: Address | undefined;
-    readonly account: Address | undefined;
-    readonly chainId: number;
-  },
-): Effect.Effect<CallOutcome> => {
-  const error =
-    result.status === "success"
-      ? Effect.undefined
-      : // A failure is always a revert; without data viem reports it as "zero data", which
-        // would read as a missing contract.
-        result.data === "0x"
-        ? Effect.succeed(
-            new ContractRevertError({
-              code: "CONTRACT_REVERTED",
-              data: "0x",
-              context: { ...context, revert: { errorName: undefined, data: "0x" } },
-            }),
-          )
-        : toAnyError(result.error, context);
-  return Effect.map(error, (failure) => ({ error: failure, gas: result.gasUsed }));
-};
+  target: Target,
+  to: Address
+): Outcome => ({
+  gas: result.gasUsed,
+  error: result.status === "success"
+    ? undefined
+    : fromRevert({ data: result.data }, { contract: to, cause: result.error }, contextOf(target, to))
+})
 
-/**
- * Runs `calls` in order with `eth_simulateV1`, so each call sees the state the previous ones
- * leave (an approval before a payment, a resolver change before records).
- */
-const simulateSequence = (
-  client: Client,
-  account: Address | undefined,
-  calls: readonly Plan.Call[],
-): Effect.Effect<readonly CallOutcome[], AnyError> =>
-  fromPromise(
-    () =>
-      simulateCalls(client.client(), {
-        ...(account === undefined ? {} : { account }),
-        calls: Arr.map(calls, (call) => ({ to: call.to, data: call.data, value: call.value })),
-      }),
-    { account, chainId: client.chain.id },
-  ).pipe(
-    Effect.flatMap(({ results }) =>
-      Effect.forEach(
-        results,
-        (result, index) =>
-          outcomeOf(result, { contract: calls[index]?.to, account, chainId: client.chain.id }),
-        { concurrency: "unbounded" },
-      ),
-    ),
-  );
+// `eth_simulateV1` runs the calls in order, each seeing the state the previous ones leave (an approval before a
+// payment, a resolver change before records).
+const simulateSequence = (target: Target, calls: ReadonlyArray<Plan.Call>) =>
+  tryRpc(target, () =>
+    simulateCalls(target.client, {
+      ...(target.account === undefined ? {} : { account: target.account }),
+      calls: calls.map(({ to, data, value }) => ({ to, data, value }))
+    })).pipe(
+      Effect.map(({ results }) => results.map((result, index) => outcomeOf(result, target, calls[index]?.to ?? "0x")))
+    )
 
-/**
- * Runs every step with `eth_simulateV1`, one simulated block per wait: each block after a wait is
- * timed that long after the one before, so a registration is simulated after its commitment has
- * aged. `None` when the node ignores the times asked for (a step after a wait would then fail
- * only because no time passed); fails when it cannot simulate blocks.
- */
-const simulateAcrossWaits = Effect.fnUntraced(function* (
-  client: Client,
-  account: Address | undefined,
-  steps: readonly Plan.Step[],
-): Effect.fn.Return<Option.Option<readonly CallOutcome[]>, AnyError> {
-  const segments = Arr.reduce(steps, [] as Plan.Step[][], (blocks, step) => {
-    const last = blocks.at(-1);
-    if (last === undefined || step.waitFor !== undefined) blocks.push([step]);
-    else last.push(step);
-    return blocks;
-  });
-  const latest = yield* fromPromise(() => getBlock(client.client()));
-  // Every block a second after the one before it, plus its wait (from a fixed time, when given).
-  let time = latest.timestamp;
-  const blocks = Arr.map(segments, (segment, index) => {
-    const wait = segment[0]?.waitFor;
-    const after =
-      wait?.since === undefined ? time + 1n + (wait?.seconds ?? 0n) : wait.since + wait.seconds;
-    time = after > time ? after : time + 1n;
-    const calls = Arr.flatMap(segment, (step) => step.calls);
+// RPCs without `eth_simulateV1`: each call alone against current state.
+const simulateEach = (target: Target, calls: ReadonlyArray<Plan.Call>) =>
+  Effect.forEach(
+    calls,
+    ({ to, data, value }) =>
+      tryRpc(
+        target,
+        () =>
+          call(target.client, {
+            to,
+            data,
+            value,
+            ...(target.account === undefined ? {} : { account: target.account })
+          }),
+        to
+      )
+        .pipe(
+          Effect.match({
+            onFailure: (error): Outcome => ({ error, gas: undefined }),
+            onSuccess: (): Outcome => ({ error: undefined, gas: undefined })
+          })
+        )
+  )
+
+const simulateInOrder = (target: Target, calls: ReadonlyArray<Plan.Call>) =>
+  simulateSequence(target, calls).pipe(Effect.catch(() => simulateEach(target, calls)))
+
+// Every step in `eth_simulateV1` blocks, a new block at each wait, timed that long after the one before, so a
+// registration is simulated after its commitment has aged. `None` when the node ignores the block times asked for:
+// a step after a wait would then fail only because no time passed.
+const simulateAcrossWaits = Effect.fnUntraced(function*(target: Target, steps: ReadonlyArray<Plan.Step>) {
+  const latest = yield* tryRpc(target, () => getBlock(target.client))
+  const one = BigInt(1)
+  const blocks = waitBlocks(steps, latest.timestamp).map(({ steps: segment, time }, index) => {
+    const calls = Arr.flatMap(segment, (step) => step.calls)
+
     return {
       calls,
       time,
       request: {
-        blockOverrides: { number: latest.number + BigInt(index) + 1n, time },
-        calls: Arr.map(calls, (call) => ({
-          ...(account === undefined ? {} : { account }),
-          to: call.to,
-          data: call.data,
-          value: call.value,
-        })),
-      },
-    };
-  });
+        blockOverrides: { number: latest.number + BigInt(index) + one, time },
+        calls: calls.map(({ to, data, value }) => ({
+          ...(target.account === undefined ? {} : { account: target.account }),
+          to,
+          data,
+          value
+        }))
+      }
+    }
+  })
 
-  const simulated = yield* fromPromise(
-    () => simulateBlocks(client.client(), { blocks: Arr.map(blocks, (block) => block.request) }),
-    { account, chainId: client.chain.id },
-  );
-  const honoured = Arr.every(blocks, (block, index) => simulated[index]?.timestamp === block.time);
-  if (!honoured) return Option.none();
-  const outcomes = yield* Effect.forEach(
-    Arr.flatMap(blocks, (block, index) =>
-      Arr.map(block.calls, (call, position) => ({
-        call,
-        result: simulated[index]?.calls[position],
-      })),
-    ),
-    ({ call, result }) =>
-      result === undefined
-        ? Effect.succeed({ error: undefined, gas: undefined })
-        : outcomeOf(result, { contract: call.to, account, chainId: client.chain.id }),
-    { concurrency: "unbounded" },
-  );
-  return Option.some(outcomes);
-});
+  const simulated = yield* tryRpc(
+    target,
+    () => simulateBlocks(target.client, { blocks: blocks.map((block) => block.request) })
+  )
+  if (!blocks.every((block, index) => simulated[index]?.timestamp === block.time)) return Option.none()
 
-/** Fallback for RPCs without `eth_simulateV1`: each call alone against current state. */
-const simulateEach = (
-  client: Client,
-  account: Address | undefined,
-  calls: readonly Plan.Call[],
-): Effect.Effect<readonly CallOutcome[]> =>
-  Effect.forEach(
-    calls,
-    (call) =>
-      fromPromise(
-        () =>
-          viemCall(client.client(), {
-            to: call.to,
-            data: call.data,
-            value: call.value,
-            ...(account === undefined ? {} : { account }),
-          }),
-        { contract: call.to, account, chainId: client.chain.id },
-      ).pipe(
-        Effect.match({
-          onFailure: (error): CallOutcome => ({ error, gas: undefined }),
-          onSuccess: (): CallOutcome => ({ error: undefined, gas: undefined }),
-        }),
-      ),
-    { concurrency: 1 },
-  );
+  return Option.some(Arr.flatMap(blocks, (block, index) =>
+    block.calls.map((call, position): Outcome => {
+      const result = simulated[index]?.calls[position]
 
-const simulateCallsInOrder = (
-  client: Client,
-  account: Address | undefined,
-  calls: readonly Plan.Call[],
-): Effect.Effect<readonly CallOutcome[]> =>
-  simulateSequence(client, account, calls).pipe(
-    Effect.catch(() => simulateEach(client, account, calls)),
-  );
+      return result === undefined ? { error: undefined, gas: undefined } : outcomeOf(result, target, call.to)
+    })))
+})
 
-/** Splits per-call outcomes back into per-step results. */
-const stepResults = (
-  steps: readonly Plan.Step[],
-  outcomes: readonly CallOutcome[],
-): Plan.Simulation["steps"] => {
-  let offset = 0;
-  return Arr.map(steps, (step) => {
-    const own = outcomes.slice(offset, offset + step.calls.length);
-    offset += step.calls.length;
-    const error = Option.getOrUndefined(
-      Arr.findFirst(own, (outcome) => outcome.error !== undefined),
-    )?.error;
-    return error === undefined ? { id: step.id, ok: true } : { id: step.id, ok: false, error };
-  });
-};
+const stepResults = (steps: ReadonlyArray<Plan.Step>, outcomes: ReadonlyArray<Outcome>): Plan.Simulation["steps"] => {
+  let offset = 0
+
+  return steps.map((step) => {
+    const error = outcomes.slice(offset, offset + step.calls.length).find((outcome) => outcome.error !== undefined)
+      ?.error
+    offset += step.calls.length
+
+    return error === undefined ? { id: step.id, ok: true } : { id: step.id, ok: false, error }
+  })
+}
 
 /**
- * Simulates one step against current state, its calls in order.
+ * Simulates one step against current state, its calls in order: its error, when it would fail.
  *
- * @stability unstable
+ * @internal
  */
-export const simulateStep = (
-  client: Client,
-  step: Plan.Step,
-  account: Address | undefined,
-): Effect.Effect<Plan.Simulation["steps"][number]> =>
-  simulateCallsInOrder(client, account, step.calls).pipe(
-    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- `stepResults` returns one entry per step
-    Effect.map((outcomes) => stepResults([step], outcomes)[0] as Plan.Simulation["steps"][number]),
-  );
+export const simulateStep = (target: Target, step: Plan.Step): Effect.Effect<EnsforgeError.EnsforgeError | undefined> =>
+  simulateInOrder(target, step.calls).pipe(
+    Effect.map((outcomes) => outcomes.find((outcome) => outcome.error !== undefined)?.error)
+  )
 
 /**
- * Simulates every simulatable step in order, each seeing the effects of the ones before.
+ * Simulates the plan's steps in order, each seeing the effects of the ones before. Nodes that cannot time simulated
+ * blocks see only the steps before the first wait.
  *
- * @stability unstable
+ * @internal
  */
-export const simulatePlan = Effect.fnUntraced(function* (
-  client: Client,
-  plan: Plan,
-  account: Address | undefined,
-): Effect.fn.Return<Plan.Simulation> {
-  // Steps after a wait run in later simulated blocks; nodes without that see only the steps
-  // before the first wait.
-  const across =
-    simulatableSteps(plan).length < plan.steps.length
-      ? yield* simulateAcrossWaits(client, account, plan.steps).pipe(
-          Effect.orElseSucceed(() => Option.none()),
-        )
-      : Option.none<readonly CallOutcome[]>();
-  const steps = Option.isSome(across) ? plan.steps : simulatableSteps(plan);
+export const simulatePlan = Effect.fnUntraced(function*(target: Target, plan: Plan.Plan) {
+  const before = simulatableSteps(plan)
+  const across = before.length < plan.steps.length
+    ? yield* simulateAcrossWaits(target, plan.steps).pipe(Effect.orElseSucceed(Option.none))
+    : Option.none()
+  const steps = Option.isSome(across) ? plan.steps : before
   const outcomes = Option.isSome(across)
     ? across.value
-    : yield* simulateCallsInOrder(
-        client,
-        account,
-        Arr.flatMap(steps, (step) => step.calls),
-      );
-  const results = stepResults(steps, outcomes);
+    : yield* simulateInOrder(target, Arr.flatMap(steps, (step) => step.calls))
+  const results = stepResults(steps, outcomes)
 
-  return { ok: Arr.every(results, (step) => step.ok), plan, steps: results };
-});
+  return { ok: results.every((step) => step.ok), plan, steps: results } satisfies Plan.Simulation
+})
 
 /**
- * Sums the gas and ETH of every simulatable call. Gas comes from the in-order simulation when
- * the RPC supports it, so calls that depend on earlier ones are estimated correctly, and each
- * call gets the headroom the SDK sends it with.
+ * The gas limit a call is sent with: its estimate and a fifth more. Wallets often send exactly their estimate, some
+ * costs change by the second (an ENSv2 premium decays), and a simulation reports the gas a call used, not the limit
+ * it needs.
+ *
+ * @internal
  */
-export const estimatePlan = Effect.fnUntraced(function* (
-  client: Client,
-  plan: Plan,
-  account: Address | undefined,
-): Effect.fn.Return<Plan.Estimate, AnyError> {
-  const calls = Arr.flatMap(simulatableSteps(plan), (step) => step.calls);
-  const simulated = yield* simulateSequence(client, account, calls).pipe(
-    Effect.map((outcomes) =>
-      Arr.every(outcomes, (outcome) => outcome.gas !== undefined) ? outcomes : undefined,
-    ),
-    Effect.orElseSucceed(() => undefined),
-  );
-  const failed = Option.getOrUndefined(
-    Arr.findFirst(simulated ?? [], (outcome) => outcome.error !== undefined),
-  )?.error;
-  if (failed !== undefined) return yield* Effect.fail(failed);
+export const withHeadroom = (estimate: bigint): bigint => estimate * BigInt(6) / BigInt(5)
 
-  const gas =
-    (simulated === undefined ? undefined : Arr.map(simulated, (outcome) => outcome.gas ?? 0n)) ??
+/**
+ * The gas and value of the plan's simulatable calls. Gas comes from the in-order simulation when the RPC supports
+ * it, so calls that depend on earlier ones estimate right.
+ *
+ * @internal
+ */
+export const estimatePlan = Effect.fnUntraced(function*(
+  target: Target,
+  plan: Plan.Plan
+): Effect.fn.Return<Plan.Estimate, EnsforgeError.EnsforgeError> {
+  const calls = Arr.flatMap(simulatableSteps(plan), (step) => step.calls)
+  const simulated = yield* simulateSequence(target, calls).pipe(
+    Effect.map((outcomes) => outcomes.every((outcome) => outcome.gas !== undefined) ? outcomes : undefined),
+    Effect.orElseSucceed(() => undefined)
+  )
+  const failed = simulated?.find((outcome) => outcome.error !== undefined)?.error
+  if (failed !== undefined) return yield* Effect.fail(failed)
+
+  const gas = simulated?.map((outcome) => outcome.gas ?? BigInt(0)) ??
     (yield* Effect.forEach(
       calls,
-      (call) =>
-        fromPromise(
-          () =>
-            viemEstimateGas(client.client(), {
-              to: call.to,
-              data: call.data,
-              value: call.value,
-              ...(account === undefined ? {} : { account }),
-            }),
-          { contract: call.to, account },
-        ),
-      { concurrency: 1 },
-    ));
+      ({ to, data, value }) =>
+        tryRpc(target, () =>
+          estimateGas(target.client, {
+            to,
+            data,
+            value,
+            ...(target.account === undefined ? {} : { account: target.account })
+          }), to)
+    ))
 
   return {
     plan,
-    gas: Arr.reduce(gas, 0n, (total, value) => total + withHeadroom(value)),
-    value: Arr.reduce(plan.calls, 0n, (total, call) => total + call.value),
-  };
-});
+    gas: gas.reduce((total, used) => total + withHeadroom(used), BigInt(0)),
+    value: plan.calls.reduce((total, { value }) => total + value, BigInt(0))
+  }
+})

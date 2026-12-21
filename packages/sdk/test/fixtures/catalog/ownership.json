@@ -1,0 +1,376 @@
+{
+  "axis": "O",
+  "title": "Ownership",
+  "cases": [
+    {
+      "id": "O01",
+      "title": "Name only in `ENSRegistryOld` (2017 registry), e.g. `legacy.test`",
+      "component": "ENSRegistryWithFallback",
+      "expected": "Owner, resolver and TTL fall back to the old registry; bigname `authority=ens_v0`. App shows \"Registry out of date\"",
+      "domains": [
+        "name",
+        "resolver",
+        "idx"
+      ]
+    },
+    {
+      "id": "O02",
+      "title": "First write to an `ens_v0` name in the new registry",
+      "component": "registry",
+      "expected": "Old resolver pointers are retracted (except the root); authority becomes `ens_v1`",
+      "domains": [
+        "name",
+        "idx"
+      ]
+    },
+    {
+      "id": "O03",
+      "title": "Registrar NFT transferred without `reclaim` (registrant ≠ manager by handoff)",
+      "component": "BaseRegistrar",
+      "expected": "`owner` = new holder, `manager` = old registry owner (= M:A3, but from a transfer, not `setOwner`)",
+      "domains": [
+        "name",
+        "perm",
+        "migr"
+      ]
+    },
+    {
+      "id": "O04",
+      "title": "Registrar `register` without updating the registry",
+      "component": "BaseRegistrar",
+      "expected": "Registry owner 0, NFT owner set: owner exists, manager null",
+      "domains": [
+        "name"
+      ]
+    },
+    {
+      "id": "O05",
+      "title": "Unwrapped `.eth` expired past grace, registry owner still set (stale manager)",
+      "component": "BaseRegistrar",
+      "expected": "`ownerOf` reverts; registry still reports the old manager. SDK must not report that manager as owner (= M:A6)",
+      "domains": [
+        "name",
+        "perm"
+      ]
+    },
+    {
+      "id": "O06",
+      "title": "Implicit unwrap: wrapped `.eth` expires past grace and is re-registered on the registrar directly",
+      "component": "NameWrapper",
+      "expected": "Registry owner = self, ERC-721 to the wrapper, but wrapper token owner is stale. `setChildFuses` → `Unauthorised`. Stale wrapper data must be ignored",
+      "domains": [
+        "name",
+        "wrapper"
+      ]
+    },
+    {
+      "id": "O07",
+      "title": "Wrapper says expired, registrar says live",
+      "component": "NameWrapper",
+      "expected": "`nameWrapper.renew(id,1)` resyncs (wrapper expiry = registrar expiry + 90d)",
+      "domains": [
+        "renew",
+        "wrapper"
+      ]
+    },
+    {
+      "id": "O08",
+      "title": "Desynced wrapped name: renewed through the legacy controller, so wrapper expiry < registrar expiry + grace",
+      "component": "NameWrapper",
+      "expected": "App shows \"Name misconfigured\" + Repair. SDK `name.get` must report which expiry it uses (= partly M:A13)",
+      "domains": [
+        "name",
+        "renew",
+        "wrapper"
+      ],
+      "bug": true
+    },
+    {
+      "id": "O09",
+      "title": "Parent's registry `setSubnodeOwner` over a wrapped child",
+      "component": "ENSRegistry",
+      "expected": "Silently unwraps the child with no `NameUnwrapped` event",
+      "domains": [
+        "name",
+        "event",
+        "idx"
+      ]
+    },
+    {
+      "id": "O10",
+      "title": "Wrapped child under an unwrapped parent",
+      "component": "NameWrapper",
+      "expected": "Parent owner can still take it via the registry; app shows no send button for the parent",
+      "domains": [
+        "name",
+        "perm"
+      ]
+    },
+    {
+      "id": "O11",
+      "title": "Unwrapped registry child under a wrapped or emancipated parent",
+      "component": "registry",
+      "expected": "Owned via the registry; the parent owner (wrapper) can override",
+      "domains": [
+        "name",
+        "perm"
+      ]
+    },
+    {
+      "id": "O12",
+      "title": "Ownerless registry row that still has a resolver",
+      "component": "registry",
+      "expected": "bigname: `status=unregistered`, no authority, records still served",
+      "domains": [
+        "name",
+        "idx"
+      ]
+    },
+    {
+      "id": "O13",
+      "title": "v2 RESERVED name with a past expiry",
+      "component": "PermissionedRegistry",
+      "expected": "Allowed for `reserve` (not at genesis, expiry 0 → `CannotSetPastExpiry(0)`). Status must be read from `getStatus`, not inferred from expiry",
+      "domains": [
+        "name",
+        "reg"
+      ]
+    },
+    {
+      "id": "O14",
+      "title": "v2 `unregister` then root `renew`",
+      "component": "PermissionedRegistry",
+      "expected": "Revives as **RESERVED**, not REGISTERED; resolver and subregistry 0",
+      "domains": [
+        "name",
+        "sub"
+      ]
+    },
+    {
+      "id": "O15",
+      "title": "v2 expired name: `getState`",
+      "component": "PermissionedRegistry",
+      "expected": "AVAILABLE, keeps old expiry and **old latestOwner**, resource = tokenId+1. Using `latestOwner` as owner",
+      "domains": [
+        "name",
+        "idx"
+      ],
+      "bug": true
+    },
+    {
+      "id": "O16",
+      "title": "v2 unregistered: expiry = time of unregister, tokenId+1",
+      "component": "PermissionedRegistry",
+      "expected": "AVAILABLE; resolver/subregistry/roles cleared (GHSA-m38m)",
+      "domains": [
+        "name",
+        "sub"
+      ]
+    },
+    {
+      "id": "O17",
+      "title": "v2 name re-registered after expiry: `latestOwnerOf(oldTokenId)` = 0",
+      "component": "PermissionedRegistry",
+      "expected": "New version; old token is dead",
+      "domains": [
+        "name",
+        "event"
+      ]
+    },
+    {
+      "id": "O18",
+      "title": "v2 premigrated v1 name (RESERVED to `ENSV1Resolver`)",
+      "component": "ETHRegistrar",
+      "expected": "Unavailable through **v1 expiry + v1 grace (90d)**, not v2 grace (28d)",
+      "domains": [
+        "reg",
+        "name"
+      ]
+    },
+    {
+      "id": "O19",
+      "title": "v1 name with no v2 reservation (premigration missing)",
+      "component": "migration",
+      "expected": "Not migratable; still resolves on v1. ensjs `test123.eth` counts as available on v2",
+      "domains": [
+        "migr",
+        "reg",
+        "name"
+      ]
+    },
+    {
+      "id": "O20",
+      "title": "Linked registry: one UserRegistry under two parents (`linked.parent.eth` / `sub1.sub2.parent.eth`)",
+      "component": "LibResolution",
+      "expected": "Both paths resolve the same token. Canonical name follows `setParent`; the other is an alias. bigname serves the shortest mount path",
+      "domains": [
+        "name",
+        "registry",
+        "idx"
+      ]
+    },
+    {
+      "id": "O21",
+      "title": "Shared subregistry leaks children: a child created under one parent appears under the other",
+      "component": "v2 registry",
+      "expected": "Protocol invariant (same labels under each linked parent); not a bug, but surprises users",
+      "domains": [
+        "sub",
+        "registry"
+      ]
+    },
+    {
+      "id": "O22",
+      "title": "`setParent` claim pointing at a parent that does not mount it",
+      "component": "LibResolution",
+      "expected": "`findCanonicalName` returns `\"\"`; bigname `404`",
+      "domains": [
+        "registry",
+        "name"
+      ]
+    },
+    {
+      "id": "O23",
+      "title": "Replaced subregistry: old children no longer reachable",
+      "component": "v2 registry",
+      "expected": "Children of the old registry stop resolving",
+      "domains": [
+        "sub",
+        "resolver"
+      ]
+    },
+    {
+      "id": "O24",
+      "title": "v1 and v2 fallback loop (v2 `ENSV1Resolver` ↔ v1 `ENSV2Resolver`)",
+      "component": "UR",
+      "expected": "Terminates with `ResolverError(UnreachableName(name))`",
+      "domains": [
+        "resolver"
+      ]
+    },
+    {
+      "id": "O25",
+      "title": "Bogus v2 `eth` resolver",
+      "component": "ENSV2Resolver",
+      "expected": "Ignored; v1 `eth` resolver is used (\"eth override\")",
+      "domains": [
+        "resolver"
+      ],
+      "notApplicable": "ENSV2Resolver's internal eth override, reached only through ENSV2Resolver; ensforge resolves through the v2 Universal Resolver and does not interpret it"
+    },
+    {
+      "id": "O26",
+      "title": "v1 UR resolving v2 names via ENSV2Resolver (`abc.sub.test.eth`)",
+      "component": "v1 UR",
+      "expected": "Resolves",
+      "domains": [
+        "resolver"
+      ],
+      "notApplicable": "ensforge resolves through the deployment's Universal Resolver (the v2 proxy whenever ENSv2 is deployed); the v1 UR's ENSV2Resolver path is contract behaviour ensforge never selects"
+    },
+    {
+      "id": "O27",
+      "title": "Graveyard-held v1 husk after migration",
+      "component": "Graveyard",
+      "expected": "v1 owner = Graveyard; v1 resolver cleared (unless locked with CANNOT_SET_RESOLVER). Writes via v1 PublicResolver denied",
+      "domains": [
+        "name",
+        "perm",
+        "migr"
+      ]
+    },
+    {
+      "id": "O28",
+      "title": "Mixed-authority tree: locked migrated parent, unmigrated locked children",
+      "component": "WrapperRegistry",
+      "expected": "Children resolve via v1 (`V1_RESOLVER`); registering over them → `NameRequiresMigration`",
+      "domains": [
+        "name",
+        "sub",
+        "migr"
+      ]
+    },
+    {
+      "id": "O29",
+      "title": "Abandoned child (v1 record cleared) under a migrated parent",
+      "component": "WrapperRegistry",
+      "expected": "Can be registered fresh",
+      "domains": [
+        "sub"
+      ]
+    },
+    {
+      "id": "O30",
+      "title": "Unmigrated name past expiry, reservation still live",
+      "component": "ENSV1Resolver",
+      "expected": "Still resolves via v1 until the reservation lapses; after grace anyone can clear it to the Graveyard",
+      "domains": [
+        "name",
+        "resolver",
+        "migr"
+      ]
+    },
+    {
+      "id": "O31",
+      "title": "bigname: released v2 authority tombstone wins over a live v1 registration",
+      "component": "indexer",
+      "expected": "`authority=ens_v2`, `status=released`",
+      "domains": [
+        "idx"
+      ],
+      "notApplicable": "bigname's tombstone rule needs the ETH registry's unregister role, which no account holds in any devnet profile (a DAO action on mainnet); bigname tests it upstream and ensforge reports bigname's status as given"
+    },
+    {
+      "id": "O32",
+      "title": "bigname: Universal-Resolver-cutover chain, `.eth` with no live v2 entry",
+      "component": "indexer",
+      "expected": "Owner and expiry served; no resolver; `unresolvable_reason=no_live_ens_v2_entry`",
+      "domains": [
+        "idx",
+        "resolver"
+      ]
+    },
+    {
+      "id": "O33",
+      "title": "TLD recovery: root `setChildFuses(0x0, xyz, PCC, 0)`",
+      "component": "NameWrapper",
+      "expected": "Wrapper owner 0, registry still points at the wrapper; then `NameIsNotWrapped`",
+      "domains": [
+        "wrapper",
+        "name"
+      ],
+      "notApplicable": "root-only NameWrapper operation ensforge does not expose; the resulting wrapper-owner-0 state reads like O07"
+    },
+    {
+      "id": "O34",
+      "title": "Locked TLD in Root",
+      "component": "Root",
+      "expected": "`setSubnodeOwner` reverts",
+      "domains": [
+        "dns",
+        "registry"
+      ],
+      "notApplicable": "Root contract TLD locking; ensforge exposes no root or TLD ownership writes"
+    },
+    {
+      "id": "O35",
+      "title": "Previewing ENSv1 approvals: a BaseRegistrar token approval and an operator approval",
+      "component": "plan",
+      "expected": "`Plan.preview` shows the token's approved account (`tokenApproval`) and the operator (`operator`, contract `registrar`) before and after",
+      "domains": [
+        "plan",
+        "perm"
+      ]
+    },
+    {
+      "id": "O36",
+      "title": "Previewing a wrapped name's transfer while its token is approved",
+      "component": "plan",
+      "expected": "`Plan.preview` shows the new NameWrapper holder and the approval the transfer clears (`tokenApproval` to `null`)",
+      "domains": [
+        "plan",
+        "wrapper"
+      ]
+    }
+  ]
+}

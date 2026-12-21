@@ -1,0 +1,49 @@
+{
+  "data": [
+    {
+      "name": "nick$.eth",
+      "display_name": "nick$.eth",
+      "namespace": "ens",
+      "namehash": "0xde12a72f054d0acbde40e76aac0645dfaccb693266992519cbe037cc63de6772",
+      "status": "active",
+      "created_at": "1686782675",
+      "authority": "ens_v1",
+      "ens_v1": {
+        "expires_at": null,
+        "resolver": null
+      }
+    },
+    {
+      "name": "nick000.eth",
+      "display_name": "nick000.eth",
+      "namespace": "ens",
+      "namehash": "0xef756a95f9f619232d5086dc8d59281e17d3252ff42705f5a0930e30a37d3d8b",
+      "status": "released",
+      "registered_at": "1650609765",
+      "created_at": "1650609765",
+      "expires_at": "1682166717",
+      "grace_ends_at": "1689942717",
+      "authority": "ens_v1",
+      "ens_v1": {
+        "expires_at": "1682166717",
+        "resolver": null
+      }
+    }
+  ],
+  "page": {
+    "cursor": null,
+    "next_cursor": "7b2276657273696f6e223a312c22736f7274223a226e616d655f617363222c2266696c74657273223a7b226d61746368223a22707265666978222c226e616d657370616365223a227075626c69633a656e73222c2271223a226e69636b227d2c226c6173745f6974656d223a7b22646973706c61795f6e616d65223a226e69636b3030302e657468222c226e616d6568617368223a22307865663735366139356639663631393233326435303836646338643539323831653137643332353266663432373035663561303933306533306133376433643862222c226e616d657370616365223a22656e73222c226e6f726d616c697a65645f6e616d65223a226e69636b3030302e657468227d2c22736e617073686f74223a6e756c6c7d",
+    "page_size": 2,
+    "total_count": null,
+    "has_more": true
+  },
+  "meta": {
+    "as_of": {
+      "1": {
+        "block_number": 26670520,
+        "block_hash": "0x66e4d64e51392c28fa8722f003ed3e4aeaaa756cb28f8b750234a865c23b4df6",
+        "timestamp": "1797756803"
+      }
+    }
+  }
+}

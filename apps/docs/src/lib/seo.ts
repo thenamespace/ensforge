@@ -1,37 +1,37 @@
-import { absolute, site } from "./site";
+import { absolute, site } from "./site.ts"
 
 export interface SeoImage {
-  readonly url: string;
-  readonly alt: string;
-  readonly width?: number;
-  readonly height?: number;
+  readonly url: string
+  readonly alt: string
+  readonly width?: number
+  readonly height?: number
 }
 
 export interface SeoInput {
   /** Page title without the site name. Omit on the home page. */
-  readonly title?: string;
-  readonly description: string;
+  readonly title?: string
+  readonly description: string
   /** Path on this site, e.g. `/blog`. Used for the canonical URL and `og:url`. */
-  readonly path: string;
-  readonly image: SeoImage;
-  readonly type?: "website" | "article";
-  readonly keywords?: readonly string[];
+  readonly path: string
+  readonly image: SeoImage
+  readonly type?: "website" | "article"
+  readonly keywords?: ReadonlyArray<string>
   /** ISO dates, for articles. */
-  readonly publishedTime?: string;
-  readonly modifiedTime?: string;
+  readonly publishedTime?: string
+  readonly modifiedTime?: string
   /** Article section, e.g. the package a docs page belongs to. */
-  readonly section?: string;
-  readonly jsonLd?: readonly Record<string, unknown>[];
-  readonly noindex?: boolean;
+  readonly section?: string
+  readonly jsonLd?: ReadonlyArray<Record<string, unknown>>
+  readonly noindex?: boolean
   /** Author profile URLs; the first is `article:author`. Defaults to the publisher. */
-  readonly authors?: readonly string[];
+  readonly authors?: ReadonlyArray<string>
   /** X handle with the `@` for `twitter:creator`; defaults to the site's. */
-  readonly twitterCreator?: string;
+  readonly twitterCreator?: string
   /** Absolute canonical URL, for pages first published elsewhere. */
-  readonly canonical?: string;
+  readonly canonical?: string
 }
 
-export const SEPARATOR = " | ";
+export const SEPARATOR = " | "
 
 const imageTypes: Record<string, string> = {
   png: "image/png",
@@ -39,20 +39,19 @@ const imageTypes: Record<string, string> = {
   jpeg: "image/jpeg",
   webp: "image/webp",
   avif: "image/avif",
-  gif: "image/gif",
-};
+  gif: "image/gif"
+}
 
 /** Generated images are WebP; CDN overrides can be any web format. */
-const imageType = (url: string) =>
-  imageTypes[url.split(".").pop()?.toLowerCase() ?? ""] ?? "image/webp";
+const imageType = (url: string) => imageTypes[url.split(".").pop()?.toLowerCase() ?? ""] ?? "image/webp"
 
 export function pageTitle(title?: string) {
-  return title ? `${title}${SEPARATOR}${site.name}` : `${site.name}${SEPARATOR}${site.tagline}`;
+  return title ? `${title}${SEPARATOR}${site.name}` : `${site.name}${SEPARATOR}${site.tagline}`
 }
 
 /** `<Page title> | ensforge Docs`, whether the caller passed `Page | SDK Docs` or the bare title. */
 function docsTitle(title?: string) {
-  return title ? `${title.split(SEPARATOR)[0]}${SEPARATOR}${site.name} Docs` : `${site.name} Docs`;
+  return title ? `${title.split(SEPARATOR)[0]}${SEPARATOR}${site.name} Docs` : `${site.name} Docs`
 }
 
 /**
@@ -64,22 +63,22 @@ function docsTitle(title?: string) {
  * `article:tag` cannot repeat.
  */
 export function seo(input: SeoInput) {
-  const isDocs = input.path === "/docs" || input.path.startsWith("/docs/");
-  const title = isDocs ? docsTitle(input.title) : pageTitle(input.title);
-  const url = absolute(input.path);
-  const canonical = input.canonical ?? url;
-  const type = input.type ?? "website";
-  const width = String(input.image.width ?? 1200);
-  const height = String(input.image.height ?? 630);
+  const isDocs = input.path === "/docs" || input.path.startsWith("/docs/")
+  const title = isDocs ? docsTitle(input.title) : pageTitle(input.title)
+  const url = absolute(input.path)
+  const canonical = input.canonical ?? url
+  const type = input.type ?? "website"
+  const width = String(input.image.width ?? 1200)
+  const height = String(input.image.height ?? 630)
 
-  const meta: Record<string, string>[] = [
+  const meta: Array<Record<string, string>> = [
     { title },
     { name: "description", content: input.description },
     {
       name: "robots",
       content: input.noindex
         ? "noindex, nofollow"
-        : "index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1",
+        : "index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1"
     },
     { property: "og:type", content: type },
     { property: "og:site_name", content: site.name },
@@ -97,28 +96,29 @@ export function seo(input: SeoInput) {
     { name: "twitter:title", content: title },
     { name: "twitter:description", content: input.description },
     { name: "twitter:image", content: input.image.url },
-    { name: "twitter:image:alt", content: input.image.alt },
-  ];
+    { name: "twitter:image:alt", content: input.image.alt }
+  ]
 
-  const twitterSite = site.twitter ?? site.publisherTwitter;
-  const twitterCreator = input.twitterCreator ?? twitterSite;
-  meta.push({ name: "twitter:site", content: twitterSite });
-  if (twitterCreator) meta.push({ name: "twitter:creator", content: twitterCreator });
+  const twitterSite = site.twitter ?? site.publisherTwitter
+  const twitterCreator = input.twitterCreator ?? twitterSite
+  meta.push({ name: "twitter:site", content: twitterSite })
+  if (twitterCreator) meta.push({ name: "twitter:creator", content: twitterCreator })
 
-  if (input.keywords?.length) meta.push({ name: "keywords", content: input.keywords.join(", ") });
+  if (input.keywords?.length) meta.push({ name: "keywords", content: input.keywords.join(", ") })
 
   if (type === "article") {
-    if (input.publishedTime)
-      meta.push({ property: "article:published_time", content: input.publishedTime });
-
-    if (input.modifiedTime) {
-      meta.push({ property: "article:modified_time", content: input.modifiedTime });
-      meta.push({ property: "og:updated_time", content: input.modifiedTime });
+    if (input.publishedTime) {
+      meta.push({ property: "article:published_time", content: input.publishedTime })
     }
 
-    if (input.section) meta.push({ property: "article:section", content: input.section });
+    if (input.modifiedTime) {
+      meta.push({ property: "article:modified_time", content: input.modifiedTime })
+      meta.push({ property: "og:updated_time", content: input.modifiedTime })
+    }
 
-    meta.push({ property: "article:author", content: input.authors?.[0] ?? site.publisherUrl });
+    if (input.section) meta.push({ property: "article:section", content: input.section })
+
+    meta.push({ property: "article:author", content: input.authors?.[0] ?? site.publisherUrl })
   }
 
   return {
@@ -126,9 +126,9 @@ export function seo(input: SeoInput) {
     links: [{ rel: "canonical", href: canonical }],
     scripts: (input.jsonLd ?? []).map((data) => ({
       type: "application/ld+json",
-      children: jsonForScript(data),
-    })),
-  };
+      children: jsonForScript(data)
+    }))
+  }
 }
 
 /**
@@ -139,8 +139,8 @@ export function seo(input: SeoInput) {
 function jsonForScript(data: unknown) {
   return JSON.stringify(data).replace(
     /[<>&\u2028\u2029]/g,
-    (char) => `\\u${char.charCodeAt(0).toString(16).padStart(4, "0")}`,
-  );
+    (char) => `\\u${char.charCodeAt(0).toString(16).padStart(4, "0")}`
+  )
 }
 
 /* ------------------------------------------------------------------ JSON-LD */
@@ -148,8 +148,8 @@ function jsonForScript(data: unknown) {
 const ids = {
   organization: `${site.url}/#organization`,
   website: `${site.url}/#website`,
-  software: `${site.url}/#software`,
-};
+  software: `${site.url}/#software`
+}
 
 /**
  * The publisher and the website as other nodes reference them. Each carries its type, name and
@@ -159,15 +159,15 @@ export const organizationRef = {
   "@type": "Organization",
   "@id": ids.organization,
   name: site.publisher,
-  url: site.publisherUrl,
-};
+  url: site.publisherUrl
+}
 
 export const websiteRef = {
   "@type": "WebSite",
   "@id": ids.website,
   name: site.name,
-  url: absolute("/"),
-};
+  url: absolute("/")
+}
 
 export const organizationLd = {
   "@context": "https://schema.org",
@@ -175,8 +175,8 @@ export const organizationLd = {
   legalName: site.publisher,
   description: site.publisherDescription,
   logo: { "@type": "ImageObject", url: absolute("/icon-512.png"), width: 512, height: 512 },
-  sameAs: [site.publisherGithub, `https://x.com/${site.publisherTwitter.slice(1)}`],
-};
+  sameAs: [site.publisherGithub, `https://x.com/${site.publisherTwitter.slice(1)}`]
+}
 
 export const websiteLd = {
   "@context": "https://schema.org",
@@ -184,8 +184,8 @@ export const websiteLd = {
   alternateName: site.tagline,
   description: site.description,
   inLanguage: "en",
-  publisher: organizationRef,
-};
+  publisher: organizationRef
+}
 
 /** ensforge itself, as software: what search engines show for libraries. */
 export const softwareLd = {
@@ -210,12 +210,12 @@ export const softwareLd = {
   sameAs: [
     site.github,
     site.npm,
-    ...(site.twitter ? [`https://x.com/${site.twitter.slice(1)}`] : []),
-  ],
-};
+    ...(site.twitter ? [`https://x.com/${site.twitter.slice(1)}`] : [])
+  ]
+}
 
 /** Each item but the last needs a `path`; Google rejects a trail with unlinked middle items. */
-export function breadcrumbLd(items: readonly { name: string; path: string }[]) {
+export function breadcrumbLd(items: ReadonlyArray<{ name: string; path: string }>) {
   return {
     "@context": "https://schema.org",
     "@type": "BreadcrumbList",
@@ -223,16 +223,16 @@ export function breadcrumbLd(items: readonly { name: string; path: string }[]) {
       "@type": "ListItem",
       position: index + 1,
       name: item.name,
-      item: absolute(item.path),
-    })),
-  };
+      item: absolute(item.path)
+    }))
+  }
 }
 
 export function webPageLd(input: {
-  name: string;
-  description: string;
-  path: string;
-  image: string;
+  name: string
+  description: string
+  path: string
+  image: string
 }) {
   return {
     "@context": "https://schema.org",
@@ -244,21 +244,21 @@ export function webPageLd(input: {
     inLanguage: "en",
     isPartOf: websiteRef,
     publisher: organizationRef,
-    primaryImageOfPage: { "@type": "ImageObject", url: input.image, width: 1200, height: 630 },
-  };
+    primaryImageOfPage: { "@type": "ImageObject", url: input.image, width: 1200, height: 630 }
+  }
 }
 
 export function techArticleLd(input: {
-  title: string;
-  description: string;
-  path: string;
-  image: string;
-  section: string;
-  modifiedTime?: string;
-  publishedTime?: string;
-  keywords?: readonly string[];
+  title: string
+  description: string
+  path: string
+  image: string
+  section: string
+  modifiedTime?: string
+  publishedTime?: string
+  keywords?: ReadonlyArray<string>
   /** What the page documents, e.g. the package a reference page belongs to. */
-  about?: Record<string, unknown>;
+  about?: Record<string, unknown>
 }) {
   return {
     "@context": "https://schema.org",
@@ -277,6 +277,6 @@ export function techArticleLd(input: {
     ...(input.about ? { about: input.about } : {}),
     author: organizationRef,
     publisher: organizationRef,
-    isPartOf: websiteRef,
-  };
+    isPartOf: websiteRef
+  }
 }

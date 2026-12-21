@@ -1,30 +1,45 @@
-import { Effect } from "effect";
+import * as Result from "effect/Result"
 
-import { InvalidInputError } from "../../errors/classes/InvalidInputError.js";
-import type { AnyError } from "../../errors/types.js";
-import * as Duration from "../../utils/Duration.js";
+import type * as EnsforgeError from "../../EnsforgeError.ts"
+import * as InputError from "../../InputError.ts"
 
-// The ENS app's limit. It also keeps the expiry inside the registrar's `uint64`, which overflows
-// (and reverts after the commitment was paid for) far later.
-const maxDuration = Duration.years(100);
+const day = 86_400
+
+// `BigInt` throws on a fraction, so a fractional count is rounded to the nearest second instead.
+
+/** @internal */
+export const days = (n: number | bigint): bigint =>
+  typeof n === "bigint" ? n * BigInt(day) : BigInt(Math.round(n * day))
+
+/** @internal */
+export const years = (n: number | bigint): bigint =>
+  typeof n === "bigint" ? n * BigInt(365 * day) : BigInt(Math.round(n * 365 * day))
+
+// The ENS app's limit. It also keeps the expiry inside the registrar's `uint64`, which would overflow (and revert after
+// the commitment was paid for) far later (L10).
+const maxDuration = years(100)
 
 /**
- * Fails unless `duration` is a number of seconds of at most 100 years. Too short a duration is
- * left to the registrar's minimum (`DURATION_TOO_SHORT`).
+ * `duration` when it is a bigint number of seconds from 0 to 100 years; `InvalidDuration` otherwise. A duration
+ * below the registrar's minimum is left to the registrar's own check (`DurationTooShort`).
+ *
+ * @internal
  */
-export const requireDuration = (duration: bigint): Effect.Effect<bigint, AnyError> =>
-  duration >= 0n && duration <= maxDuration
-    ? Effect.succeed(duration)
-    : Effect.fail(
-        new InvalidInputError({
-          code: "INVALID_DURATION",
-          field: "duration",
+export const requireDuration = (
+  duration: unknown,
+  argument: string,
+  context: EnsforgeError.Context
+): Result.Result<bigint, InputError.InputError> =>
+  typeof duration === "bigint" && duration >= BigInt(0) && duration <= maxDuration
+    ? Result.succeed(duration)
+    : Result.fail(
+      new InputError.InputError({
+        reason: new InputError.InvalidDuration({
           input: duration,
-          ...(duration > maxDuration
-            ? {
-                shortMessage: "A registration or renewal lasts at most 100 years.",
-                hint: "Durations are bigint seconds, e.g. Duration.years(1), not milliseconds.",
-              }
-            : {}),
+          detail: typeof duration === "bigint" && duration > maxDuration
+            ? `\`${argument}\` is at most 100 years`
+            : `\`${argument}\` is a bigint number of seconds, such as \`Registration.years(1)\``
         }),
-      );
+        ...context
+      })
+    )

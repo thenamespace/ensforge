@@ -1,28 +1,28 @@
-import type { CaptureResult, PostHog } from "posthog-js";
+import type { CaptureResult, PostHog } from "posthog-js"
 
-import { getPackage } from "@/lib/packages";
+import { getPackage } from "../packages.ts"
 
-import { analyticsConfig } from "./config";
-import type { DocKind } from "./docs-page";
-import type { AnalyticsEvent, AnalyticsEvents } from "./events";
+import { analyticsConfig } from "./config.ts"
+import type { DocKind } from "./docs-page.ts"
+import type { AnalyticsEvent, AnalyticsEvents } from "./events.ts"
 
 /**
  * PostHog in the browser: loaded after hydration, only on the production site, so development,
  * previews and forks send nothing. Until it loads, events wait in a small queue.
  */
 
-let posthog: PostHog | undefined;
-let started = false;
-const queue: (() => void)[] = [];
+let posthog: PostHog | undefined
+let started = false
+const queue: Array<() => void> = []
 
 const isEnabled = () =>
   import.meta.env.PROD &&
   analyticsConfig.key !== "" &&
   typeof window !== "undefined" &&
-  window.location.hostname === analyticsConfig.productionHost;
+  window.location.hostname === analyticsConfig.productionHost
 
 async function load() {
-  const { default: client } = await import("posthog-js");
+  const { default: client } = await import("posthog-js")
 
   client.init(analyticsConfig.key, {
     api_host: analyticsConfig.host,
@@ -41,7 +41,7 @@ async function load() {
     // Clicks on links and buttons only; the search input opts out with `ph-no-capture`.
     autocapture: {
       dom_event_allowlist: ["click"],
-      element_allowlist: ["a", "button"],
+      element_allowlist: ["a", "button"]
     },
     capture_exceptions: true,
     capture_performance: { web_vitals: true, network_timing: false },
@@ -49,60 +49,60 @@ async function load() {
     disable_surveys: true,
     // Replay needs a client session id, which cookieless mode does not keep.
     disable_session_recording: true,
-    before_send: withPageContext,
-  });
+    before_send: withPageContext
+  })
 
-  posthog = client;
-  for (const send of queue.splice(0)) send();
+  posthog = client
+  for (const send of queue.splice(0)) send()
 }
 
 /** Starts analytics once, when the browser is idle after hydration. Safe to call repeatedly. */
 export function startAnalytics() {
-  if (started || !isEnabled()) return;
-  started = true;
+  if (started || !isEnabled()) return
+  started = true
 
   // Animated pages may never go idle, so the deadline makes sure analytics starts anyway.
-  if ("requestIdleCallback" in window)
-    window.requestIdleCallback(() => void load(), { timeout: 2000 });
-  else setTimeout(() => void load(), 1);
+  if ("requestIdleCallback" in window) {
+    window.requestIdleCallback(() => void load(), { timeout: 2000 })
+  } else setTimeout(() => void load(), 1)
 }
 
 /** Sends a product event from the catalogue in `events.ts`. A no-op where analytics is off. */
 export function track<E extends AnalyticsEvent>(event: E, properties: AnalyticsEvents[E]) {
   // In development, events are announced on `window` so they can be checked in a browser.
   if (import.meta.env.DEV && typeof window !== "undefined") {
-    window.dispatchEvent(new CustomEvent("ensforge:track", { detail: { event, properties } }));
+    window.dispatchEvent(new CustomEvent("ensforge:track", { detail: { event, properties } }))
   }
 
-  if (!isEnabled()) return;
+  if (!isEnabled()) return
 
-  const send = () => posthog?.capture(event, properties);
+  const send = () => posthog?.capture(event, properties)
 
-  if (posthog) send();
-  else queue.push(send);
+  if (posthog) send()
+  else queue.push(send)
 }
 
 /** Reports an error to error tracking. A no-op where analytics is off. */
 export function captureError(error: unknown, properties: Record<string, unknown> = {}) {
-  if (!isEnabled()) return;
+  if (!isEnabled()) return
 
-  const send = () => posthog?.captureException(error, properties);
+  const send = () => posthog?.captureException(error, properties)
 
-  if (posthog) send();
-  else queue.push(send);
+  if (posthog) send()
+  else queue.push(send)
 }
 
-let docsPage: { path: string; docKind: DocKind; apiName: string | undefined } | undefined;
+let docsPage: { path: string; docKind: DocKind; apiName: string | undefined } | undefined
 
 /**
  * Remembers what the docs page at `path` documents, so every event sent from it (clicks, copies,
  * page leaves) carries `doc_kind` and `api_name`. Set by the docs page when it mounts.
  */
 export function setDocsPageContext(context: NonNullable<typeof docsPage>) {
-  docsPage = context;
+  docsPage = context
 }
 
-const EMAIL = /[^\s@]+@[^\s@]+\.[^\s@]+/;
+const EMAIL = /[^\s@]+@[^\s@]+\.[^\s@]+/
 
 /**
  * Adds where and how the event happened, computed when it is sent rather than registered once,
@@ -110,44 +110,42 @@ const EMAIL = /[^\s@]+@[^\s@]+\.[^\s@]+/;
  * vitals to half and keeps search queries short and free of email addresses.
  */
 function withPageContext(event: CaptureResult | null): CaptureResult | null {
-  if (!event) return event;
+  if (!event) return event
 
-  if (event.event === "$web_vitals" && Math.random() >= 0.5) return null;
+  if (event.event === "$web_vitals" && Math.random() >= 0.5) return null
 
-  const properties = event.properties;
-  const path = window.location.pathname;
+  const properties = event.properties
+  const path = window.location.pathname
 
-  properties["site_section"] =
-    path.startsWith("/docs/") && path.includes("/changelog")
-      ? "changelog"
-      : path.startsWith("/docs")
-        ? "docs"
-        : path === "/blog" || path.startsWith("/blog/")
-          ? "blog"
-          : "landing";
-  properties["page_package"] = packageOf(path);
-  properties["viewport"] =
-    window.innerWidth < 640 ? "phone" : window.innerWidth < 1024 ? "tablet" : "desktop";
-  properties["reduced_motion"] = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  properties["release"] = import.meta.env.VITE_RELEASE;
+  properties["site_section"] = path.startsWith("/docs/") && path.includes("/changelog")
+    ? "changelog"
+    : path.startsWith("/docs")
+    ? "docs"
+    : path === "/blog" || path.startsWith("/blog/")
+    ? "blog"
+    : "landing"
+  properties["page_package"] = packageOf(path)
+  properties["viewport"] = window.innerWidth < 640 ? "phone" : window.innerWidth < 1024 ? "tablet" : "desktop"
+  properties["reduced_motion"] = window.matchMedia("(prefers-reduced-motion: reduce)").matches
+  properties["release"] = import.meta.env.VITE_RELEASE
 
   if (docsPage?.path === path.replace(/\/$/, "")) {
-    properties["doc_kind"] ??= docsPage.docKind;
-    if (docsPage.apiName !== undefined) properties["api_name"] ??= docsPage.apiName;
+    properties["doc_kind"] ??= docsPage.docKind
+    if (docsPage.apiName !== undefined) properties["api_name"] ??= docsPage.apiName
   }
 
   if (event.event === "docs_search_performed") {
     const query = String(properties["query"] ?? "")
       .trim()
-      .slice(0, 100);
-    properties["query"] = EMAIL.test(query) ? "[redacted]" : query;
+      .slice(0, 100)
+    properties["query"] = EMAIL.test(query) ? "[redacted]" : query
   }
 
-  return event;
+  return event
 }
 
 function packageOf(path: string) {
-  const [first, second] = path.split("/").filter(Boolean);
+  const [first, second] = path.split("/").filter(Boolean)
 
-  return (first === "docs" ? getPackage(second)?.slug : undefined) ?? "site";
+  return (first === "docs" ? getPackage(second)?.slug : undefined) ?? "site"
 }

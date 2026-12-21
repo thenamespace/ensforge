@@ -1,41 +1,41 @@
-import { createFileRoute, redirect } from "@tanstack/react-router";
+import { createFileRoute, redirect } from "@tanstack/react-router"
 
-import { PostPage } from "@/components/blog/post-page";
-import { categoryLabels } from "@/lib/blog/format";
-import { loadBlogPost } from "@/lib/blog/loaders";
-import { blogPostingLd } from "@/lib/blog/seo";
-import { getPackage } from "@/lib/packages";
-import { breadcrumbLd, seo } from "@/lib/seo";
-import { absolute, site } from "@/lib/site";
+import { loadBlogPost } from "../../../features/blog/model/loaders.ts"
+import { blogPostingLd } from "../../../features/blog/model/seo.ts"
+import { PostPage } from "../../../features/blog/screens/post-page.tsx"
+import { categoryLabels } from "../../../lib/blog/format.ts"
+import { getPackage } from "../../../lib/packages.ts"
+import { breadcrumbLd, seo } from "../../../lib/seo.ts"
+import { absolute, site } from "../../../lib/site.ts"
 
 export const Route = createFileRoute("/_marketing/blog/$slug")({
   beforeLoad: () => {
-    if (!site.blogEnabled) throw redirect({ to: "/" });
+    if (!site.blogEnabled) throw redirect({ to: "/" })
   },
   loader: async ({ params }) => {
-    const data = await loadBlogPost({ data: params.slug });
+    const data = await loadBlogPost({ data: params.slug })
 
     // Loaded here, not imported above: route options are in every page's bundle, and the
     // collection brings every post's frontmatter.
-    const { blog } = await import("@/lib/content/blog");
-    await blog.getPage(data.path)?.preload();
+    const { blog } = await import("../../../lib/content/blog.ts")
+    await blog.client().getPage(data.path)?.preload()
 
-    return data;
+    return data
   },
   head: ({ loaderData }) => {
-    if (!loaderData) return {};
+    if (!loaderData) return {}
 
-    const { post, image, seo: overrides } = loaderData;
-    const section = getPackage(post.package)?.name ?? categoryLabels[post.category].one;
+    const { post, image, seo: overrides } = loaderData
+    const section = getPackage(post.package)?.name ?? categoryLabels[post.category].one
     const keywords = [
       ...(overrides.keywords ?? []),
       ...post.tags,
       ...(post.package ? [`@ensforge/${post.package}`] : []),
       "ENS",
       "Effect",
-      "TypeScript",
-    ];
-    const creator = post.authors.find((author) => author.x)?.x;
+      "TypeScript"
+    ]
+    const creator = post.authors.find((author) => author.x)?.x
 
     const tags = seo({
       title: overrides.title ?? post.title,
@@ -56,22 +56,22 @@ export const Route = createFileRoute("/_marketing/blog/$slug")({
         breadcrumbLd([
           { name: site.name, path: "/" },
           { name: "Blog", path: "/blog" },
-          { name: post.title, path: post.url },
-        ]),
-      ],
-    });
+          { name: post.title, path: post.url }
+        ])
+      ]
+    })
 
     return {
       ...tags,
       links: [
         ...tags.links,
-        { rel: "alternate", type: "text/markdown", href: absolute(`${post.url}.md`) },
-      ],
-    };
+        { rel: "alternate", type: "text/markdown", href: absolute(`${post.url}.md`) }
+      ]
+    }
   },
-  component: Page,
-});
+  component: Page
+})
 
 function Page() {
-  return <PostPage data={Route.useLoaderData()} />;
+  return <PostPage data={Route.useLoaderData()} />
 }

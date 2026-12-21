@@ -1,56 +1,48 @@
-import { Effect } from "effect";
+import * as Abis from "@ensforge/contracts/Abis"
+import * as InterfaceIds from "@ensforge/contracts/InterfaceIds"
+import * as Effect from "effect/Effect"
+import * as Option from "effect/Option"
 
-import { Abis, InterfaceIds } from "@ensforge/contracts";
-
-import type { Client } from "../../client/types.js";
-import { offchainWriteRefused } from "../../errors/translate/offchainWrite.js";
-import type { AnyError } from "../../errors/types.js";
-import * as Rpc from "../rpc/index.js";
+import type * as EnsforgeError from "../../EnsforgeError.ts"
+import * as ResolverError from "../../ResolverError.ts"
+import { readContractOrUndefined } from "../rpc/readContract.ts"
+import type { ExplainInput } from "./explain.ts"
 
 /**
- * The typed refusal behind a failed resolver write, when the resolver keeps its records
- * off-chain, with the failed call's context; otherwise `undefined`. ERC-5559 and ERC-7884 refusals are typed by the revert map
- * already; this covers an EIP-3668 `OffchainLookup` (which a transaction cannot follow, so it is
- * not a disabled CCIP-Read) and an ENSIP-10 extended resolver reverting without a reason.
+ * `ResolverOffchain` for a resolver write the resolver cannot take on this chain: an EIP-3668 `OffchainLookup`,
+ * which a transaction cannot follow, or an ENSIP-10 extended resolver reverting without a reason. ERC-5559 and
+ * ERC-7884 refusals are typed by the revert map already.
+ *
+ * @internal
  */
 export const offchainWriteRefusal = (
-  client: Client,
-  error: AnyError,
-): Effect.Effect<AnyError | undefined> => {
-  const { contract, revert } = error.context;
-  if (revert?.errorName === "OffchainLookup") {
-    return Effect.succeed(
-      offchainWriteRefused(
-        "EIP-3668: the resolver answered with an OffchainLookup, which a transaction cannot follow.",
-      )
-        .withCause(error)
-        .withContext(error.context),
-    );
+  { context, error, reader, revert }: ExplainInput
+): Effect.Effect<Option.Option<EnsforgeError.EnsforgeError>> => {
+  const refused = (detail: string): Option.Option<EnsforgeError.EnsforgeError> =>
+    Option.some(
+      new ResolverError.ResolverError({
+        reason: new ResolverError.ResolverOffchain({ storage: "gateway", detail, cause: error }),
+        ...context
+      })
+    )
+  if (revert.errorName === "OffchainLookup") {
+    return Effect.succeed(refused("it answered with an OffchainLookup (EIP-3668), which a transaction cannot follow"))
   }
 
-  const emptyRevert =
-    error._tag === "ContractRevertError" &&
-    revert?.errorName === undefined &&
-    (revert?.data === undefined || revert.data === "0x");
-  if (!emptyRevert || contract === undefined) return Effect.undefined;
+  const empty = revert.errorName === undefined && (revert.data === undefined || revert.data === "0x")
+  if (!empty || revert.contract === undefined) return Effect.succeed(Option.none())
 
-  // Bounded as EIP-165 bounds `supportsInterface`; a resolver that does not answer is not extended.
-  return Rpc.readContractOrUndefined(client, {
-    address: contract,
+  // Bounded as EIP-165 bounds `supportsInterface`: a resolver that does not answer is not an extended one.
+  return readContractOrUndefined(reader, {
+    address: revert.contract,
     abi: Abis.shared.erc165,
     functionName: "supportsInterface",
     args: [InterfaceIds.resolverProfiles.extended],
-    gas: 30_000n,
+    gas: BigInt(30_000)
   }).pipe(
     Effect.map((extended) =>
-      extended === true
-        ? offchainWriteRefused(
-            "ENSIP-10: the resolver is an extended resolver and reverted without a reason.",
-          )
-            .withCause(error)
-            .withContext(error.context)
-        : undefined,
+      extended === true ? refused("it is an extended resolver (ENSIP-10) and reverted without a reason") : Option.none()
     ),
-    Effect.orElseSucceed(() => undefined),
-  );
-};
+    Effect.orElseSucceed(Option.none)
+  )
+}

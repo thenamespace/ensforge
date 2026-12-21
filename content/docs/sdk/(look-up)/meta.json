@@ -1,0 +1,13 @@
+{
+  "pages": [
+    "addresses",
+    "texts-and-avatars",
+    "content-hash",
+    "primary-names",
+    "name-details",
+    "dns-names",
+    "l2-names",
+    "events",
+    "indexer"
+  ]
+}

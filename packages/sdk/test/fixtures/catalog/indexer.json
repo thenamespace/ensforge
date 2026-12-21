@@ -1,0 +1,211 @@
+{
+  "axis": "I",
+  "title": "Indexers",
+  "cases": [
+    {
+      "id": "I01",
+      "title": "`status` per policy (table in T06)",
+      "component": "bigname",
+      "expected": "active/expired/released/unregistered",
+      "domains": [
+        "idx"
+      ]
+    },
+    {
+      "id": "I02",
+      "title": "`release_kind=unregistered` keeps the scheduled expiry",
+      "component": "bigname",
+      "expected": "Status `released` immediately",
+      "domains": [
+        "idx"
+      ]
+    },
+    {
+      "id": "I03",
+      "title": "`lapsed_registration` coexisting with `active` (v1 lapsed under a live v2 reservation)",
+      "component": "bigname",
+      "expected": "Both present",
+      "domains": [
+        "idx",
+        "migr"
+      ],
+      "notApplicable": "bigname's lapsed registrations are not part of ensforge's indexer model: `IndexedName` describes the current registration"
+    },
+    {
+      "id": "I04",
+      "title": "NameWrapper-expiry-only lapse with a live lease",
+      "component": "bigname",
+      "expected": "Not released; no owner until wrapper renewal",
+      "domains": [
+        "idx"
+      ],
+      "notApplicable": "bigname's own bookkeeping; ensforge maps the fields it serves unchanged (SDK unit tests on recorded answers), and the services lane compares them with the chain (I19)"
+    },
+    {
+      "id": "I05",
+      "title": "`wrapper_state=unknown` (wrap evidence incomplete)",
+      "component": "bigname",
+      "expected": "Nothing invented",
+      "domains": [
+        "idx"
+      ],
+      "notApplicable": "bigname's own bookkeeping; ensforge maps the fields it serves unchanged (SDK unit tests on recorded answers), and the services lane compares them with the chain (I19)"
+    },
+    {
+      "id": "I06",
+      "title": "Wrapped renewal via BaseRegistrar only: `wrapper_expires_at` trails",
+      "component": "bigname",
+      "expected": "Trails `ens_v1.expires_at`",
+      "domains": [
+        "idx",
+        "renew"
+      ],
+      "notApplicable": "bigname's own bookkeeping; ensforge maps the fields it serves unchanged (SDK unit tests on recorded answers), and the services lane compares them with the chain (I19)"
+    },
+    {
+      "id": "I07",
+      "title": "Preimage revealed later upgrades a `[hash]` child",
+      "component": "bigname",
+      "expected": "Display changes between pages",
+      "domains": [
+        "idx"
+      ],
+      "notApplicable": "Label healing is bigname's; ensforge pages with bigname's cursors and shows each page's `displayName` as served"
+    },
+    {
+      "id": "I08",
+      "title": "`token_id` regenerated; `registration_id` stable",
+      "component": "bigname",
+      "expected": "As stated",
+      "domains": [
+        "idx"
+      ]
+    },
+    {
+      "id": "I09",
+      "title": "Alias path: served only on the name route, `canonical_name` added",
+      "component": "bigname",
+      "expected": "Lookup returns `not_found` for the alias",
+      "domains": [
+        "idx"
+      ]
+    },
+    {
+      "id": "I10",
+      "title": "Alias through a migrated WrapperRegistry falling back to v1",
+      "component": "bigname",
+      "expected": "`404` (TYR-300)",
+      "domains": [
+        "idx"
+      ],
+      "notApplicable": "Needs a migrated WrapperRegistry falling back to ENSv1 behind an alias; ensforge maps the 404 to `NotFoundError` like any other (SDK unit tests)"
+    },
+    {
+      "id": "I11",
+      "title": "`read_status=unsupported` with ownership still served (`ens_v2_path_not_projected`)",
+      "component": "bigname",
+      "expected": "Records withheld",
+      "domains": [
+        "idx"
+      ],
+      "notApplicable": "ensforge passes `completeness`, `unsupportedReason` and `unsupportedFields` through (SDK unit tests); which paths bigname leaves unprojected is bigname's"
+    },
+    {
+      "id": "I12",
+      "title": "Records: version boundary and resolver change reset values",
+      "component": "bigname",
+      "expected": "Old values never return",
+      "domains": [
+        "idx",
+        "record"
+      ]
+    },
+    {
+      "id": "I13",
+      "title": "Shared resolver fan-in marked unsupported",
+      "component": "bigname",
+      "expected": "As stated",
+      "domains": [
+        "idx"
+      ],
+      "notApplicable": "ensforge passes `completeness`, `unsupportedReason` and `unsupportedFields` through (SDK unit tests); which resolvers bigname marks unsupported is bigname's"
+    },
+    {
+      "id": "I14",
+      "title": "`source=verified` does not follow CCIP",
+      "component": "bigname",
+      "expected": "`offchain_lookup_required`",
+      "domains": [
+        "idx"
+      ]
+    },
+    {
+      "id": "I15",
+      "title": "Redo in progress → `409 stale`; reorg converges",
+      "component": "bigname",
+      "expected": "As stated",
+      "domains": [
+        "idx"
+      ],
+      "notApplicable": "The devnet does not reorg; ensforge maps bigname's 409 and 503 answers to `INDEXER_REQUEST_REJECTED` and `INDEXER_BEHIND` (SDK unit tests)"
+    },
+    {
+      "id": "I16",
+      "title": "Cursor drift: rows move or repeat between pages",
+      "component": "bigname",
+      "expected": "Documented",
+      "domains": [
+        "idx"
+      ]
+    },
+    {
+      "id": "I17",
+      "title": "`at` on collection routes",
+      "component": "bigname",
+      "expected": "`400`",
+      "domains": [
+        "idx"
+      ],
+      "notApplicable": "ensforge's collection queries take no `at` (their types refuse it), so they never send one"
+    },
+    {
+      "id": "I18",
+      "title": "Subnames `include_expired=false`",
+      "component": "bigname",
+      "expected": "Drops expired and released",
+      "domains": [
+        "idx",
+        "sub"
+      ]
+    },
+    {
+      "id": "I19",
+      "title": "Indexer vs RPC disagreement (W09, O15, K04)",
+      "component": "both",
+      "expected": "Documented per field (KL-46)",
+      "domains": [
+        "idx"
+      ]
+    },
+    {
+      "id": "I20",
+      "title": "Upstream docs vs tests disagree on v2 event names (`NameRegistered` vs `LabelRegistered`)",
+      "component": "contracts-v2 docs",
+      "expected": "Trust the tests",
+      "domains": [
+        "event",
+        "idx"
+      ],
+      "notApplicable": "About upstream documentation; ensforge decodes events from the contracts' ABIs, which its event tests check"
+    },
+    {
+      "id": "I21",
+      "title": "Indexer read right after a write",
+      "component": "bigname",
+      "expected": "`Indexer.waitForBlock` resolves once the write's block is indexed, and the read shows the write",
+      "domains": [
+        "idx"
+      ]
+    }
+  ]
+}

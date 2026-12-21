@@ -1,0 +1,55 @@
+---
+title: Transfer a name
+description: "Send a name to another account on ENSv1, ENSv2 or an L2, with its ETH address, delegates and record control."
+---
+
+This page shows how to send a name to another account. [`Name.transfer`](/docs/reference/sdk/Name#transfer) picks
+the call for the name, so the same write works on ENSv1, ENSv2 and the L2 of a name in an L2 namespace.
+
+## Transfer a name
+
+`to` is an address, or a name whose ETH address receives the name.
+
+<Example file="05_managing/07_transfers/30_transfer-a-name.ts" />
+
+| Name                                  | What moves                                                    |
+| ------------------------------------- | ------------------------------------------------------------- |
+| Wrapped ENSv1 name                    | Its NameWrapper token.                                        |
+| Unwrapped `.eth` second-level name    | Its registrar token, and the manager unless `role: "registrant"`. |
+| Unwrapped ENSv1 subname               | Its registry record.                                          |
+| ENSv2 name                            | Its registry token.                                           |
+| Basenames or Linea name               | Its token on the L2, as on their ENSv1 forks.                 |
+| Celonames, Durin or Namespace name    | Its registry's ERC-721 token on the L2.                       |
+
+`setEthAddress: true` writes `to` as the name's ETH address first, while the sender still controls the records. When
+the sender cannot write it, the plan warns `ETH_ADDRESS_NOT_SET` and the transfer still goes ahead.
+
+A recipient that is the zero address or the current holder, or a name without an ETH address, fails with
+[`InputError`](/docs/reference/sdk/InputError).
+
+## Safe and unsafe transfers on ENSv2
+
+An ENSv2 registry allows a safe transfer only when it is emancipated and the holder is the only holder of the name's
+roles. `unsafe` says what to do otherwise:
+
+| `unsafe`  | When a safe transfer is not allowed                                                             |
+| --------- | ----------------------------------------------------------------------------------------------- |
+| `"auto"`  | Send `unsafeTransfer`, with the warning `TRANSFER_UNSAFE`. The default.                         |
+| `false`   | Fail with [`NameError`](/docs/reference/sdk/NameError) (`RegistryNotEmancipated`) or [`AuthorizationError`](/docs/reference/sdk/AuthorizationError) (`TransferDisallowed`). |
+| `true`    | Always send `unsafeTransfer`.                                                                   |
+
+## Hand over a name completely
+
+On ENSv2, other accounts may hold roles on the name, and the sender keeps its roles on the name's resolver. Two
+options hand those over too.
+
+<Example file="05_managing/07_transfers/20_hand-over-a-name.ts" />
+
+- `delegates: "revoke"` revokes what the sender may revoke first. It finds the holders through the client's indexer:
+  without one it fails with [`ConfigError`](/docs/reference/sdk/ConfigError) (`IndexerNotConfigured`). See
+  [Choosing an indexer](/docs/sdk/choosing-an-indexer). `"keep"` (the default) leaves them, with `ROLES_RETAINED`.
+- `records: "handover"` grants the sender's roles on the name's PermissionedResolver to `to` and revokes the
+  sender's. It works only for a resolver that serves this name alone: a shared resolver fails with `InputError`
+  (`InvalidArgument`). `"keep"` (the default) leaves them, with `RECORD_CONTROL_RETAINED`.
+
+On L2s, `unsafe`, `delegates: "revoke"` and `records: "handover"` fail with `ConfigError` (`UnsupportedOnDeployment`).

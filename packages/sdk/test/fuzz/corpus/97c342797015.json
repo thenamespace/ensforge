@@ -1,0 +1,19 @@
+{
+  "seed": 20261220,
+  "failure": "step 1 ({\"kind\":\"primary\",\"name\":3,\"actor\":0,\"clear\":false,\"coin\":\"all\"}): 0x9965507D1a55bcC2695C58ba16FB37d819B0A4dc: ensforge reads primary name \"records-v1.eth\", the model null",
+  "commands": [
+    {
+      "kind": "wait",
+      "name": 3,
+      "boundary": "expiry",
+      "offset": 0
+    },
+    {
+      "kind": "primary",
+      "name": 3,
+      "actor": 0,
+      "clear": false,
+      "coin": "all"
+    }
+  ]
+}

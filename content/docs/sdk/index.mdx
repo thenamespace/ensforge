@@ -1,0 +1,47 @@
+---
+title: Overview
+description: "What @ensforge/sdk does: look up ENS names, read and write their records, and register and manage names on ENSv1, ENSv2 and L2s."
+---
+
+`@ensforge/sdk` is a TypeScript SDK for ENS, the Ethereum Name Service. It looks up names, reads and writes their
+records, and registers and manages names. It runs in browsers and on Node.js, and builds on [viem](https://viem.sh).
+
+```ts
+import { Ensforge, Records } from "@ensforge/sdk"
+import { mainnet } from "viem/chains"
+
+const ens = Ensforge.make({ chain: mainnet })
+const address = await Records.getAddress(ens, { name: "nick.eth" })
+```
+
+## What it does
+
+- **Look up names.** Addresses on any chain, text records, avatars, content hashes, primary names, a name's owner
+  and expiry, DNS names, names on L2s, and a name's history. See [Look up names](/docs/sdk/addresses).
+- **Register names.** Check availability and price, register and renew `.eth` names. See
+  [Register names](/docs/sdk/availability-and-price).
+- **Manage names.** Set records, resolvers and primary names, create subnames, transfer names, and grant roles. See
+  [Manage names](/docs/sdk/set-records).
+- **Send writes safely.** Each write is a plan you can preview, merge with others, and resume after a reload. See
+  [Send a write](/docs/sdk/send-a-write).
+
+## How it handles ENS
+
+ENS runs two protocols on Ethereum: ENSv1, the original contracts, and ENSv2, which replaced them for new
+registrations. Names also live on L2s such as Base, and behind off-chain gateways. ensforge finds where each name
+lives and reads or writes it there. Your code passes a name; it never chooses a protocol or a chain. See
+[ENSv1 and ENSv2](/docs/sdk/ensv1-and-ensv2) and [Where a name lives](/docs/sdk/where-a-name-lives).
+
+## How you call it
+
+Every function takes a client first and returns a Promise. Functions are grouped in modules: `Records`, `Name`,
+`PrimaryName`, `Registration` and more. Writes are values you pass to `Write.send`. An optional Effect API at
+`@ensforge/sdk/effect` mirrors the Promise API for applications written with Effect. See
+[Promise or Effect](/docs/sdk/promise-or-effect).
+
+## Where to go next
+
+- [Installation](/docs/sdk/installation): add the package and its peer dependencies.
+- [Create a client](/docs/sdk/create-a-client): choose the chain, transports, wallet and indexer.
+- [Names and hashing](/docs/sdk/names-and-hashing): how ENS identifies names, before you read them.
+- [API reference](/docs/reference/sdk): every export, with its errors and examples.

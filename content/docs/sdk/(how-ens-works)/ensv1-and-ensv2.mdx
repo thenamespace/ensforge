@@ -1,0 +1,69 @@
+---
+title: ENSv1 and ENSv2
+description: "The two ENS protocols on Ethereum, how a name ends up on one or the other, and how ensforge reads and writes both without you choosing."
+---
+
+ENS runs two protocols on Ethereum: ENSv1, the original contracts, and ENSv2. This page explains how they differ and
+how ensforge handles both. You never choose between them: you pass a name, and ensforge works with the contracts that
+hold it.
+
+## ENSv1
+
+ENSv1 keeps every name in one registry, keyed by namehash. Each registry record names an owner, a resolver and a TTL.
+
+- `.eth` second-level names are also ERC-721 tokens in the `.eth` registrar. The token holder is the registrant. The
+  registry owner is the manager.
+- The NameWrapper can wrap a name into an ERC-1155 token, with fuses that give up powers over it for good.
+- Records live on a resolver, usually the PublicResolver.
+
+Since the ENSv2 cutover, ENSv1's controllers no longer register or renew `.eth` names. Its contracts stay, so ensforge
+reads names that have not moved, and writes their records, resolvers and subnames.
+
+## ENSv2
+
+ENSv2 splits the namespace into registries. The root registry holds TLDs, the `.eth` registry holds `.eth`
+second-level names, and any name can have a subregistry for its own subnames.
+
+- Each name in a registry is an ERC-1155 token. The holder is the name's owner.
+- Powers over a name are roles, held by any account: who may set its resolver, register subnames, renew it or
+  transfer it. See [Registries and roles](/docs/sdk/registries-and-roles).
+- The PermissionedResolver stores records with roles too, per name or per record.
+- The LabelStore records the text of each label registered, so a label known only by its hash can be recovered.
+
+## How a name lands on each
+
+`Name.get` reports where a name is held as `kind`, and the protocol that controls it as `protocol`:
+
+| `kind`          | Meaning                                                                            |
+| --------------- | ---------------------------------------------------------------------------------- |
+| `v1-unwrapped`  | On ENSv1, without the NameWrapper.                                                  |
+| `v1-wrapped`    | On ENSv1, wrapped by the NameWrapper.                                               |
+| `v2-native`     | Registered on ENSv2.                                                                |
+| `v2-migrated`   | Moved from ENSv1 to ENSv2. ENSv1's record is kept, but ENSv2 controls the name.     |
+| `v2-reserved`   | Reserved on ENSv2 without an ENSv1 owner.                                           |
+| `available`     | Registered on neither.                                                              |
+
+Names outside ENS's registries have the kinds `l2`, `offchain` and `wildcard`: see
+[Where a name lives](/docs/sdk/where-a-name-lives).
+
+<Example file="02_reading/03_names/01_name-state.ts" />
+
+## How resolution finds a name
+
+Resolution starts at ENSv2. A name still on ENSv1 is reached through the ENSv1 bridge, a resolver ENSv2 uses to read
+ENSv1. `Name.get` reports `reachable: false` for an ENSv1 name that ENSv2 answers from elsewhere, such as a name whose
+parent migrated without it: its ENSv1 records no longer resolve.
+
+The Universal Resolver (ENSIP-10) runs this lookup in one call: it finds the resolver, follows wildcards and
+CCIP-Read, and returns the records. `Records.get` reads through it.
+
+## What ensforge does for you
+
+- Reads find the name's contracts and read them, on either protocol.
+- Writes check the name's protocol and plan the calls it needs. `Name.transfer` moves a `.eth` registrar token, a
+  NameWrapper token, a registry record or an ENSv2 token, depending on the name.
+- A write that does not apply to the name's protocol fails before anything is signed, with `NameError`
+  (`UnsupportedProtocol`). An ENSv2 name has no TTL or manager, for example.
+- `Migration` moves an ENSv1 name to ENSv2 with its resolver, records and subnames.
+
+See [Name](/docs/reference/sdk/Name) and [Migration](/docs/reference/sdk/Migration) in the reference.

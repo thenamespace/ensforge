@@ -1,18 +1,18 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute } from "@tanstack/react-router"
 
-import { LegalPage } from "@/components/marketing/legal-page";
-import { loadLegal, preloadLegal } from "@/lib/legal";
-import { siteImageUrl } from "@/lib/og/urls";
-import { breadcrumbLd, pageTitle, seo, webPageLd } from "@/lib/seo";
-import { site } from "@/lib/site";
+import { loadLegal, preloadLegal } from "../../features/legal/model/legal.ts"
+import { LegalPage } from "../../features/legal/screens/legal-page.tsx"
+import { siteImageUrl } from "../../lib/og-urls.ts"
+import { breadcrumbLd, pageTitle, seo, webPageLd } from "../../lib/seo.ts"
+import { site } from "../../lib/site.ts"
 
 export const Route = createFileRoute("/_marketing/terms")({
   loader: async () => {
-    const data = await loadLegal({ data: "terms" });
+    const data = await loadLegal({ data: "terms" })
 
-    await preloadLegal(data.path);
+    await preloadLegal(data.path)
 
-    return data;
+    return data
   },
   head: () =>
     seo({
@@ -27,18 +27,18 @@ export const Route = createFileRoute("/_marketing/terms")({
           description:
             "The terms for using ensforge.com and its documentation, run by Namespace Inc.: site content, the playground, no warranty, liability limits and contact.",
           path: "/terms",
-          image: siteImageUrl("home"),
+          image: siteImageUrl("home")
         }),
         breadcrumbLd([
           { name: site.name, path: "/" },
-          { name: "Terms of use", path: "/terms" },
-        ]),
+          { name: "Terms of use", path: "/terms" }
+        ])
       ],
-      keywords: ["terms of use", "ensforge", "Namespace Inc.", "ENS"],
+      keywords: ["terms of use", "ensforge", "Namespace Inc.", "ENS"]
     }),
-  component: Page,
-});
+  component: Page
+})
 
 function Page() {
-  return <LegalPage data={Route.useLoaderData()} />;
+  return <LegalPage data={Route.useLoaderData()} />
 }

@@ -1,0 +1,64 @@
+---
+title: Set a primary name
+description: "Set or clear the name an address is shown as, on Ethereum, for every EVM chain, or on an L2, and relay signed claims."
+---
+
+This page shows how to set the primary name of an address: the name apps show for it (ENSIP-19). To read primary
+names, see [Primary names](/docs/sdk/primary-names).
+
+## Set a primary name
+
+[`PrimaryName.set`](/docs/reference/sdk/PrimaryName#set) sets or clears the signer's primary name.
+
+<Example file="05_managing/08_primary-names/20_set-primary-name.ts" />
+
+`coin` picks which record is set:
+
+| `coin`             | Record                                                                                    |
+| ------------------ | ----------------------------------------------------------------------------------------- |
+| `"eth"`            | Ethereum's own (`addr.reverse`). The default.                                             |
+| `"default"`        | The name every EVM chain falls back to (`default.reverse`).                              |
+| `"all"`            | The default name, and Ethereum's own cleared.                                             |
+| `{ chainId }`      | One L2's, set on that L2. The wallet is asked to switch chains, and the client needs a transport for it. |
+
+Setting the default name also clears an Ethereum name that differs from it, since that would hide it on Ethereum.
+`name: null` clears a primary name. Clearing Ethereum's lets the default name apply there again.
+
+## The name must resolve back
+
+A primary name counts only when the name resolves back to the address. Before planning, the write checks it and fails
+with [`ResolverError`](/docs/reference/sdk/ResolverError) (`PrimaryNameMismatch`) otherwise.
+
+- `ensureForward: true` writes the missing address through the name's resolver first, in the same plan, on Ethereum.
+- `verify: false` skips the check.
+- A default name with only an Ethereum address works on Ethereum alone: the plan warns
+  `DEFAULT_PRIMARY_NAME_ETHEREUM_ONLY`.
+
+## Name another address
+
+`address` sets the primary name of an address the signer may name. On Ethereum, that is an address whose registry
+operator the signer is, or a contract it owns (Ownable) or names (ENSv2 ContractNamer). On an L2, a contract it owns.
+Anything else fails with [`AuthorizationError`](/docs/reference/sdk/AuthorizationError) (`NotApproved`).
+
+## Set it on L2s without gas
+
+[`PrimaryName.signClaim`](/docs/reference/sdk/PrimaryName#signclaim) signs one claim for several L2s, with no
+transaction. Anyone can relay it on each chain, so the account needs no gas there.
+
+<Example file="05_managing/08_primary-names/30_sign-a-claim.ts" />
+
+The relaying client sends it on each chain:
+
+```ts
+await Write.send(relayer, PrimaryName.set({ claim, signature, coin: { chainId: base.id } }))
+```
+
+- One signature covers every mainnet L2: they share one `L2ReverseRegistrar`. Testnets share another.
+- A claim expires `expiresIn` seconds, at most one hour, after the latest block of the earliest of its chains.
+- A smart account signs as itself, with ERC-1271 where it is deployed or ERC-6492 where it is not.
+- A relayed claim the registrar refuses fails with `AuthorizationError` (`SignatureInvalid`, `SignatureExpired`).
+
+## At registration
+
+`Registration.register` with `primaryName: true` sets the name as the signer's primary name in the same plan. See
+[Register a name](/docs/sdk/register-a-name).

@@ -1,0 +1,67 @@
+---
+title: Fixtures
+description: "The name states the ENS devnets seed, and how a test selects them by ID, by tags or by catalog case."
+---
+
+A fixture is a name state the devnet seeds while it builds, such as a wrapped name, a name in its grace period or a
+name with every common record set. Tests read and write these names instead of registering their own, so each test
+starts from a known state.
+
+## Select a fixture
+
+A devnet chain's `fixtures` selects from what its build seeded: `l1.fixtures`, and `l2Fixtures` on the L2 chains of
+the `L2` devnet.
+
+| Call                             | Returns                                                                   |
+| -------------------------------- | ------------------------------------------------------------------------- |
+| `byId("v1.wrapped")`             | The fixture with that ID. Fails when this devnet did not seed it.        |
+| `where({ kind: "v1-wrapped" })`  | Every fixture whose tags include each axis and value. `{}` lists all.     |
+| `one({ kind: "account", account: "hca" })` | The one fixture matching the tags. Fails when none or several match. |
+| `forCase("O08")`                 | The fixtures that serve a case of ensforge's edge-case catalog.           |
+
+In devnet's Promise API (`devnetTest`), `byId` and `one` return Promises. In its Effect API they return Effects that
+fail with `FixtureError`.
+
+## What a fixture holds
+
+| Field   | Meaning                                                                                       |
+| ------- | --------------------------------------------------------------------------------------------- |
+| `id`    | A stable ID, such as `records.v1`                                                             |
+| `name`  | The name it seeded                                                                            |
+| `node`  | The name's namehash                                                                           |
+| `tags`  | Axes and values, such as `{ kind: "v1-wrapped", fuses: "CU" }`. Every fixture has a `kind`.   |
+| `cases` | The catalog cases it serves                                                                   |
+| `facts` | What it recorded about its state: addresses, expiries and expected values, by key            |
+
+`Fixtures.factAddress(facts, key)` returns an address fact, checksummed.
+
+## Common fixtures
+
+The IDs group by what they seed. Some examples:
+
+| Prefix          | Seeds                                                                                  | Examples                                  |
+| --------------- | -------------------------------------------------------------------------------------- | ----------------------------------------- |
+| `v1.`           | ENSv1 names, unwrapped and wrapped, in each lifecycle state                            | `v1.unwrapped`, `v1.wrapped`, `v1.wrapped.locked` |
+| `v2.`           | ENSv2 names: registered, reserved, with roles, operators and subnames                  | `v2.registered`, `v2.operator`, `v2.subnames` |
+| `records.`      | Names with records set                                                                 | `records.v1`, `records.v2`                |
+| `primary.`      | Primary names set in each way                                                          | `primary.addr-reverse`, `primary.both`    |
+| `dns.`          | DNS names, imported and off-chain                                                      | `dns.imported`, `dns.offchain`            |
+| `migration.`    | ENSv1 names in each state a migration meets                                            | `migration.unwrapped`, `migration.locked` |
+| `namespaces.`   | Names in the L2 namespaces (`L2` devnet)                                               | `namespaces.basenames.active`             |
+| `account.`      | Accounts that manage names: an HCA, a contract, an EIP-7702 account                    | `account.hca`                             |
+
+List every fixture of a devnet with `l1.fixtures.where({})`. Each fixture checks its own state while the devnet
+builds, so a bad seed fails the build instead of a test.
+
+## Fixtures and devnets
+
+Each devnet seeds the fixtures that fit it. `Mainnet`, `L2` and `Indexed` seed the `mainnet` set. `Sepolia` and
+`V1Live` seed only the fixtures their state allows. `byId` fails with `FixtureError` for a fixture the devnet did not
+seed. `Fixtures.Manifest` describes what a build seeded, with the time of its one clock jump.
+
+## Writes and isolation
+
+Each test runs in a snapshot that is reverted afterwards, so a test can write to a fixture without changing it for
+the next test. On `Indexed`, nothing reverts: give each test fixtures no other test changes.
+
+Reference: [Fixtures](/docs/reference/testing/Fixtures).

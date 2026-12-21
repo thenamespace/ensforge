@@ -1,152 +1,143 @@
-import { Array as Arr, Effect } from "effect";
+import * as Abis from "@ensforge/contracts/Abis"
+import * as Roles from "@ensforge/contracts/Roles"
+import * as Arr from "effect/Array"
+import * as Effect from "effect/Effect"
+import { type Address, encodeFunctionData, isAddressEqual } from "viem"
 
-import { Abis, Roles } from "@ensforge/contracts";
-import { encodeFunctionData, isAddressEqual, type Address } from "viem";
+import type * as EnsforgeError from "../../EnsforgeError.ts"
+import * as IndexerError from "../../IndexerError.ts"
+import type * as Plan from "../../Plan.ts"
+import { callIndexer } from "../indexer/call.ts"
+import { readContract } from "../rpc/readContract.ts"
+import type { Reader } from "../rpc/reader.ts"
 
-import type { Client } from "../../client/types.js";
-import { ConfigError } from "../../errors/classes/ConfigError.js";
-import { IndexerError } from "../../errors/classes/IndexerError.js";
-import type { AnyError } from "../../errors/types.js";
-import type { Plan } from "../../plan/Plan.js";
-import { callIndexer } from "../indexer/call.js";
-import * as Rpc from "../rpc/index.js";
-
-/** Role bits only, without their admin bits (EnhancedAccessControl keeps admins 128 bits up). */
-const roleBits = (1n << 128n) - 1n;
-const nybbles = Arr.makeBy(64, (index) => BigInt(index * 4));
-
-/** One bit per role at least one account other than `owner` holds, from the assignee counts. */
-const othersHold = (counts: bigint, ownerRoles: bigint): bigint =>
-  Arr.reduce(nybbles, 0n, (held, shift) => {
-    const count = (counts >> shift) & 0xfn;
-    const owner = (ownerRoles >> shift) & 1n;
-    return count > owner ? held | (1n << shift) : held;
-  });
-
-/** The token ID after `regenerations` role changes bump its version (its low 32 bits). */
-export const regeneratedTokenId = (tokenId: bigint, regenerations: number): bigint =>
-  (tokenId & ~0xffffffffn) | (((tokenId & 0xffffffffn) + BigInt(regenerations)) & 0xffffffffn);
-
-/** Roles others hold on a name, and the revocations that remove them before a transfer. */
-export type Delegates = {
-  /** Roles at least one account other than the owner holds (one bit each). */
-  readonly retained: bigint;
-  /** `revokeRoles` calls, in order, to send before the move. */
-  readonly revokes: readonly Plan.Call[];
-  /** How many of them regenerate the token, bumping its ID's version. */
-  readonly regenerations: number;
-};
+// Role bits without their admin bits: EnhancedAccessControl keeps each admin role 128 bits above its role.
+const roleBits = (BigInt(1) << BigInt(128)) - BigInt(1)
+const nybbles = Arr.makeBy(32, (index) => BigInt(index * 4))
+const versionMask = BigInt(0xffffffff)
 
 /**
- * Who else holds roles on a v2 name, from its assignee counts (no indexer needed). With `revoke`,
- * the indexer nominates the holders, each is checked on chain, and together they must account for
- * every count; the sender revokes what its admin roles allow, and anything left is `retained`.
+ * The token ID after `regenerations` role changes bump its version, its low 32 bits, which wrap.
+ *
+ * @internal
  */
-export const delegatesOf = Effect.fnUntraced(function* (
-  client: Client,
-  options: {
-    readonly name: string;
-    readonly registry: Address;
-    readonly resource: bigint;
-    readonly tokenId: bigint;
-    readonly owner: Address;
-    readonly sender: Address;
-    readonly revoke: boolean;
-  },
-): Effect.fn.Return<Delegates, AnyError> {
-  const read = { address: options.registry, abi: Abis.v2.permissionedRegistry } as const;
+export const regeneratedTokenId = (tokenId: bigint, regenerations: number): bigint =>
+  (tokenId & ~versionMask) | (((tokenId & versionMask) + BigInt(regenerations)) & versionMask)
+
+/**
+ * Roles accounts other than a name's owner hold on it, and the revocations that remove them before a transfer.
+ *
+ * @internal
+ */
+export interface Delegates {
+  /** Roles at least one account other than the owner still holds on the name, one bit each. */
+  readonly retained: bigint
+  /** `revokeRoles` calls on the registry, in order, to send before the move. */
+  readonly revokes: ReadonlyArray<Plan.Call>
+  /** How many of `revokes` change a regeneration role, each bumping the token ID's version. */
+  readonly regenerations: number
+}
+
+/**
+ * Who else holds roles on an ENSv2 name, from its assignee counts on chain. With `revoke`, the indexer nominates the
+ * holders, each is read on chain, and together they must account for every count, else `IndexerBehind`. The sender
+ * revokes what its admin roles on the name or at the registry's root allow; anything left is `retained`.
+ *
+ * @internal
+ */
+export const delegatesOf = Effect.fnUntraced(function*(reader: Reader, options: {
+  readonly name: string
+  readonly registry: Address
+  readonly resource: bigint
+  readonly tokenId: bigint
+  readonly owner: Address
+  readonly sender: Address
+  readonly revoke: boolean
+}): Effect.fn.Return<Delegates, EnsforgeError.EnsforgeError> {
+  const registry = { address: options.registry, abi: Abis.v2.permissionedRegistry, contractKind: "registry" } as const
   const rolesOf = (account: Address, resource = options.resource) =>
-    Rpc.readContract(client, { ...read, functionName: "roles", args: [resource, account] });
-  const { counts, ownerRoles } = yield* Effect.all(
-    {
-      counts: Rpc.readContract(client, {
-        ...read,
+    readContract(reader, { ...registry, functionName: "roles", args: [resource, account] })
+
+  const { counts, ownerRoles } = yield* Effect.all({
+    counts: Effect.map(
+      readContract(reader, {
+        ...registry,
         functionName: "getAssigneeCount",
-        args: [options.resource, Roles.enhancedAccessControl.allRoles & roleBits],
-      }).pipe(Effect.map(([count]) => count)),
-      ownerRoles: rolesOf(options.owner),
-    },
-    { concurrency: "unbounded" },
-  );
-  const retained = othersHold(counts, ownerRoles & roleBits);
-  if (retained === 0n || !options.revoke) return { retained, revokes: [], regenerations: 0 };
-
-  if (client.config.indexer === undefined) {
-    return yield* Effect.fail(
-      new ConfigError({
-        code: "INDEXER_NOT_CONFIGURED",
-        shortMessage: "Finding who holds roles on the name needs an indexer.",
-        hint: 'Configure an indexer, or transfer with `delegates: "keep"`.',
+        args: [options.resource, Roles.enhancedAccessControl.allRoles & roleBits]
       }),
-    );
-  }
-  const candidates: Address[] = [];
-  let cursor: string | undefined;
+      ([counts]) => counts
+    ),
+    ownerRoles: rolesOf(options.owner)
+  }, { concurrency: "unbounded" })
+
+  // Per role, how many holders there are beyond the owner: a nybble of `counts` each.
+  const others = nybbles.map((shift) => {
+    const count = (counts >> shift) & BigInt(0xf)
+    const owner = (ownerRoles >> shift) & BigInt(1)
+
+    return { shift, extra: count > owner ? count - owner : BigInt(0) }
+  })
+  const retained = Arr.reduce(
+    others,
+    BigInt(0),
+    (held, { extra, shift }) => extra > BigInt(0) ? held | (BigInt(1) << shift) : held
+  )
+  if (retained === BigInt(0) || !options.revoke) return { retained, revokes: [], regenerations: 0 }
+
+  const context = { ...reader.context, ensName: options.name }
+  const candidates: Array<Address> = []
+  let cursor: string | undefined
   do {
-    const page = yield* callIndexer(client, "getPermissions", {
-      name: options.name,
-      limit: 200,
-      cursor,
-    });
+    const page = yield* callIndexer(reader.ens, "getPermissions", { name: options.name, limit: 200, cursor }, context)
     for (const row of page.items) {
-      if (
-        !isAddressEqual(row.address, options.owner) &&
-        !Arr.some(candidates, (known) => isAddressEqual(known, row.address))
-      ) {
-        candidates.push(row.address);
-      }
+      const known = isAddressEqual(row.address, options.owner)
+        || candidates.some((candidate) => isAddressEqual(candidate, row.address))
+      if (!known) candidates.push(row.address)
     }
-    cursor = page.hasMore && page.cursor !== null ? page.cursor : undefined;
-  } while (cursor !== undefined);
+    cursor = page.hasMore && page.cursor !== null ? page.cursor : undefined
+  } while (cursor !== undefined)
 
-  // The indexer only nominates: each holder's roles are read on chain, and they must add up.
-  const held = yield* Effect.forEach(candidates, (account) => rolesOf(account), {
-    concurrency: "unbounded",
-  });
-  const verified = Arr.reduce(
-    held,
-    0n,
-    (total, roles) => total + (roles & roleBits & Roles.enhancedAccessControl.allRoles),
-  );
-  const expected = Arr.reduce(nybbles, 0n, (total, shift) => {
-    const count = (counts >> shift) & 0xfn;
-    const owner = (ownerRoles >> shift) & 1n;
-    return count > owner ? total + ((count - owner) << shift) : total;
-  });
+  // The indexer only nominates: each holder's roles are read on chain, and they must add up to the counts.
+  const held = yield* Effect.forEach(candidates, (account) => rolesOf(account), { concurrency: "unbounded" })
+  const verified = Arr.reduce(held, BigInt(0), (total, roles) => total + (roles & roleBits))
+  const expected = Arr.reduce(others, BigInt(0), (total, { extra, shift }) => total + (extra << shift))
   if (verified !== expected) {
-    return yield* Effect.fail(
-      new IndexerError({
-        code: "INDEXER_BEHIND",
-        shortMessage: `The indexer does not list every account holding roles on ${options.name}.`,
-        hint: 'Retry once the indexer catches up, or transfer with `delegates: "keep"`.',
+    return yield* new IndexerError.IndexerError({
+      reason: new IndexerError.IndexerBehind({
+        indexer: reader.ens.config.indexer?.id,
+        detail:
+          `it does not list every account holding roles on ${options.name}; or transfer with \`delegates: "keep"\``
       }),
-    );
+      ...context
+    })
   }
 
-  // The sender revokes the roles whose admin it holds, on the name or at the registry's root.
-  const { senderRoles, senderRoot } = yield* Effect.all(
-    { senderRoles: rolesOf(options.sender), senderRoot: rolesOf(options.sender, 0n) },
-    { concurrency: "unbounded" },
-  );
-  const revocable = ((senderRoles | senderRoot) >> 128n) & roleBits;
-  const revokes: Plan.Call[] = [];
-  let regenerations = 0;
-  let left = 0n;
+  const { senderRoles, senderRoot } = yield* Effect.all({
+    senderRoles: rolesOf(options.sender),
+    senderRoot: rolesOf(options.sender, BigInt(0))
+  }, { concurrency: "unbounded" })
+  const revocable = ((senderRoles | senderRoot) >> BigInt(128)) & roleBits
+
+  const revokes: Array<Plan.Call> = []
+  let regenerations = 0
+  let left = BigInt(0)
   for (const [index, account] of candidates.entries()) {
-    const roles = (held[index] ?? 0n) & roleBits;
-    const revoked = roles & revocable;
-    left |= roles & ~revocable;
-    if (revoked === 0n) continue;
+    const roles = (held[index] ?? BigInt(0)) & roleBits
+    const revoked = roles & revocable
+    left |= roles & ~revocable
+    if (revoked === BigInt(0)) continue
+
     revokes.push({
       to: options.registry,
       data: encodeFunctionData({
-        ...read,
+        abi: Abis.v2.permissionedRegistry,
         functionName: "revokeRoles",
-        args: [options.tokenId, revoked, account],
+        args: [options.tokenId, revoked, account]
       }),
-      value: 0n,
-    });
-    if ((revoked & Roles.registryBitmaps.regeneration) !== 0n) regenerations += 1;
+      value: BigInt(0)
+    })
+    if ((revoked & Roles.registryBitmaps.regeneration) !== BigInt(0)) regenerations += 1
   }
-  return { retained: left, revokes, regenerations };
-});
+
+  return { retained: left, revokes, regenerations }
+})

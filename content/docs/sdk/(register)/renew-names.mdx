@@ -1,0 +1,38 @@
+---
+title: Renew names
+description: "Price a renewal and renew .eth names by a duration or up to one date, on ENSv1 or ENSv2."
+---
+
+This page shows how to renew `.eth` names. Anyone may renew a name: the signer pays, and the owner does not change.
+A name on ENSv2 renews through the ETHRegistrar, and a name still on ENSv1 through ETHRenewerV1. ensforge picks the
+contract for each name.
+
+## Price a renewal
+
+[`Registration.getRenewalPrice`](/docs/reference/sdk/Registration#getrenewalprice) prices renewing one or more names,
+with each name's route and current expiry.
+
+<Example file="04_registration/03_renewing/01_renewal-price.ts" />
+
+It does not apply the checks of `renew`: a duration that would leave a name in grace expired is priced all the same.
+A name neither registered nor in grace fails with [`NameError`](/docs/reference/sdk/NameError) (`NameNotRenewable`).
+
+## Renew to one date
+
+[`Registration.renew`](/docs/reference/sdk/Registration#renew) takes `duration`, seconds added to each name's expiry,
+or `until`, a block timestamp every name should reach.
+
+<Example file="04_registration/03_renewing/20_renew-names.ts" />
+
+With `until`, a name that already expires at or after that date is left out of the plan, with the warning
+`NAME_ALREADY_RENEWED`. Sending the same renewal again never pays twice. When every name is left out, the write fails
+with [`NameError`](/docs/reference/sdk/NameError) (`NameAlreadyRenewed`).
+
+## What a renewal checks
+
+- A name in its grace period renews from its old expiry. A renewal that would leave it expired, or expiring within a
+  day, fails with [`RegistrationError`](/docs/reference/sdk/RegistrationError) (`DurationTooShort`).
+- The approval is exact, one per contract that renews.
+- Each call renews at most 25 names and is its own step, so a resumed plan does not renew the names of a mined call
+  again.
+- The value has each renewed name with its new expiry, and what was `paid`.

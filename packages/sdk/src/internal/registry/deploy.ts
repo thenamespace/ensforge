@@ -1,150 +1,168 @@
-import { Effect, Array as Arr, Record as Rec } from "effect";
+import * as Abis from "@ensforge/contracts/Abis"
+import type * as Deployments from "@ensforge/contracts/Deployments"
+import * as Roles from "@ensforge/contracts/Roles"
+import * as VerifiableProxy from "@ensforge/contracts/VerifiableProxy"
+import * as Arr from "effect/Array"
+import * as Effect from "effect/Effect"
+import * as Result from "effect/Result"
+import { type Address, encodeFunctionData, hexToBigInt, isAddressEqual, zeroAddress } from "viem"
 
-import { Abis, Roles } from "@ensforge/contracts";
-import { encodeFunctionData, hexToBigInt, isAddressEqual, type Address } from "viem";
+import type * as EnsforgeError from "../../EnsforgeError.ts"
+import * as NameError from "../../NameError.ts"
+import type * as Plan from "../../Plan.ts"
+import type { Grant } from "../grants.ts"
+import type { Parts } from "../name/parts.ts"
+import { readContractOrUndefined } from "../rpc/readContract.ts"
+import type { Reader } from "../rpc/reader.ts"
 
-import type { Client } from "../../client/types.js";
-import { NameStateError } from "../../errors/classes/NameStateError.js";
-import { UnsupportedError } from "../../errors/classes/UnsupportedError.js";
-import type { AnyError } from "../../errors/types.js";
-import type { Plan } from "../../plan/Plan.js";
-import { deployProxy } from "../factory/verifiable-proxy.js";
-import type { LoadedName } from "../name/load.js";
-import type { NameParts } from "../name/parts.js";
-import * as Rpc from "../rpc/index.js";
-
-// Every registry role and admin role, except the `wasReserved` marker the registry sets itself.
-const allRegistryRoles = Arr.reduce(Rec.toEntries(Roles.registry), 0n, (bitmap, [name, role]) =>
-  name === "wasReserved" ? bitmap : bitmap | role,
-);
+// Every registry role and admin role but `wasReserved`, which the registry sets itself and nobody may grant.
+const allRegistryRoles = Arr.reduce(
+  Object.entries(Roles.registry),
+  BigInt(0),
+  (bitmap, [name, role]) => name === "wasReserved" ? bitmap : bitmap | role
+)
 
 /**
- * Root roles for a new registry's owners. Not emancipated: the owners can create, renew, remove
- * and repoint children, and upgrade freely. Emancipated: everything except
- * `registryRoleBitmaps.unemancipated`, so children are safe from their parent.
+ * The root roles of a new UserRegistry's owners. Not emancipated, they create, renew, remove and repoint children and
+ * upgrade freely. Emancipated, they hold none of `Roles.registryBitmaps.unemancipated`, so children are safe from them.
+ *
+ * @internal
  */
 export const rootRoles = (emancipated: boolean): bigint =>
-  emancipated ? allRegistryRoles & ~Roles.registryBitmaps.unemancipated : allRegistryRoles;
-
-/** The deployment of a UserRegistry at a CREATE2 address, with root roles for `owners`. */
-export const deployUserRegistry = Effect.fnUntraced(function* (
-  client: Client,
-  options: {
-    readonly deployer: Address;
-    readonly owners: readonly Address[];
-    readonly emancipated: boolean;
-    readonly salt: bigint;
-    readonly grants?: readonly { readonly account: Address; readonly roleBitmap: bigint }[];
-  },
-): Effect.fn.Return<{ readonly call: Plan.Call; readonly address: Address }, AnyError> {
-  const v2 = client.deployment.v2;
-  if (v2 === undefined) {
-    return yield* Effect.fail(
-      new UnsupportedError({ code: "UNSUPPORTED_ON_DEPLOYMENT", feature: "ENSv2 registries" }),
-    );
-  }
-
-  const roleBitmap = rootRoles(options.emancipated);
-  const owners = Arr.dedupeWith(options.owners, isAddressEqual);
-  return yield* deployProxy(client, {
-    factory: v2.contracts.verifiableFactory,
-    implementation: v2.implementations.userRegistry,
-    deployer: options.deployer,
-    salt: options.salt,
-    data: encodeFunctionData({
-      abi: Abis.v2.userRegistry,
-      functionName: "initialize",
-      args: [
-        [...Arr.map(owners, (account) => ({ account, roleBitmap })), ...(options.grants ?? [])],
-      ],
-    }),
-  });
-});
+  emancipated ? allRegistryRoles & ~Roles.registryBitmaps.unemancipated : allRegistryRoles
 
 /**
- * Calls that make `registry` the subregistry of a name: `setSubregistry` on the registry holding
- * the name, then `setParent` on the new registry so its canonical name is known. Detaching
- * (`registry = 0`), or a label nobody knows, only sets the subregistry.
+ * The `deployProxy` call that deploys a UserRegistry from `deployer` with `salt`, and the address it gets. Each owner
+ * gets `rootRoles(emancipated)` at the root, then `grants` apply.
+ *
+ * @internal
+ */
+export const deployUserRegistry = (v2: Deployments.V2, options: {
+  readonly deployer: Address
+  readonly owners: ReadonlyArray<Address>
+  readonly emancipated: boolean
+  readonly salt: bigint
+  readonly grants?: ReadonlyArray<Grant> | undefined
+}): { readonly call: Plan.Call; readonly address: Address } => {
+  const factory = v2.verifiableFactories.userRegistries
+  const roleBitmap = rootRoles(options.emancipated)
+  const owners = Arr.dedupeWith(options.owners, (a, b) => isAddressEqual(a, b))
+
+  return {
+    call: {
+      to: factory.address,
+      data: encodeFunctionData({
+        abi: Abis.v2.verifiableFactory,
+        functionName: "deployProxy",
+        args: [
+          v2.implementations.userRegistry,
+          options.salt,
+          encodeFunctionData({
+            abi: Abis.v2.userRegistry,
+            functionName: "initialize",
+            args: [[...owners.map((account) => ({ account, roleBitmap })), ...(options.grants ?? [])]]
+          })
+        ]
+      }),
+      value: BigInt(0)
+    },
+    address: VerifiableProxy.predictAddress({ factory, deployer: options.deployer, salt: options.salt })
+  }
+}
+
+/**
+ * The calls that make `registry` a name's subregistry: `setSubregistry` on the registry holding the name, then
+ * `setParent` on `registry`, so its canonical name is known. Detaching (the zero address), or a label nobody knows,
+ * only sets the subregistry.
+ *
+ * @internal
  */
 export const attachCalls = (options: {
-  readonly parentRegistry: Address;
-  readonly tokenId: bigint;
-  readonly label: string | undefined;
-  readonly registry: Address;
-  readonly detach: boolean;
-}): readonly Plan.Call[] => [
-  {
+  readonly parentRegistry: Address
+  readonly tokenId: bigint
+  readonly registry: Address
+  readonly label: string | undefined
+}): ReadonlyArray<Plan.Call> => {
+  const setSubregistry: Plan.Call = {
     to: options.parentRegistry,
     data: encodeFunctionData({
       abi: Abis.v2.permissionedRegistry,
       functionName: "setSubregistry",
-      args: [options.tokenId, options.registry],
+      args: [options.tokenId, options.registry]
     }),
-    value: 0n,
-  },
-  ...(options.detach || options.label === undefined
-    ? []
-    : [
-        {
-          to: options.registry,
-          data: encodeFunctionData({
-            abi: Abis.v2.userRegistry,
-            functionName: "setParent",
-            args: [options.parentRegistry, options.label],
-          }),
-          value: 0n,
-        },
-      ]),
-];
+    value: BigInt(0)
+  }
+  if (options.label === undefined || isAddressEqual(options.registry, zeroAddress)) return [setSubregistry]
+
+  return [setSubregistry, {
+    to: options.registry,
+    data: encodeFunctionData({
+      abi: Abis.v2.userRegistry,
+      functionName: "setParent",
+      args: [options.parentRegistry, options.label]
+    }),
+    value: BigInt(0)
+  }]
+}
 
 /**
- * The label `setParent` records for a name: its own, or for a name known only by its labelhash,
- * the one the ENSv2 LabelStore holds (it has every ENSv2 label). `undefined`, with a warning,
- * when not even the LabelStore knows it: `setParent` would store the encoded `[…]` form.
+ * The label `setParent` records for a name (L14): its own, or for a name known only by its labelhash, the one the
+ * ENSv2 LabelStore holds. `undefined`, with `REGISTRY_PARENT_UNSET`, when not even the LabelStore knows it: `setParent`
+ * would store the encoded `[…]` form.
+ *
+ * @internal
  */
-export const parentLabel = Effect.fnUntraced(function* (
-  client: Client,
-  parts: NameParts,
+export const parentLabel = Effect.fnUntraced(function*(
+  reader: Reader,
+  parts: Parts
 ): Effect.fn.Return<
-  { readonly label: string | undefined; readonly warnings: readonly Plan.Warning[] },
-  AnyError
+  { readonly label: string | undefined; readonly warnings: ReadonlyArray<Plan.Warning> },
+  EnsforgeError.EnsforgeError
 > {
-  if (!parts.encodedLabel) return { label: parts.label, warnings: [] };
-  const labelStore = client.deployment.v2?.contracts.labelStore;
-  const label =
-    labelStore === undefined
-      ? undefined
-      : yield* Rpc.readContractOrUndefined(client, {
-          address: labelStore,
-          abi: Abis.v2.labelStore,
-          functionName: "getLabel",
-          args: [hexToBigInt(parts.labelhash)],
-        });
-  if (label !== undefined && label !== "") return { label, warnings: [] };
+  if (!parts.encodedLabel) return { label: parts.label, warnings: [] }
+
+  const labelStore = reader.ens.deployment.v2?.contracts.labelStore
+  const label = labelStore === undefined ? undefined : yield* readContractOrUndefined(reader, {
+    address: labelStore,
+    abi: Abis.v2.labelStore,
+    functionName: "getLabel",
+    args: [hexToBigInt(parts.labelhash)]
+  })
+  if (label !== undefined && label !== "") return { label, warnings: [] }
+
   return {
     label: undefined,
-    warnings: [
-      {
-        code: "REGISTRY_PARENT_UNSET",
-        message: `The registry is attached without its parent: ${parts.name}'s label is unknown, so its canonical name cannot be set.`,
-      },
-    ],
-  };
-});
+    warnings: [{
+      code: "REGISTRY_PARENT_UNSET",
+      message: `The registry is attached without its parent: the label of ${parts.name} is unknown, so the registry `
+        + "has no canonical name."
+    }]
+  }
+})
 
-/** Fails with `SUBREGISTRY_EXISTS` when attaching would replace the name's subregistry. */
-export const requireNoSubregistry = (
-  loaded: LoadedName,
-  registry: Address,
-  replace: boolean | undefined,
-): Effect.Effect<void, AnyError> => {
-  const current = loaded.state.subregistry;
-  return replace === true || current === null || isAddressEqual(current, registry)
-    ? Effect.void
-    : Effect.fail(
-        new NameStateError({
-          code: "SUBREGISTRY_EXISTS",
-          context: { name: loaded.data.parts.name, contract: current },
-        }),
-      );
-};
+/**
+ * Fails with `SubregistryExists` when making `registry` the subregistry of `name`, whose subregistry is `current`,
+ * would replace another one (M20). The caller reads `current` when the plan is made: a plan sent later can still replace
+ * one set in between, which a precondition on the step catches.
+ *
+ * @internal
+ */
+export const requireNoSubregistry = (options: {
+  readonly name: string
+  readonly current: Address | null
+  readonly registry: Address
+  readonly replace: boolean | undefined
+}, context: EnsforgeError.Context): Result.Result<void, NameError.NameError> => {
+  const { current } = options
+  if (options.replace === true || current === null || isAddressEqual(current, options.registry)) {
+    return Result.void
+  }
+
+  return Result.fail(
+    new NameError.NameError({
+      reason: new NameError.SubregistryExists({ detail: `${options.name} has subregistry ${current}` }),
+      ...context,
+      contract: current
+    })
+  )
+}

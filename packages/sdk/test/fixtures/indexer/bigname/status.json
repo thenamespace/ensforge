@@ -1,0 +1,26 @@
+{
+  "data": {
+    "status": "ready",
+    "pending_invalidation_count": 0,
+    "pending_invalidation_count_capped": false,
+    "dead_letter_count": 0,
+    "chains": {
+      "1": {
+        "latest_block": 26670520,
+        "indexed_block": 26670520,
+        "safe_block": 26670463,
+        "finalized_block": 26670431,
+        "lag_blocks": 0,
+        "lag_seconds": 0,
+        "network_block": 26670522,
+        "network_head_observed_at": "1797756837",
+        "network_head_age_seconds": 1,
+        "network_head_status": "fresh",
+        "ingestion_lag_blocks": 2,
+        "ingestion_lag_seconds": 34,
+        "status": "ready"
+      }
+    }
+  },
+  "meta": {}
+}

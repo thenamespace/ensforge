@@ -1,0 +1,64 @@
+{
+  "data": [
+    {
+      "name": "08h01.eth",
+      "display_name": "08h01.eth",
+      "namespace": "ens",
+      "namehash": "0x539dc38a5db0eaaa64b6aa6ef4aa375be8ed655a0885f47bf4706e6d91c0f1d5",
+      "permission_resource_id": "5ccc6c2e-e28d-5e1e-a3e4-a36378c28156",
+      "owner": "0xb8c2c29ee19d8307cb7255e1cd9cbde883a267d5",
+      "manager": "0xb8c2c29ee19d8307cb7255e1cd9cbde883a267d5",
+      "status": "active",
+      "registered_at": "1651883023",
+      "created_at": "1651883023",
+      "expires_at": "1846476775",
+      "grace_ends_at": "1848895975",
+      "authority": "ens_v2",
+      "migrated_at": "1793114183",
+      "relations": [
+        "owner",
+        "manager",
+        "role_holder"
+      ],
+      "is_primary": false
+    },
+    {
+      "name": "abreakdown.eth",
+      "display_name": "abreakdown.eth",
+      "namespace": "ens",
+      "namehash": "0x5b5e81fbdbdca5ac06b69d46d048dc238928e686a82965953d9aa95bd732c73c",
+      "permission_resource_id": "73a1a184-0941-56ea-b0d2-6f65d383fbb6",
+      "owner": "0xb8c2c29ee19d8307cb7255e1cd9cbde883a267d5",
+      "manager": "0xb8c2c29ee19d8307cb7255e1cd9cbde883a267d5",
+      "status": "active",
+      "registered_at": "1639975637",
+      "created_at": "1639975637",
+      "expires_at": "1803117197",
+      "grace_ends_at": "1805536397",
+      "authority": "ens_v2",
+      "migrated_at": "1793114183",
+      "relations": [
+        "owner",
+        "manager",
+        "role_holder"
+      ],
+      "is_primary": false
+    }
+  ],
+  "page": {
+    "cursor": null,
+    "next_cursor": "7b2276657273696f6e223a312c22736f7274223a226e616d65222c2266696c74657273223a7b2261646472657373223a22307862386332633239656531396438333037636237323535653163643963626465383833613236376435222c22617574686f72697479223a22222c22646564757065223a226e616d65222c2269735f6d69677261746564223a22222c226e616d657370616365223a22222c226f72646572223a22617363222c2271223a22222c2272656c6174696f6e223a22227d2c226c6173745f6974656d223a7b226c6f676963616c5f6e616d655f6964223a22656e733a307835623565383166626462646361356163303662363964343664303438646332333839323865363836613832393635393533643961613935626437333263373363222c227265736f757263655f6964223a2237336131613138342d303934312d353665612d623064322d366636356433383366626236222c22736f72745f6b696e64223a226e616d65222c22736f72745f76616c7565223a2261627265616b646f776e2e657468227d2c22736e617073686f74223a6e756c6c7d",
+    "page_size": 2,
+    "total_count": 21,
+    "has_more": true
+  },
+  "meta": {
+    "as_of": {
+      "1": {
+        "block_number": 26670520,
+        "block_hash": "0x66e4d64e51392c28fa8722f003ed3e4aeaaa756cb28f8b750234a865c23b4df6",
+        "timestamp": "1797756803"
+      }
+    }
+  }
+}

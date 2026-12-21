@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json.schemastore.org/tsconfig",
+  "extends": "./tsconfig.base.json",
+  "include": [],
+  "references": [
+    {
+      "path": "packages/contracts"
+    },
+    {
+      "path": "packages/sdk"
+    },
+    {
+      "path": "packages/react"
+    },
+    {
+      "path": "packages/testing"
+    }
+  ]
+}

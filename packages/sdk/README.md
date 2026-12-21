@@ -1,43 +1,33 @@
-# `@ensforge/sdk`
+# @ensforge/sdk
 
-The SDK for ENS. Look up names, read and write records, register and manage names, and let ensforge
-handle which ENS version a name lives on.
-
-## Installation
+The SDK for ENS: look up names, read and write records, set primary names, and register and manage names. It reads
+and writes ENSv1 and ENSv2 names alike, so your code never chooses between them.
 
 ```sh
-pnpm add @ensforge/sdk viem effect@^4
+pnpm add @ensforge/sdk viem effect
 ```
-
-`viem` (`^2.57.0`) and `effect` (`^4.1.4`) are required peer dependencies. `wagmi` (`>=2.14.0 <4`) is
-an optional peer, needed only for `Ensforge.fromWagmi`.
-
-## Example
 
 ```ts
-import { Ensforge, ensActions } from "@ensforge/sdk";
-import { mainnet } from "viem/chains";
+import { Ensforge, Records } from "@ensforge/sdk"
+import { http } from "viem"
+import { mainnet } from "viem/chains"
 
-const ens = Ensforge.create({ chain: mainnet }).extend(ensActions());
+const ens = Ensforge.make({ chain: mainnet, transports: { [mainnet.id]: http(process.env.MAINNET_RPC_URL) } })
 
-const address = await ens.record.getAddress({ name: "nick.eth" });
+const address = await Records.getAddress(ens, { name: "nick.eth" })
+const profile = await Records.get(ens, { name: "nick.eth", texts: ["url", "description"] })
 ```
 
-## Features
+Every function takes the client first and returns a Promise. The Effect API at `@ensforge/sdk/effect` has the same
+modules and functions, for applications written with Effect.
 
-- Viem-style Promise API: one client for every chain, with your own transports, or a wagmi config.
-- Names, records, resolvers, registration, renewal, subnames, primary names, roles and migration.
-- Names on L2s (Basenames, Linea Names, Celonames, Durin, Namespace) read and changed on their L2,
-  and L2 primary names read there.
-- Batched reads with off-chain (CCIP-Read) names resolved for you, and their provider named.
-- Writes are plans you can inspect, simulate, send and resume.
-- Typed errors, and pluggable indexers for lists, history and search.
-- An optional Effect API from `@ensforge/sdk/effect`.
-
-## Documentation
+The package ships its guides for coding agents as `AGENTS.md`, with runnable examples in `ai-docs/`.
 
 - [Documentation](https://ensforge.com/docs/sdk)
-- [Quick start](https://ensforge.com/docs/sdk)
+- [Upgrading from 1.2](https://ensforge.com/docs/sdk/from-1-2)
+- [API reference](https://ensforge.com/docs/reference/sdk)
+
+Node 22.19 or later. Peers: `viem`, `effect`, and `wagmi` 3 when you make a client from a wagmi config.
 
 ## License
 

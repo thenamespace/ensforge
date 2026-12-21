@@ -1,0 +1,105 @@
+---
+title: Send a write
+description: "Make a write, plan it, simulate it, estimate its gas and send it, and read what a send returns."
+---
+
+This page shows how every ensforge write is sent: setting records, registering a name, transferring it, or a call of
+your own. You make a write, check it if you want to, and send it with `Write.send`. The client needs a signer; see
+[Wallets](/docs/sdk/wallets).
+
+## A write is a value
+
+Functions such as `Records.set`, `Name.transfer` and `Registration.register` return a `Write`. Making one reads nothing
+and sends nothing. It says what to change.
+
+```ts
+const write = Records.set({ name: "alice.eth", texts: { url: "https://alice.xyz" } })
+```
+
+- `write.operation` names the function that made it, such as `"Records.set"`.
+- `Write.key(write)` names it by what it does. Writes with equal options have equal keys, so a review screen can plan
+  a write again only when it changes.
+- Every check runs later, when the write is prepared, simulated or sent.
+
+## The lifecycle
+
+```mermaid
+flowchart LR
+  A[Write] -->|Write.prepare| B[Plan]
+  B -->|Write.simulate| C[Simulation]
+  B -->|Write.estimateGas| D[Estimate]
+  B -->|Plan.preview| E[Changes]
+  A -->|Write.send| F[Result]
+  B -->|Write.send| F
+```
+
+| Function           | What it does                                                                      | Sends |
+| ------------------ | --------------------------------------------------------------------------------- | ----- |
+| `Write.prepare`    | Plans the write against current state and returns its [plan](/docs/sdk/plans-and-preview). | No    |
+| `Write.simulate`   | Runs every step without sending it, and reports each step's error.               | No    |
+| `Write.estimateGas`| Returns the gas every step takes, and the value the calls send.                  | No    |
+| `Write.send`       | Plans, simulates and sends the write, then waits for its receipts.                | Yes   |
+
+Each takes a write, an array of writes, or a plan prepared before. Pass a plan to check exactly what the wallet will
+be asked to send.
+
+## Check a write before sending it
+
+`Write.prepare` needs only the signer's address, so a server or a review screen can plan for any account. Pass
+`account` to plan for an address other than the client's signer.
+
+<Example file="06_writes/01_sending/01_check-before-sending.ts" />
+
+- A step that would revert reports why in `simulation.steps[i].error`, explained as a send would explain it.
+- `estimate.gas` includes the headroom ensforge sends each call with. See [Gas](/docs/sdk/gas).
+- A planner refuses what cannot work before anything is signed. An account that may not change the name, for
+  example, fails with [`AuthorizationError`](/docs/reference/sdk/AuthorizationError).
+
+## Send it
+
+`Write.send` plans the write, simulates it, and only then asks the wallet to sign. A write that would revert rejects
+before the wallet prompt.
+
+<Example file="06_writes/01_sending/10_send.ts" />
+
+The Promise resolves with a `Write.Result`:
+
+| Field      | What it holds                                                                                |
+| ---------- | -------------------------------------------------------------------------------------------- |
+| `value`    | The write's own value, such as the names `Registration.register` registered.                 |
+| `plan`     | The plan that was sent. Its `touches` lists the names and addresses whose reads changed.      |
+| `hash`     | The last transaction's hash.                                                                 |
+| `hashes`   | Every transaction's hash, in order.                                                          |
+| `receipts` | The receipts the send waited for.                                                            |
+| `bundleId` | The last EIP-5792 bundle's id, when steps went as bundles.                                   |
+
+Options of `Write.send`:
+
+- `onStep` is called synchronously with each step's progress: `waiting` before a chain-time wait,
+  `awaiting-signatures` for a Safe, `submitted`, `confirmed`, and `failed` with the error.
+- `confirmations` is how many confirmations to wait for on the last transaction, 1 by default. With `0` the send
+  resolves once every transaction is submitted, except for a write whose value is read from its receipts.
+- `timeout` limits the wait for each receipt or bundle, in milliseconds.
+- `simulate: false` skips the simulation before the prompt. The client's `simulate` option sets the default.
+- `signal` aborts the call.
+
+## Steps and order
+
+A write's calls are grouped into steps, and steps are sent in order. Without EIP-5792 batching, each call is its own
+transaction, sent after the previous one's receipt. A step can wait for chain time first, such as a registration's
+commitment age. A plan on another chain than the wallet's asks the wallet to switch first.
+
+## When a send fails
+
+A send rejects with an error from one of these families, plus the errors of the write's own planner:
+
+- [`WalletError`](/docs/reference/sdk/WalletError): no wallet (`WalletNotConfigured`), the user refused
+  (`UserRejected`), the wrong chain (`ChainMismatch`), or too little balance (`InsufficientEth`).
+- [`ChainError`](/docs/reference/sdk/ChainError): the RPC failed, a transaction reverted, or a receipt timed out
+  (`ReceiptTimeout`).
+- [`PlanError`](/docs/reference/sdk/PlanError): the plan cannot be sent as it is, such as `PlanStale` when its name
+  changed after it was prepared.
+- [`ConfigError`](/docs/reference/sdk/ConfigError) and [`GatewayError`](/docs/reference/sdk/GatewayError).
+
+Once a plan is saved, the error's `planId` names it, so the send can resume. See
+[Progress and resume](/docs/sdk/progress-and-resume) and [Errors](/docs/sdk/errors).

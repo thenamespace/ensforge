@@ -1,4 +1,4 @@
-# @ensforge/core
+# @ensforge/sdk
 
 ## 1.2.0
 

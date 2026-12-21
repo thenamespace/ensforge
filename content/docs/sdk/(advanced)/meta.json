@@ -1,0 +1,3 @@
+{
+  "pages": ["effect-api", "effect-errors", "effect-writes", "effect-testing"]
+}

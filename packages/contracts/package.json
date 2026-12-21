@@ -1,7 +1,7 @@
 {
   "name": "@ensforge/contracts",
   "version": "1.2.0",
-  "description": "ENS contract ABIs, deployment addresses and constants for viem",
+  "description": "ENS contract ABIs, deployment addresses, roles and interface IDs for viem.",
   "keywords": [
     "abi",
     "basenames",
@@ -19,7 +19,9 @@
     "web3"
   ],
   "homepage": "https://ensforge.com/docs/contracts",
-  "bugs": "https://github.com/thenamespace/ensforge/issues",
+  "bugs": {
+    "url": "https://github.com/thenamespace/ensforge/issues"
+  },
   "license": "Apache-2.0",
   "author": "Namespace Inc.",
   "repository": {
@@ -28,85 +30,55 @@
     "directory": "packages/contracts"
   },
   "files": [
+    "src/**/*.ts",
+    "dist/**/*.js",
+    "dist/**/*.js.map",
+    "dist/**/*.d.ts",
+    "dist/**/*.d.ts.map",
     "CHANGELOG.md",
-    "dist",
-    "src"
+    "AGENTS.md",
+    "CLAUDE.md",
+    "ai-docs/**/*"
   ],
   "type": "module",
-  "sideEffects": false,
+  "sideEffects": [],
   "exports": {
-    ".": {
-      "workspace-source": "./src/index.ts",
-      "default": "./dist/index.js"
-    },
-    "./shared": {
-      "workspace-source": "./src/shared/index.ts",
-      "default": "./dist/shared/index.js"
-    },
-    "./v1": {
-      "workspace-source": "./src/v1/index.ts",
-      "default": "./dist/v1/index.js"
-    },
-    "./v2": {
-      "workspace-source": "./src/v2/index.ts",
-      "default": "./dist/v2/index.js"
-    },
-    "./v2/experimental/hca": {
-      "workspace-source": "./src/v2/experimental/hca/index.ts",
-      "default": "./dist/v2/experimental/hca/index.js"
-    },
-    "./namespaces": {
-      "workspace-source": "./src/namespaces/index.ts",
-      "default": "./dist/namespaces/index.js"
-    },
-    "./internal/*": {
-      "workspace-source": "./src/*.ts"
-    },
-    "./package.json": "./package.json"
+    "./package.json": "./package.json",
+    ".": "./src/index.ts",
+    "./*": "./src/*.ts",
+    "./abis/*": null,
+    "./deployments/*": null,
+    "./internal/*": null,
+    "./index": null,
+    "./*/index": null
   },
   "publishConfig": {
-    "imports": {
-      "#/*": "./dist/*.js"
-    },
-    "exports": {
-      ".": "./dist/index.js",
-      "./shared": "./dist/shared/index.js",
-      "./v1": "./dist/v1/index.js",
-      "./v2": "./dist/v2/index.js",
-      "./v2/experimental/hca": "./dist/v2/experimental/hca/index.js",
-      "./namespaces": "./dist/namespaces/index.js",
-      "./package.json": "./package.json"
-    },
     "access": "public",
-    "provenance": true
+    "provenance": true,
+    "exports": {
+      "./package.json": "./package.json",
+      ".": "./dist/index.js",
+      "./*": "./dist/*.js",
+      "./abis/*": null,
+      "./deployments/*": null,
+      "./internal/*": null,
+      "./index": null,
+      "./*/index": null
+    }
   },
   "scripts": {
-    "api:report": "ensforge-dev api-report",
-    "build": "ensforge-dev build",
-    "dev": "ensforge-dev build --watch",
-    "lint": "oxlint -c ../../.config/oxlint.config.ts --deny-warnings .",
-    "pack:check": "publint && attw --pack . --profile esm-only",
-    "typecheck": "tsc --noEmit",
-    "verify": "ensforge-dev verify"
-  },
-  "devDependencies": {
-    "@ensforge/tools": "workspace:*",
-    "viem": "catalog:"
+    "build": "tsc -b tsconfig.json && babel dist --plugins annotate-pure-calls --out-dir dist --source-maps && cd ../.. && node scripts/bin.ts copy-ai-docs --dir packages/contracts",
+    "codegen": "cd ../.. && node scripts/bin.ts codegen --dir packages/contracts"
   },
   "peerDependencies": {
     "viem": "^2.57.0"
   },
-  "engines": {
-    "node": ">=20.19"
+  "devDependencies": {
+    "@effect/vitest": "catalog:",
+    "effect": "catalog:",
+    "viem": "catalog:"
   },
-  "ensforge": {
-    "api": [
-      ".",
-      "./v1",
-      "./v2",
-      "./shared",
-      "./v2/experimental/hca",
-      "./namespaces"
-    ]
+  "engines": {
+    "node": ">=22.19.0"
   }
 }

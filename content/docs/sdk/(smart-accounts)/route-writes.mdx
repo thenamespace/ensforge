@@ -1,0 +1,54 @@
+---
+title: Route writes through an HCA
+description: "Send any write's calls as the signer's HCA with Hca.route, make calls from the HCA, and know what the route adds to a plan."
+---
+
+This page shows how to send a write as the signer's HCA instead of the signer. Any write works: records, registrations,
+migrations, or calls of your own. Pass `via: Hca.route()` to `Write.send`.
+
+```ts
+await Write.send(ens, Records.set({ name, texts: { url } }), { via: Hca.route() })
+```
+
+A route is never applied implicitly. A write goes through the HCA only when `via` names the route.
+
+## What the route does to a plan
+
+`Hca.route()` rewrites the plan before it is sent. Pass the same `via` to `Write.prepare` to see the result.
+
+<Example file="07_hca/01_accounts/10_routing.ts" />
+
+- The plan's account becomes the HCA. Planners grant roles and deploy contracts to it, because its calls run with
+  the HCA as `msg.sender`.
+- Consecutive steps the HCA runs share one `executeByOwner` execution, within 32 calls and a gas cap. A step that waits for chain
+  time starts a new execution, and a step is never split.
+- What the owner must send first goes in one `hca-setup` step: the HCA's deployment when the executor does not deploy
+  it, the token approvals its calls need, and funding transfers.
+- Steps marked `from: "signer"` and off-chain steps stay with the signer.
+
+`Hca.execute({ calls })` makes plain calls from the HCA, in order and atomically. Without `via`, the owner sends them
+as one `executeByOwner` transaction, deploying the HCA first when needed. With `via: Hca.route(…)`, the route's executor
+runs them. The HCA never delegatecalls.
+
+## Options
+
+| Option      | What it does                                                                                             |
+| ----------- | -------------------------------------------------------------------------------------------------------- |
+| `executors` | Who runs the executions. `[HcaExecutor.owner()]` by default. See [HCA executors](/docs/sdk/executors).   |
+| `session`   | Signs executions with a session key instead of the owner. See [HCA sessions](/docs/sdk/sessions).        |
+| `funding`   | `"auto"`, the default, moves what the HCA lacks from the owner first. `"none"` fails when it lacks it.   |
+
+With `funding: "auto"`, a write that spends tokens from the HCA asks the owner for an ERC-2612 permit while it
+prepares, so the tokens move with the first execution. `{ deadline }` is `"auto"` with the seconds the permit stays
+valid, 3600 by default.
+
+## Warnings
+
+- `HCA_FUNDING`: tokens move from the owner's wallet to the HCA to pay for the write.
+- `HCA_WRAPPER_APPROVAL`: the HCA becomes the owner's NameWrapper operator, which lasts after the write.
+
+## Resuming
+
+A plan sent through a route resumes only with the same route: pass the same `via` to `Write.resume`. Without it, the
+call fails with [`PlanError`](/docs/reference/sdk/PlanError) (`PlanRouteRequired`). See
+[Progress and resume](/docs/sdk/progress-and-resume).

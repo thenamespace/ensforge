@@ -1,31 +1,51 @@
 /**
- * Contract ABIs as `as const` arrays, grouped by protocol (`v1`, `v2`, `shared`) and L2 namespace.
+ * ENS contract data for viem: the ABIs of ENSv1, ENSv2 and the L2 name systems, their deployments, and the roles,
+ * interface IDs and fuses their calls take.
  *
  * @stability stable
+ * @since 1.3.0
  */
-// Stable apart from `Abis.durin`, experimental like Durin upstream.
-// oxlint-disable-next-line effecttsgo/api-stability-leak
-export * as Abis from "./Abis.js";
+
+// @barrel(*.ts): Auto-generated exports. Do not edit manually.
 
 /**
- * ENS deployment profiles: addresses, behaviour flags and provenance per chain.
- *
  * @stability stable
+ * @since 1.3.0
  */
-// Stable apart from the HCA contracts (`V2Hca`, `V2.hca`), experimental like @ensforge/hca.
-// oxlint-disable-next-line effecttsgo/api-stability-leak
-export * as Deployments from "./Deployments.js";
+export * as Abis from "./Abis.ts"
 
 /**
- * ERC-165 interface IDs of ENS contracts and resolver profiles.
- *
  * @stability stable
+ * @since 1.3.0
  */
-export * as InterfaceIds from "./InterfaceIds.js";
+export * as Deployments from "./Deployments.ts"
 
 /**
- * ENSv2 EnhancedAccessControl role bitmaps for registries and resolvers.
- *
  * @stability stable
+ * @since 1.3.0
  */
-export * as Roles from "./Roles.js";
+export * as Fuses from "./Fuses.ts"
+
+/**
+ * @stability unstable
+ * @since 1.3.0
+ */
+export * as HcaSession from "./HcaSession.ts"
+
+/**
+ * @stability stable
+ * @since 1.3.0
+ */
+export * as InterfaceIds from "./InterfaceIds.ts"
+
+/**
+ * @stability stable
+ * @since 1.3.0
+ */
+export * as Roles from "./Roles.ts"
+
+/**
+ * @stability stable
+ * @since 1.3.0
+ */
+export * as VerifiableProxy from "./VerifiableProxy.ts"

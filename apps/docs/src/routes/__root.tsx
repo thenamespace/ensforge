@@ -1,25 +1,19 @@
-import { type ReactNode, useEffect } from "react";
+import { type ReactNode, useEffect } from "react"
 
-import {
-  createRootRoute,
-  HeadContent,
-  Outlet,
-  Scripts,
-  useRouterState,
-} from "@tanstack/react-router";
+import { createRootRoute, HeadContent, Outlet, Scripts, useRouterState } from "@tanstack/react-router"
 
-import interLatin from "@fontsource-variable/inter/files/inter-latin-wght-normal.woff2?url";
-import monoLatin from "@fontsource-variable/jetbrains-mono/files/jetbrains-mono-latin-wght-normal.woff2?url";
-import { RootProvider } from "fumadocs-ui/provider/tanstack";
+import interLatin from "@fontsource-variable/inter/files/inter-latin-wght-normal.woff2?url"
+import monoLatin from "@fontsource-variable/jetbrains-mono/files/jetbrains-mono-latin-wght-normal.woff2?url"
+import { RootProvider } from "fumadocs-ui/provider/tanstack"
 
-import SearchDialog from "@/components/search";
-import { startAnalytics } from "@/lib/analytics/client";
-import { getPackageFromUrl } from "@/lib/packages";
-import { pageTitle } from "@/lib/seo";
-import { docsRoute } from "@/lib/shared";
-import { absolute, site } from "@/lib/site";
+import SearchDialog from "../features/shell/components/search-dialog.tsx"
+import { startAnalytics } from "../lib/analytics/client.ts"
+import { getPackageFromUrl } from "../lib/packages.ts"
+import { pageTitle } from "../lib/seo.ts"
+import { docsRoute } from "../lib/shared.ts"
+import { absolute, site } from "../lib/site.ts"
 
-import appCss from "@/styles/app.css?url";
+import appCss from "../styles/app.css?url"
 
 export const Route = createRootRoute({
   // Pages change with each deploy; let caches revalidate instead of holding them for long.
@@ -27,8 +21,8 @@ export const Route = createRootRoute({
   head: ({ matches }) => {
     // Child routes override these by name; a 404 or failed route sets none, so these stand.
     // A URL no route matches leaves the root as the only match; a loader can also throw notFound.
-    const missing = matches.length === 1 || matches.some((match) => match.status === "notFound");
-    const failed = matches.some((match) => match.status === "error");
+    const missing = matches.length === 1 || matches.some((match) => match.status === "notFound")
+    const failed = matches.some((match) => match.status === "error")
 
     return {
       meta: [
@@ -44,14 +38,14 @@ export const Route = createRootRoute({
           title: missing
             ? pageTitle("Page not found")
             : failed
-              ? pageTitle("Something went wrong")
-              : pageTitle(),
+            ? pageTitle("Something went wrong")
+            : pageTitle()
         },
         { name: "description", content: site.description },
         { name: "keywords", content: site.keywords.join(", ") },
         { name: "author", content: site.publisher },
         { name: "publisher", content: site.publisher },
-        ...(missing || failed ? [{ name: "robots", content: "noindex, nofollow" }] : []),
+        ...(missing || failed ? [{ name: "robots", content: "noindex, nofollow" }] : [])
       ],
       links: [
         { rel: "stylesheet", href: appCss },
@@ -62,7 +56,7 @@ export const Route = createRootRoute({
           href,
           as: "font",
           type: "font/woff2",
-          crossOrigin: "anonymous" as const,
+          crossOrigin: "anonymous" as const
         })),
         { rel: "icon", href: "/favicon.ico", sizes: "32x32" },
         { rel: "icon", type: "image/svg+xml", href: "/favicon.svg" },
@@ -71,38 +65,38 @@ export const Route = createRootRoute({
         { rel: "sitemap", type: "application/xml", href: "/sitemap.xml" },
         ...(site.blogEnabled
           ? [
-              {
-                rel: "alternate",
-                type: "application/rss+xml",
-                title: `${site.name} blog`,
-                href: absolute("/blog/rss.xml"),
-              },
-            ]
+            {
+              rel: "alternate",
+              type: "application/rss+xml",
+              title: `${site.name} blog`,
+              href: absolute("/blog/rss.xml")
+            }
+          ]
           : []),
-        { rel: "me", href: site.github },
-      ],
-    };
+        { rel: "me", href: site.github }
+      ]
+    }
   },
-  component: RootComponent,
-});
+  component: RootComponent
+})
 
 // The site is dark only: no system preference, no switch and no `d` hotkey.
 const theme = {
   forcedTheme: "dark",
   defaultTheme: "dark",
   enableSystem: false,
-  hotKey: false,
-} as const;
-const search = { SearchDialog } as const;
+  hotKey: false
+} as const
+const search = { SearchDialog } as const
 
 function RootDocument({ children }: { children: ReactNode }) {
   // Docs take their package's accent. It sits on <html> rather than the layout so the search
   // dialog and popovers, which render in portals, pick it up too.
-  const pathname = useRouterState({ select: (state) => state.location.pathname });
-  const isDocs = pathname === docsRoute || pathname.startsWith(`${docsRoute}/`);
-  const accent = isDocs ? getPackageFromUrl(pathname)?.slug : undefined;
+  const pathname = useRouterState({ select: (state) => state.location.pathname })
+  const isDocs = pathname === docsRoute || pathname.startsWith(`${docsRoute}/`)
+  const accent = isDocs ? getPackageFromUrl(pathname)?.slug : undefined
 
-  useEffect(startAnalytics, []);
+  useEffect(startAnalytics, [])
 
   return (
     <html
@@ -119,9 +113,8 @@ function RootDocument({ children }: { children: ReactNode }) {
       <body className="flex min-h-screen flex-col">
         {/* For agents: where the plain-text docs live. Hidden from sighted readers only. */}
         <p className="sr-only">
-          Documentation for agents: an index at <a href="/llms.txt">/llms.txt</a>, every docs page
-          in one file at <a href="/llms-full.txt">/llms-full.txt</a>, and Markdown for any docs page
-          by adding .md to its URL.
+          Documentation for agents: an index at <a href="/llms.txt">/llms.txt</a>, every docs page in one file at{" "}
+          <a href="/llms-full.txt">/llms-full.txt</a>, and Markdown for any docs page by adding .md to its URL.
         </p>
         <RootProvider theme={theme} search={search}>
           {children}
@@ -129,7 +122,7 @@ function RootDocument({ children }: { children: ReactNode }) {
         <Scripts />
       </body>
     </html>
-  );
+  )
 }
 
 function RootComponent() {
@@ -137,5 +130,5 @@ function RootComponent() {
     <RootDocument>
       <Outlet />
     </RootDocument>
-  );
+  )
 }

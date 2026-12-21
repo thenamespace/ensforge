@@ -1,11 +1,10 @@
-# The PR title becomes the squash commit: Conventional Commits with the types commitlint accepts
-# (.config/commitlint.config.ts, klarity's preset). pull_request_target runs this workflow from
-# the base branch for forks too; it never checks out or runs PR code.
+# The PR title names the merge commit: Conventional Commits with the types and scope format
+# commitlint accepts (commitlint.config.ts). Only the title is read: nothing is checked out,
+# installed or run, so the read-only token of pull_request is enough, forks included.
 name: PR title
 
 on:
-  # Only the title is read: nothing is checked out, installed or run.
-  pull_request_target: # zizmor: ignore[dangerous-triggers]
+  pull_request:
     types: [opened, edited, synchronize, reopened, ready_for_review]
 
 permissions:
@@ -17,6 +16,8 @@ concurrency:
 
 jobs:
   title:
+    # Dependabot writes its own Conventional Commits titles (chore(deps): ...).
+    if: github.event.pull_request.user.login != 'dependabot[bot]'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

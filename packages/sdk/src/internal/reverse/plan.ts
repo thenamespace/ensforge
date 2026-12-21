@@ -1,125 +1,144 @@
-import { Effect } from "effect";
+import * as Abis from "@ensforge/contracts/Abis"
+import * as Effect from "effect/Effect"
+import * as Result from "effect/Result"
+import { type Address, encodeFunctionData, isAddressEqual, namehash, zeroAddress } from "viem"
 
-import { Abis } from "@ensforge/contracts";
-import { isAddressEqual, zeroAddress, type Address } from "viem";
-
-import type { Client } from "../../client/types.js";
-import type { AnyError } from "../../errors/types.js";
-import type { Plan } from "../../plan/Plan.js";
-import { namehash } from "../../utils/Name.js";
-import { requireV1Contracts } from "../name/write.js";
-import * as Rpc from "../rpc/index.js";
-import { isSignerHca } from "../write/signer-hca.js";
-import { defaultNameCall, ethClearCall, ethNameCalls, hcaCalls } from "./calls.js";
-import { ethCoinType, reverseName } from "./coin.js";
-
-/** Which reverse record a write is for: `addr.reverse`, `default.reverse`, or both. */
-export type ReverseScope = "eth" | "default" | "all";
-
-/** A reverse write: calls the sender runs (one HCA execution when routed), and the signer's own. */
-export type ReversePlan = {
-  readonly calls: readonly Plan.Call[];
-  /** Calls only the signer can send: `msg.sender`-keyed, with no HCA entry point. */
-  readonly signerCalls: readonly Plan.Call[];
-  readonly warnings: readonly Plan.Warning[];
-};
+import type * as EnsforgeError from "../../EnsforgeError.ts"
+import type * as Plan from "../../Plan.ts"
+import { nonZero } from "../address.ts"
+import { isSignerHca } from "../hca/account.ts"
+import { requireHca } from "../hca/deployment.ts"
+import { readContract, readContractOrUndefined } from "../rpc/readContract.ts"
+import type { Reader } from "../rpc/reader.ts"
+import { defaultNameCall, ethClearCall, ethNameCalls, v1Contracts } from "./calls.ts"
+import { ethCoinType, reverseName } from "./coin.ts"
 
 /**
- * The resolver on `target`'s `addr.reverse` node and its name. On Ethereum, a node with a
- * resolver answers from it, even with an empty name; only a node without one falls back to the
- * `default.reverse` name (the Universal Resolver walks up to the `reverse` resolver).
- */
-const addrReverseShadow = Effect.fnUntraced(function* (client: Client, target: Address) {
-  const v1 = yield* requireV1Contracts(client);
-  const node = namehash(reverseName(target, ethCoinType));
-  const resolver = yield* Rpc.readContract(client, {
-    address: v1.registry,
-    abi: Abis.v1.ensRegistry,
-    functionName: "resolver",
-    args: [node],
-  });
-  if (isAddressEqual(resolver, zeroAddress)) return undefined;
-  // A resolver without `name` (or reverting) hides the default all the same.
-  const name = yield* Rpc.readContractOrUndefined(client, {
-    address: resolver,
-    abi: Abis.v1.publicResolver,
-    functionName: "name",
-    args: [node],
-  });
-  return { name: name ?? null };
-});
-
-/**
- * The calls that set (`name`) or clear (`""`) `target`'s primary name in `scope`, sent by `sender`
- * (the signer, or the account a route sends as).
+ * Which reverse record a write is for: `addr.reverse`, `default.reverse`, or both.
  *
- * - `"eth"` writes `addr.reverse`; clearing removes the node's resolver, so the `default.reverse`
- *   name applies on Ethereum again.
- * - `"default"` writes `default.reverse`; setting it also clears an `addr.reverse` entry holding
- *   another name, which would hide it on Ethereum. Clearing leaves `addr.reverse` alone.
+ * @internal
+ */
+export type Scope = "eth" | "default" | "all"
+
+/**
+ * A reverse write on Ethereum: the calls the sender runs, and the calls only the signer can send itself.
+ *
+ * @internal
+ */
+export interface ReverseCalls {
+  readonly calls: ReadonlyArray<Plan.Call>
+  readonly signerCalls: ReadonlyArray<Plan.Call>
+  readonly warnings: ReadonlyArray<Plan.Warning>
+}
+
+/**
+ * The calls that set (`name`) or clear (`""`) `target`'s primary name in `scope`, sent by `sender`: the signer, or
+ * the account a route sends as.
+ *
+ * - `"eth"` writes `addr.reverse`. Clearing removes the node's resolver, so the `default.reverse` name applies on
+ *   Ethereum again.
+ * - `"default"` writes `default.reverse`. Setting it also clears an `addr.reverse` entry holding another name, which
+ *   would hide it on Ethereum. Clearing leaves `addr.reverse` alone.
  * - `"all"` sets like `"default"`, and clears both.
  *
- * Through the signer's HCA the adapters' HCA entry points are used; an `addr.reverse` name has
- * none, so it goes to the signer. A route that is not the signer's (deployed) HCA cannot name the
- * signer, so its calls go to the signer too, with a warning.
+ * Reverse registrars name `msg.sender`, so a route sending as another account cannot name the signer: those calls go
+ * to the signer, with a warning. Through the signer's own HCA, the adapters' HCA entry points name the signer
+ * (`setNameWithHCA`, `claimWithHCA`); only setting an `addr.reverse` name has none, and goes to the signer.
+ *
+ * @internal
  */
-export const reverseCalls = Effect.fnUntraced(function* (
-  client: Client,
+export const reverseCalls = Effect.fnUntraced(function*(
+  reader: Reader,
   options: {
-    readonly target: Address;
-    readonly signer: Address;
-    readonly sender: Address;
-    readonly scope: ReverseScope;
-    readonly name: string;
-  },
-): Effect.fn.Return<ReversePlan, AnyError> {
-  const { target, signer, scope, name } = options;
-  const routedForSigner = !isAddressEqual(options.sender, signer) && isAddressEqual(target, signer);
-  const viaHca = routedForSigner && (yield* isSignerHca(client, options.sender, signer));
-  const toSigner: Plan.Warning = {
-    code: "PRIMARY_NAME_ROUTED_TO_SIGNER",
-    message: "Only the signer can make this reverse record change, so the wallet sends it itself.",
-  };
-  const set = name !== "";
-  const shadow =
-    scope === "eth" || (scope === "default" && !set)
-      ? undefined
-      : yield* addrReverseShadow(client, target);
-  // Setting the default clears an entry with another name; clearing everything clears any entry.
-  const clearShadow = shadow !== undefined && (set ? shadow.name !== name : scope === "all");
+    readonly target: Address
+    readonly signer: Address
+    readonly sender: Address
+    readonly scope: Scope
+    readonly name: string
+  }
+): Effect.fn.Return<ReverseCalls, EnsforgeError.EnsforgeError> {
+  const { target, signer, scope, name } = options
+  const routedForSigner = !isAddressEqual(options.sender, signer) && isAddressEqual(target, signer)
+  const hca = Result.getOrUndefined(requireHca(reader.ens, reader.chainId))
+  // The adapters name the owner the HCA factory certifies for a calling HCA (`…WithHCA`).
+  const viaHca = routedForSigner && hca !== undefined && isSignerHca(hca, signer, options.sender)
+  const sender = routedForSigner ? signer : options.sender
+  const set = name !== ""
 
-  if (viaHca) {
-    const hca = yield* hcaCalls(client);
-    if (scope === "eth" && set) {
+  // On Ethereum, an `addr.reverse` node with a resolver answers from it, even with an empty name: only a node without
+  // one falls back to the `default.reverse` name. Setting the default clears an entry with another name; clearing
+  // everything clears any entry.
+  const shadow = scope === "eth" || (scope === "default" && !set) ? undefined : yield* Effect.gen(function*() {
+    const node = namehash(reverseName(target, ethCoinType))
+    const resolver = nonZero(
+      yield* readContract(reader, {
+        address: (yield* v1Contracts(reader)).registry,
+        abi: Abis.v1.ensRegistry,
+        functionName: "resolver",
+        args: [node]
+      })
+    )
+    if (resolver === null) return undefined
+
+    // A resolver without `name`, or one that reverts, hides the default all the same.
+    return yield* readContractOrUndefined(reader, {
+      address: resolver,
+      abi: Abis.v1.publicResolver,
+      functionName: "name",
+      args: [node]
+    }).pipe(Effect.map((stored) => stored ?? null))
+  })
+  const clearShadow = shadow !== undefined && (set ? shadow !== name : scope === "all")
+
+  // `addr.reverse` has no HCA entry point to set a name with: that one stays the signer's.
+  if (viaHca && !(scope === "eth" && set)) {
+    const v2 = reader.ens.deployment.v2?.contracts
+    if (v2 !== undefined) {
       return {
-        calls: [],
-        signerCalls: yield* ethNameCalls(client, target, signer, name),
-        warnings: [toSigner],
-      };
+        calls: [
+          ...(scope === "eth" ? [] : [{
+            to: v2.defaultReverseRegistrarAdapter,
+            data: encodeFunctionData({
+              abi: Abis.v2.defaultReverseRegistrarAdapter,
+              functionName: "setNameWithHCA",
+              args: [target, name]
+            }),
+            value: BigInt(0)
+          }]),
+          ...(scope === "eth" || clearShadow
+            ? [{
+              to: v2.reverseRegistrarAdapter,
+              data: encodeFunctionData({
+                abi: Abis.v2.reverseRegistrarAdapter,
+                functionName: "claimWithHCA",
+                args: [target, zeroAddress]
+              }),
+              value: BigInt(0)
+            }]
+            : [])
+        ],
+        signerCalls: [],
+        warnings: []
+      }
     }
-    return {
-      calls: [
-        ...(scope === "eth" ? [] : [hca.defaultName(target, name)]),
-        ...(scope === "eth" || clearShadow ? [hca.ethClear(target)] : []),
-      ],
-      signerCalls: [],
-      warnings: [],
-    };
   }
 
-  // A route that is not the signer's HCA sends as another account, which cannot name the signer.
-  const sender = routedForSigner ? signer : options.sender;
-  const calls =
-    scope === "eth"
-      ? set
-        ? yield* ethNameCalls(client, target, sender, name)
-        : [yield* ethClearCall(client, target, sender)]
-      : [
-          yield* defaultNameCall(client, target, sender, name),
-          // Authorised like the default write: self, Ownable owner or ContractNamer.
-          ...(clearShadow ? [yield* ethClearCall(client, target, sender, "namer")] : []),
-        ];
-  return routedForSigner
-    ? { calls: [], signerCalls: calls, warnings: [toSigner] }
-    : { calls, signerCalls: [], warnings: [] };
-});
+  const calls = scope === "eth"
+    ? set
+      ? yield* ethNameCalls(reader, target, sender, name)
+      : [yield* ethClearCall(reader, target, sender, "registrar")]
+    : [
+      yield* defaultNameCall(reader, target, sender, name),
+      ...(clearShadow ? [yield* ethClearCall(reader, target, sender, "namer")] : [])
+    ]
+  if (!routedForSigner) return { calls, signerCalls: [], warnings: [] }
+
+  return {
+    calls: [],
+    signerCalls: calls,
+    warnings: [{
+      code: "PRIMARY_NAME_ROUTED_TO_SIGNER",
+      message: "Reverse registrars name the account that calls them, so the wallet sends this change itself."
+    }]
+  }
+})

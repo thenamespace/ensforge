@@ -1,114 +1,125 @@
-import { Clock, Effect, Array as Arr, Record as Rec } from "effect";
+import * as Arr from "effect/Array"
+import * as Cache from "effect/Cache"
+import * as Effect from "effect/Effect"
+import * as Exit from "effect/Exit"
 
-import { IndexerError } from "../../errors/classes/IndexerError.js";
-import type { NotFoundError } from "../../errors/classes/NotFoundError.js";
-import type { Namespace } from "../../indexer/types.js";
-import { send, type HttpConfig } from "./http.js";
-import * as Wire from "./wire.js";
-
-type Cached<value> = { readonly at: number; readonly value: value };
+import * as IndexerError from "../../IndexerError.ts"
+import type * as IndexerModel from "../../IndexerModel.ts"
+import { type HttpConfig, send } from "./http.ts"
+import * as Wire from "./wire/common.ts"
+import * as WireOther from "./wire/other.ts"
 
 /**
- * What one REST indexer serves, read lazily from `/status` (chains with an indexed head) and
- * `/namespaces/{ns}` (each namespace's networks), and cached.
+ * One capability probe: the chains `/status` reports indexed, or the networks `/namespaces/{namespace}` lists.
+ *
+ * @internal
  */
-export const capabilities = (config: HttpConfig) => {
-  let chains: Cached<ReadonlySet<number> | undefined> | undefined;
-  const networks = new Map<Namespace, Cached<readonly number[] | undefined>>();
+export interface Probe {
+  readonly chainId: number
+  readonly probe: "status" | IndexerModel.Namespace
+}
 
-  // `undefined` when the server has no `/status` (a minimal compatible server): not checked.
-  const indexedChains = Effect.gen(function* () {
-    const now = yield* Clock.currentTimeMillis;
-    // Cached for five minutes.
-    if (chains !== undefined && now - chains.at < 5 * 60_000) return chains.value;
+/**
+ * What a REST indexer serves, read lazily from its `/status` and `/namespaces/{namespace}` routes and cached on the
+ * Effect Clock: chain ids, or `undefined` when the route is missing (a minimal compatible server), which is not
+ * checked.
+ *
+ * @internal
+ */
+export type Capabilities = Cache.Cache<Probe, ReadonlyArray<number> | undefined, IndexerError.IndexerError>
 
-    const route = "/status";
-    const value = yield* send(config, { route, path: route }).pipe(
-      Effect.flatMap((body) =>
-        Wire.decode(Wire.envelope(Wire.StatusData), body, { id: config.id, route }),
-      ),
-      Effect.map(
-        ({ data }) =>
-          new Set(
-            Arr.map(
-              Arr.filter(
-                Rec.toEntries(data.chains),
-                ([, chain]) => chain.indexed_block !== null && chain.indexed_block !== undefined,
-              ),
-              ([chainId]) => Number(chainId),
-            ),
-          ) as ReadonlySet<number>,
-      ),
-      Effect.catchTag("NotFoundError", () => Effect.undefined),
-    );
-    chains = { at: now, value };
-    return value;
-  });
+// `/status` changes as chains are indexed; a namespace's networks rarely change.
+const statusTtl = 5 * 60_000
+const namespaceTtl = 60 * 60_000
 
-  // `undefined` when the indexer does not know the namespace.
-  const namespaceChains = Effect.fnUntraced(function* (namespace: Namespace) {
-    const cached = networks.get(namespace);
-    const now = yield* Clock.currentTimeMillis;
-    // Cached for an hour.
-    if (cached !== undefined && now - cached.at < 60 * 60_000) return cached.value;
+/**
+ * The capability cache of one REST indexer: `configOf` gives the HTTP config of a client chain.
+ *
+ * @internal
+ */
+export const make = (
+  configOf: (chainId: number) => Effect.Effect<HttpConfig, IndexerError.IndexerError>
+): Effect.Effect<Capabilities> =>
+  Cache.makeWith(
+    Effect.fnUntraced(
+      function*(key: Probe): Effect.fn.Return<ReadonlyArray<number> | undefined, IndexerError.IndexerError> {
+        const config = yield* configOf(key.chainId)
+        // A missing route is a server that does not report it.
+        const missing = (effect: Effect.Effect<unknown, IndexerError.IndexerError>) =>
+          Effect.catchReason(effect, "IndexerError", "IndexerNotFound", () => Effect.undefined)
 
-    const route = "/namespaces/{namespace}";
-    const value = yield* send(config, { route, path: `/namespaces/${namespace}` }).pipe(
-      Effect.flatMap((body) =>
-        Wire.decode(Wire.envelope(Wire.Namespace), body, { id: config.id, route }),
-      ),
-      Effect.map(({ data }) => {
-        const ids = Arr.flatMap(data.networks ?? [], (network) =>
-          network.chain_id === null || network.chain_id === undefined ? [] : [network.chain_id],
-        );
-        // Basenames live on Base (8453) when the indexer does not list the networks.
-        return ids.length > 0 ? ids : namespace === "basenames" ? [8453] : [];
-      }),
-      Effect.catchTag("NotFoundError", () => Effect.undefined),
-    );
-    networks.set(namespace, { at: now, value });
-    return value;
-  });
+        if (key.probe === "status") {
+          const route = "/status"
+          const body = yield* missing(send(config, { route, path: route }))
+          if (body === undefined) return undefined
 
-  const unsupported = (shortMessage: string) =>
-    Effect.fail(new IndexerError({ code: "INDEXER_UNSUPPORTED", source: config.id, shortMessage }));
+          const { data } = yield* Wire.decode(Wire.envelope(WireOther.StatusData), body, { indexer: config.id, route })
 
-  /**
-   * Checks that the indexer serves `namespace` for a client on `clientChainId`, and returns the
-   * namespace's chain (where its answers are read). ENS must be served on the client's own chain,
-   * so an indexer for another network is never used by mistake. The probe's own failures
-   * (unavailable, rate limited) fail the query, so `fallback` moves on.
-   */
-  const serve = Effect.fnUntraced(function* (
-    namespace: Namespace,
-    clientChainId: number,
-  ): Effect.fn.Return<number, IndexerError | NotFoundError> {
-    // A server without `/namespaces` is assumed to serve ENS on the client's chain.
-    const declared =
-      (yield* namespaceChains(namespace)) ?? (namespace === "ens" ? [clientChainId] : undefined);
-    if (declared === undefined || declared.length === 0) {
-      return yield* unsupported(`${config.id} does not serve the ${namespace} namespace.`);
+          return Arr.flatMap(
+            Object.entries(data.chains),
+            ([chainId, chain]) =>
+              chain.indexed_block === null || chain.indexed_block === undefined ? [] : [Number(chainId)]
+          )
+        }
+
+        const route = "/namespaces/{namespace}"
+        const body = yield* missing(send(config, { route, path: `/namespaces/${key.probe}` }))
+        if (body === undefined) return undefined
+
+        const { data } = yield* Wire.decode(Wire.envelope(WireOther.Namespace), body, { indexer: config.id, route })
+        const chainIds = Arr.flatMap(
+          data.networks ?? [],
+          (network) => network.chain_id === null || network.chain_id === undefined ? [] : [network.chain_id]
+        )
+
+        // Basenames live on Base when the indexer does not list the networks.
+        return chainIds.length > 0 ? chainIds : key.probe === "basenames" ? [8453] : []
+      }
+    ),
+    {
+      capacity: 64,
+      // A failed probe is asked again on the next read.
+      timeToLive: (exit, key) => Exit.isFailure(exit) ? 0 : key.probe === "status" ? statusTtl : namespaceTtl
     }
-    if (namespace === "ens" && !declared.includes(clientChainId)) {
-      return yield* unsupported(
-        `${config.id} serves ENS on chain ${Arr.join(Arr.map(declared, String), ", ")}, but the client is on chain ${clientChainId}.`,
-      );
-    }
+  )
 
-    // A namespace's home chains are those other than the client's (Basenames: Base); ENS
-    // itself is served on the client's chain.
-    const indexed = yield* indexedChains;
-    const own = Arr.filter(declared, (id) => id !== clientChainId);
-    const home = namespace === "ens" || own.length === 0 ? [clientChainId] : own;
-    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the collection is known to be non-empty or the index in range here; `noUncheckedIndexedAccess` cannot see it
-    const chainId = home[0] as number;
-    if (indexed !== undefined && !Arr.every(home, (id) => indexed.has(id))) {
-      return yield* unsupported(
-        `${config.id} does not index ${namespace} yet (chain ${Arr.join(Arr.map(home, String), ", ")}).`,
-      );
-    }
-    return chainId;
-  });
+/**
+ * Checks that the indexer serves `namespace` for a client on `clientChainId`, and answers the chain the namespace's
+ * answers are read on.
+ *
+ * **Details**
+ *
+ * - ENS must be served on the client's own chain, so an indexer for another network is never used by mistake.
+ * - A namespace's home chains are the ones besides the client's (Basenames: Base). They must be indexed.
+ * - The probes' own failures (unavailable, rate limited) fail the read, so `IndexerFallback` moves on.
+ *
+ * @internal
+ */
+export const serve = Effect.fnUntraced(function*(
+  capabilities: Capabilities,
+  id: string,
+  namespace: IndexerModel.Namespace,
+  clientChainId: number
+): Effect.fn.Return<number, IndexerError.IndexerError> {
+  const unsupported = (detail: string) =>
+    new IndexerError.IndexerError({ reason: new IndexerError.IndexerUnsupported({ indexer: id, detail }) })
 
-  return { serve };
-};
+  // A server without `/namespaces` is taken to serve ENS on the client's chain.
+  const declared = (yield* Cache.get(capabilities, { chainId: clientChainId, probe: namespace } satisfies Probe))
+    ?? (namespace === "ens" ? [clientChainId] : undefined)
+  if (declared === undefined || declared.length === 0) return yield* unsupported(`it does not serve ${namespace}`)
+  if (namespace === "ens" && !declared.includes(clientChainId)) {
+    return yield* unsupported(
+      `it serves ENS on chain ${Arr.join(Arr.map(declared, String), ", ")}, not on the client's chain ${clientChainId}`
+    )
+  }
+
+  const others = Arr.filter(declared, (chainId) => chainId !== clientChainId)
+  const home = namespace === "ens" || !Arr.isArrayNonEmpty(others) ? [clientChainId] as const : others
+  const indexed = yield* Cache.get(capabilities, { chainId: clientChainId, probe: "status" } satisfies Probe)
+  if (indexed !== undefined && !Arr.every(home, (chainId) => indexed.includes(chainId))) {
+    return yield* unsupported(`it does not index ${namespace} yet (chain ${Arr.join(Arr.map(home, String), ", ")})`)
+  }
+
+  return home[0]
+})

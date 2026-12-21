@@ -1,165 +1,123 @@
-import { Effect, Array as Arr, Option } from "effect";
+import * as Arr from "effect/Array"
+import * as Effect from "effect/Effect"
+import * as Option from "effect/Option"
+import type { Address } from "viem"
 
-import type { Address } from "viem";
-
-import type { Operation, PermissionCheck } from "../../actions/permission/get/types.js";
-import type { Client } from "../../client/types.js";
-import { ConfigError } from "../../errors/classes/ConfigError.js";
-import { NameStateError } from "../../errors/classes/NameStateError.js";
-import { UnauthorizedError } from "../../errors/classes/UnauthorizedError.js";
-import type { AnyError } from "../../errors/types.js";
-import { isOpaqueRevert, type Explainer } from "../action/write.js";
-import { loadName, type LoadedName } from "../name/load.js";
-import { requireAddress } from "../name/write.js";
-import { evaluate } from "./evaluate.js";
-import { readPermissionFacts } from "./facts.js";
-
-/** Checks several operations for one account on a loaded name, sharing one round of reads. */
-export const checkLoaded = Effect.fnUntraced(function* (
-  client: Client,
-  loaded: LoadedName,
-  account: Address,
-  operations: readonly Operation[],
-): Effect.fn.Return<readonly PermissionCheck[], AnyError> {
-  // A name in no ENS registry may live on an L2, where its namespace's rules apply.
-  if (loaded.kind === "available") {
-    const { l2LocationOf } = yield* Effect.promise(() => import("../name/location.js"));
-    const location = yield* l2LocationOf(client, loaded.data.parts, {});
-    if (location !== null) {
-      const { checkOnL2 } = yield* Effect.promise(() => import("../namespace/l2/index.js"));
-      return yield* checkOnL2(client, location, loaded.data.parts, account, operations);
-    }
-  }
-
-  const facts = yield* readPermissionFacts(client, loaded, account, operations);
-  return Arr.map(operations, (operation) =>
-    evaluate(facts, operation, client.deployment.v1?.contracts),
-  );
-});
-
-/** Like {@link checkLoaded}, loading the name first. */
-export const checkName = Effect.fnUntraced(function* (
-  client: Client,
-  name: string,
-  account: Address,
-  operations: readonly Operation[],
-): Effect.fn.Return<readonly PermissionCheck[], AnyError> {
-  const loaded = yield* loadName(client, name);
-  return yield* checkLoaded(client, loaded, account, operations);
-});
+import * as AuthorizationError from "../../AuthorizationError.ts"
+import type * as EnsforgeError from "../../EnsforgeError.ts"
+import * as NameError from "../../NameError.ts"
+import { load, type Loaded } from "../name/load.ts"
+import type { Parts } from "../name/parts.ts"
+import type { Reader } from "../rpc/reader.ts"
+import { type Check, evaluate, type Operation } from "./evaluate.ts"
+import { readFacts, type ResolverTarget } from "./facts.ts"
 
 /**
- * An `UnauthorizedError` for the first operation the account may not perform, or `undefined`
- * when the engine finds no permission problem (the failure has another cause). Name status and
- * unsupported operations are left to the original error.
+ * Checks several operations for one account on a loaded name, sharing one round of reads. Records are checked on
+ * `resolver` when given, else on the name's own resolver.
+ *
+ * @internal
+ */
+export const checkLoaded = Effect.fnUntraced(function*(
+  reader: Reader,
+  loaded: Loaded,
+  account: Address,
+  operations: ReadonlyArray<Operation>,
+  resolver?: ResolverTarget | undefined
+): Effect.fn.Return<ReadonlyArray<Check>, EnsforgeError.EnsforgeError> {
+  const facts = yield* readFacts(reader, loaded, account, operations, resolver)
+
+  return Arr.map(operations, (operation) => evaluate(facts, operation))
+})
+
+/**
+ * Who sets an unwrapped name's manager, as `Name.setManager` does it: a `.eth` second-level name's registrant reclaims
+ * it for the new manager, unless only the registry owner may act, who then hands the record on (`setOwner`). The answer
+ * is the check of the path taken.
+ *
+ * @internal
+ */
+export const managerCheck = (
+  registrant: Address | null,
+  reclaim: Check | undefined,
+  setManager: Check | undefined
+): { readonly byRegistrant: boolean; readonly check: Check | undefined } => {
+  const byRegistrant = registrant !== null &&
+    (reclaim === undefined || reclaim._tag === "Allowed" || setManager?._tag !== "Allowed")
+
+  return { byRegistrant, check: byRegistrant ? reclaim : setManager }
+}
+
+/**
+ * The `AuthorizationError` of the first denied check, or none when the engine finds no authorization problem: the
+ * failure, if any, has another cause.
+ *
+ * @internal
  */
 export const explainDenied = (
-  checks: readonly PermissionCheck[],
-  account: Address,
-): UnauthorizedError | undefined => {
-  const denied = Option.getOrUndefined(
-    Arr.findFirst(
-      checks,
-      (check) =>
-        check.allowed === false &&
-        !Arr.some(
-          check.missing,
-          (requirement) =>
-            requirement.type === "blocked" &&
-            (requirement.reason === "status" || requirement.reason === "unsupported"),
-        ),
-    ),
-  );
-  if (denied === undefined) return undefined;
-
-  const [first] = denied.missing;
-  return new UnauthorizedError({
-    code:
-      first?.type === "roles"
-        ? "MISSING_ROLES"
-        : first?.type === "blocked"
-          ? first.reason === "fuse"
-            ? "FUSE_BURNED"
-            : "TRANSFER_DISALLOWED"
-          : "NOT_OWNER",
-    account,
-    missingRoles: Arr.flatMap(denied.missing, (requirement) =>
-      requirement.type === "roles" ? requirement.roles : [],
-    ),
-    requirements: denied.missing,
-    ...(denied.contract === null ? {} : { context: { contract: denied.contract } }),
-  });
-};
-
-// Writes are simulated in the block after the latest one: a name expiring within this many
-// seconds of the latest block may already be expired there (12 s blocks on Ethereum).
-const nextBlockWindow = 60n;
-
-/** `NAME_EXPIRED` when `loaded` is live in the latest block but expires before the next one. */
-export const expiringBeforeNextBlock = (loaded: LoadedName): NameStateError | undefined => {
-  const { expiry } = loaded.state;
-  const { now } = loaded.data;
-  return expiry !== null && expiry > now && expiry - now <= nextBlockWindow
-    ? new NameStateError({
-        code: "NAME_EXPIRED",
-        hint: "It expires before the transaction can be mined; renew it first.",
-      })
-    : undefined;
-};
+  checks: ReadonlyArray<Check>,
+  context: EnsforgeError.Context
+): Option.Option<AuthorizationError.AuthorizationError> =>
+  Option.flatMap(Arr.findFirst(checks, (check) => check._tag === "Denied"), (check) =>
+    check._tag === "Denied"
+      ? Option.some(
+        new AuthorizationError.AuthorizationError({ reason: check.reason, ...context, contract: check.contract })
+      )
+      : Option.none())
 
 /**
- * An explainer for `Action.write`. A revert on a name that expires before the next block is
- * `NAME_EXPIRED`; an opaque revert becomes the first operation of `operationsOf(options)` on
- * `nameOf(options)` the signer may not perform, as an `UnauthorizedError`.
+ * Refuses before signing: fails with the `AuthorizationError` of the first operation the account may not perform.
+ * Operations the engine cannot judge pass, for the write's own checks and the simulation.
+ *
+ * @internal
  */
-export const explainFor =
-  <options>(
-    nameOf: (options: options) => string,
-    operationsOf: (options: options) => readonly Operation[],
-    /** The resolver record operations are checked on, when not the name's current one. */
-    resolverOf?: (
-      client: Client,
-      options: options,
-      loaded: LoadedName,
-    ) => Effect.Effect<Address | undefined, AnyError>,
-  ): Explainer<options> =>
-  (client, options, account, error) =>
-    Effect.gen(function* () {
-      const loaded = yield* loadName(client, nameOf(options));
-      const expiring = expiringBeforeNextBlock(loaded);
-      if (expiring !== undefined || !isOpaqueRevert(error)) return expiring;
-      const operations = operationsOf(options);
-      const resolver =
-        resolverOf === undefined ? undefined : yield* resolverOf(client, options, loaded);
-      if (resolver === undefined) {
-        const checks = yield* checkLoaded(client, loaded, account, operations);
-        return explainDenied(checks, account);
-      }
-      const onResolver = { ...loaded, state: { ...loaded.state, resolver } };
-      const records = Arr.filter(operations, (operation) => typeof operation === "object");
-      const others = Arr.filter(operations, (operation) => typeof operation !== "object");
-      const checks = yield* Effect.all(
-        [
-          checkLoaded(client, onResolver, account, records),
-          checkLoaded(client, loaded, account, others),
-        ],
-        { concurrency: "unbounded" },
-      );
-      return explainDenied(Arr.flatten(checks), account);
-    });
+export const authorize = Effect.fnUntraced(function*(
+  reader: Reader,
+  loaded: Loaded,
+  account: Address,
+  operations: ReadonlyArray<Operation>,
+  resolver?: ResolverTarget | undefined
+): Effect.fn.Return<void, EnsforgeError.EnsforgeError> {
+  const checks = yield* checkLoaded(reader, loaded, account, operations, resolver)
+  const denied = explainDenied(checks, { ...reader.context, account })
+  if (Option.isSome(denied)) return yield* denied.value
+})
 
-/** The account to check: the option, else the client's account. */
-export const checkedAccount = (
-  client: Client,
-  account: string | undefined,
-): Effect.Effect<Address, AnyError> =>
-  account !== undefined
-    ? requireAddress(account, "account")
-    : client.account !== undefined
-      ? Effect.succeed(client.account)
-      : Effect.fail(
-          new ConfigError({
-            code: "WALLET_NOT_CONFIGURED",
-            hint: "Pass `account` to check another account.",
-          }),
-        );
+// Writes are simulated in the block after the latest one: a name expiring within this many seconds of the latest
+// block may already be expired there (12 s blocks on Ethereum).
+const nextBlockWindow = BigInt(60)
+
+/**
+ * Explains a revert the contract gave no reason for, with the name read again: `NameError` (`NameExpired`) when the
+ * name expires before the next block, else the `AuthorizationError` of the first operation the account may not
+ * perform. None when neither applies, so the next explainer runs.
+ *
+ * @internal
+ */
+export const explainFor = Effect.fnUntraced(function*(
+  reader: Reader,
+  parts: Parts,
+  account: Address,
+  operations: ReadonlyArray<Operation>,
+  resolver?: ResolverTarget | undefined
+): Effect.fn.Return<
+  Option.Option<AuthorizationError.AuthorizationError | NameError.NameError>,
+  EnsforgeError.EnsforgeError
+> {
+  const loaded = yield* load(reader, parts)
+  const { expiry } = loaded.state
+  const now = loaded.data.now
+  if (expiry !== null && expiry > now && expiry - now <= nextBlockWindow) {
+    return Option.some(
+      new NameError.NameError({
+        reason: new NameError.NameExpired({ expiry, detail: "it expires before the transaction can be mined" }),
+        ...reader.context,
+        account
+      })
+    )
+  }
+
+  const checks = yield* checkLoaded(reader, loaded, account, operations, resolver)
+
+  return explainDenied(checks, { ...reader.context, account })
+})

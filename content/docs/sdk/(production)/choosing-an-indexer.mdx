@@ -1,0 +1,70 @@
+---
+title: Choosing an indexer
+description: "Pick the indexer the Indexer module reads through: bigname, Goldsky, several in order, or your own."
+---
+
+This page helps you pick and configure the indexer behind the `Indexer` module. The chain cannot answer some
+questions, such as the names an address owns or a name's subnames. An indexer can. The client reads through the one
+you pass to `Ensforge.make({ indexer })`.
+
+Without one, every `Indexer` read fails with `ConfigError` (`IndexerNotConfigured`). Reads in the other modules, such
+as `Records.get` and `Name.get`, never use the indexer.
+
+## The indexers
+
+| Indexer                                                    | Chains            | Serves                                                                                                       |
+| ---------------------------------------------------------- | ----------------- | ------------------------------------------------------------------------------------------------------------ |
+| [`IndexerBigname`](/docs/reference/sdk/IndexerBigname)     | mainnet, Sepolia  | ENSv1 and ENSv2 names, records, subnames, history, permissions, registries and resolvers. Snapshots (`at`) and `safe`/`finalized` finality. |
+| [`IndexerGoldsky`](/docs/reference/sdk/IndexerGoldsky)     | mainnet           | bigname's REST API with fewer fields, and Basenames. The latest state only.                                  |
+| [`IndexerFallback`](/docs/reference/sdk/IndexerFallback)   | any               | Several indexers in order.                                                                                   |
+| [`Indexer.make`, `Indexer.fromPromise`](/docs/reference/sdk/Indexer) | any     | Your own: an in-house API, a cache in front of another indexer, or a test indexer.                           |
+
+bigname is the indexer the ENS app reads. Its public hosts are `https://api.bigname.sh` (mainnet) and
+`https://sepolia.api.bigname.sh` (Sepolia). Goldsky's is `https://ens-api.goldsky.com` (mainnet). For another chain,
+or a self-hosted server or proxy, pass `url`.
+
+Goldsky does not serve snapshots, finality other than `latest`, or `Indexer.getResolvers`: those reads fail with
+`IndexerError` (`IndexerUnsupported`). Some fields bigname fills come back `null` from Goldsky, and the answer's
+`unsupportedFields` lists them when Goldsky says so.
+
+## Use two indexers
+
+`IndexerFallback.make` asks each indexer in order. The next one is asked when an indexer is unavailable, rate
+limiting, behind, or does not serve the read or its namespace. Basenames is such a namespace for bigname at the time
+of writing, so bigname first and Goldsky second covers both.
+
+<Example file="13_production/20_indexers.ts" />
+
+- `on` narrows which failures move on: `"unavailable"`, `"rateLimited"`, `"unsupported"` and `"behind"`.
+- Not found is an answer. The fallback does not ask the next indexer for a name the first one does not know.
+- Cursors and `asOfToken`s carry the indexer that issued them, so the next page and a snapshot read go back to it.
+- When every indexer fails, the read fails with the last failure that was not `IndexerUnsupported`.
+
+## Options
+
+`IndexerBigname.make` and `IndexerGoldsky.make` take the same options, except `cache`, which only bigname has.
+
+| Option       | Default                     | What it does                                                                     |
+| ------------ | --------------------------- | -------------------------------------------------------------------------------- |
+| `url`        | the chain's public host     | The base URL of a server with the same API. `/v1` (bigname) or `/v2` (Goldsky) is added unless the URL ends with a version path. |
+| `headers`    | none                        | Headers sent with every request, such as an API key.                             |
+| `fetch`      | `globalThis.fetch`          | The `fetch` requests are sent with.                                              |
+| `timeout`    | 15,000                      | Milliseconds per request before it is retried or fails.                          |
+| `retryCount` | 2                           | Retries of unavailable, rate-limited, stale and timed-out requests. `Retry-After` is honoured. |
+| `cache`      | `false`                     | bigname only. Revalidate repeated reads with ETags. See [Caching](/docs/sdk/caching). |
+
+## Indexers lag the chain
+
+Every answer reports the indexer that gave it (`indexer`) and the chain state it was read at (`asOf`). Indexers
+disagree on some fields and run behind the chain. For the current state of one name, read the chain with `Name.get`
+and `Records.get`.
+
+After a write, wait with `Indexer.waitForBlock` before you read the indexer again. Pass the last receipt's
+`blockNumber`. It polls the indexer's status every 2 seconds and fails with `IndexerError` (`IndexerBehind`) after
+`timeout` (60 seconds by default).
+
+## Errors
+
+Indexer reads fail with [`IndexerError`](/docs/reference/sdk/IndexerError). `IndexerUnavailable`,
+`IndexerRateLimited` and `IndexerBehind` are retryable. A read of one resource, such as `Indexer.getName`, answers
+`null` for what the indexer does not know. With `strict: true` it fails with `IndexerNotFound` instead.

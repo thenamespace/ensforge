@@ -1,0 +1,296 @@
+{
+  "axis": "G",
+  "title": "Registration and renewal",
+  "cases": [
+    {
+      "id": "G01",
+      "title": "Length in code points vs graphemes: `💩💩` (2) invalid; `🇺🇸` = 2 cp; `🍄‍🟫` = 3 cp → valid 3-char price",
+      "component": "StringUtils, RentPriceOracle",
+      "expected": "Price uses code points, not graphemes. UI shows \"2 characters\" for a valid paid 3-cp name",
+      "domains": [
+        "reg"
+      ],
+      "bug": true
+    },
+    {
+      "id": "G02",
+      "title": "`たこ` (2 cp) invalid, `你好吗` valid",
+      "component": "v1 controller",
+      "expected": "`valid()` false / true",
+      "domains": [
+        "reg"
+      ]
+    },
+    {
+      "id": "G03",
+      "title": "1–2 cp labels on v2",
+      "component": "RentPriceOracle",
+      "expected": "Not valid (rate 0) → `NotValid`",
+      "domains": [
+        "reg"
+      ]
+    },
+    {
+      "id": "G04",
+      "title": "256-byte label price",
+      "component": "RentPriceOracle",
+      "expected": "`getBasePrice` = 0 (invalid)",
+      "domains": [
+        "reg"
+      ]
+    },
+    {
+      "id": "G05",
+      "title": "Short subnames allowed in app while short 2LDs are rejected",
+      "component": "app",
+      "expected": "Subname length rules differ from registrar rules",
+      "domains": [
+        "sub"
+      ]
+    },
+    {
+      "id": "G06",
+      "title": "Commitment age: exactly min, min−1, exactly max, max+1",
+      "component": "ETHRegistrar",
+      "expected": "`CommitmentTooNew` / `CommitmentTooOld` boundaries",
+      "domains": [
+        "reg"
+      ]
+    },
+    {
+      "id": "G07",
+      "title": "Commit twice with an unexpired commitment",
+      "component": "ETHRegistrar",
+      "expected": "`UnexpiredCommitmentExists`",
+      "domains": [
+        "reg"
+      ]
+    },
+    {
+      "id": "G08",
+      "title": "Commitment excludes payment token",
+      "component": "ETHRegistrar",
+      "expected": "Paying in DAI after quoting USDC still matches",
+      "domains": [
+        "reg"
+      ]
+    },
+    {
+      "id": "G09",
+      "title": "Duration < 28 days (register and renew)",
+      "component": "ETHRegistrar",
+      "expected": "`DurationTooShort`",
+      "domains": [
+        "reg",
+        "renew"
+      ]
+    },
+    {
+      "id": "G10",
+      "title": "Renew same label twice in one `renewBatch`",
+      "component": "ETHRegistrar",
+      "expected": "Durations stack. Dedup in UI vs on-chain stacking",
+      "domains": [
+        "renew"
+      ],
+      "bug": true
+    },
+    {
+      "id": "G11",
+      "title": "Renew at exactly `expiry + GRACE`",
+      "component": "ETHRegistrar",
+      "expected": "`NameNotRenewable` (exclusive)",
+      "domains": [
+        "renew"
+      ]
+    },
+    {
+      "id": "G12",
+      "title": "Renew a v1 name through ETHRenewerV1, in grace and after",
+      "component": "ETHRenewerV1",
+      "expected": "Works in grace; after → `NameNotRenewable`; wrapped names get `syncWrapper`",
+      "domains": [
+        "renew"
+      ]
+    },
+    {
+      "id": "G13",
+      "title": "Unwrapped renewal through ETHRenewerV1 does not touch the wrapper",
+      "component": "ETHRenewerV1",
+      "expected": "Wrapper expiry unchanged",
+      "domains": [
+        "renew",
+        "wrapper"
+      ]
+    },
+    {
+      "id": "G14",
+      "title": "Premium: max at end of grace, halfway, 0 after 21 days",
+      "component": "ETHRegistrar",
+      "expected": "Curve matches oracle (= matrix)",
+      "domains": [
+        "reg"
+      ]
+    },
+    {
+      "id": "G15",
+      "title": "Price changes between quote and register (KL-22)",
+      "component": "client",
+      "expected": "Pays more up to the buffer (app uses 2%)",
+      "domains": [
+        "reg"
+      ]
+    },
+    {
+      "id": "G16",
+      "title": "ERC-20 returning void; returning false; blacklisted payer",
+      "component": "ETHRegistrar",
+      "expected": "Accepted / `SafeERC20FailedOperation` / token error",
+      "domains": [
+        "reg",
+        "renew"
+      ]
+    },
+    {
+      "id": "G17",
+      "title": "Allowance short vs exact; no leftover allowance",
+      "component": "app",
+      "expected": "Approve only the shortfall",
+      "domains": [
+        "reg",
+        "plan"
+      ]
+    },
+    {
+      "id": "G18",
+      "title": "Register to a contract that rejects ERC-1155 (DAO timelock)",
+      "component": "PermissionedRegistry",
+      "expected": "`ERC1155InvalidReceiver` (KL-20)",
+      "domains": [
+        "reg"
+      ]
+    },
+    {
+      "id": "G19",
+      "title": "Lost race: someone else registers between commit and reveal",
+      "component": "ETHRegistrar",
+      "expected": "`NameNotAvailable`; do not retry",
+      "domains": [
+        "reg",
+        "hca"
+      ]
+    },
+    {
+      "id": "G20",
+      "title": "Commit via private mempool detected / commit tx never confirmed in UI",
+      "component": "app",
+      "expected": "Resume works",
+      "domains": [
+        "reg",
+        "plan"
+      ]
+    },
+    {
+      "id": "G21",
+      "title": "Expired commitment on resume",
+      "component": "app",
+      "expected": "Restart",
+      "domains": [
+        "reg",
+        "plan"
+      ]
+    },
+    {
+      "id": "G22",
+      "title": "v1 controller: `data` with resolver 0; EOA resolver; non-resolver calldata",
+      "component": "ETHRegistrarController",
+      "expected": "`ResolverRequiredWhenDataSupplied` / revert",
+      "domains": [
+        "reg"
+      ]
+    },
+    {
+      "id": "G23",
+      "title": "Bulk renewal including a nonexistent name; excess ETH",
+      "component": "BulkRenewal",
+      "expected": "Revert / refunded",
+      "domains": [
+        "renew"
+      ]
+    },
+    {
+      "id": "G24",
+      "title": "Third party renews a name it does not own",
+      "component": "registrars",
+      "expected": "Allowed",
+      "domains": [
+        "renew"
+      ]
+    },
+    {
+      "id": "G25",
+      "title": "Referrer bytes32 encoded in calldata",
+      "component": "registrar",
+      "expected": "Exact bytes",
+      "domains": [
+        "reg",
+        "renew"
+      ]
+    },
+    {
+      "id": "G26",
+      "title": "Renewal tier discounts (2y 12.5%, 3y 31.25%, 6y+ 43.75%)",
+      "component": "RentPriceOracle",
+      "expected": "Exact",
+      "domains": [
+        "renew"
+      ]
+    },
+    {
+      "id": "G27",
+      "title": "`convertUnits` rounds up (USDC 6 decimals vs DAI 18)",
+      "component": "RentPriceOracle",
+      "expected": "`mulDiv` up; never quote 0",
+      "domains": [
+        "reg"
+      ]
+    },
+    {
+      "id": "G28",
+      "title": "Payment token removed (`updatePaymentToken(t,0,0)`)",
+      "component": "RentPriceOracle",
+      "expected": "`PaymentTokenNotSupported`",
+      "domains": [
+        "reg"
+      ]
+    },
+    {
+      "id": "G29",
+      "title": "Registration with records before v2 resolver deployed (one resolver per wallet reused)",
+      "component": "app",
+      "expected": "Reuse, no second deploy",
+      "domains": [
+        "reg"
+      ]
+    },
+    {
+      "id": "G30",
+      "title": "ENSIP-14 referral secret prefix / ensjs campaign > 0xffffffff",
+      "component": "ENSIP-14 / ensjs",
+      "expected": "`CampaignReferenceTooLargeError`",
+      "domains": [
+        "reg"
+      ],
+      "notApplicable": "ensforge takes a 32-byte or address referrer (ENSv2 `register` argument); it has no ENSIP-14 secret prefix or ensjs campaign number"
+    },
+    {
+      "id": "G31",
+      "title": "Register price of a name not released yet: registered, in grace, or reserved for ENSv1",
+      "component": "ETHRegistrar, RentPriceOracle",
+      "expected": "Rent alone, no premium; the starting premium applies only from the release",
+      "domains": [
+        "reg"
+      ]
+    }
+  ]
+}

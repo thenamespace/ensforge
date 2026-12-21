@@ -1,0 +1,50 @@
+{
+  "data": [
+    {
+      "name": "securitycouncil.nick.eth",
+      "display_name": "securitycouncil.nick.eth",
+      "namespace": "ens",
+      "namehash": "0x509b9b9bccf1a7be9a24be20815acd6d5d8b3a5947bcf3f7ebb977494d128034",
+      "labelhash": "0x9d8631ab7addb89a8decd4ce6fe37a23f35bed8c3a0047d7d488d753ccc685af",
+      "owner": "0xb8c2c29ee19d8307cb7255e1cd9cbde883a267d5",
+      "manager": "0xb8c2c29ee19d8307cb7255e1cd9cbde883a267d5",
+      "status": "active",
+      "registered_at": "1793114183",
+      "created_at": "1719932495",
+      "expires_at": "18446744073709551615",
+      "grace_ends_at": "18446744073709551615",
+      "authority": "ens_v2"
+    },
+    {
+      "name": "steward.nick.eth",
+      "display_name": "steward.nick.eth",
+      "namespace": "ens",
+      "namehash": "0x0f73543349853304b2eb58b306225963bc1eb40647b4189a17db378402d76691",
+      "labelhash": "0x521e318892c3f2f011538a1e033f8c8cd8f85dd97e767cd081efe04f127759d4",
+      "owner": "0xb8c2c29ee19d8307cb7255e1cd9cbde883a267d5",
+      "manager": "0xb8c2c29ee19d8307cb7255e1cd9cbde883a267d5",
+      "status": "active",
+      "registered_at": "1793114183",
+      "created_at": "1646687395",
+      "expires_at": "18446744073709551615",
+      "grace_ends_at": "18446744073709551615",
+      "authority": "ens_v2"
+    }
+  ],
+  "page": {
+    "cursor": null,
+    "next_cursor": null,
+    "page_size": 3,
+    "total_count": 2,
+    "has_more": false
+  },
+  "meta": {
+    "as_of": {
+      "1": {
+        "block_number": 26670519,
+        "block_hash": "0x16688feb7c449d9e327789204fca98b9cf87394e3589888f6fc11da0e049a2c4",
+        "timestamp": "1797756791"
+      }
+    }
+  }
+}

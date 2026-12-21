@@ -11,5 +11,5 @@ export const analyticsConfig = {
    */
   host: import.meta.env.VITE_POSTHOG_HOST ?? "https://t.namespace.ninja",
   uiHost: "https://eu.posthog.com",
-  productionHost: "ensforge.com",
-} as const;
+  productionHost: "ensforge.com"
+} as const

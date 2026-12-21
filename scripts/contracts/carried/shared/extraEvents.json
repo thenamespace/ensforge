@@ -1,0 +1,39 @@
+[
+  {
+    "type": "event",
+    "name": "ContentChanged",
+    "inputs": [
+      {
+        "name": "node",
+        "type": "bytes32",
+        "indexed": true
+      },
+      {
+        "name": "hash",
+        "type": "bytes32",
+        "indexed": false
+      }
+    ]
+  },
+  {
+    "type": "event",
+    "name": "TextChanged",
+    "inputs": [
+      {
+        "name": "node",
+        "type": "bytes32",
+        "indexed": true
+      },
+      {
+        "name": "indexedKey",
+        "type": "string",
+        "indexed": true
+      },
+      {
+        "name": "key",
+        "type": "string",
+        "indexed": false
+      }
+    ]
+  }
+]

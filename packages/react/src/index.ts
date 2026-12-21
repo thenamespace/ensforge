@@ -1,33 +1,291 @@
-export { EnsforgeProvider, type EnsforgeProviderProps } from "./provider/EnsforgeProvider.js";
-export { useEnsforge } from "./provider/context.js";
-
-// Exposes effect/reactivity's AsyncResult on purpose (see `ReadResult`).
-// oxlint-disable-next-line effecttsgo/api-stability-leak
-export type { ReadResult } from "./hooks/result.js";
-export { useRead, type ReadConfig } from "./hooks/useRead.js";
-export { useSuspenseRead, type SuspenseReadResult } from "./hooks/useSuspenseRead.js";
-export {
-  ReadErrorResetBoundary,
-  useReadErrorReset,
-  type ReadErrorReset,
-  type ReadErrorResetBoundaryProps,
-} from "./provider/errorReset.js";
-export { useReads, type ReadSpec, type ReadsResult } from "./hooks/useReads.js";
-// Exposes effect/reactivity's AsyncResult on purpose (see `ReadResult`).
-// oxlint-disable-next-line effecttsgo/api-stability-leak
-export { useInfiniteRead, type InfiniteReadResult } from "./hooks/useInfiniteRead.js";
-export { usePrepare, type PreparableAction } from "./hooks/usePrepare.js";
-// Exposes effect/reactivity's AsyncResult on purpose (see `ReadResult`).
-// oxlint-disable-next-line effecttsgo/api-stability-leak
-export { useWrite, type WriteResult } from "./hooks/useWrite.js";
-export * from "./hooks/named/reads.js";
-export * from "./hooks/named/writes.js";
-
-export * from "./atoms/index.js";
 /**
- * Loads server-rendered reads (`dehydrate` from `@ensforge/react/server`) into the registry.
- * Re-exported from `@effect/atom-react`.
+ * React hooks for ENS on the ensforge sdk: read names and records with caching, Suspense and server rendering, and
+ * send writes with progress.
  *
- * @stability unstable
+ * @stability stable
+ * @since 1.3.0
  */
-export { HydrationBoundary } from "@effect/atom-react";
+
+// @barrel(*.ts): Auto-generated exports. Do not edit manually.
+
+/**
+ * @stability unstable
+ * @since 1.3.0
+ */
+export * from "./AgentRegistrationHooks.ts"
+
+/**
+ * @stability unstable
+ * @since 1.3.0
+ */
+export * as AgentRegistrationReads from "./AgentRegistrationReads.ts"
+
+/**
+ * @stability unstable
+ * @since 1.3.0
+ */
+export * from "./AgentRegistrationWriteHooks.ts"
+
+/**
+ * @stability stable
+ * @since 1.3.0
+ */
+export * as ApprovalReads from "./ApprovalReads.ts"
+
+/**
+ * @stability stable
+ * @since 1.3.0
+ */
+export * as DnsReads from "./DnsReads.ts"
+
+/**
+ * @stability unstable
+ * @since 1.3.0
+ */
+export * as EnsforgeAtom from "./EnsforgeAtom.ts"
+
+/**
+ * @stability stable
+ * @since 1.3.0
+ */
+export * from "./EnsforgeProvider.ts"
+
+/**
+ * @stability stable
+ * @since 1.3.0
+ */
+export * as EventReads from "./EventReads.ts"
+
+/**
+ * @stability stable
+ * @since 1.3.0
+ */
+export * as Freshness from "./Freshness.ts"
+
+/**
+ * @stability stable
+ * @since 1.3.0
+ */
+export * as HcaGovernanceReads from "./HcaGovernanceReads.ts"
+
+/**
+ * @stability stable
+ * @since 1.3.0
+ */
+export * as HcaReads from "./HcaReads.ts"
+
+/**
+ * @stability stable
+ * @since 1.3.0
+ */
+export * as HcaSessionReads from "./HcaSessionReads.ts"
+
+/**
+ * @stability stable
+ * @since 1.3.0
+ */
+export * from "./HydrationBoundary.ts"
+
+/**
+ * @stability stable
+ * @since 1.3.0
+ */
+export * from "./IndexerHooks.ts"
+
+/**
+ * @stability stable
+ * @since 1.3.0
+ */
+export * as IndexerReads from "./IndexerReads.ts"
+
+/**
+ * @stability stable
+ * @since 1.3.0
+ */
+export * from "./InfiniteRead.ts"
+
+/**
+ * @stability stable
+ * @since 1.3.0
+ */
+export * from "./MigrationHooks.ts"
+
+/**
+ * @stability stable
+ * @since 1.3.0
+ */
+export * as MigrationReads from "./MigrationReads.ts"
+
+/**
+ * @stability stable
+ * @since 1.3.0
+ */
+export * from "./MigrationWriteHooks.ts"
+
+/**
+ * @stability stable
+ * @since 1.3.0
+ */
+export * from "./NameHooks.ts"
+
+/**
+ * @stability stable
+ * @since 1.3.0
+ */
+export * as NameReads from "./NameReads.ts"
+
+/**
+ * @stability stable
+ * @since 1.3.0
+ */
+export * from "./NameWriteHooks.ts"
+
+/**
+ * @stability stable
+ * @since 1.3.0
+ */
+export * from "./PermissionHooks.ts"
+
+/**
+ * @stability stable
+ * @since 1.3.0
+ */
+export * as PermissionReads from "./PermissionReads.ts"
+
+/**
+ * @stability stable
+ * @since 1.3.0
+ */
+export * from "./PlanHooks.ts"
+
+/**
+ * @stability stable
+ * @since 1.3.0
+ */
+export * as PlanReads from "./PlanReads.ts"
+
+/**
+ * @stability stable
+ * @since 1.3.0
+ */
+export * as Prefetch from "./Prefetch.ts"
+
+/**
+ * @stability stable
+ * @since 1.3.0
+ */
+export * from "./PrimaryNameHooks.ts"
+
+/**
+ * @stability stable
+ * @since 1.3.0
+ */
+export * as PrimaryNameReads from "./PrimaryNameReads.ts"
+
+/**
+ * @stability stable
+ * @since 1.3.0
+ */
+export * from "./PrimaryNameWriteHooks.ts"
+
+/**
+ * @stability stable
+ * @since 1.3.0
+ */
+export * as Read from "./Read.ts"
+
+/**
+ * @stability stable
+ * @since 1.3.0
+ */
+export * from "./ReadErrorReset.ts"
+
+/**
+ * @stability stable
+ * @since 1.3.0
+ */
+export * from "./ReadHooks.ts"
+
+/**
+ * @stability stable
+ * @since 1.3.0
+ */
+export * from "./RecordsHooks.ts"
+
+/**
+ * @stability stable
+ * @since 1.3.0
+ */
+export * as RecordsReads from "./RecordsReads.ts"
+
+/**
+ * @stability stable
+ * @since 1.3.0
+ */
+export * from "./RecordsWriteHooks.ts"
+
+/**
+ * @stability stable
+ * @since 1.3.0
+ */
+export * from "./RegistrationHooks.ts"
+
+/**
+ * @stability stable
+ * @since 1.3.0
+ */
+export * as RegistrationReads from "./RegistrationReads.ts"
+
+/**
+ * @stability stable
+ * @since 1.3.0
+ */
+export * from "./RegistrationWriteHooks.ts"
+
+/**
+ * @stability stable
+ * @since 1.3.0
+ */
+export * as RegistryReads from "./RegistryReads.ts"
+
+/**
+ * @stability stable
+ * @since 1.3.0
+ */
+export * from "./RegistryWriteHooks.ts"
+
+/**
+ * @stability stable
+ * @since 1.3.0
+ */
+export * as ResolverReads from "./ResolverReads.ts"
+
+/**
+ * @stability stable
+ * @since 1.3.0
+ */
+export * from "./ResolverWriteHooks.ts"
+
+/**
+ * @stability stable
+ * @since 1.3.0
+ */
+export * as RoleReads from "./RoleReads.ts"
+
+/**
+ * @stability stable
+ * @since 1.3.0
+ */
+export * from "./SubnameWriteHooks.ts"
+
+/**
+ * @stability stable
+ * @since 1.3.0
+ */
+export * as WrapperReads from "./WrapperReads.ts"
+
+/**
+ * @stability stable
+ * @since 1.3.0
+ */
+export * from "./WriteHooks.ts"

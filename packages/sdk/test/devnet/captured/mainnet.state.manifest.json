@@ -1,0 +1,1166 @@
+{
+  "format": 1,
+  "kind": "accounts",
+  "devnet": "0.0.4",
+  "anvil": {
+    "version": "1.10.1",
+    "commit": "7c15a1dd0ca75f2b4d6d7961ac55aacbe5cf6378"
+  },
+  "chain": {
+    "id": 1,
+    "family": "ethereum",
+    "hardfork": "ethereum:bpo2"
+  },
+  "fork": null,
+  "head": {
+    "number": "0",
+    "timestamp": "1797786455",
+    "baseFeePerGas": "0"
+  },
+  "accounts": 47,
+  "sha256": "ed48d98713b034fc02c0e5b5790ba6326161765158770248cbdd00ff646864c2",
+  "bytes": 553344,
+  "modules": {
+    "layer": {
+      "format": 1,
+      "staticKey": "39002f45f826dfc81ba276c70cf2e4955499194c8f615b7b85b3bddde4b236d6",
+      "resolvedKey": "7ec84568b609b1774f238e6cf4bfc61d687399a2c3c3cab82a8565b37ee77a2d",
+      "module": "mainnetState",
+      "chain": "mainnet",
+      "entry": {
+        "data": {
+          "source": {
+            "chainId": 1,
+            "blockNumber": {
+              "$bigint": "26672980"
+            }
+          },
+          "accounts": 36,
+          "slots": 86,
+          "universalResolver": {
+            "$contract": {
+              "address": "0xeEeEEEeE14D718C2B47D9923Deab1335E144EeEe",
+              "label": "universalResolver",
+              "chainId": 1,
+              "abi": "722ca17a3a70426ae019920e44acaaf3197a12574bb2ce2ce145046def61f8f9",
+              "codeHash": "0xf7ead24f8e5e731683ed38f7cd5052db9e3e8150fb2b5bc76c1a1bb450af74c5"
+            }
+          }
+        },
+        "abis": {
+          "722ca17a3a70426ae019920e44acaaf3197a12574bb2ce2ce145046def61f8f9": [
+            {
+              "inputs": [
+                {
+                  "internalType": "contract IPermissionedRegistry",
+                  "name": "rootRegistry",
+                  "type": "address"
+                },
+                {
+                  "internalType": "contract IGatewayProvider",
+                  "name": "batchGatewayProvider",
+                  "type": "address"
+                },
+                {
+                  "internalType": "contract IContractNamer",
+                  "name": "contractNamer",
+                  "type": "address"
+                }
+              ],
+              "stateMutability": "nonpayable",
+              "type": "constructor"
+            },
+            {
+              "inputs": [
+                {
+                  "internalType": "bytes",
+                  "name": "dns",
+                  "type": "bytes"
+                }
+              ],
+              "name": "DNSDecodingFailed",
+              "type": "error"
+            },
+            {
+              "inputs": [
+                {
+                  "internalType": "string",
+                  "name": "ens",
+                  "type": "string"
+                }
+              ],
+              "name": "DNSEncodingFailed",
+              "type": "error"
+            },
+            {
+              "inputs": [],
+              "name": "EmptyAddress",
+              "type": "error"
+            },
+            {
+              "inputs": [
+                {
+                  "internalType": "uint16",
+                  "name": "status",
+                  "type": "uint16"
+                },
+                {
+                  "internalType": "string",
+                  "name": "message",
+                  "type": "string"
+                }
+              ],
+              "name": "HttpError",
+              "type": "error"
+            },
+            {
+              "inputs": [],
+              "name": "InvalidBatchGatewayResponse",
+              "type": "error"
+            },
+            {
+              "inputs": [],
+              "name": "InvalidOffchainLookup",
+              "type": "error"
+            },
+            {
+              "inputs": [],
+              "name": "LabelIsEmpty",
+              "type": "error"
+            },
+            {
+              "inputs": [
+                {
+                  "internalType": "string",
+                  "name": "label",
+                  "type": "string"
+                }
+              ],
+              "name": "LabelIsTooLong",
+              "type": "error"
+            },
+            {
+              "inputs": [
+                {
+                  "internalType": "bytes",
+                  "name": "normalizedName",
+                  "type": "bytes"
+                },
+                {
+                  "internalType": "bytes",
+                  "name": "result",
+                  "type": "bytes"
+                },
+                {
+                  "internalType": "address",
+                  "name": "resolver",
+                  "type": "address"
+                }
+              ],
+              "name": "NormalizationChangedName",
+              "type": "error"
+            },
+            {
+              "inputs": [
+                {
+                  "internalType": "address",
+                  "name": "sender",
+                  "type": "address"
+                },
+                {
+                  "internalType": "string[]",
+                  "name": "urls",
+                  "type": "string[]"
+                },
+                {
+                  "internalType": "bytes",
+                  "name": "callData",
+                  "type": "bytes"
+                },
+                {
+                  "internalType": "bytes4",
+                  "name": "callbackFunction",
+                  "type": "bytes4"
+                },
+                {
+                  "internalType": "bytes",
+                  "name": "extraData",
+                  "type": "bytes"
+                }
+              ],
+              "name": "OffchainLookup",
+              "type": "error"
+            },
+            {
+              "inputs": [
+                {
+                  "internalType": "uint256",
+                  "name": "offset",
+                  "type": "uint256"
+                },
+                {
+                  "internalType": "uint256",
+                  "name": "length",
+                  "type": "uint256"
+                }
+              ],
+              "name": "OffsetOutOfBoundsError",
+              "type": "error"
+            },
+            {
+              "inputs": [
+                {
+                  "internalType": "string",
+                  "name": "primary",
+                  "type": "string"
+                }
+              ],
+              "name": "PrimaryNameNotNormalized",
+              "type": "error"
+            },
+            {
+              "inputs": [
+                {
+                  "internalType": "contract IRegistry",
+                  "name": "registry",
+                  "type": "address"
+                },
+                {
+                  "internalType": "bytes",
+                  "name": "errorData",
+                  "type": "bytes"
+                }
+              ],
+              "name": "ResolutionError",
+              "type": "error"
+            },
+            {
+              "inputs": [
+                {
+                  "internalType": "bytes",
+                  "name": "errorData",
+                  "type": "bytes"
+                }
+              ],
+              "name": "ResolverError",
+              "type": "error"
+            },
+            {
+              "inputs": [
+                {
+                  "internalType": "bytes",
+                  "name": "name",
+                  "type": "bytes"
+                },
+                {
+                  "internalType": "address",
+                  "name": "resolver",
+                  "type": "address"
+                }
+              ],
+              "name": "ResolverNotContract",
+              "type": "error"
+            },
+            {
+              "inputs": [
+                {
+                  "internalType": "bytes",
+                  "name": "name",
+                  "type": "bytes"
+                }
+              ],
+              "name": "ResolverNotFound",
+              "type": "error"
+            },
+            {
+              "inputs": [
+                {
+                  "internalType": "string",
+                  "name": "primary",
+                  "type": "string"
+                },
+                {
+                  "internalType": "bytes",
+                  "name": "primaryAddress",
+                  "type": "bytes"
+                }
+              ],
+              "name": "ReverseAddressMismatch",
+              "type": "error"
+            },
+            {
+              "inputs": [
+                {
+                  "internalType": "bytes",
+                  "name": "",
+                  "type": "bytes"
+                }
+              ],
+              "name": "UnsafeBatchGatewayResponse",
+              "type": "error"
+            },
+            {
+              "inputs": [
+                {
+                  "internalType": "bytes4",
+                  "name": "selector",
+                  "type": "bytes4"
+                }
+              ],
+              "name": "UnsupportedResolverProfile",
+              "type": "error"
+            },
+            {
+              "inputs": [],
+              "name": "BATCH_GATEWAY_PROVIDER",
+              "outputs": [
+                {
+                  "internalType": "contract IGatewayProvider",
+                  "name": "",
+                  "type": "address"
+                }
+              ],
+              "stateMutability": "view",
+              "type": "function"
+            },
+            {
+              "inputs": [],
+              "name": "CONTRACT_NAMER",
+              "outputs": [
+                {
+                  "internalType": "contract IContractNamer",
+                  "name": "",
+                  "type": "address"
+                }
+              ],
+              "stateMutability": "view",
+              "type": "function"
+            },
+            {
+              "inputs": [],
+              "name": "ROOT_REGISTRY",
+              "outputs": [
+                {
+                  "internalType": "contract IPermissionedRegistry",
+                  "name": "",
+                  "type": "address"
+                }
+              ],
+              "stateMutability": "view",
+              "type": "function"
+            },
+            {
+              "inputs": [],
+              "name": "batchGatewayProvider",
+              "outputs": [
+                {
+                  "internalType": "contract IGatewayProvider",
+                  "name": "",
+                  "type": "address"
+                }
+              ],
+              "stateMutability": "view",
+              "type": "function"
+            },
+            {
+              "inputs": [
+                {
+                  "components": [
+                    {
+                      "components": [
+                        {
+                          "internalType": "address",
+                          "name": "target",
+                          "type": "address"
+                        },
+                        {
+                          "internalType": "bytes",
+                          "name": "call",
+                          "type": "bytes"
+                        },
+                        {
+                          "internalType": "bytes",
+                          "name": "data",
+                          "type": "bytes"
+                        },
+                        {
+                          "internalType": "uint256",
+                          "name": "flags",
+                          "type": "uint256"
+                        }
+                      ],
+                      "internalType": "struct CCIPBatcher.Lookup[]",
+                      "name": "lookups",
+                      "type": "tuple[]"
+                    },
+                    {
+                      "internalType": "string[]",
+                      "name": "gateways",
+                      "type": "string[]"
+                    }
+                  ],
+                  "internalType": "struct CCIPBatcher.Batch",
+                  "name": "batch",
+                  "type": "tuple"
+                }
+              ],
+              "name": "ccipBatch",
+              "outputs": [
+                {
+                  "components": [
+                    {
+                      "components": [
+                        {
+                          "internalType": "address",
+                          "name": "target",
+                          "type": "address"
+                        },
+                        {
+                          "internalType": "bytes",
+                          "name": "call",
+                          "type": "bytes"
+                        },
+                        {
+                          "internalType": "bytes",
+                          "name": "data",
+                          "type": "bytes"
+                        },
+                        {
+                          "internalType": "uint256",
+                          "name": "flags",
+                          "type": "uint256"
+                        }
+                      ],
+                      "internalType": "struct CCIPBatcher.Lookup[]",
+                      "name": "lookups",
+                      "type": "tuple[]"
+                    },
+                    {
+                      "internalType": "string[]",
+                      "name": "gateways",
+                      "type": "string[]"
+                    }
+                  ],
+                  "internalType": "struct CCIPBatcher.Batch",
+                  "name": "",
+                  "type": "tuple"
+                }
+              ],
+              "stateMutability": "view",
+              "type": "function"
+            },
+            {
+              "inputs": [
+                {
+                  "internalType": "bytes",
+                  "name": "response",
+                  "type": "bytes"
+                },
+                {
+                  "internalType": "bytes",
+                  "name": "extraData",
+                  "type": "bytes"
+                }
+              ],
+              "name": "ccipBatchCallback",
+              "outputs": [
+                {
+                  "components": [
+                    {
+                      "components": [
+                        {
+                          "internalType": "address",
+                          "name": "target",
+                          "type": "address"
+                        },
+                        {
+                          "internalType": "bytes",
+                          "name": "call",
+                          "type": "bytes"
+                        },
+                        {
+                          "internalType": "bytes",
+                          "name": "data",
+                          "type": "bytes"
+                        },
+                        {
+                          "internalType": "uint256",
+                          "name": "flags",
+                          "type": "uint256"
+                        }
+                      ],
+                      "internalType": "struct CCIPBatcher.Lookup[]",
+                      "name": "lookups",
+                      "type": "tuple[]"
+                    },
+                    {
+                      "internalType": "string[]",
+                      "name": "gateways",
+                      "type": "string[]"
+                    }
+                  ],
+                  "internalType": "struct CCIPBatcher.Batch",
+                  "name": "batch",
+                  "type": "tuple"
+                }
+              ],
+              "stateMutability": "view",
+              "type": "function"
+            },
+            {
+              "inputs": [
+                {
+                  "internalType": "bytes",
+                  "name": "response",
+                  "type": "bytes"
+                },
+                {
+                  "internalType": "bytes",
+                  "name": "extraData",
+                  "type": "bytes"
+                }
+              ],
+              "name": "ccipReadCallback",
+              "outputs": [],
+              "stateMutability": "view",
+              "type": "function"
+            },
+            {
+              "inputs": [
+                {
+                  "internalType": "bytes",
+                  "name": "name",
+                  "type": "bytes"
+                }
+              ],
+              "name": "findResolver",
+              "outputs": [
+                {
+                  "internalType": "address",
+                  "name": "resolver",
+                  "type": "address"
+                },
+                {
+                  "internalType": "bytes32",
+                  "name": "node",
+                  "type": "bytes32"
+                },
+                {
+                  "internalType": "uint256",
+                  "name": "offset",
+                  "type": "uint256"
+                }
+              ],
+              "stateMutability": "view",
+              "type": "function"
+            },
+            {
+              "inputs": [
+                {
+                  "internalType": "address",
+                  "name": "namer",
+                  "type": "address"
+                }
+              ],
+              "name": "isContractNamer",
+              "outputs": [
+                {
+                  "internalType": "bool",
+                  "name": "",
+                  "type": "bool"
+                }
+              ],
+              "stateMutability": "view",
+              "type": "function"
+            },
+            {
+              "inputs": [],
+              "name": "isENSv2",
+              "outputs": [
+                {
+                  "internalType": "bool",
+                  "name": "",
+                  "type": "bool"
+                }
+              ],
+              "stateMutability": "pure",
+              "type": "function"
+            },
+            {
+              "inputs": [
+                {
+                  "internalType": "bytes",
+                  "name": "name",
+                  "type": "bytes"
+                },
+                {
+                  "internalType": "contract IENSIP15",
+                  "name": "ensip15",
+                  "type": "address"
+                }
+              ],
+              "name": "normalize",
+              "outputs": [
+                {
+                  "internalType": "bool",
+                  "name": "",
+                  "type": "bool"
+                },
+                {
+                  "internalType": "bytes",
+                  "name": "",
+                  "type": "bytes"
+                }
+              ],
+              "stateMutability": "view",
+              "type": "function"
+            },
+            {
+              "inputs": [
+                {
+                  "internalType": "bytes",
+                  "name": "name",
+                  "type": "bytes"
+                }
+              ],
+              "name": "requireResolver",
+              "outputs": [
+                {
+                  "components": [
+                    {
+                      "internalType": "bytes",
+                      "name": "name",
+                      "type": "bytes"
+                    },
+                    {
+                      "internalType": "uint256",
+                      "name": "offset",
+                      "type": "uint256"
+                    },
+                    {
+                      "internalType": "bytes32",
+                      "name": "node",
+                      "type": "bytes32"
+                    },
+                    {
+                      "internalType": "address",
+                      "name": "resolver",
+                      "type": "address"
+                    },
+                    {
+                      "internalType": "bool",
+                      "name": "extended",
+                      "type": "bool"
+                    }
+                  ],
+                  "internalType": "struct IUniversalResolverExtended.ResolverInfo",
+                  "name": "info",
+                  "type": "tuple"
+                }
+              ],
+              "stateMutability": "view",
+              "type": "function"
+            },
+            {
+              "inputs": [
+                {
+                  "internalType": "bytes",
+                  "name": "name",
+                  "type": "bytes"
+                },
+                {
+                  "internalType": "bytes",
+                  "name": "data",
+                  "type": "bytes"
+                }
+              ],
+              "name": "resolve",
+              "outputs": [
+                {
+                  "internalType": "bytes",
+                  "name": "",
+                  "type": "bytes"
+                },
+                {
+                  "internalType": "address",
+                  "name": "",
+                  "type": "address"
+                }
+              ],
+              "stateMutability": "view",
+              "type": "function"
+            },
+            {
+              "inputs": [
+                {
+                  "internalType": "bytes",
+                  "name": "response",
+                  "type": "bytes"
+                },
+                {
+                  "internalType": "bytes",
+                  "name": "extraData",
+                  "type": "bytes"
+                }
+              ],
+              "name": "resolveBatchCallback",
+              "outputs": [],
+              "stateMutability": "view",
+              "type": "function"
+            },
+            {
+              "inputs": [
+                {
+                  "internalType": "bytes",
+                  "name": "response",
+                  "type": "bytes"
+                },
+                {
+                  "internalType": "bytes",
+                  "name": "extraData",
+                  "type": "bytes"
+                }
+              ],
+              "name": "resolveCallback",
+              "outputs": [
+                {
+                  "internalType": "bytes",
+                  "name": "",
+                  "type": "bytes"
+                },
+                {
+                  "internalType": "address",
+                  "name": "",
+                  "type": "address"
+                }
+              ],
+              "stateMutability": "pure",
+              "type": "function"
+            },
+            {
+              "inputs": [
+                {
+                  "internalType": "bytes",
+                  "name": "response",
+                  "type": "bytes"
+                },
+                {
+                  "internalType": "bytes",
+                  "name": "extraData",
+                  "type": "bytes"
+                }
+              ],
+              "name": "resolveDirectCallback",
+              "outputs": [],
+              "stateMutability": "view",
+              "type": "function"
+            },
+            {
+              "inputs": [
+                {
+                  "internalType": "bytes",
+                  "name": "response",
+                  "type": "bytes"
+                },
+                {
+                  "internalType": "bytes",
+                  "name": "",
+                  "type": "bytes"
+                }
+              ],
+              "name": "resolveDirectCallbackError",
+              "outputs": [],
+              "stateMutability": "pure",
+              "type": "function"
+            },
+            {
+              "inputs": [
+                {
+                  "internalType": "bytes",
+                  "name": "name",
+                  "type": "bytes"
+                },
+                {
+                  "internalType": "bytes",
+                  "name": "data",
+                  "type": "bytes"
+                },
+                {
+                  "internalType": "string[]",
+                  "name": "gateways",
+                  "type": "string[]"
+                }
+              ],
+              "name": "resolveWithGateways",
+              "outputs": [
+                {
+                  "internalType": "bytes",
+                  "name": "",
+                  "type": "bytes"
+                },
+                {
+                  "internalType": "address",
+                  "name": "",
+                  "type": "address"
+                }
+              ],
+              "stateMutability": "view",
+              "type": "function"
+            },
+            {
+              "inputs": [
+                {
+                  "internalType": "bytes",
+                  "name": "name",
+                  "type": "bytes"
+                },
+                {
+                  "internalType": "bytes",
+                  "name": "data",
+                  "type": "bytes"
+                },
+                {
+                  "internalType": "string[]",
+                  "name": "gateways",
+                  "type": "string[]"
+                },
+                {
+                  "internalType": "contract IENSIP15",
+                  "name": "ensip15",
+                  "type": "address"
+                }
+              ],
+              "name": "resolveWithGatewaysAndNormalization",
+              "outputs": [
+                {
+                  "internalType": "bytes",
+                  "name": "",
+                  "type": "bytes"
+                },
+                {
+                  "internalType": "address",
+                  "name": "",
+                  "type": "address"
+                }
+              ],
+              "stateMutability": "view",
+              "type": "function"
+            },
+            {
+              "inputs": [
+                {
+                  "internalType": "bytes",
+                  "name": "name",
+                  "type": "bytes"
+                },
+                {
+                  "internalType": "bytes",
+                  "name": "data",
+                  "type": "bytes"
+                },
+                {
+                  "internalType": "contract IENSIP15",
+                  "name": "ensip15",
+                  "type": "address"
+                }
+              ],
+              "name": "resolveWithNormalization",
+              "outputs": [
+                {
+                  "internalType": "bytes",
+                  "name": "",
+                  "type": "bytes"
+                },
+                {
+                  "internalType": "address",
+                  "name": "",
+                  "type": "address"
+                }
+              ],
+              "stateMutability": "view",
+              "type": "function"
+            },
+            {
+              "inputs": [
+                {
+                  "internalType": "address",
+                  "name": "resolver",
+                  "type": "address"
+                },
+                {
+                  "internalType": "bytes",
+                  "name": "name",
+                  "type": "bytes"
+                },
+                {
+                  "internalType": "bytes",
+                  "name": "data",
+                  "type": "bytes"
+                },
+                {
+                  "internalType": "string[]",
+                  "name": "gateways",
+                  "type": "string[]"
+                }
+              ],
+              "name": "resolveWithResolver",
+              "outputs": [
+                {
+                  "internalType": "bytes",
+                  "name": "",
+                  "type": "bytes"
+                }
+              ],
+              "stateMutability": "view",
+              "type": "function"
+            },
+            {
+              "inputs": [
+                {
+                  "internalType": "bytes",
+                  "name": "lookupAddress",
+                  "type": "bytes"
+                },
+                {
+                  "internalType": "uint256",
+                  "name": "coinType",
+                  "type": "uint256"
+                }
+              ],
+              "name": "reverse",
+              "outputs": [
+                {
+                  "internalType": "string",
+                  "name": "",
+                  "type": "string"
+                },
+                {
+                  "internalType": "address",
+                  "name": "",
+                  "type": "address"
+                },
+                {
+                  "internalType": "address",
+                  "name": "",
+                  "type": "address"
+                }
+              ],
+              "stateMutability": "view",
+              "type": "function"
+            },
+            {
+              "inputs": [
+                {
+                  "internalType": "bytes",
+                  "name": "response",
+                  "type": "bytes"
+                },
+                {
+                  "internalType": "bytes",
+                  "name": "extraData",
+                  "type": "bytes"
+                }
+              ],
+              "name": "reverseAddressCallback",
+              "outputs": [
+                {
+                  "internalType": "string",
+                  "name": "primary",
+                  "type": "string"
+                },
+                {
+                  "internalType": "address",
+                  "name": "resolver",
+                  "type": "address"
+                },
+                {
+                  "internalType": "address",
+                  "name": "reverseResolver",
+                  "type": "address"
+                }
+              ],
+              "stateMutability": "pure",
+              "type": "function"
+            },
+            {
+              "inputs": [
+                {
+                  "internalType": "bytes",
+                  "name": "response",
+                  "type": "bytes"
+                },
+                {
+                  "internalType": "bytes",
+                  "name": "extraData",
+                  "type": "bytes"
+                }
+              ],
+              "name": "reverseNameCallback",
+              "outputs": [
+                {
+                  "internalType": "string",
+                  "name": "primary",
+                  "type": "string"
+                },
+                {
+                  "internalType": "address",
+                  "name": "",
+                  "type": "address"
+                },
+                {
+                  "internalType": "address",
+                  "name": "",
+                  "type": "address"
+                }
+              ],
+              "stateMutability": "view",
+              "type": "function"
+            },
+            {
+              "inputs": [
+                {
+                  "internalType": "bytes",
+                  "name": "lookupAddress",
+                  "type": "bytes"
+                },
+                {
+                  "internalType": "uint256",
+                  "name": "coinType",
+                  "type": "uint256"
+                },
+                {
+                  "internalType": "string[]",
+                  "name": "gateways",
+                  "type": "string[]"
+                }
+              ],
+              "name": "reverseWithGateways",
+              "outputs": [
+                {
+                  "internalType": "string",
+                  "name": "",
+                  "type": "string"
+                },
+                {
+                  "internalType": "address",
+                  "name": "",
+                  "type": "address"
+                },
+                {
+                  "internalType": "address",
+                  "name": "",
+                  "type": "address"
+                }
+              ],
+              "stateMutability": "view",
+              "type": "function"
+            },
+            {
+              "inputs": [
+                {
+                  "internalType": "bytes",
+                  "name": "lookupAddress",
+                  "type": "bytes"
+                },
+                {
+                  "internalType": "uint256",
+                  "name": "coinType",
+                  "type": "uint256"
+                },
+                {
+                  "internalType": "string[]",
+                  "name": "gateways",
+                  "type": "string[]"
+                },
+                {
+                  "internalType": "contract IENSIP15",
+                  "name": "ensip15",
+                  "type": "address"
+                }
+              ],
+              "name": "reverseWithGatewaysAndNormalization",
+              "outputs": [
+                {
+                  "internalType": "string",
+                  "name": "",
+                  "type": "string"
+                },
+                {
+                  "internalType": "address",
+                  "name": "",
+                  "type": "address"
+                },
+                {
+                  "internalType": "address",
+                  "name": "",
+                  "type": "address"
+                }
+              ],
+              "stateMutability": "view",
+              "type": "function"
+            },
+            {
+              "inputs": [
+                {
+                  "internalType": "bytes",
+                  "name": "lookupAddress",
+                  "type": "bytes"
+                },
+                {
+                  "internalType": "uint256",
+                  "name": "coinType",
+                  "type": "uint256"
+                },
+                {
+                  "internalType": "contract IENSIP15",
+                  "name": "ensip15",
+                  "type": "address"
+                }
+              ],
+              "name": "reverseWithNormalization",
+              "outputs": [
+                {
+                  "internalType": "string",
+                  "name": "",
+                  "type": "string"
+                },
+                {
+                  "internalType": "address",
+                  "name": "",
+                  "type": "address"
+                },
+                {
+                  "internalType": "address",
+                  "name": "",
+                  "type": "address"
+                }
+              ],
+              "stateMutability": "view",
+              "type": "function"
+            },
+            {
+              "inputs": [
+                {
+                  "internalType": "bytes4",
+                  "name": "interfaceId",
+                  "type": "bytes4"
+                }
+              ],
+              "name": "supportsInterface",
+              "outputs": [
+                {
+                  "internalType": "bool",
+                  "name": "",
+                  "type": "bool"
+                }
+              ],
+              "stateMutability": "view",
+              "type": "function"
+            }
+          ]
+        },
+        "inputs": []
+      }
+    }
+  }
+}

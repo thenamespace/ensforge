@@ -1,0 +1,62 @@
+---
+title: Names and hashing
+description: "How ENS turns the text of a name into the hashes its contracts use: ENSIP-15 normalization, namehash, labelhash and the DNS wire format."
+---
+
+ENS contracts never see a name as text. They see hashes of its normalized form. This page explains normalization,
+the hashes, and the helpers in the `Name` module that compute them.
+
+## Labels
+
+A name is a list of labels separated by dots. In `pay.nick.eth`, the labels are `pay`, `nick` and `eth`. `eth` is the
+top-level domain (TLD), `nick.eth` is a second-level name, and `pay.nick.eth` is a subname of `nick.eth`, its parent.
+
+`Name.parse` splits a name into its labels after normalizing it, and reports its `label`, `parent` and `tld`.
+
+## Normalization
+
+Many strings look alike: `Nick.eth` and `nick.eth`, or a Latin `a` and a Cyrillic `а`. ENSIP-15 defines one normal
+form for each name, and rejects names that mix scripts in confusing ways or contain invisible characters. Two names
+that normalize alike are the same name.
+
+- `Name.normalize` returns the normal form, or an `InputError` (`InvalidName`) for a name ENSIP-15 rejects.
+- `Name.beautify` returns the form to show: normalized, with the emoji presentation normalization drops put back.
+- `Name.split` reads each label with its script and, for a rejected label, the reason, such as
+  `illegal mixture: Cyrillic + Latin`.
+- `Name.looksLikeAddress` spots a label that reads like an EVM, Bitcoin or Solana address.
+
+Every ensforge read and write normalizes the name it is given, so pass names as users type them. Normalize names
+yourself to store or compare them, and show the beautified form.
+
+<Example file="02_reading/03_names/20_user-input.ts" />
+
+The helpers come in pairs. `Name.normalize` returns a `Result` and never throws; `Name.normalizeUnsafe` returns the
+value and throws the same `InputError`. The same holds for `beautify`, `namehash`, `labelhash`, `dnsEncode`, `parse`
+and `toTokenId`.
+
+## Hashes
+
+- The **labelhash** of a label is the keccak-256 hash of its normalized text.
+- The **namehash** of a name (ENSIP-1) combines the labelhashes from the TLD down, so a name's hash depends on its
+  parent's. The root's namehash is 32 zero bytes. Resolvers and the ENSv1 registry key names by their namehash,
+  also called the node. Each ENSv2 registry holds the labels under one parent name.
+- The **DNS wire format** (RFC 1035) writes each label with its length. ENS contracts such as the Universal
+  Resolver take names in this form.
+- The **token ID** of a `.eth` second-level name in the ENSv1 `.eth` registrar is its labelhash as a number. The
+  NameWrapper and ENSv2 registries number tokens their own way: `Name.get` reports the ID each one uses.
+
+<Example file="02_reading/03_names/21_hashes.ts" />
+
+## Encoded labels
+
+A hash cannot be turned back into text. When a contract or an event knows a label only by its labelhash, ENS writes
+the label as `[<64 hex digits>]`, an encoded label. A name with encoded labels normalizes, hashes and DNS-encodes like
+any other, so it still resolves. `Name.fromLabelhash` writes one.
+
+ENSv2 registries record each label they register in a LabelStore. `Name.getLabel` reads it back, as
+[Name details](/docs/sdk/name-details#recover-a-label) shows.
+
+## Reference
+
+See [Name](/docs/reference/sdk/Name) for every helper, and [InputError](/docs/reference/sdk/InputError) for its
+reasons.

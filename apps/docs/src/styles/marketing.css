@@ -166,7 +166,7 @@
 }
 
 /* Package accents, from the ENS brand palette lifted for the dark theme: the SDK is ENS blue,
-   contracts ENS green, React ENS magenta and HCA ENS yellow. Each package states
+   contracts ENS green, React ENS magenta and testing ENS yellow. Each package states
    its own so an element inside another package's page (the package picker) does not inherit it. */
 [data-accent="sdk"] {
   --ek-accent: oklch(53% 0.12 237);
@@ -188,12 +188,12 @@
   --ek-accent-ink: oklch(18% 0.04 150);
 }
 
-[data-accent="hca"] {
+[data-accent="testing"] {
   --ek-accent: oklch(52% 0.11 90);
 }
 
-.dark [data-accent="hca"],
-.dark[data-accent="hca"] {
+.dark [data-accent="testing"],
+.dark[data-accent="testing"] {
   --ek-accent: oklch(90% 0.17 104);
   --ek-accent-ink: oklch(20% 0.05 100);
 }

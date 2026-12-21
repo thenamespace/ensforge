@@ -1,0 +1,82 @@
+/* Mermaid diagrams (components/mdx/mermaid.tsx): rounded shapes and the live brand accent. */
+
+.ek-mermaid .node rect, .ek-mermaid .node polygon, .ek-mermaid .node circle, .ek-mermaid .node ellipse, .ek-mermaid .node path {
+  rx: 10px;
+  ry: 10px;
+  stroke-width: 1.25px;
+}
+
+.ek-mermaid .node.default > rect, .ek-mermaid .basic.label-container, .ek-mermaid .statediagram-state rect.basic {
+  rx: 10px;
+  ry: 10px;
+}
+
+.ek-mermaid .node rect, .ek-mermaid .actor, .ek-mermaid .statediagram-state rect {
+  stroke: var(--ek-accent);
+}
+
+.ek-mermaid .cluster rect {
+  rx: 14px;
+  ry: 14px;
+  stroke-dasharray: 4 4;
+}
+
+.ek-mermaid .edgePath .path, .ek-mermaid .flowchart-link, .ek-mermaid .transition {
+  stroke-width: 1.5px;
+}
+
+.ek-mermaid .edgeLabel, .ek-mermaid .edgeLabel p {
+  padding: 2px 6px;
+  border-radius: 6px;
+}
+
+.ek-mermaid .actor {
+  rx: 8px;
+  ry: 8px;
+  stroke-width: 1.25px;
+}
+
+.ek-mermaid .actor-line {
+  stroke-dasharray: 3 4;
+}
+
+.ek-mermaid .messageLine0, .ek-mermaid .messageLine1 {
+  stroke-width: 1.5px;
+}
+
+.ek-mermaid .activation0, .ek-mermaid .activation1, .ek-mermaid .activation2 {
+  rx: 3px;
+  ry: 3px;
+  stroke: var(--ek-accent);
+}
+
+.ek-mermaid .note {
+  rx: 8px;
+  ry: 8px;
+  stroke: var(--ek-accent);
+}
+
+.ek-mermaid .loopLine {
+  stroke: var(--ek-accent);
+  stroke-dasharray: 5 4;
+  opacity: 0.7;
+}
+
+.ek-mermaid .labelBox {
+  rx: 6px;
+  ry: 6px;
+  stroke: var(--ek-accent);
+}
+
+.ek-mermaid .messageText, .ek-mermaid .noteText, .ek-mermaid .loopText, .ek-mermaid .labelText {
+  font-weight: 450;
+}
+
+.ek-mermaid #arrowhead path, .ek-mermaid #crosshead path, .ek-mermaid .arrowMarkerPath {
+  fill: #a1a1aa;
+  stroke: #a1a1aa;
+}
+
+.ek-mermaid .state-start, .ek-mermaid .state-end circle {
+  fill: var(--ek-accent);
+}

@@ -1,0 +1,82 @@
+---
+title: HCA executors
+description: "Choose who runs an HCA's executions: the owner's wallet, an ERC-4337 bundler, Pimlico, Rhinestone or your own, and fund the HCA's deposit."
+---
+
+This page shows how to choose who delivers an HCA's executions, and how gas is paid. An executor runs the executions
+`Hca.route` plans. Pass executors in `Hca.route({ executors })`.
+
+## Choose an executor
+
+| Executor                 | Who sends                                      | Sessions | Sponsorship        | Deploys the HCA |
+| ------------------------ | ---------------------------------------------- | -------- | ------------------ | --------------- |
+| `HcaExecutor.owner()`    | The owner's wallet, as `executeByOwner` transactions | No | No                 | No              |
+| `HcaExecutor.bundler()`  | Any ERC-4337 bundler, EntryPoint v0.7          | No       | With a `paymaster` | Yes             |
+| `HcaExecutor.pimlico()`  | Pimlico's bundler                              | No       | With `sponsor`     | Yes             |
+| `HcaExecutor.rhinestone()` | Rhinestone's orchestrator, as intents        | Yes      | With `sponsored`   | Yes             |
+| `HcaExecutor.make()`     | Your relayer or service                        | You say  | You say            | You say         |
+
+<Example file="07_hca/02_executors/01_choosing.ts" />
+
+Without a session, the route uses the first executor in the list. With a session, it uses the first that runs
+sessions, and rejects with [`HcaError`](/docs/reference/sdk/HcaError) (`HcaExecutorUnsupported`) when none does. A
+route never falls back to the next executor when a send fails.
+
+## The owner's wallet
+
+`HcaExecutor.owner()` is the default. The owner's wallet sends each execution as an `executeByOwner` transaction and
+pays its gas. An undeployed HCA is deployed by a factory call in the route's setup step.
+
+## A bundler
+
+`HcaExecutor.bundler({ url })` sends executions as owner-signed ERC-4337 UserOperations on EntryPoint v0.7.
+
+- The owner signs each UserOperation's hash (`personal_sign`) instead of sending a transaction.
+- The first UserOperation deploys the HCA through its factory.
+- `paymaster` names an ERC-7677 paymaster that sponsors the UserOperations, often the bundler's own URL.
+  `paymasterContext` passes its context, such as a sponsorship policy id.
+- Without a paymaster, the HCA pays gas from its EntryPoint deposit or its balance.
+- A UserOperation pending longer than `timeout` (180 000 ms by default) fails with `HcaError` (`HcaExecutionTimeout`).
+  The bundler refusing it fails with `HcaBundlerRejected`, and the paymaster refusing it with `HcaPaymasterRejected`.
+- The executor loads `viem/account-abstraction` only when it runs.
+
+`HcaExecutor.pimlico({ apiKey })` is the bundler on Pimlico, with gas prices from Pimlico. Without `sponsor`, it needs
+no sponsorship policy: the HCA's EntryPoint deposit pays. `sponsor: true` sends through Pimlico's paymaster, under
+`sponsorshipPolicyId` when set.
+
+## Rhinestone
+
+`HcaExecutor.rhinestone({ sdk })` runs executions as Rhinestone intents through your app's Rhinestone SDK. It is the
+only built-in executor that sends session executions.
+
+- It needs `@rhinestone/sdk@1.22.0` with the ENS app's patch, which adds the standalone HCA account. Apply the patch
+  with pnpm `patchedDependencies`, and pass the SDK instance as `sdk`. A stock SDK derives another account and fails
+  with `HcaError` (`HcaSdkUnsupported`) before anything is signed.
+- The owner is `ownerAccount`, else the wallet's account. Session executions need `sessionSigner`, the session key's
+  account.
+- The orchestrator's route is checked before signing. It must run exactly the requested calls from the HCA, on this
+  chain, with a refund within `maxRefund`. Otherwise the send fails with `HcaError` (`HcaRouteRejected`).
+- Fees are paid by the HCA in `feeToken`: the session's refund token, else the deployment's USDC. `sponsored: true`
+  asks the orchestrator to sponsor them, which needs a Rhinestone project that sponsors gas.
+
+## Your own executor
+
+`HcaExecutor.make` makes an executor from Promise functions: another bundler SDK, a relayer, or a service of your own.
+
+- `send` runs one execution and returns a reference. `status` reports where that reference is. Return
+  `{ status: "failed" }` without hashes for an execution that never landed, so the write can send it again.
+- `quote` returns the fees an execution costs, shown on the plan's `fees`.
+- Without `send`, the owner's wallet sends the executions.
+- A rejection that is not an ensforge error becomes `HcaError` (`HcaExecutionFailed`).
+
+## Fund the deposit
+
+The ERC-4337 EntryPoint keeps a deposit for the HCA, which pays for its UserOperations when no paymaster does. An HCA
+that is not deployed yet can have one.
+
+<Example file="07_hca/02_executors/10_deposit.ts" />
+
+- `Hca.getDeposit` reads the deposit, in wei.
+- `Hca.addDeposit({ amount })` adds to it from the signer.
+- `Hca.withdrawDeposit({ to, amount })` withdraws from it. Only the HCA can withdraw, so the owner sends it as an
+  `executeByOwner` call. An undeployed HCA is deployed first.

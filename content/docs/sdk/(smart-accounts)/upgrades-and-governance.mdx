@@ -1,0 +1,45 @@
+---
+title: Upgrades and governance
+description: "Upgrade an HCA to an approved implementation, and read or change who governs the HCA contracts."
+---
+
+This page shows how an HCA upgrades, and who decides which implementations it may run. The `Hca` module upgrades one
+account. The `HcaGovernance` module covers the contracts every HCA depends on.
+
+## Check and upgrade
+
+An HCA upgrades only to an implementation the upgrade set approves, and the implementation must accept the current
+one. Its address never changes.
+
+<Example file="07_hca/01_accounts/20_upgrades.ts" />
+
+`Hca.getUpgrade` returns whether the upgrade is `allowed`, the `current` implementation, and a `reason`:
+
+| `reason`         | Meaning                                                                                       |
+| ---------------- | --------------------------------------------------------------------------------------------- |
+| `"approved"`     | The HCA can upgrade.                                                                          |
+| `"not-approved"` | The upgrade set does not approve the implementation, or it does not accept the current one.   |
+| `"same"`         | The HCA runs it already.                                                                      |
+| `null`           | The HCA is not deployed.                                                                      |
+
+`Hca.upgrade({ implementation })` upgrades the signer's HCA. It fails with [`HcaError`](/docs/reference/sdk/HcaError)
+(`HcaUpgradeNotAllowed`) before anything is sent when `Hca.getUpgrade` refuses it or the HCA is not deployed.
+
+## Who governs the HCA contracts
+
+`HcaGovernance.get` reads the HCA factory's owner and the upgrade set. With `implementation`, it also says whether the
+factory deploys new HCAs with it (`deploymentApproved`) and whether HCAs may upgrade to it (`upgradeApproved`).
+
+The governance writes are for the accounts that govern ENS's contracts:
+
+| Write                                  | Who may send it                         | What it does                                       |
+| -------------------------------------- | --------------------------------------- | -------------------------------------------------- |
+| `HcaGovernance.setDeploymentApproval`  | The factory's owner                     | Approves an implementation for new HCAs, or withdraws it. Deployed HCAs keep running it. |
+| `HcaGovernance.setUpgradeApproval`     | A holder of the upgrade set's `approve` role | Adds an implementation to the upgrade set, or removes it. |
+| `HcaGovernance.grantRoles`             | A holder of the role's admin role       | Grants upgrade set roles.                          |
+| `HcaGovernance.revokeRoles`            | A holder of the role's admin role       | Revokes upgrade set roles.                         |
+| `HcaGovernance.transfer`               | The factory's owner                     | Hands the factory to a new owner.                  |
+| `HcaGovernance.renounce`               | The factory's owner                     | Leaves the factory without an owner, for good.     |
+
+Each refuses an account without the right before anything is sent, with
+[`AuthorizationError`](/docs/reference/sdk/AuthorizationError): `NotOwner`, `MissingRoles` or `CannotGrantRoles`.

@@ -1,0 +1,24 @@
+{
+  "name": "scripts",
+  "private": true,
+  "type": "module",
+  "version": "0.0.0",
+  "dependencies": {
+    "@effect/platform-node": "catalog:",
+    "@ensforge/contracts": "workspace:^",
+    "@ensforge/sdk": "workspace:^",
+    "effect": "catalog:",
+    "glob": "catalog:",
+    "madge": "catalog:",
+    "rolldown": "catalog:",
+    "solc-0.8.25": "catalog:",
+    "solc-0.8.27": "catalog:",
+    "viem": "catalog:"
+  },
+  "devDependencies": {
+    "@effect/vitest": "catalog:",
+    "@oxlint/plugins": "catalog:",
+    "@types/madge": "catalog:",
+    "typescript": "catalog:"
+  }
+}

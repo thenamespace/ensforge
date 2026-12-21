@@ -1,14 +1,17 @@
 {
-  "$schema": "https://unpkg.com/@changesets/config@4.0.0/schema.json",
+  "$schema": "https://unpkg.com/@changesets/config@4.0.0-next.8/schema.json",
+  "changelog": ["@changesets/changelog-github", { "repo": "thenamespace/ensforge" }],
+  "commit": false,
+  "format": false,
+  "linked": [],
+  "fixed": [["@ensforge/contracts", "@ensforge/react", "@ensforge/sdk", "@ensforge/testing"]],
   "access": "public",
   "baseBranch": "main",
-  "commit": false,
-  "fixed": [["@ensforge/contracts", "@ensforge/sdk", "@ensforge/react", "@ensforge/hca"]],
-  "ignore": [],
-  "linked": [],
-  "privatePackages": {
-    "tag": false,
-    "version": false
-  },
-  "updateInternalDependencies": "patch"
+  "updateInternalDependencies": "patch",
+  "ignore": ["scratchpad", "scripts"],
+  "privatePackages": false,
+  "snapshot": {
+    "useCalculatedVersion": false,
+    "prereleaseTemplate": "{tag}-{commit}"
+  }
 }

@@ -1,0 +1,19 @@
+{
+  "title": "Testing",
+  "description": "An ENS devnet for app tests (unstable)",
+  "icon": "package-testing",
+  "root": true,
+  "pages": [
+    "---[rocket]Getting started---",
+    "index",
+    "vitest",
+    "[history][Changelog](/docs/testing/changelog)",
+    "---[test]The devnet---",
+    "devnets",
+    "fixtures",
+    "accounts",
+    "devnet-client",
+    "---[guide]Property tests---",
+    "name-arbitraries"
+  ]
+}

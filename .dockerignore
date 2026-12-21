@@ -2,8 +2,6 @@
 # read each page's last change from it.
 .github
 .changeset
-.turbo
-**/.turbo
 **/node_modules
 **/dist
 **/.output
@@ -14,9 +12,12 @@
 **/.cache
 **/coverage
 **/reports
-.stryker-tmp
 .vscode
 research
+scratchpad
+.data
+**/.devnet
+apps/docs/.generated
 out
 gha-creds-*.json
 *.log

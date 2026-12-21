@@ -1,27 +1,33 @@
-import { Abis } from "@ensforge/contracts";
-import { parseEventLogs, type Abi, type Log } from "viem";
+import * as Abis from "@ensforge/contracts/Abis"
+import { type Abi, type Log, parseEventLogs } from "viem"
 
-import type { Event } from "../../actions/event/types.js";
-import { categorize, nameOf, nodeOf, protocolOf, type KnownContracts } from "./classify.js";
+import type * as Ensforge from "../../Ensforge.ts"
+import type * as Event from "../../Event.ts"
+import { categorize, type KnownContracts, knownContracts, nameOf, nodeOf, protocolOf } from "./classify.ts"
 
-// Events are read by name with untyped args; typing the shared events as a plain `Abi` spares the
-// type checker a union over all of them.
-const eventsAbi: Abi = Abis.shared.events;
+// Events are read by name with untyped arguments: a plain `Abi` spares the type checker a union over every event.
+const events: Abi = Abis.shared.events
 
 /**
- * Normalizes the ENS events among `logs`. Logs that are not ENS events (token transfers, other
- * contracts) are skipped; `name` fills in the name when the caller knows it (a name's history).
+ * The ENS events among `logs`, in their order. Logs that are not ENS events, that do not decode, or that are still
+ * pending are skipped. `name` is the name of events that do not spell one, when the caller knows it.
+ *
+ * @internal
  */
-export const decodeLogs = (known: KnownContracts, logs: readonly Log[], name?: string): Event[] => {
-  const events: Event[] = [];
-  // `strict` drops logs whose indexed layout differs, e.g. ERC-20 transfers sharing a topic.
-  for (const log of parseEventLogs({ abi: eventsAbi, logs: [...logs], strict: true })) {
-    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- decoded log args are keyed by parameter name
-    const args = (log.args ?? {}) as Readonly<Record<string, unknown>>;
-    const kind = categorize(known, log.eventName, args);
-    if (kind === undefined || log.blockNumber === null || log.transactionHash === null) continue;
+export const decodeLogs = (
+  known: KnownContracts,
+  logs: ReadonlyArray<Log>,
+  name?: string | undefined
+): Array<Event.Event> => {
+  const decoded: Array<Event.Event> = []
+  // `strict` drops logs whose indexed layout differs from the ABI's, such as ERC-20 transfers sharing a topic.
+  for (const log of parseEventLogs({ abi: events, logs: [...logs], strict: true })) {
+    // Decoded arguments are keyed by parameter name: every ENS event names its parameters.
+    const args = (log.args ?? {}) as Readonly<Record<string, unknown>>
+    const kind = categorize(known, log.eventName, args)
+    if (kind === undefined || log.blockNumber === null || log.transactionHash === null) continue
 
-    events.push({
+    decoded.push({
       ...kind,
       event: log.eventName,
       protocol: protocolOf(known, log.eventName, log.address),
@@ -31,8 +37,16 @@ export const decodeLogs = (known: KnownContracts, logs: readonly Log[], name?: s
       args,
       blockNumber: log.blockNumber,
       transactionHash: log.transactionHash,
-      logIndex: log.logIndex ?? 0,
-    });
+      logIndex: log.logIndex ?? 0
+    })
   }
-  return events;
-};
+
+  return decoded
+}
+
+/** @internal */
+export const decode = (ens: Ensforge.Ensforge, options: Event.decode.Parameters): Array<Event.Event> =>
+  decodeLogs(knownContracts(ens.deployment), [
+    ...options.logs ?? [],
+    ...(options.receipts ?? []).flatMap((receipt) => receipt.logs)
+  ])

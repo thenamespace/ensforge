@@ -1,0 +1,59 @@
+---
+title: Registries and roles
+description: "Who controls a name on ENSv1 (manager, registrant, NameWrapper owner and fuses) and on ENSv2 (token holder and roles), and how ensforge checks permissions before a write."
+---
+
+Who may change a name depends on the contracts that hold it. This page explains the accounts and powers of each
+model, and how ensforge checks them before you sign anything.
+
+## ENSv1
+
+An unwrapped ENSv1 name has up to two controllers:
+
+- The **manager** is the owner of the name's record in the ENSv1 registry. It sets the resolver, the TTL and
+  subnames. `Name.setManager` changes it.
+- The **registrant** holds a `.eth` second-level name's ERC-721 token in the `.eth` registrar. It can transfer the
+  token and take the registry record back (`Name.reclaim`). Only `.eth` second-level names have one.
+
+A wrapped name is an ERC-1155 token in the NameWrapper. Its holder is the owner. **Fuses** burned on the name give up
+powers for good, such as `cannotSetResolver` or `cannotTransfer`. A write a fuse forbids fails with
+`AuthorizationError` (`FuseBurned`).
+
+`Name.get` reports `owner`, `manager` and `registrant`. `owner` is who controls the name: the NameWrapper holder, the
+registrant, or the registry owner.
+
+## ENSv2
+
+ENSv2 keeps names in registries. Each name is an ERC-1155 token, and its holder is the `owner`. Powers over a name
+are **roles**, a bitmap any account can hold on the name, or on the whole registry (root roles):
+
+| Role             | Allows                                         |
+| ---------------- | ---------------------------------------------- |
+| `registrar`      | Registering names in the registry.             |
+| `renew`          | Renewing the name.                             |
+| `setResolver`    | Setting the name's resolver.                   |
+| `setSubregistry` | Setting the registry of the name's subnames.   |
+| `canTransfer`    | Transferring the name's token.                 |
+| `unregister`     | Removing the name.                             |
+| `setUri`         | Setting the registry's token metadata URI.     |
+| `upgrade`        | Upgrading the registry to a new implementation. |
+
+Each role has an admin role (`setResolverAdmin`, …) that grants and revokes it. A registry gives a name's admin roles
+only to its owner. A registry made **emancipated** leaves its owner without the roles that take subnames back.
+
+The PermissionedResolver uses roles for records: `setAddr`, `setText`, `setContenthash` and more, per name or per
+record. The `Role` module builds and reads these bitmaps. See [Role](/docs/reference/sdk/Role).
+
+## Checking permissions
+
+Every ensforge write checks the signer's permissions before anything is signed, and fails with `AuthorizationError`
+when they are missing: `NotOwner`, `NotApproved`, `MissingRoles`, `FuseBurned` and more. `Permission.check` and
+`Permission.explain` run the same rules, so an app can hide an action the user cannot take.
+
+<Example file="02_reading/03_names/40_permissions.ts" />
+
+`Permission.explain` checks every holder on chain. Accounts the chain cannot list, such as ENSv1 operators and ENSv2
+role holders, come from the client's indexer: without one, only `account` is checked for them. Names in an L2
+namespace answer `allowed: false` from `Permission.check`: their L2 contracts check the signer.
+
+See [Permission](/docs/reference/sdk/Permission) and [AuthorizationError](/docs/reference/sdk/AuthorizationError).

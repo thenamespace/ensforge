@@ -24,21 +24,21 @@ export const site = {
     "viem",
     "TypeScript",
     "React hooks",
-    "open source",
+    "open source"
   ],
   /** X handle with the `@`, for `twitter:site` and share text. Unset until the project has one. */
   twitter: undefined as string | undefined,
   github: "https://github.com/thenamespace/ensforge",
   npm: "https://www.npmjs.com/org/ensforge",
   /**
-   * Set to `true` with the first post: shows the blog links and serves the blog routes. Also add
-   * `/blog.md` and `/blog/rss.xml` back to the prerender `pages` in `vite.config.ts`.
+   * Shows the blog links and serves the blog routes. Turning it off also means taking `/blog.md` and `/blog/rss.xml`
+   * out of the prerender `pages` in `vite.config.ts`.
    */
-  blogEnabled: false as boolean,
+  blogEnabled: true as boolean,
   locale: "en_US",
   license: "https://www.apache.org/licenses/LICENSE-2.0",
-  themeColor: "#09090b",
-} as const;
+  themeColor: "#09090b"
+} as const
 
 /** Absolute URL for a path on this site. */
-export const absolute = (path: string) => `${site.url}${path.startsWith("/") ? path : `/${path}`}`;
+export const absolute = (path: string) => `${site.url}${path.startsWith("/") ? path : `/${path}`}`

@@ -1,0 +1,27 @@
+---
+title: React
+description: "React hooks that read and write ENS names with @ensforge/sdk: cached, shared, refreshed after writes, with Suspense and server rendering."
+---
+
+`@ensforge/react` lets React components read and write ENS names. Its hooks call the same functions as the sdk's
+Promise API and take the same options, so `useRecords` reads what `Records.get` reads.
+
+## What the hooks do
+
+- Read hooks cache their answers. Components that read the same thing share one request and one answer.
+- A write sent through a hook refreshes the reads of the names and addresses it touched.
+- Errors are the sdk's typed errors, such as `ResolverError` or `WalletError`, the values its Promise API rejects with.
+- Reads run with Suspense (`useSuspenseRead`) or without it.
+- Reads prefetched on the server render in the server's HTML and hydrate in the browser without reading again.
+- Every hook works with names on ENSv1, ENSv2, an L2 or an off-chain gateway. The sdk picks the path.
+
+<Example file="10_react/01_provider.ts" />
+
+## Next steps
+
+- [Installation](/docs/react/installation): the package and its peers.
+- [The provider](/docs/react/provider): give the hooks a client.
+- [Reading](/docs/react/reading) and [writing](/docs/react/writing) with hooks.
+- [Frameworks](/docs/react/frameworks): Vite, Next.js and TanStack Start, with server rendering.
+- [Advanced](/docs/react/advanced): read definitions of your own, and Effect Atom.
+- The [API reference](/docs/reference/react) lists every hook.

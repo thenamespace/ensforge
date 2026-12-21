@@ -1,0 +1,92 @@
+---
+title: Roles and permissions
+description: "Check and explain who may change a name, read and grant ENSv2 roles, and give an account access to records."
+---
+
+This page shows how to find out who may change a name, and how to change that. `Permission` runs the rules every
+write runs before signing. `Role` reads and changes the roles of ENSv2 registries and PermissionedResolvers. For the
+model behind them, see [Registries and roles](/docs/sdk/registries-and-roles).
+
+## Check one change
+
+[`Permission.check`](/docs/reference/sdk/Permission#check) answers whether an account may make one change.
+[`Permission.get`](/docs/reference/sdk/Permission#get) answers every change at once, with the records you ask for.
+
+<Example file="05_managing/05_roles-and-permissions/01_checking-a-permission.ts" />
+
+| Answer                             | Meaning                                                                                  |
+| ---------------------------------- | ---------------------------------------------------------------------------------------- |
+| `allowed: true`                    | The account may. `via` says why: `owner`, `operator`, `approved`, `delegate` or `roles`. |
+| `allowed: false` with an `error`   | The contract would refuse. A write fails with the same `AuthorizationError` reason.      |
+| `allowed: false` without an `error` | The change cannot happen for another reason, given in `detail`.                         |
+| `allowed: null`                    | The resolver's permission model cannot be read, such as a custom resolver's.             |
+
+`account` defaults to the client's signer. Without one, pass it, or the call fails with
+[`WalletError`](/docs/reference/sdk/WalletError) (`WalletNotConfigured`). The answer holds for the block read: a
+write still simulates at send time.
+
+## Explain who may change a name
+
+[`Permission.explain`](/docs/reference/sdk/Permission#explain) lists every action that applies to a name, the rule
+behind it, and the accounts that may perform it, each checked on chain.
+
+<Example file="05_managing/05_roles-and-permissions/02_explaining-permissions.ts" />
+
+Without an indexer, the holders come from the chain: the holder, the manager, the registrant, the registrar token's
+approved address, the owner the resolver checks, and `account`. With one, operators and role holders are listed too. With `account`, each action answers for it, and `hca`
+names its HCA when only the HCA may act.
+
+## Read roles
+
+[`Role.get`](/docs/reference/sdk/Role#get) reads an account's roles on a name's token, or at a registry's or
+PermissionedResolver's root.
+
+<Example file="05_managing/05_roles-and-permissions/03_reading-roles.ts" />
+
+A name's roles include the account's root roles. An operator the owner approved for all its names holds the owner's
+roles too. An expired name's token roles read as none.
+
+Registry and resolver roles share bit positions, so each helper takes the target whose table it reads:
+[`Role.from`](/docs/reference/sdk/Role#from), [`Role.has`](/docs/reference/sdk/Role#has) and
+[`Role.toNames`](/docs/reference/sdk/Role#tonames) convert between role names and bitmaps.
+
+## Grant and revoke roles
+
+[`Role.grant`](/docs/reference/sdk/Role#grant) gives an account roles on a name's token, or at a contract's root with
+`root: true`.
+
+<Example file="05_managing/05_roles-and-permissions/30_grant-roles.ts" />
+
+- The signer needs the admin role of each role it grants: otherwise
+  [`AuthorizationError`](/docs/reference/sdk/AuthorizationError) (`CannotGrantRoles`) before signing.
+- A role names one table only: `["setAddr"]` on a registry fails with [`InputError`](/docs/reference/sdk/InputError)
+  (`InvalidRoles`). So does a role that already has 15 holders.
+- Admin roles are granted at the root only, never on a name's token.
+- A change that gives the name's token a new id warns `TOKEN_ID_REGENERATED`.
+
+[`Role.revoke`](/docs/reference/sdk/Role#revoke) runs the same checks. Prepare it first to read its warnings. See
+[Plans and preview](/docs/sdk/plans-and-preview).
+
+<Example file="05_managing/05_roles-and-permissions/40_revoke-roles.ts" />
+
+Revoking an admin role on a name's token cannot be undone. Revoking `canTransferAdmin` from the holder freezes the name
+until it expires, so it fails with `InvalidRoles` unless `allowIrreversible: true`.
+
+## Give access to records
+
+[`Permission.setRecordAccess`](/docs/reference/sdk/Permission#setrecordaccess) gives an account access to some of a
+name's records, or takes it away with `revoke: true`. It works on both kinds of resolver.
+
+<Example file="05_managing/05_roles-and-permissions/20_grant-record-access.ts" />
+
+- On a PermissionedResolver it grants setter roles on each record's key, or at the root for every record, the content
+  hash, the name record and `abi: true`.
+- On a PublicResolver it approves the account as the name's delegate, which writes every record of the name. Only the
+  owner the resolver checks may approve one.
+- Access that reaches beyond the records named needs `allowScopeWidening: true`: otherwise `InputError`
+  (`InvalidArgument`).
+
+<Callout type="warn">
+  PermissionedResolver roles are not per name. A role on the `url` key lets the account write `url` for every name on
+  that resolver, and a root role every record of every name on it.
+</Callout>

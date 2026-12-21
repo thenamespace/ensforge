@@ -1,161 +1,165 @@
-import { Effect, String as Str } from "effect";
+import * as Abis from "@ensforge/contracts/Abis"
+import * as Effect from "effect/Effect"
+import * as Result from "effect/Result"
+import { type Address, encodeFunctionData } from "viem"
 
-import { Abis } from "@ensforge/contracts";
-import { encodeFunctionData, type Address } from "viem";
+import type * as EnsforgeError from "../../EnsforgeError.ts"
+import * as InputError from "../../InputError.ts"
+import type * as Plan from "../../Plan.ts"
+import type * as Registration from "../../Registration.ts"
+import * as RegistrationError from "../../RegistrationError.ts"
+import * as WalletError from "../../WalletError.ts"
+import { requireAddress } from "../address.ts"
+import { readContract } from "../rpc/readContract.ts"
+import type { Reader } from "../rpc/reader.ts"
+import type { RegistrationContracts } from "./contracts.ts"
 
-import type { PaymentToken, TokenInfo } from "../../actions/registration/types.js";
-import type { Client } from "../../client/types.js";
-import { InsufficientFundsError } from "../../errors/classes/InsufficientFundsError.js";
-import { InvalidInputError } from "../../errors/classes/InvalidInputError.js";
-import { UnsupportedError } from "../../errors/classes/UnsupportedError.js";
-import type { AnyError } from "../../errors/types.js";
-import type { Plan } from "../../plan/Plan.js";
-import { requireAddress } from "../name/write.js";
-import * as Rpc from "../rpc/index.js";
-import type { RegistrationContracts } from "./contracts.js";
-
-/** The address of `input` (USDC by default); no RPC, so its checks can join a batch. */
+/**
+ * The address of a payment token, USDC by default. It reads nothing, so its checks can join a batch.
+ *
+ * @internal
+ */
 export const paymentTokenAddress = (
   contracts: RegistrationContracts,
-  input: PaymentToken | undefined,
-): Effect.Effect<Address, AnyError> => {
-  const symbol = input ?? "usdc";
-  if (symbol !== "usdc" && symbol !== "dai") return requireAddress(symbol, "paymentToken");
+  input: Registration.PaymentToken | undefined,
+  context: EnsforgeError.Context
+): Result.Result<Address, InputError.InputError> => {
+  const symbol = input ?? "usdc"
+  if (symbol !== "usdc" && symbol !== "dai") return requireAddress(symbol, "paymentToken", context)
 
-  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- narrowed to a payment token symbol by the check above
-  const listed = contracts.paymentTokens?.[symbol as "usdc" | "dai"];
+  const listed = symbol === "usdc" ? contracts.paymentTokens?.usdc : contracts.paymentTokens?.dai
+
   return listed === undefined
-    ? Effect.fail(
-        new InvalidInputError({
-          code: "INVALID_ADDRESS",
-          field: "paymentToken",
+    ? Result.fail(
+      new InputError.InputError({
+        reason: new InputError.InvalidAddress({
           input: symbol,
-          shortMessage: `This deployment lists no ${Str.toUpperCase(symbol)} address.`,
-          hint: "Pass the token address instead.",
+          detail: `the deployment lists no ${symbol.toUpperCase()} address; pass the token's address`
         }),
-      )
-    : Effect.succeed(listed);
-};
+        ...context
+      })
+    )
+    : Result.succeed(listed)
+}
 
-/** Fails with `PAYMENT_TOKEN_UNSUPPORTED` unless the rent price oracle accepts `token`. */
+/**
+ * Fails with `PaymentTokenUnsupported` unless the oracle takes `token`.
+ *
+ * @internal
+ */
 export const requirePaymentToken = (
-  client: Client,
-  contracts: RegistrationContracts,
-  token: Address,
-): Effect.Effect<void, AnyError> =>
-  Rpc.readContract(client, {
-    address: contracts.oracle,
+  reader: Reader,
+  oracle: Address,
+  token: Address
+): Effect.Effect<void, EnsforgeError.EnsforgeError> =>
+  readContract(reader, {
+    address: oracle,
     abi: Abis.v2.standardRentPriceOracle,
     functionName: "isPaymentToken",
-    args: [token],
+    args: [token]
   }).pipe(
     Effect.flatMap((accepted) =>
-      accepted
-        ? Effect.void
-        : Effect.fail(new UnsupportedError({ code: "PAYMENT_TOKEN_UNSUPPORTED" })),
-    ),
-  );
-
-/** ERC-20 symbol and decimals. */
-export const tokenInfo = (client: Client, token: Address): Effect.Effect<TokenInfo, AnyError> =>
-  Effect.all(
-    {
-      symbol: Rpc.readContract(client, {
-        address: token,
-        abi: Abis.shared.erc20,
-        functionName: "symbol",
-      }),
-      decimals: Rpc.readContract(client, {
-        address: token,
-        abi: Abis.shared.erc20,
-        functionName: "decimals",
-      }),
-    },
-    { concurrency: "unbounded" },
-  ).pipe(Effect.map(({ symbol, decimals }) => ({ address: token, symbol, decimals })));
+      accepted ? Effect.void : Effect.fail(
+        new RegistrationError.RegistrationError({
+          reason: new RegistrationError.PaymentTokenUnsupported({ token }),
+          ...reader.context
+        })
+      )
+    )
+  )
 
 /**
- * Metadata of an accepted payment token. Both reads share one batch; a token the oracle rejects
- * fails with `PAYMENT_TOKEN_UNSUPPORTED` even when it is not an ERC-20 at all.
+ * An ERC-20's symbol and decimals.
+ *
+ * @internal
  */
-export const acceptedTokenInfo = Effect.fnUntraced(function* (
-  client: Client,
-  contracts: RegistrationContracts,
-  token: Address,
-): Effect.fn.Return<TokenInfo, AnyError> {
-  const { accepted, info } = yield* Effect.all(
-    {
-      accepted: Effect.result(requirePaymentToken(client, contracts, token)),
-      info: Effect.result(tokenInfo(client, token)),
-    },
-    { concurrency: "unbounded" },
-  );
-  yield* Effect.fromResult(accepted);
-  return yield* Effect.fromResult(info);
-});
+export const tokenInfo = (
+  reader: Reader,
+  token: Address
+): Effect.Effect<Registration.TokenInfo, EnsforgeError.EnsforgeError> =>
+  Effect.all({
+    symbol: readContract(reader, { address: token, abi: Abis.shared.erc20, functionName: "symbol" }),
+    decimals: readContract(reader, { address: token, abi: Abis.shared.erc20, functionName: "decimals" })
+  }, { concurrency: "unbounded" }).pipe(Effect.map(({ decimals, symbol }) => ({ address: token, symbol, decimals })))
 
 /**
- * Checks that `payer` holds `balanceRequired` (default `amount`) of `token`, and returns the
- * approval `spender` still needs: none when the allowance covers `amount`, else `amount` plus
- * `headroom`. Checking up front turns token reverts, which are plain strings for USDC and DAI,
- * into `InsufficientFundsError`. A route's `payer` (an HCA) is funded from the signer before it
- * pays, so `funder`'s balance counts too.
+ * The metadata of a token the oracle takes. Both reads share one batch, and a token the oracle refuses fails with
+ * `PaymentTokenUnsupported` even when it is no ERC-20 at all.
+ *
+ * @internal
  */
-export const paymentCalls = Effect.fnUntraced(function* (
-  client: Client,
+export const acceptedTokenInfo = Effect.fnUntraced(function*(
+  reader: Reader,
+  oracle: Address,
+  token: Address
+): Effect.fn.Return<Registration.TokenInfo, EnsforgeError.EnsforgeError> {
+  const { accepted, info } = yield* Effect.all({
+    accepted: Effect.result(requirePaymentToken(reader, oracle, token)),
+    info: Effect.result(tokenInfo(reader, token))
+  }, { concurrency: "unbounded" })
+  yield* Effect.fromResult(accepted)
+
+  return yield* Effect.fromResult(info)
+})
+
+/**
+ * The `approve` call that lets `spender` take `amount` of `token`.
+ *
+ * @internal
+ */
+export const approveCall = (token: Address, spender: Address, amount: bigint): Plan.Call => ({
+  to: token,
+  data: encodeFunctionData({ abi: Abis.shared.erc20, functionName: "approve", args: [spender, amount] }),
+  value: BigInt(0)
+})
+
+/**
+ * Checks that `payer` holds `required` (`amount` by default) of `token`, and returns the approval `spender` still
+ * needs: none when the allowance covers `amount` (L1), else `amount` plus `headroom` (KL-22).
+ *
+ * **Details**
+ *
+ * - Checking up front turns token reverts, plain strings for USDC and DAI, into `InsufficientTokenBalance` before
+ *   anything is sent.
+ * - A route's payer (an HCA) is funded from the signer before it pays, so `funder`'s balance counts too.
+ *
+ * @internal
+ */
+export const paymentCalls = Effect.fnUntraced(function*(
+  reader: Reader,
   options: {
-    readonly payer: Address;
-    readonly token: Address;
-    readonly spender: Address;
-    readonly amount: bigint;
-    readonly headroom?: bigint | undefined;
-    readonly balanceRequired?: bigint | undefined;
-    readonly funder?: Address | undefined;
-  },
-): Effect.fn.Return<readonly Plan.Call[], AnyError> {
-  const required = options.balanceRequired ?? options.amount;
+    readonly payer: Address
+    readonly token: Address
+    readonly spender: Address
+    readonly amount: bigint
+    readonly headroom?: bigint | undefined
+    readonly required?: bigint | undefined
+    readonly funder?: Address | undefined
+  }
+): Effect.fn.Return<ReadonlyArray<Plan.Call>, EnsforgeError.EnsforgeError> {
+  const required = options.required ?? options.amount
   const balanceOf = (account: Address) =>
-    Rpc.readContract(client, {
+    readContract(reader, { address: options.token, abi: Abis.shared.erc20, functionName: "balanceOf", args: [account] })
+  const { allowance, funds, held } = yield* Effect.all({
+    held: balanceOf(options.payer),
+    funds: options.funder === undefined ? Effect.succeed(BigInt(0)) : balanceOf(options.funder),
+    allowance: readContract(reader, {
       address: options.token,
       abi: Abis.shared.erc20,
-      functionName: "balanceOf",
-      args: [account],
-    });
-  const { held, funds, allowance } = yield* Effect.all(
-    {
-      held: balanceOf(options.payer),
-      funds: options.funder === undefined ? Effect.succeed(0n) : balanceOf(options.funder),
-      allowance: Rpc.readContract(client, {
-        address: options.token,
-        abi: Abis.shared.erc20,
-        functionName: "allowance",
-        args: [options.payer, options.spender],
-      }),
-    },
-    { concurrency: "unbounded" },
-  );
+      functionName: "allowance",
+      args: [options.payer, options.spender]
+    })
+  }, { concurrency: "unbounded" })
 
-  const balance = held + funds;
-  if (balance < required) {
-    return yield* Effect.fail(
-      new InsufficientFundsError({
-        code: "INSUFFICIENT_TOKEN_BALANCE",
-        required,
-        available: balance,
-        token: options.token,
-      }),
-    );
+  const available = held + funds
+  if (available < required) {
+    return yield* new WalletError.WalletError({
+      reason: new WalletError.InsufficientTokenBalance({ token: options.token, required, available }),
+      ...reader.context,
+      account: options.payer
+    })
   }
-  if (allowance >= options.amount) return [];
-  return [
-    {
-      to: options.token,
-      data: encodeFunctionData({
-        abi: Abis.shared.erc20,
-        functionName: "approve",
-        args: [options.spender, options.amount + (options.headroom ?? 0n)],
-      }),
-      value: 0n,
-    },
-  ];
-});
+  if (allowance >= options.amount) return []
+
+  return [approveCall(options.token, options.spender, options.amount + (options.headroom ?? BigInt(0)))]
+})

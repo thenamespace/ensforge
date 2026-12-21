@@ -1,0 +1,43 @@
+{
+  "data": {
+    "namespace": "ens",
+    "capabilities": {
+      "name_history": {
+        "completeness": "full"
+      },
+      "name_profile": {
+        "completeness": "full"
+      },
+      "subnames": {
+        "completeness": "full"
+      },
+      "verified_primary_name": {
+        "completeness": "full",
+        "chains": {
+          "1": {
+            "completeness": "full"
+          }
+        }
+      },
+      "verified_records": {
+        "completeness": "full",
+        "chains": {
+          "1": {
+            "completeness": "full"
+          }
+        }
+      }
+    },
+    "networks": [
+      {
+        "network": "ethereum",
+        "chain_id": 1,
+        "resolution": {
+          "protocol": "ens_v2",
+          "since_block": 26183742
+        }
+      }
+    ]
+  },
+  "meta": {}
+}

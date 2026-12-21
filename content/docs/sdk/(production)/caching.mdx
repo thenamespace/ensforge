@@ -1,0 +1,58 @@
+---
+title: Caching
+description: "What ensforge caches on its own, and how to cache reads in your application without mixing accounts."
+---
+
+This page explains what ensforge caches by itself and how to cache answers in your application. The sdk reads the
+chain on every call, so a page that shows the same name twice should cache it. `Ensforge.cacheKey` and a plan's
+`touches` tell you how to key the cache and when to drop entries.
+
+## What ensforge caches
+
+ensforge keeps no cache of records, names or primary names. What it does keep:
+
+- **Name locations.** A client remembers for one minute where a name lives: an L2 namespace, an off-chain gateway, or
+  ENS itself. `Write.send` forgets the locations of the names its plan touches, and their subnames. Reads at a block
+  you chose (`blockNumber` or `blockTag`) are never remembered.
+- **Block numbers.** The viem clients ensforge builds cache the latest block number for `cacheTime` milliseconds. It
+  defaults to `pollingInterval`, which is viem's 4 seconds unless you set it.
+- **Indexer capabilities.** `IndexerBigname` and `IndexerGoldsky` read what an indexer serves from its `/status` and
+  `/namespaces` routes on first use, and keep the answers: five minutes for the status, an hour for a namespace.
+- **Indexer answers, when you ask.** `IndexerBigname.make({ cache: true })` revalidates repeated reads with ETags: an
+  unchanged answer comes back as HTTP `304` and is read from memory. It keeps the 500 most recent answers.
+
+The indexer caches belong to the indexer value. Clients made with the same value share them, so make the indexer once.
+
+Multicall batching is not a cache: reads that start together share one request, and later reads make new ones.
+
+## Cache reads in your application
+
+Key the cache with `Ensforge.cacheKey(ens)` and the name. The key is `<chainId>:<account>:<indexer>`, so it changes
+when the ENS chain, the signer's account or the indexer changes. Two clients with equal keys answer reads alike, so the
+cache survives a new client object for the same chain and account, and never mixes two accounts' answers.
+
+<Example file="13_production/30_caching.ts" />
+
+Normalize the name before you use it as a key, with `Name.normalize` or `Name.normalizeUnsafe`, so `Nick.ETH` and
+`nick.eth` share an entry.
+
+With a wallet getter or wagmi, `cacheKey` reads the account on each call. It follows a wallet that switches accounts.
+
+## Drop entries after a write
+
+`Write.send` resolves with the plan it sent. `plan.touches` lists what the plan changed:
+
+- `names`: names whose records, resolver or owner change.
+- `addresses`: addresses whose primary name changes.
+
+Drop the cache entries for those names, their subnames and those addresses. A plan without `touches` does not say
+what it changes: drop everything. `Write.prepare` returns the same plan before sending, so you can also read `touches`
+there.
+
+Chain reads after `Write.send` see the write, because `send` resolves after the receipts. Indexer reads may lag: wait
+for the indexer with `Indexer.waitForBlock` and the last receipt's `blockNumber` before you read it again.
+
+## React
+
+`@ensforge/react` caches reads this way already: by `Ensforge.cacheKey`, and dropped by `touches` after a write. See
+the [React docs](/docs/react).

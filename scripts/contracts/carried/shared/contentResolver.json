@@ -1,0 +1,19 @@
+[
+  {
+    "type": "function",
+    "name": "content",
+    "stateMutability": "view",
+    "inputs": [
+      {
+        "name": "node",
+        "type": "bytes32"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "",
+        "type": "bytes32"
+      }
+    ]
+  }
+]

@@ -1,0 +1,39 @@
+---
+title: Texts and avatars
+description: "Read a name's text records, its avatar and header images, and a whole profile in one request."
+---
+
+Read the text records a profile shows, such as a description, a URL or social accounts, and the name's avatar and
+header as image URLs.
+
+## Read a profile in one request
+
+`Records.get` reads a selection of records in one Universal Resolver call. The selection decides the shape of the
+result, so the type checker knows which fields exist. A record that is not set is `null`.
+
+<Example file="02_reading/01_records/01_profile.ts" />
+
+`Records.textKeys` lists the standard text record keys (ENSIP-5, ENSIP-18): `avatar`, `description`, `url`,
+`com.twitter`, `com.github` and more. Any other key works too. `Records.getText` reads one key.
+
+## Show an avatar and a header
+
+`Records.getAvatar` and `Records.getHeader` return a URL an `<img>` tag loads, not the raw record (ENSIP-12).
+
+<Example file="02_reading/01_records/30_avatar-and-header.ts" />
+
+- `https:` and `data:` URLs pass through.
+- `ipfs://`, `ipns://`, `ar://` and bare CIDs become URLs on the client's `gateways`, or on the call's.
+- An NFT avatar (`eip155:<chain>/erc721:<contract>/<id>`, or `erc1155`) counts only while the name's ETH address
+  holds the token. ensforge fetches the token's metadata and returns its image. The token is read on its own chain
+  when the client reaches it.
+- Metadata that does not load within `timeout` (10 seconds by default) reads as `null`.
+
+With `strict: true`, a missing record fails with `ResolverError` (`RecordNotFound`), and an image that does not load
+fails with `GatewayError`.
+
+## Reference
+
+[Records.get](/docs/reference/sdk/Records#get), [Records.getText](/docs/reference/sdk/Records#gettext),
+[Records.getAvatar](/docs/reference/sdk/Records#getavatar) and
+[Records.getHeader](/docs/reference/sdk/Records#getheader).

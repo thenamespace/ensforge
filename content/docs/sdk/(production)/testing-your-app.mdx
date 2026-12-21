@@ -1,0 +1,55 @@
+---
+title: Testing your app
+description: "Test code that uses ensforge against a local ENS devnet, with seeded names, instead of mocks or a live network."
+---
+
+This page explains how to test application code that calls ensforge. Run the tests on a local ENS devnet from
+`@ensforge/testing`: the real ENS contracts on anvil, with names already seeded in known states. Your code then talks
+to ENS as it does in production, without a live network.
+
+<Callout type="warn">`@ensforge/testing` is unstable. Its API can change in a minor release.</Callout>
+
+## The approach
+
+- **Test against real contracts.** A devnet deploys ENSv1 and ENSv2 from their real artifacts, with the NameWrapper,
+  resolvers and the CCIP-Read gateways ENS resolution reaches, served locally.
+- **Read seeded names.** The devnet seeds names in many states (`fixtures`): wrapped, expired, with records, with a
+  primary name, in an L2 namespace, and more. Select one by id, such as `l1.fixtures.byId("v1.wrapped")`, instead of
+  registering your own name in every test.
+- **Use a client wired to the devnet.** `DevnetClient.make(l1)` returns an ensforge client on the devnet chain, with
+  its deployment and its RPC, and with the public RPC fallback off, so a test never reaches a live network. Pass your
+  options as a second argument, such as `{ account: Accounts.alice }` to sign as a dev account.
+- **Write freely.** Writes run on the devnet. Sign as the account a fixture records as its owner (`Accounts` has the
+  devnet's named keys). devnet can run each test between a snapshot and a revert, so a write does not leak into the
+  next test.
+- **Do not mock ensforge.** A fake client tests the fake, not the way your code uses ENS.
+- **Pay the setup once.** The first run deploys ENS and seeds every fixture, then caches the state in `.devnet/cache`.
+  Later runs load it.
+
+## Set it up
+
+Install the kit as a development dependency, with its peers:
+
+```sh
+pnpm add -D @ensforge/testing @ensforge/sdk devnet effect viem
+```
+
+The devnets run on the [`devnet`](https://www.npmjs.com/package/devnet) package and anvil. Point devnet's Vitest plugin
+at a declaration, such as `Mainnet` from `@ensforge/testing/EnsDevnet`, and write tests with `devnetTest`. The
+[`@ensforge/testing` docs](/docs/testing) walk through the setup, the devnets (`Mainnet`, `Sepolia`, `V1Live`, `L2`),
+the fixtures and the name arbitraries for property tests.
+
+## What to test
+
+- The behaviour your users see for each name state: a name without a resolver, an expired name, a wrapped name, a
+  name on an L2. Pick the fixture that has the state.
+- Your error handling: a fixture such as `resolver.none` makes a strict read fail with `ResolverError`
+  (`ResolverNotFound`). See [Errors](/docs/sdk/errors).
+- Your writes, end to end: send them on the devnet and read the result back from the chain.
+
+Leave ensforge's own behaviour, viem's and the devnet's to their tests.
+
+## With the Effect API
+
+Provide `DevnetClient.layer(l1)` to the effect under test and run it with `it.effect` from `@effect/vitest`. See
+[Testing with Effect](/docs/sdk/effect-testing).

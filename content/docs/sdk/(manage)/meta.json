@@ -1,0 +1,13 @@
+{
+  "pages": [
+    "set-records",
+    "change-the-resolver",
+    "subnames",
+    "manage-registries",
+    "roles-and-permissions",
+    "approvals",
+    "transfer-a-name",
+    "set-a-primary-name",
+    "agent-registrations"
+  ]
+}

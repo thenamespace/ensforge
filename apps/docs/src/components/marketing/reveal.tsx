@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect } from "react"
 
 /**
  * Fades `[data-reveal]` elements in as they enter the viewport. Content is visible by
@@ -6,35 +6,35 @@ import { useEffect } from "react";
  */
 export function RevealObserver() {
   useEffect(() => {
-    const root = document.documentElement;
-    const targets = [...document.querySelectorAll<HTMLElement>("[data-reveal]")];
+    const root = document.documentElement
+    const targets = [...document.querySelectorAll<HTMLElement>("[data-reveal]")]
 
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return undefined;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return undefined
 
     const observer = new IntersectionObserver(
       (entries) => {
         for (const entry of entries) {
-          if (!entry.isIntersecting || !(entry.target instanceof HTMLElement)) continue;
-          entry.target.dataset.reveal = "shown";
-          observer.unobserve(entry.target);
+          if (!entry.isIntersecting || !(entry.target instanceof HTMLElement)) continue
+          entry.target.dataset.reveal = "shown"
+          observer.unobserve(entry.target)
         }
       },
-      { rootMargin: "0px 0px -8% 0px" },
-    );
+      { rootMargin: "0px 0px -8% 0px" }
+    )
 
     for (const target of targets) {
-      const rect = target.getBoundingClientRect();
+      const rect = target.getBoundingClientRect()
 
       // Already on screen at load: leave it visible instead of flashing it out and back in.
-      if (rect.top < window.innerHeight) continue;
+      if (rect.top < window.innerHeight) continue
 
-      target.dataset.reveal = "hidden";
-      observer.observe(target);
+      target.dataset.reveal = "hidden"
+      observer.observe(target)
     }
-    root.classList.add("ek-js");
+    root.classList.add("ek-js")
 
-    return () => observer.disconnect();
-  }, []);
+    return () => observer.disconnect()
+  }, [])
 
-  return null;
+  return null
 }

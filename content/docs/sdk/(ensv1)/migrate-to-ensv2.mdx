@@ -1,0 +1,86 @@
+---
+title: Migrate to ENSv2
+description: "Check whether an ENSv1 name can migrate and what blocks it, migrate it with its resolver, records and subnames, and finish an interrupted migration."
+---
+
+This page shows how to move an ENSv1 `.eth` name to ENSv2. Reads and writes work on the name before and after: a
+migration changes where it lives, not how you use it. The `Migration` module reads a name's migration status and
+migrates it with its resolver, records and subnames.
+
+## Check a name
+
+`Migration.get` reads whether a name can migrate now, for the account that would migrate it: the client's signer by
+default, or `account`.
+
+<Example file="08_migration/02_migration/01_status.ts" />
+
+`status` is one of:
+
+- `eligible`: it can migrate now.
+- `blocked`: something must change first. `blockers` lists what.
+- `migrated`: it is on ENSv2 already.
+- `not-required`: it is not on ENSv1.
+
+`route` says how the name moves:
+
+| Route              | Name                                                                                           |
+| ------------------ | ---------------------------------------------------------------------------------------------- |
+| `unwrapped`        | A `.eth` second-level name on the BaseRegistrar.                                               |
+| `wrapped-unlocked` | A wrapped `.eth` name without `cannotUnwrap`.                                                  |
+| `wrapped-locked`   | A wrapped `.eth` name with `cannotUnwrap`. ENSv2 gives it a WrapperRegistry whose roles follow its fuses. |
+| `locked-child`     | A locked or emancipated wrapped subname, moved into its parent's WrapperRegistry once the parent has migrated. |
+
+`after` gives the name's ENSv2 registry, expiry and the roles the owner gets. With an indexer, `discovered` lists the
+record keys and subnames a migration carries over.
+
+## Blockers
+
+The common ones, and what to do:
+
+| Blocker                    | What to do                                                                                |
+| -------------------------- | ----------------------------------------------------------------------------------------- |
+| `expired`                  | Renew the name first, or pass `renew` to the migration while it is in grace.              |
+| `not-owner`                | Migrate from the account that holds the token, or an approved operator.                   |
+| `wrapper-out-of-sync`      | Send `Wrapper.sync` first. See [The NameWrapper and fuses](/docs/sdk/namewrapper-and-fuses#sync-a-namewrapper-expiry). |
+| `parent-not-migrated`      | Migrate the parent first, or pass `migrateParents`.                                       |
+| `subnames-left-behind`     | Pass `allowLeavingSubnames` to migrate without the subnames ENSv2 cannot recreate.        |
+| `records-not-replayable`   | A locked name that keeps its resolver goes to another owner. Pass `allowEmptyResolver` to leave its records behind. |
+
+The [`Migration` reference](/docs/reference/sdk/Migration) lists every blocker.
+
+## Plan a migration
+
+`Migration.migrate({ names })` is the write. Prepare it to see its steps and warnings before the owner signs.
+
+<Example file="08_migration/02_migration/10_plan.ts" />
+
+- `names` takes one name or several. Names migrate parent first, so a locked parent and its locked children can go in
+  one plan.
+- `resolver` is `"new"` by default: a new PermissionedResolver for the name, with its records copied in. `"owned"` is
+  the account's shared resolver, `"keep"` the current one, or pass an address.
+- Records fail closed. Without an indexer, a name whose resolver holds records needs `records` (its full profile) or
+  `allowIncompleteRecords`. Otherwise the write fails with
+  [`MigrationError`](/docs/reference/sdk/MigrationError) (`RecordsUnknown`).
+- Public keys and DNS records are not copied. Subname records stay on their ENSv1 resolvers.
+- `subnames` lists the subnames to recreate. Without it, the indexer's live subnames are recreated, and `[]` recreates
+  none.
+- With `"keep"`, records on an ENSv1 public resolver become read-only (`RECORDS_READ_ONLY`).
+
+A name that cannot migrate fails with `MigrationError` (`NotEligible`) before anything is signed, naming its blockers.
+A name on ENSv2 already fails with `MigrationError` (`AlreadyMigrated`), unless `resume`.
+
+## Send it and finish it
+
+<Example file="08_migration/02_migration/20_send.ts" />
+
+- The transfer to ENSv2 cannot be undone.
+- Without a batching wallet or an HCA, the steps after the transfer are separate transactions, and the plan warns with
+  `NOT_ATOMIC`. Finish an interrupted migration with `resume: true`: names on ENSv2 already get only their remaining
+  steps. `Write.resume` with the plan's id works too.
+- After the last step confirms, ensforge reads each name's ENSv2 state, and fails with `MigrationError`
+  (`VerificationFailed`) when it differs from the plan.
+- The value lists each migrated name with its ENSv2 owner, registry and resolver, and the subnames left behind with
+  the reason.
+
+A batching wallet, or an HCA through `via: Hca.route()`, sends the migration without `NOT_ATOMIC`. See
+[Wallets](/docs/sdk/wallets) and [Route writes through an HCA](/docs/sdk/route-writes).

@@ -1,0 +1,68 @@
+---
+title: Where a name lives
+description: "Names in ENS's registries on Ethereum, names in L2 namespaces such as Basenames, Linea, Durin and Namespace, off-chain names served through CCIP-Read, and DNS names."
+---
+
+Every ENS name resolves through Ethereum, but its owner, expiry and records can live elsewhere: on an L2, in an
+off-chain database, or in DNS. This page lists the places a name can live and what ensforge does for each.
+
+```mermaid
+flowchart TD
+  name["A name"] --> registries{"In ENS's registries?"}
+  registries -- yes --> ens["ENSv1 or ENSv2 on Ethereum"]
+  registries -- no --> parent["Its parent's resolver"]
+  parent --> l2["An L2 namespace: Basenames, Linea Names, Celonames, Durin, Namespace"]
+  parent --> offchain["An off-chain provider, through CCIP-Read"]
+  parent --> wildcard["An on-chain wildcard resolver"]
+```
+
+## On Ethereum
+
+Names registered in ENS's registries live on the ENS chain: Ethereum mainnet, or Sepolia for testing. This covers
+`.eth` names, their subnames, and imported DNS names. See [ENSv1 and ENSv2](/docs/sdk/ensv1-and-ensv2).
+
+## In an L2 namespace
+
+An L2 namespace keeps a parent name's subnames in a registry on an L2. The parent's resolver on Ethereum points at
+it. The namespaces of the mainnet deployment:
+
+| Namespace   | Names                                                                    | L2                         |
+| ----------- | ------------------------------------------------------------------------ | -------------------------- |
+| Basenames   | `*.base.eth`                                                             | Base                       |
+| Linea Names | `*.linea.eth`                                                            | Linea                      |
+| Celonames   | `*.celo.eth`                                                             | Celo                       |
+| Durin       | Subnames of a name whose Ethereum resolver points at a Durin registry    | Base, OP Mainnet, Arbitrum, Linea, Scroll, Polygon, Celo, World Chain |
+| Namespace   | Subnames of a name whose Ethereum resolver routes it to a Namespace registry | An L2 per parent, or off-chain |
+
+`Name.get` reports these names as `kind: "l2"`, with `location.chainId`. ensforge reads them on their L2 when the
+client reaches that chain, and sends writes to them there. See [L2 names](/docs/sdk/l2-names).
+
+## Off-chain
+
+An off-chain provider keeps names in its own database and serves them through a CCIP-Read gateway. The parent's
+resolver on Ethereum sends the client to the gateway, and checks its answer. `cb.id` (Coinbase), `uni.eth` (Uniswap) and
+`lens.xyz` (Lens) are examples.
+
+`Name.get` reports these names as `kind: "offchain"`, with `location.provider` when ensforge knows the provider. ENS
+cannot tell whether the gateway holds the label. Providers manage these names through their own APIs. ensforge can send
+record writes to resolvers that accept signed off-chain writes (ERC-7884).
+
+A name whose parent has an on-chain wildcard resolver is `kind: "wildcard"`. Its records come from the parent's
+resolver.
+
+## In DNS
+
+DNS names, such as `example.com`, resolve through ENS in two ways:
+
+- **Imported**: the name has an owner in the ENSv1 registry, proved with DNSSEC from a `_ens` TXT record. It then
+  works like any ENSv1 name.
+- **Gasless**: the name names a resolver in an `ENS1` TXT record (ENSIP-17). Nothing is written on-chain.
+
+See [DNS names](/docs/sdk/dns-names).
+
+## Find where a name lives
+
+<Example file="02_reading/05_l2/01_location.ts" />
+
+`Name.getLocation` answers `null` for names in ENS's registries. The location says where the name would live, not
+that it is registered there: read `Name.get` for that. A client remembers where a name lives for a minute.

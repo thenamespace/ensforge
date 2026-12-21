@@ -1,9 +1,9 @@
 name: Workspace setup
-description: Install Node from .node-version, pnpm from packageManager, and the frozen workspace dependencies
+description: Install Node (from .node-version unless overridden), pnpm from packageManager, and the frozen workspace dependencies
 
 inputs:
   node-version:
-    description: Override the Node version in .node-version
+    description: Node version to use instead of .node-version (for a minimum-version test)
     default: ""
   cache:
     description: Dependency cache to enable (pnpm or empty)
@@ -27,9 +27,16 @@ runs:
     - uses: pnpm/action-setup@v6
 
     - uses: actions/setup-node@v7
+      if: inputs.node-version == ''
+      with:
+        node-version-file: .node-version
+        cache: ${{ inputs.cache }}
+        package-manager-cache: false
+
+    - uses: actions/setup-node@v7
+      if: inputs.node-version != ''
       with:
         node-version: ${{ inputs.node-version }}
-        node-version-file: .node-version
         cache: ${{ inputs.cache }}
         package-manager-cache: false
 
@@ -37,9 +44,15 @@ runs:
       shell: bash
       env:
         SETUP_IGNORE_SCRIPTS: ${{ inputs.ignore-scripts }}
+        SETUP_NODE_VERSION: ${{ inputs.node-version }}
       run: |
         install_args=(--frozen-lockfile)
         if [ "$SETUP_IGNORE_SCRIPTS" = true ]; then
           install_args+=(--ignore-scripts)
+        fi
+        # A minimum-version run tests the published packages on their oldest Node; the workspace's own
+        # engines field asks for a newer one, so it can't fail the install there.
+        if [ -n "$SETUP_NODE_VERSION" ]; then
+          install_args+=(--config.engine-strict=false)
         fi
         pnpm install "${install_args[@]}"

@@ -1,0 +1,84 @@
+---
+title: Wallets
+description: "Sign writes with a viem wallet client, a local account or wagmi, batch steps with EIP-5792, send from a Safe, and sign off-chain writes."
+---
+
+This page shows how to give the client a signer, and how ensforge sends through different kinds of wallets. Reads
+never need one. Every write does: without a signer it fails with
+[`WalletError`](/docs/reference/sdk/WalletError) (`WalletNotConfigured`).
+
+## A viem wallet client
+
+Pass a viem wallet client as `wallet`. It signs on every chain. A wallet on another chain than the write is asked to
+switch first. With `switchChain: false`, it fails with `WalletError` (`ChainMismatch`) instead.
+
+In a browser the wallet connects after the client is made. Pass a getter: ensforge calls it on every write, with the
+chain the write is sent on.
+
+<Example file="06_writes/04_wallets/01_browser-wallet.ts" />
+
+`account` selects the signer: the wallet's account by default. A wallet without an account fails with `WalletError`
+(`AccountNotFound`). One call can sign as another of the wallet's accounts with its own `account` option.
+
+## A local account
+
+On a server or in a script, pass a local account as the client's `account` and no `wallet`. It signs on any chain
+itself, through that chain's transport. Read its key from the environment:
+
+```ts
+const ens = Ensforge.make({ chain: mainnet, transports, account: privateKeyToAccount(process.env.SIGNER_KEY) })
+```
+
+## wagmi
+
+`fromConfig` from `@ensforge/sdk/Wagmi` makes the client from your wagmi config. Reads go through wagmi's clients, and
+writes use the wallet wagmi has connected when they run.
+
+<Example file="01_getting-started/13_from-wagmi.ts" />
+
+- It needs wagmi 3. With wagmi 2, pass its viem clients to `Ensforge.fromViem`.
+- The wallet is looked up on every write, so account and connector changes are followed.
+- A write on a chain the config does not have fails with [`ConfigError`](/docs/reference/sdk/ConfigError)
+  (`ChainNotConfigured`) before the wallet is asked.
+- `Ensforge.cacheKey` follows account switches, so caches keyed by it never mix two accounts' answers.
+
+## Batch steps with EIP-5792
+
+With a wallet that sends atomic EIP-5792 bundles, consecutive steps go as one bundle, so the user signs once.
+
+<Example file="06_writes/04_wallets/20_batching.ts" />
+
+| `mode`         | What it does                                                                               |
+| -------------- | ------------------------------------------------------------------------------------------ |
+| `"auto"`       | The default. Bundles when the wallet sends atomic bundles, one transaction per call otherwise. |
+| `"batch"`      | Always bundles. Fails with `WalletError` (`WalletBatchUnsupported`) without atomic support.    |
+| `"sequential"` | Never bundles.                                                                             |
+
+- `maxBundleCalls` caps the calls in one bundle, 10 by default.
+- A step that waits for chain time starts a new bundle.
+- A step marked `atomic` must land as one batch. A wallet without atomic bundles fails before it is asked.
+- `paymaster` pays for the bundles through an ERC-7677 paymaster service. The wallet must report `paymasterService`.
+
+## A Safe
+
+From a Safe (a contract account with `getThreshold` and `VERSION`), the wallet answers with a Safe transaction the
+owners sign, not a transaction.
+
+<Example file="06_writes/04_wallets/30_safe.ts" />
+
+- The step is reported as `awaiting-signatures`, with its `safeTxHash` and the `threshold` of owners who must sign.
+- The send follows the Safe's `ExecutionSuccess` and `ExecutionFailure` logs (Safe v1.3 and later) to the transaction
+  that executed it, for up to `safeTimeout`, a day by default.
+- An execution that failed rejects with [`ChainError`](/docs/reference/sdk/ChainError) (`SafeExecutionFailed`).
+- A send that times out fails with `ChainError` (`ReceiptTimeout`). `Write.resume` waits for the same Safe
+  transaction again. See [Progress and resume](/docs/sdk/progress-and-resume).
+
+## Off-chain writes
+
+Some resolvers take record writes off-chain (ERC-7884): their gateway applies an EIP-712 message the signer signs. Such
+a plan has a step with `offchain` set and no calls.
+
+- The gateway recovers the signature with `ecrecover`, so the signer needs a private key.
+- From a Safe or another contract account, the plan fails with `WalletError` (`OffchainSignerUnsupported`) before
+  anything is signed or sent.
+- `Plan.preview` cannot simulate these steps. It lists them in `offchain`.

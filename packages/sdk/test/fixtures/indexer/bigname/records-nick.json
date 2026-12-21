@@ -1,0 +1,95 @@
+{
+  "data": {
+    "namespace": "ens",
+    "resolver": {
+      "chain_id": 1,
+      "address": "0xf4f1007ea430848f2fad60e405a54fc100fec341"
+    },
+    "records": {
+      "addr:60": {
+        "status": "ok",
+        "value": "0xb8c2c29ee19d8307cb7255e1cd9cbde883a267d5"
+      },
+      "contenthash": {
+        "status": "ok",
+        "value": "0xe5010172002408011220066e20f72cc583d769bc8df5fedff24942b3b8941e827f023d306bdc7aecf5ac"
+      },
+      "text:avatar": {
+        "status": "ok",
+        "value": "https://euc.li/nick.eth"
+      },
+      "text:com.discord": {
+        "status": "ok",
+        "value": "nickjohnson"
+      },
+      "text:com.github": {
+        "status": "ok",
+        "value": "arachnid"
+      },
+      "text:com.reddit": {
+        "status": "ok",
+        "value": "nickjohnson"
+      },
+      "text:com.twitter": {
+        "status": "ok",
+        "value": "nicksdjohnson"
+      },
+      "text:description": {
+        "status": "ok",
+        "value": "Lead developer of ENS & Ethereum Foundation alum. Certified rat tickler. he/him."
+      },
+      "text:email": {
+        "status": "ok",
+        "value": "arachnid@notdot.net"
+      },
+      "text:eth.ens.delegate": {
+        "status": "ok",
+        "value": "https://discuss.ens.domains/t/ens-dao-delegate-applications/815/716"
+      },
+      "text:org.telegram": {
+        "status": "ok",
+        "value": "nicksdjohnson"
+      },
+      "text:snapshot": {
+        "status": "ok",
+        "value": "ipns://storage.snapshot.page/registry/0xb8c2C29ee19D8307cb7255e1Cd9CbDE883A267d5/nick.eth"
+      },
+      "text:url": {
+        "status": "ok",
+        "value": "https://ens.domains/"
+      }
+    },
+    "inventory": {
+      "known_keys": [
+        "addr:60",
+        "contenthash",
+        "text:avatar",
+        "text:com.discord",
+        "text:com.github",
+        "text:com.reddit",
+        "text:com.twitter",
+        "text:description",
+        "text:email",
+        "text:eth.ens.delegate",
+        "text:org.telegram",
+        "text:snapshot",
+        "text:url"
+      ],
+      "unset_keys": [],
+      "unsupported_keys": [],
+      "abi_content_types": []
+    }
+  },
+  "meta": {
+    "as_of": {
+      "1": {
+        "block_number": 26670519,
+        "block_hash": "0x16688feb7c449d9e327789204fca98b9cf87394e3589888f6fc11da0e049a2c4",
+        "timestamp": "1797756791"
+      }
+    },
+    "as_of_token": "7b22657468657265756d223a7b22626c6f636b5f68617368223a22307831363638386665623763343439643965333237373839323034666361393862396366383733393465333538393838386636666331316461306530343961326334222c22626c6f636b5f6e756d626572223a32363637303531392c22636861696e5f6964223a22657468657265756d2d6d61696e6e6574222c2274696d657374616d70223a22323032362d31322d32305430383a35333a31315a227d7d",
+    "completeness": "full",
+    "source": "indexed"
+  }
+}

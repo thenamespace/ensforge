@@ -1,18 +1,13 @@
-import { Effect, Array as Arr, Record as Rec, Option } from "effect";
+import * as Abis from "@ensforge/contracts/Abis"
+import * as InterfaceIds from "@ensforge/contracts/InterfaceIds"
+import * as Effect from "effect/Effect"
+import { type Address, type Hex, isAddressEqual } from "viem"
 
-import { Abis, InterfaceIds } from "@ensforge/contracts";
-import { isAddressEqual, type Address, type Hex } from "viem";
-
-import type {
-  ResolverAuthorization,
-  ResolverKind,
-  ResolverProfiles,
-} from "../../actions/resolver/get/types.js";
-import type { Client } from "../../client/types.js";
-import type { AnyError } from "../../errors/types.js";
-import type { Read } from "../../Types.js";
-import { blockAt } from "../rpc/block.js";
-import * as Rpc from "../rpc/index.js";
+import type * as EnsforgeError from "../../EnsforgeError.ts"
+import type * as Resolver from "../../Resolver.ts"
+import { readContractOrUndefined } from "../rpc/readContract.ts"
+import type { Reader } from "../rpc/reader.ts"
+import { knownKind } from "./knownKind.ts"
 
 const profileIds = {
   addr: InterfaceIds.resolverProfiles.addr,
@@ -24,12 +19,12 @@ const profileIds = {
   name: InterfaceIds.resolverProfiles.name,
   interfaces: InterfaceIds.resolverProfiles.interface,
   data: InterfaceIds.resolverProfiles.data,
-  extended: InterfaceIds.resolverProfiles.extended,
-} as const satisfies Record<keyof ResolverProfiles, Hex>;
+  extended: InterfaceIds.resolverProfiles.extended
+} as const satisfies Record<keyof Resolver.Profiles, Hex>
 
-// PermissionedResolvers declare only their setters through ERC-165 and answer every read through
-// `resolve()`; their profiles are fixed by the contract.
-const permissionedProfiles: ResolverProfiles = {
+// PermissionedResolvers declare only their setters through ERC-165 and answer every read through `resolve()`; the
+// contract fixes their profiles.
+const permissionedProfiles: Resolver.Profiles = {
   addr: true,
   addresses: true,
   text: true,
@@ -39,164 +34,133 @@ const permissionedProfiles: ResolverProfiles = {
   name: true,
   interfaces: true,
   data: true,
-  extended: true,
-};
+  extended: true
+}
 
-const authorizationOf: Record<ResolverKind, ResolverAuthorization> = {
+const authorizationOf: Record<Resolver.Kind, Resolver.Authorization> = {
   "public-resolver": "owner",
   "public-resolver-v2": "owner",
   "permissioned-resolver": "roles",
-  // Bridges and DNS resolvers derive records from elsewhere; nothing can be written to them.
+  // Bridges and DNS resolvers derive records from elsewhere: nothing can be written to them.
   "ens-v1-resolver": "none",
   "ens-v2-resolver": "none",
   dns: "none",
   extended: "unknown",
-  custom: "unknown",
-};
+  custom: "unknown"
+}
 
-/** Kinds recognised by address alone, from the client's deployment. */
-export const knownKind = (client: Client, resolver: Address): ResolverKind | undefined => {
-  const { v1, v2 } = client.deployment;
-  const known: readonly (readonly [Address | undefined, ResolverKind])[] = [
-    [v2?.migration.ensV1Resolver, "ens-v1-resolver"],
-    [v2?.contracts.ensV2Resolver, "ens-v2-resolver"],
-    [v2?.contracts.publicResolver, "public-resolver-v2"],
-    [v1?.contracts.publicResolver, "public-resolver"],
-    ...Arr.map(
-      [...(v1?.legacyPublicResolvers ?? []), ...(v1?.frozenPublicResolvers ?? [])],
-      (address) => [address, "public-resolver"] as const,
-    ),
-    [v1?.contracts.offchainDnsResolver, "dns"],
-    [v2?.dns?.tldResolver, "dns"],
-    [v2?.dns?.legacyTldResolver, "dns"],
-    [v2?.dns?.aliasResolver, "dns"],
-    [v2?.dns?.txtResolver, "dns"],
-  ];
-  return Option.getOrUndefined(
-    Arr.findFirst(known, ([address]) => address !== undefined && isAddressEqual(address, resolver)),
-  )?.[1];
-};
+/**
+ * What a resolver is: its kind, who may write to it, the profiles it supports and its record version.
+ *
+ * @internal
+ */
+export interface Description {
+  readonly kind: Resolver.Kind
+  readonly authorization: Resolver.Authorization
+  readonly profiles: Resolver.Profiles
+  readonly version: bigint | null
+}
 
-// A resolver that is not a contract (e.g. an EOA), or not ERC-165, answers nothing. `gas` bounds
-// each read of the resolver; a bounded read that fails is no answer.
-const fromResolver = <value>(
-  read: (gas: bigint | undefined) => Effect.Effect<value | undefined, AnyError>,
-  gas: bigint | undefined,
+// A resolver that is not a contract, such as an account, or not ERC-165, answers nothing. `gas` bounds each read of
+// it; a bounded read that fails is no answer.
+const fromResolver = <A>(
+  read: (gas: bigint | undefined) => Effect.Effect<A | undefined, EnsforgeError.EnsforgeError>,
+  gas: bigint | undefined
 ) =>
   read(gas).pipe(
     Effect.catchIf(
-      (error: AnyError) =>
-        gas !== undefined ||
-        (error._tag === "ConfigError" && error.code === "CONTRACT_NOT_DEPLOYED"),
-      () => Effect.undefined,
-    ),
-  );
+      (error) => gas !== undefined || (error._tag === "ConfigError" && error.reason._tag === "ContractNotDeployed"),
+      () => Effect.undefined
+    )
+  )
 
 /**
- * Describes the resolver at `resolver` for `node` in one batched round of reads: ERC-165 profile
- * checks, the record version, and membership of the ENSv2 public resolver set (which lists the
- * older ENSv1 public resolvers too).
+ * Describes the resolver at `resolver` for `node` in one batched round: ERC-165 profile checks, the record version,
+ * and whether ENSv2's public resolver set lists it (the set lists ENSv1's older public resolvers too).
+ *
+ * @internal
  */
-export const describeResolver = Effect.fnUntraced(function* (
-  client: Client,
+export const describe = Effect.fnUntraced(function*(
+  reader: Reader,
   resolver: Address,
-  node: Hex,
-  block: Read.BlockOptions = {},
-): Effect.fn.Return<
-  {
-    readonly kind: ResolverKind;
-    readonly authorization: ResolverAuthorization;
-    readonly profiles: ResolverProfiles;
-    readonly version: bigint | null;
-  },
-  AnyError
-> {
-  const at = blockAt(block);
-  // The deployment's resolvers live on its own chain; on another (an L2) only ERC-165 tells.
-  const onDeploymentChain = client.chain.id === client.deployment.chainId;
-  const publicResolverSet = onDeploymentChain
-    ? client.deployment.v2?.migration.publicResolverSet
-    : undefined;
+  node: Hex
+): Effect.fn.Return<Description, EnsforgeError.EnsforgeError> {
+  const deployment = reader.ens.deployment
+  // The deployment's resolvers live on its own chain; on another, such as an L2, only ERC-165 tells.
+  const onEnsChain = reader.chainId === deployment.chainId
+  const publicResolverSet = onEnsChain ? deployment.v2?.migration.publicResolverSet : undefined
+  const known = onEnsChain ? knownKind(reader, resolver) : undefined
+  // PublicResolverV2 authorizes writes through the NameWrapper's owner of the name, so it takes none for a name the
+  // NameWrapper never saw.
+  const nameWrapper = known === "public-resolver-v2" ? deployment.v1?.contracts.nameWrapper : undefined
 
   const supports = (interfaceId: Hex, gas: bigint | undefined) =>
-    fromResolver(
-      (bound) =>
-        Rpc.readContractOrUndefined(client, {
-          address: resolver,
-          abi: Abis.shared.erc165,
-          functionName: "supportsInterface",
-          args: [interfaceId],
-          gas: bound,
-          ...at,
-        }),
-      gas,
-    ).pipe(Effect.map((supported) => supported === true));
+    fromResolver((bound) =>
+      readContractOrUndefined(reader, {
+        address: resolver,
+        abi: Abis.shared.erc165,
+        functionName: "supportsInterface",
+        args: [interfaceId],
+        gas: bound
+      }), gas).pipe(Effect.map((supported) => supported === true))
 
   const round = (gas: bigint | undefined) =>
-    Effect.all(
-      {
-        profiles: Effect.all(
-          // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- `Rec.fromEntries` widens the profile keys it was built from
-          Rec.fromEntries(
-            Arr.map(Rec.toEntries(profileIds), ([profile, id]) => [profile, supports(id, gas)]),
-          ) as { readonly [profile in keyof ResolverProfiles]: Effect.Effect<boolean, AnyError> },
-          { concurrency: "unbounded" },
-        ),
-        permissioned: supports(InterfaceIds.resolver.permissionedResolver, gas),
-        listed:
-          publicResolverSet === undefined
-            ? Effect.succeed(false)
-            : Rpc.readContractOrUndefined(client, {
-                address: publicResolverSet,
-                abi: Abis.v2.permissionedAddressSet,
-                functionName: "includes",
-                args: [resolver],
-                ...at,
-              }).pipe(Effect.map((included) => included === true)),
-        version: fromResolver(
-          (bound) =>
-            Rpc.readContractOrUndefined(client, {
-              address: resolver,
-              abi: Abis.shared.versionableResolver,
-              functionName: "recordVersions",
-              args: [node],
-              gas: bound,
-              ...at,
-            }),
-          gas,
-        ),
-      },
-      { concurrency: "unbounded" },
-    );
+    Effect.all({
+      profiles: Effect.all({
+        addr: supports(profileIds.addr, gas),
+        addresses: supports(profileIds.addresses, gas),
+        text: supports(profileIds.text, gas),
+        contentHash: supports(profileIds.contentHash, gas),
+        abi: supports(profileIds.abi, gas),
+        pubkey: supports(profileIds.pubkey, gas),
+        name: supports(profileIds.name, gas),
+        interfaces: supports(profileIds.interfaces, gas),
+        data: supports(profileIds.data, gas),
+        extended: supports(profileIds.extended, gas)
+      }, { concurrency: "unbounded" }),
+      permissioned: supports(InterfaceIds.resolver.permissionedResolver, gas),
+      unknownToWrapper: nameWrapper === undefined
+        ? Effect.succeed(false)
+        : readContractOrUndefined(reader, {
+          address: nameWrapper,
+          abi: Abis.v1.nameWrapper,
+          functionName: "names",
+          args: [node]
+        }).pipe(Effect.map((name) => name === undefined || name === "0x")),
+      listed: publicResolverSet === undefined
+        ? Effect.succeed(false)
+        : readContractOrUndefined(reader, {
+          address: publicResolverSet,
+          abi: Abis.v2.permissionedAddressSet,
+          functionName: "includes",
+          args: [resolver]
+        }).pipe(Effect.map((included) => included === true)),
+      version: fromResolver((bound) =>
+        readContractOrUndefined(reader, {
+          address: resolver,
+          abi: Abis.shared.versionableResolver,
+          functionName: "recordVersions",
+          args: [node],
+          gas: bound
+        }), gas)
+    }, { concurrency: "unbounded" })
 
-  // One batched round has no per-call gas bound, so a resolver that burns gas or returns huge
-  // data fails it at the RPC. Read one by one within the 30,000 gas EIP-165 allows
-  // `supportsInterface`, it just does not answer.
-  const { profiles, permissioned, listed, version } = yield* round(undefined).pipe(
-    Effect.catchTag("NetworkError", () => round(30_000n)),
-  );
-
-  const kind: ResolverKind =
-    (onDeploymentChain ? knownKind(client, resolver) : undefined) ??
-    (permissioned
-      ? "permissioned-resolver"
-      : listed
-        ? "public-resolver"
-        : profiles.extended
-          ? "extended"
-          : "custom");
-
+  // One batched round has no per-call gas bound, so a resolver that burns gas or returns huge data fails it at the
+  // RPC. Read one by one within the 30,000 gas EIP-165 allows `supportsInterface`: such a resolver just does not
+  // answer.
+  const { profiles, permissioned, unknownToWrapper, listed, version } = yield* round(undefined).pipe(
+    Effect.catchTag("ChainError", () => round(BigInt(30_000)))
+  )
+  const kind: Resolver.Kind = known
+    ?? (permissioned ? "permissioned-resolver" : listed ? "public-resolver" : profiles.extended ? "extended" : "custom")
   // Resolvers bound to the registry ENS replaced in 2020 can no longer be written.
-  const frozen =
-    onDeploymentChain &&
-    Arr.some(client.deployment.v1?.frozenPublicResolvers ?? [], (address) =>
-      isAddressEqual(address, resolver),
-    );
+  const frozen = onEnsChain
+    && (deployment.v1?.frozenPublicResolvers ?? []).some((address) => isAddressEqual(address, resolver))
 
   return {
     kind,
-    authorization: frozen ? "none" : authorizationOf[kind],
+    authorization: frozen || unknownToWrapper ? "none" : authorizationOf[kind],
     profiles: kind === "permissioned-resolver" ? permissionedProfiles : profiles,
-    version: version ?? null,
-  };
-});
+    version: version ?? null
+  }
+})

@@ -1,6 +1,6 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute } from "@tanstack/react-router"
 
-import { absolute, site } from "@/lib/site";
+import { absolute, site } from "../lib/site.ts"
 
 export const Route = createFileRoute("/robots.txt")({
   server: {
@@ -16,10 +16,10 @@ export const Route = createFileRoute("/robots.txt")({
             "Disallow: /api/",
             "",
             `Sitemap: ${absolute("/sitemap.xml")}`,
-            "",
+            ""
           ].join("\n"),
-          { headers: { "Content-Type": "text/plain; charset=utf-8" } },
-        ),
-    },
-  },
-});
+          { headers: { "Content-Type": "text/plain; charset=utf-8" } }
+        )
+    }
+  }
+})

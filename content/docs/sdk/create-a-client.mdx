@@ -1,0 +1,94 @@
+---
+title: Create a client
+description: "Make the Ensforge client every call takes: the ENS chain, RPC transports, a wallet, an indexer, CCIP-Read and storage options."
+---
+
+Every call takes an `Ensforge` client. This page shows how to make one with `Ensforge.make`, from a viem client with
+`Ensforge.fromViem`, or from a wagmi config with `Wagmi.fromConfig`, and what each option changes.
+
+A client is an immutable value. Make it once and share it. Making it sends no request: its viem clients are built on
+first use and shared by every call, so concurrent reads on one chain share a multicall.
+
+## Make a client
+
+<Example file="01_getting-started/01_making-a-client.ts" />
+
+`chain` is the chain ENS lives on: `mainnet` or `sepolia` from `viem/chains`. It selects the ENS deployment, the
+contract addresses ensforge uses. Any other chain, such as a local devnet or a fork, needs a `deployment` from
+`@ensforge/contracts`.
+
+`Ensforge.make` throws a `ConfigError` for a bad configuration: `UnknownChain` for a chain without a built-in
+deployment, `InvalidDeployment` for a deployment that does not fit, and `ChainNotConfigured` when the ENS chain has
+no transport and `publicRpc` is `false`. See [ConfigError](/docs/reference/sdk/ConfigError).
+
+## Transports
+
+`transports` maps a chain ID to a viem transport: `http(url)`, `webSocket(url)`, `fallback([...])`, or `custom(client)`
+to reuse a viem client. Give one for the ENS chain and for each L2 whose names you read.
+
+A chain without a transport uses its public RPC while `publicRpc` is `true`, the default: `chain`'s own for the ENS
+chain, and a built-in one for the chains L2 names live on. Public RPCs are rate limited. In production, pass
+`transports` and set `publicRpc: false`, so a missing transport fails instead of slowing down. See
+[L2 names](/docs/sdk/l2-names) and [RPC setup](/docs/sdk/rpc-setup).
+
+## From a viem client
+
+<Example file="01_getting-started/11_from-viem.ts" />
+
+`Ensforge.fromViem` takes every option of `Ensforge.make` except `chain` and `wallet`, which come from the viem client.
+It throws `ConfigError` (`InvalidOption`) for a client without a `chain`.
+
+## From a wagmi config
+
+Apps with a wagmi config (RainbowKit, ConnectKit, Dynamic, Privy, Reown AppKit) make the client with
+`Wagmi.fromConfig`. Reads go through wagmi's client for each chain. Writes use the wallet wagmi has connected when
+they run, so account and connector changes are followed.
+
+<Example file="01_getting-started/13_from-wagmi.ts" />
+
+- It needs wagmi 3. With wagmi 2, pass its viem clients to `Ensforge.fromViem`.
+- The ENS chain is the `chainId` option, else mainnet when the config has it, else the first configured chain with a
+  built-in deployment.
+- `@ensforge/sdk/Wagmi` is not in the package's main entry, so apps without wagmi never load it.
+- With no wallet connected, writes fail with `WalletError` (`WalletNotConfigured`).
+
+See [Wagmi](/docs/reference/sdk/Wagmi).
+
+## Wallets and accounts
+
+Reads need no wallet. To write, give the client a signer:
+
+- `wallet`: a viem wallet client, such as one over `custom(window.ethereum)`, or a function that returns the wallet
+  for a chain when a write runs. It signs on every chain, and is asked to switch chains before a write on another one
+  (`switchChain`, on by default).
+- `account`: a local account (`privateKeyToAccount(key)`) signs on any chain through that chain's transport. An
+  address selects one of the wallet's accounts.
+
+`ens.account` is the default signer's address, or `undefined` without one.
+
+## Production options
+
+<Example file="01_getting-started/12_client-options.ts" />
+
+| Option            | What it changes                                                                                        | Default                                              |
+| ----------------- | ------------------------------------------------------------------------------------------------------ | ---------------------------------------------------- |
+| `indexer`         | The indexer `Indexer` reads go through. See [The indexer](/docs/sdk/indexer).                          | None: `Indexer` reads fail with `IndexerNotConfigured` |
+| `ccipRead`        | Off-chain resolution. `false` turns it off. `gatewayUrls` replace the Universal Resolver's batch gateways. | The Universal Resolver's own batch gateway          |
+| `gateways`        | The IPFS, Arweave and Swarm gateways for avatars and content hashes.                                   | `https://ipfs.io`, `https://arweave.net`, `https://api.gateway.ethswarm.org` |
+| `storage`         | Where sent plans keep their progress, so a write resumes after a reload. `Plan.localStorage()` in a browser. | `Plan.memoryStorage()`                               |
+| `batch.multicall` | Coalesce concurrent contract reads into multicall.                                                      | On                                                   |
+| `blockTag`        | The block reads use when a call names none.                                                             | `"latest"`                                           |
+| `simulate`        | Simulate writes before the wallet prompt.                                                               | `true`                                               |
+| `pollingInterval` | Polling interval of the viem clients ensforge builds, in milliseconds.                                  | viem's (4 seconds)                                   |
+
+CCIP-Read lets a resolver answer from an off-chain gateway (EIP-3668). Names under `cb.id`, for example, resolve this
+way. With `ccipRead: false`, such reads fail with `ConfigError` (`CcipReadDisabled`). Reads also
+take `gatewayUrls` per call.
+
+`ens.config` holds every setting with the defaults filled in. See [Ensforge](/docs/reference/sdk/Ensforge) for the
+full list of options.
+
+## Reach a chain directly
+
+`Ensforge.viemClient(ens)` returns the viem client ensforge reads the ENS chain with, or another chain's with
+`{ chainId }`. Use it for calls ensforge does not make.

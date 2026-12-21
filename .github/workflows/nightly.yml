@@ -1,0 +1,83 @@
+# The nightly lane, too slow for pull requests: the fuzz lane with a random seed and a larger budget.
+name: Nightly
+
+on:
+  schedule:
+    - cron: "0 3 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+env:
+  # devnet needs anvil 1.10.1 or later, and its cached chain state is keyed on the anvil build.
+  FOUNDRY_VERSION: v1.10.1
+
+concurrency:
+  group: nightly-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  # The devnet state the fuzz lane starts from, under CI's cache key. A miss builds it here and saves it for the next
+  # run.
+  devnet-state:
+    name: Devnet state
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: ${{ env.FOUNDRY_VERSION }}
+      - uses: ./.github/actions/setup
+        with:
+          cache: pnpm
+      - id: cache
+        uses: actions/cache/restore@v6.1.0
+        with:
+          path: .devnet/cache
+          key: >-
+            devnet-state-${{ env.FOUNDRY_VERSION }}-${{ hashFiles('packages/testing/{src,artifacts}/**',
+            'packages/sdk/test/devnet/**', 'packages/contracts/src/**', 'pnpm-lock.yaml', 'patches/**') }}
+      - if: steps.cache.outputs.cache-hit != 'true'
+        run: node scripts/bin.ts devnet-state --force
+      - run: node scripts/bin.ts devnet-state --check
+      - if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6.1.0
+        with:
+          path: .devnet/cache
+          key: ${{ steps.cache.outputs.cache-primary-key }}
+
+  fuzz:
+    name: Fuzz
+    needs: devnet-state
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    env:
+      DEVNET_CACHE: frozen
+      # The seed is printed at the start of the run; rerun a failure with `ENSFORGE_FUZZ_SEED=<seed> pnpm test:fuzz`.
+      ENSFORGE_FUZZ_SEED: random
+      ENSFORGE_FUZZ_RUNS: "200"
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: ${{ env.FOUNDRY_VERSION }}
+      - uses: ./.github/actions/setup
+        with:
+          cache: pnpm
+      - uses: actions/cache/restore@v6.1.0
+        with:
+          path: .devnet/cache
+          key: >-
+            devnet-state-${{ env.FOUNDRY_VERSION }}-${{ hashFiles('packages/testing/{src,artifacts}/**',
+            'packages/sdk/test/devnet/**', 'packages/contracts/src/**', 'pnpm-lock.yaml', 'patches/**') }}
+          fail-on-cache-miss: true
+      - run: pnpm test:fuzz

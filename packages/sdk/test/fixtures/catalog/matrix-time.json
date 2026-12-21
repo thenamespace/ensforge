@@ -1,0 +1,26 @@
+{
+  "axis": "M:E",
+  "title": "Name matrix: time",
+  "cases": [
+    {
+      "id": "M:E1",
+      "title": "Exactly at `expiry`"
+    },
+    {
+      "id": "M:E2",
+      "title": "Exactly at `gracePeriodEnd`"
+    },
+    {
+      "id": "M:E3",
+      "title": "One second before and after E1 and E2"
+    },
+    {
+      "id": "M:E4",
+      "title": "Historical reads with `blockNumber` / `blockTag` before and after a change"
+    },
+    {
+      "id": "M:E5",
+      "title": "Plan built at time T, sent after state changes (stale plan)"
+    }
+  ]
+}

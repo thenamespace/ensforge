@@ -1,0 +1,70 @@
+---
+title: Plans and preview
+description: "Read what a plan holds, show its changes before anyone signs, and move it between a server and a browser as JSON."
+---
+
+This page shows how to inspect a write before it is sent. `Write.prepare` returns a plan: the transactions the write
+sends, grouped into steps, as plain data. `Plan.preview` simulates the plan and lists every value it would change.
+
+## What a plan holds
+
+| Field          | What it holds                                                                          |
+| -------------- | -------------------------------------------------------------------------------------- |
+| `id`           | A random id. Saved progress is kept under it.                                          |
+| `operation`    | The function that prepared it, such as `"Records.set"`. Merged plans join theirs with `+`. |
+| `chainId`      | The chain its calls are sent on.                                                       |
+| `account`      | The account it was prepared for, or `undefined` when any account may send it.          |
+| `steps`        | The steps, in order. Each has an `id`, a `description` and its `calls`.                |
+| `calls`        | Every step's calls, in order.                                                          |
+| `requirements` | What the sender needs first: a balance, or a token approval.                           |
+| `warnings`     | What the sender should know, each with a `code` and a `message`.                       |
+| `deploys`      | The contracts the plan deploys (a resolver, a registry, an HCA), at their addresses.   |
+| `touches`      | The names and addresses whose reads the plan changes, to clear caches after sending.   |
+
+A step may also carry:
+
+- `waitFor`: chain time to wait before the step, such as a registration's commitment age.
+- `atomic`: its calls must land together. It is sent as one EIP-5792 bundle or through a route, and a wallet without
+  atomic bundles fails before sending.
+- `from: "signer"`: the signer sends it itself, never a route acting for it.
+- `offchain`: a record write the resolver's gateway takes instead of a transaction (ERC-7884).
+- `preconditions`: reads the step was planned against. Sending checks them right before the step.
+
+Show the warnings to the user. Each `code` is listed in the [`Plan` reference](/docs/reference/sdk/Plan), such as
+`NAME_NORMALIZED` when normalization changed a name, or `RECORDS_NOT_COPIED` when a resolver change leaves records
+behind.
+
+## Preview the changes
+
+`Plan.preview` runs the plan's calls with `eth_simulateV1` on top of the latest block, then reads the names it touches
+before and after. It returns only the values that differ.
+
+<Example file="06_writes/02_plans/01_preview.ts" />
+
+- `field` says what changed: a field of the name (`owner`, `manager`, `resolver`, `expiry`, `status`, `fuses`,
+  `roles`, ...), a record (`text`, `address`, `contentHash`, ...), an address's `primaryName`, or an `operator`
+  approval.
+- `before` and `after` are what reads such as `Name.get`, `Records.get` and `PrimaryName.get` answer before and after.
+- The plan runs as `account`, else the client's signer, else the plan's account.
+- Steps a resolver's gateway applies (ERC-7884) cannot be simulated. They are listed in `offchain`.
+- The RPC must support `eth_simulateV1`. Otherwise the preview fails with `ChainError` (`SimulationUnsupported`).
+  A call that would revert fails the preview with the same error `Write.simulate` reports.
+
+## Prepare on a server, sign in the browser
+
+A plan is plain data. `Plan.toJson` writes it with bigints as decimal strings, and `Plan.fromJsonUnsafe` reads it
+back, checking its shape.
+
+<Example file="06_writes/02_plans/10_plan-as-json.ts" />
+
+Sending a plan prepared earlier is safe:
+
+- It is simulated again before the wallet prompt.
+- A step's preconditions are read again right before it. A plan prepared before its name changed fails with
+  [`PlanError`](/docs/reference/sdk/PlanError) (`PlanStale`). Prepare it again.
+- A plan sent from another account than its own fails with `PlanError` (`PlanAccountMismatch`).
+- A plan is sent on the chain it was prepared for, whatever chain the client reads ENS on.
+- `Plan.fromJsonUnsafe` throws `PlanError` (`PlanInvalid`) for text that is not a plan. `Plan.fromJson` returns the
+  same failure in a `Result`.
+
+To send several writes as one plan, see [Merge writes](/docs/sdk/merge-writes).

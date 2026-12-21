@@ -1,7 +1,7 @@
 {
   "name": "@ensforge/react",
   "version": "1.2.0",
-  "description": "React hooks for ENS: look up names, read and write records, and render on the server",
+  "description": "React hooks for ENS: look up names, read and write records, and render on the server.",
   "keywords": [
     "ens",
     "ensv2",
@@ -12,12 +12,12 @@
     "react",
     "resolver",
     "ssr",
-    "viem",
-    "wagmi",
-    "web3"
+    "viem"
   ],
   "homepage": "https://ensforge.com/docs/react",
-  "bugs": "https://github.com/thenamespace/ensforge/issues",
+  "bugs": {
+    "url": "https://github.com/thenamespace/ensforge/issues"
+  },
   "license": "Apache-2.0",
   "author": "Namespace Inc.",
   "repository": {
@@ -26,80 +26,65 @@
     "directory": "packages/react"
   },
   "files": [
+    "src/**/*.ts",
+    "dist/**/*.js",
+    "dist/**/*.js.map",
+    "dist/**/*.d.ts",
+    "dist/**/*.d.ts.map",
     "CHANGELOG.md",
-    "dist",
-    "src"
+    "AGENTS.md",
+    "CLAUDE.md",
+    "ai-docs/**/*"
   ],
   "type": "module",
-  "sideEffects": false,
+  "sideEffects": [],
   "exports": {
-    ".": {
-      "workspace-source": "./src/index.ts",
-      "default": "./dist/index.js"
-    },
-    "./atoms": {
-      "workspace-source": "./src/atoms/index.ts",
-      "default": "./dist/atoms/index.js"
-    },
-    "./server": {
-      "workspace-source": "./src/server/index.ts",
-      "default": "./dist/server/index.js"
-    },
-    "./internal/*": {
-      "workspace-source": "./src/*.ts"
-    },
-    "./package.json": "./package.json"
+    "./package.json": "./package.json",
+    ".": "./src/index.ts",
+    "./*": "./src/*.ts",
+    "./internal/*": null,
+    "./index": null,
+    "./*/index": null
   },
   "publishConfig": {
-    "imports": {
-      "#/*": "./dist/*.js"
-    },
-    "exports": {
-      ".": "./dist/index.js",
-      "./atoms": "./dist/atoms/index.js",
-      "./server": "./dist/server/index.js",
-      "./package.json": "./package.json"
-    },
     "access": "public",
-    "provenance": true
+    "provenance": true,
+    "exports": {
+      "./package.json": "./package.json",
+      ".": "./dist/index.js",
+      "./*": "./dist/*.js",
+      "./internal/*": null,
+      "./index": null,
+      "./*/index": null
+    }
   },
   "scripts": {
-    "build": "ensforge-dev build",
-    "dev": "ensforge-dev build --watch",
-    "lint": "oxlint -c ../../.config/oxlint.config.ts --deny-warnings .",
-    "pack:check": "publint && attw --pack . --profile esm-only",
-    "typecheck": "tsc --noEmit",
-    "api:report": "ensforge-dev api-report",
-    "verify": "ensforge-dev verify"
+    "build": "tsc -b tsconfig.json && babel dist --plugins annotate-pure-calls --out-dir dist --source-maps && cd ../.. && node scripts/bin.ts copy-ai-docs --dir packages/react",
+    "codegen": "cd ../.. && node scripts/bin.ts codegen --dir packages/react"
   },
   "dependencies": {
     "@effect/atom-react": "catalog:",
-    "@ensforge/sdk": "workspace:*"
-  },
-  "devDependencies": {
-    "@ensforge/tools": "workspace:*",
-    "@types/react": "catalog:",
-    "@types/react-dom": "catalog:",
-    "react": "catalog:",
-    "react-dom": "catalog:",
-    "scheduler": "catalog:",
-    "viem": "catalog:",
-    "wagmi": "catalog:"
+    "@ensforge/sdk": "workspace:^"
   },
   "peerDependencies": {
-    "effect": "^4.1.4",
+    "effect": "^4.2.1",
     "react": "^19.0.0",
     "scheduler": ">=0.25.0 <0.29.0",
     "viem": "^2.57.0"
   },
-  "engines": {
-    "node": ">=20.19"
+  "devDependencies": {
+    "@effect/vitest": "catalog:",
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
+    "devnet": "catalog:",
+    "effect": "catalog:",
+    "jsdom": "catalog:",
+    "react": "catalog:",
+    "react-dom": "catalog:",
+    "scheduler": "catalog:",
+    "viem": "catalog:"
   },
-  "ensforge": {
-    "api": [
-      ".",
-      "./atoms",
-      "./server"
-    ]
+  "engines": {
+    "node": ">=22.19.0"
   }
 }

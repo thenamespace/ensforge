@@ -1,0 +1,78 @@
+---
+title: HCA sessions
+description: "Approve a session key once for prompt-free writes from the HCA, store and check the session, and revoke every session."
+---
+
+This page shows how to let your app send an HCA's executions without asking the owner each time. The owner approves a
+session key once. The key then sends executions within a fixed policy until the session expires or is revoked.
+
+## Approve a session key
+
+`HcaSession.authorize` has the client's wallet sign one EIP-712 approval. It sends nothing. The HCA may be undeployed:
+the session holds its predicted address and nonce `0`, and its first execution deploys it.
+
+<Example file="07_hca/03_sessions/01_authorize.ts" />
+
+| Option        | What it sets                                                                                      |
+| ------------- | ------------------------------------------------------------------------------------------------- |
+| `sessionKey`  | The session key's address. The key itself stays with the app.                                     |
+| `validUntil`  | Unix seconds after which the session is invalid.                                                  |
+| `resolver`    | The one resolver the session may deploy and write records to. The HCA's shared resolver by default. |
+| `refund`      | The gas refund an executor may take: its token and caps.                                          |
+| `executor`    | An executor whose `quoteRefund` sizes the gas overhead cap.                                       |
+| `account`     | The owner who signs. The client's account by default.                                             |
+
+`validUntil` and the refund caps must fit the validator's 48 and 96 bits. Otherwise the approval fails with
+[`InputError`](/docs/reference/sdk/InputError) (`InvalidArgument`).
+
+## What a session may do
+
+The policy allows, with no value:
+
+- `commit` and `register` on the `.eth` registrar, to the owner, with the session's resolver and no subregistry.
+- Record setters on the session's resolver.
+- The owner's primary name.
+- Payment approvals to the registrar.
+- One pull of the refund token from the owner: a `permit` followed by a `transferFrom` of the same amount.
+
+`HcaSession.checkCalls` checks calls against the policy before anything is signed. A call outside it fails with
+[`HcaError`](/docs/reference/sdk/HcaError) (`HcaActionNotAllowed`), naming the call.
+
+## Store a session and check it
+
+A `Session` holds no secret. `HcaSession.toJson` writes it, with bigints as decimal strings, and
+`HcaSession.fromJsonUnsafe` reads it back, throwing `InputError` (`InvalidArgument`) for anything else.
+`HcaSession.fromJson` returns the same failure in a `Result`.
+
+`HcaSession.getStatus` reads whether a stored session can still authorize executions on the client's chain:
+
+| `problem`        | Meaning                                                                    |
+| ---------------- | -------------------------------------------------------------------------- |
+| `chain`          | It was approved for another chain.                                         |
+| `expired`        | `validUntil` has passed in chain time.                                     |
+| `revoked`        | The HCA's session nonce moved on.                                          |
+| `signing-domain` | It was signed under another session domain than this deployment's validator checks. |
+
+## Send with a session
+
+Pass the session to `Hca.route`, with an executor that runs sessions. Rhinestone is the only built-in one, and it needs
+the session key's account as `sessionSigner`:
+
+```ts
+const via = Hca.route({ executors: [HcaExecutor.rhinestone({ sdk, sessionSigner })], session })
+```
+
+The Pimlico and generic bundler executors cannot send session executions: a route with only those fails with `HcaError`
+(`HcaExecutorUnsupported`). A session that pays fees pays only in its refund token. See
+[HCA executors](/docs/sdk/executors#rhinestone).
+
+## Revoke every session
+
+`HcaSession.revokeAll()` increments the HCA's session nonce, which revokes every session approved before.
+
+```ts
+await Write.send(ens, HcaSession.revokeAll())
+```
+
+- The owner sends `revokeSessions()` itself, also when the write is sent through `Hca.route()`.
+- An undeployed HCA is deployed first, so sessions approved for its predicted address are revoked too.

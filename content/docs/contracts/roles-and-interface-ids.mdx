@@ -1,0 +1,78 @@
+---
+title: Roles and interface IDs
+description: "ENSv2 role bitmaps, ERC-165 interface IDs, NameWrapper fuses, predicted proxy addresses and HCA session approvals."
+---
+
+The constants in `@ensforge/contracts` are what ENS calls take and return: role bitmaps, interface IDs and fuses. This
+page shows how to read and test them, and how to predict the addresses ENSv2 deploys.
+
+## ENSv2 roles
+
+ENSv2 registries and PermissionedResolvers grant roles per resource and account, as a `uint256` bitmap. Each role is
+one nybble of the low 128 bits. Its admin role, which grants and revokes it, is the same nybble 128 bits higher.
+
+<Example file="11_contracts/20_roles.ts" />
+
+| Constant                    | Roles of                                                                                 |
+| --------------------------- | ---------------------------------------------------------------------------------------- |
+| `Roles.registry`            | ENSv2 registries: `registrar`, `renew`, `setSubregistry`, `setResolver`, `canTransfer` and others |
+| `Roles.resolver`            | PermissionedResolvers: `setAddr`, `setText`, `setContenthash`, `link`, `upgrade` and others |
+| `Roles.addressSet`          | PermissionedAddressSets, such as the HCA upgrade set: `approve` and `canName`           |
+| `Roles.registryBitmaps`     | Common sets: `registration`, the roles `ETHRegistrar` grants a new `.eth` owner, and others |
+| `Roles.enhancedAccessControl` | `allRoles` and `adminRoles` masks                                                      |
+
+- Some registry roles are checked on the registry's root only, such as `registrar` and `renew`. Others are checked
+  on the root or on the name's token, such as `setResolver`. The TSDoc of `Roles.registry` lists which.
+- `Roles.resolverResource({ text: "url" })` returns the PermissionedResolver resource a record maps to. A setter checks
+  its role on that resource or on the root resource.
+- The roles match contracts-v2 v2.0.2.
+
+To ask what an account may do with a name, rather than read bitmaps, use the sdk's `Permission.check` and `Role.get`.
+
+## Check what a contract supports
+
+`InterfaceIds` holds ERC-165 interface IDs. Pass one to `supportsInterface` with `Abis.shared.erc165`.
+
+<Example file="11_contracts/30_interface-ids.ts" />
+
+| Constant                                    | IDs of                                                                   |
+| ------------------------------------------- | ------------------------------------------------------------------------ |
+| `InterfaceIds.erc165`                       | ERC-165 itself                                                           |
+| `InterfaceIds.resolverProfiles`             | The resolver profiles: `addr`, `address`, `text`, `contenthash`, `abi`, `extended` (ENSIP-10) and others |
+| `InterfaceIds.registry`                     | The ENSv2 registry interfaces                                            |
+| `InterfaceIds.resolver`                     | The ENSv2 resolver interfaces, such as `permissionedResolver`            |
+| `InterfaceIds.wrapperRegistryInitializable` | The two `WrapperRegistry` initializers. The `wrapperRegistryInitializer` capability of a profile says which one a chain has. |
+
+## NameWrapper fuses
+
+`Fuses.nameWrapper` holds the fuses of ENSv1's NameWrapper, from ens-contracts v1.7.0. A fuse is a bit that restricts
+what can be done with a wrapped name once it is burned. The low 16 bits are fuses the owner burns, such as
+`cannotUnwrap` and `cannotTransfer`. The high 16 bits are fuses the parent burns, such as `parentCannotControl`.
+`parentControlled` and `userSettable` are masks, not fuses.
+
+```ts
+const locked = (fuses & Fuses.nameWrapper.cannotUnwrap) !== 0
+```
+
+A burned fuse cannot be restored. The sdk reads fuses with `Wrapper.getFuses` and burns them with `Wrapper.setFuses`.
+
+## Predict ENSv2 addresses
+
+ENSv2's VerifiableFactory deploys PermissionedResolvers, user registries and HCAs as proxies at addresses known in
+advance. `VerifiableProxy.predictAddress({ factory, deployer, salt })` computes one before it is deployed. The
+implementation and the initialization data do not change the address. Use the factory the proxy is deployed through,
+from `Deployments.mainnet.v2.verifiableFactories`.
+
+The salts the ENS app uses are there too: `ownedResolverSalt(owner)` for an account's shared resolver,
+`migrationUserRegistrySalt(parentNode)` for a migrated name's subname registry, and `hcaDeploymentSalt` for an HCA.
+
+## HCA session approvals
+
+`HcaSession` (unstable) builds the EIP-712 approval an HCA owner signs so a session key can act for the HCA. The
+HCA's validator recomputes this message, so every field is fixed by the contract. The signing domain depends on the
+deployment: read it from `v2.capabilities.hcaSessionDomain`. Neither domain has a chain ID, so one signature approves
+sessions on several chains. The sdk's `HcaSession.authorize` builds and signs it for you.
+
+Reference: [Roles](/docs/reference/contracts/Roles), [InterfaceIds](/docs/reference/contracts/InterfaceIds),
+[Fuses](/docs/reference/contracts/Fuses), [VerifiableProxy](/docs/reference/contracts/VerifiableProxy),
+[HcaSession](/docs/reference/contracts/HcaSession).

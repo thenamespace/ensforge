@@ -1,314 +1,399 @@
-import { Effect, String as Str, Array as Arr } from "effect";
+import * as Abis from "@ensforge/contracts/Abis"
+import type * as Deployments from "@ensforge/contracts/Deployments"
+import * as Roles from "@ensforge/contracts/Roles"
+import * as VerifiableProxy from "@ensforge/contracts/VerifiableProxy"
+import * as Arr from "effect/Array"
+import * as Effect from "effect/Effect"
+import * as Result from "effect/Result"
+import * as Str from "effect/String"
+import { type Address, encodeFunctionData, isAddressEqual, maxUint64, namehash, zeroAddress } from "viem"
 
-import { Abis, Roles } from "@ensforge/contracts";
-import { migrationUserRegistrySalt } from "@ensforge/contracts/v2";
-import {
-  encodeFunctionData,
-  getAddress,
-  isAddressEqual,
-  maxUint64,
-  zeroAddress,
-  type Address,
-  type Hex,
-} from "viem";
-
-import type { Client } from "../../client/types.js";
-import { InvalidInputError } from "../../errors/classes/InvalidInputError.js";
-import { MigrationError } from "../../errors/classes/MigrationError.js";
-import type { AnyError } from "../../errors/types.js";
-import type { Plan } from "../../plan/Plan.js";
-import * as Fuse from "../../utils/Fuse.js";
-import { loadName, type LoadedName } from "../name/load.js";
-import { parentOf } from "../name/parts.js";
-import { deployUserRegistry, rootRoles } from "../registry/deploy.js";
-import * as Rpc from "../rpc/index.js";
-
-/** A subname that cannot be recreated, and why. */
-export type LeftBehind = { readonly name: string; readonly reason: string };
-
-/** How a migrating name's ENSv1 subnames are recreated on ENSv2. */
-export type Recreation = {
-  /** UserRegistry the name gets as subregistry; `undefined` for a locked name. */
-  readonly registry: Address | undefined;
-  /** UserRegistries that do not exist yet. */
-  readonly deploys: readonly { readonly address: Address; readonly call: Plan.Call }[];
-  /** `setParent`, `register` and role clean-up on the UserRegistries; they need them deployed. */
-  readonly calls: readonly Plan.Call[];
-  /** Registrations in a locked name's WrapperRegistry, which exists once the name migrated. */
-  readonly wrapped: readonly Plan.Call[];
-  readonly leftBehind: readonly LeftBehind[];
-  readonly warnings: readonly Plan.Warning[];
-  /** Subnames registered in ENSv2, with their owners. */
-  readonly recreated: readonly { readonly name: string; readonly owner: Address }[];
-};
-
-/** Where a level of subnames is registered. */
-type Target =
-  | { readonly kind: "user"; readonly address: Address }
-  | { readonly kind: "wrapper"; readonly address: Address; readonly fuses: number };
+import * as ConfigError from "../../ConfigError.ts"
+import type * as EnsforgeError from "../../EnsforgeError.ts"
+import type * as InputError from "../../InputError.ts"
+import type * as Migration from "../../Migration.ts"
+import * as MigrationError from "../../MigrationError.ts"
+import type * as Plan from "../../Plan.ts"
+import { nonZero } from "../address.ts"
+import { load, type Loaded } from "../name/load.ts"
+import { encodedLabel, invalidName, normalize } from "../name/normalize.ts"
+import { partsOf } from "../name/parts.ts"
+import { deployUserRegistry, rootRoles } from "../registry/deploy.ts"
+import { hasCode } from "../reverse/calls.ts"
+import { readContractOrUndefined } from "../rpc/readContract.ts"
+import * as V2Calls from "../subname/v2Calls.ts"
+import * as WrapperFuses from "../wrapper/fuses.ts"
+import { discoverSubnames } from "./discover.ts"
+import type { Context, Contribution, Inspection, Part } from "./model.ts"
+import { landingRegistry } from "./moves.ts"
+import { newOwner } from "./recipient.ts"
+import { isEmancipatedChild } from "./route.ts"
+import { predictWrapperRegistry } from "./wrapperRegistry.ts"
 
 // The sender recreates subnames in registries others own: it holds these only until it is done.
-const recreationRoles =
-  Roles.registry.registrar |
-  Roles.registry.registrarAdmin |
-  Roles.registry.setParent |
-  Roles.registry.setParentAdmin;
+const recreationRoles = Roles.registry.registrar | Roles.registry.registrarAdmin | Roles.registry.setParent
+  | Roles.registry.setParentAdmin
 
 /**
- * Plans the recreation of `parent`'s `subnames` (full names, or names relative to it, at any
- * depth), as the ENS app does: each keeps its ENSv1 holder and resolver, with every role and no
- * expiry. An unlocked parent gets a UserRegistry; a locked one registers its children in its
- * WrapperRegistry once it migrated, which only its new owner can do, and not after
- * `cannotCreateSubdomain`. Every recreated subname with subnames of its own gets a UserRegistry
- * owned by its holder. Emancipated children of a locked parent migrate themselves (a warning).
- * Registry addresses follow the ENS app's salt.
+ * Where a level of subnames is registered: a UserRegistry, or a locked name's WrapperRegistry with the name's
+ * NameWrapper fuses. Only the locked name's new owner can register there (`ownerSends`).
+ *
+ * @internal
  */
-export const planRecreation = Effect.fnUntraced(function* (
-  client: Client,
-  options: {
-    readonly parent: { readonly name: string; readonly label: string; readonly node: Hex };
-    readonly subnames: readonly string[];
-    /** The parent's ENSv2 owner after migrating. */
-    readonly owner: Address;
-    /** The account that sends the calls and deploys the registries. */
-    readonly sender: Address;
-    /** Registry the parent lands in. */
-    readonly parentRegistry: Address;
-    /** A locked parent's predicted WrapperRegistry and NameWrapper fuses. */
-    readonly wrapperRegistry?: { readonly address: Address; readonly fuses: number } | undefined;
-  },
-): Effect.fn.Return<Recreation, AnyError> {
-  const { parent, sender } = options;
-  const suffix = `.${parent.name}`;
-  const tld = Arr.lastNonEmpty(Str.split(".")(parent.name));
-
-  const listed: string[] = [];
-  for (const input of options.subnames) {
-    const lowered = Str.toLowerCase(input);
-    const name = Str.endsWith(suffix)(lowered) ? lowered : `${lowered}${suffix}`;
-    // A full name under another parent would otherwise read as a relative one.
-    if (!Str.endsWith(suffix)(lowered) && (lowered === tld || Str.endsWith(`.${tld}`)(lowered))) {
-      return yield* Effect.fail(
-        new InvalidInputError({
-          code: "INVALID_NAME",
-          input,
-          field: "subnames",
-          shortMessage: `${input} is not a subname of ${parent.name}.`,
-        }),
-      );
-    }
-    if (!listed.includes(name)) listed.push(name);
-  }
-  // Every level between the parent and a listed subname is recreated too.
-  const names = [...listed];
-  for (const name of listed) {
-    for (let level = parentOf(name); level !== parent.name; level = parentOf(level)) {
-      if (!names.includes(level)) names.push(level);
-    }
+export type Target =
+  | { readonly _tag: "user" }
+  | {
+    readonly _tag: "wrapper"
+    readonly parent: string
+    readonly fuses: number
+    readonly ownerSends: boolean
+    readonly rule: Deployments.Capabilities["wrapperRegistryMigratableChild"]
   }
 
-  const loadedEntries = yield* Effect.forEach(
-    names,
-    (name) => loadName(client, name).pipe(Effect.map((child) => [name, child] as const)),
-    { concurrency: "unbounded" },
-  );
-  const loaded = new Map<string, LoadedName>(loadedEntries);
-  for (const name of names) {
-    const kind = loaded.get(name)?.kind;
-    if (!listed.includes(name) && kind !== "v1-unwrapped" && kind !== "v1-wrapped") {
-      return yield* Effect.fail(
-        new InvalidInputError({
-          code: "INVALID_NAME",
-          input: name,
-          field: "subnames",
-          shortMessage: `${name} is not on ENSv1: it cannot hold the subnames listed below it.`,
-        }),
-      );
-    }
+/**
+ * What happens to one ENSv1 subname when its parent migrates: registered with an expiry (`extended` when a passed
+ * wrapper expiry is replaced by none), left behind with a reason, or migrated by its own holder (`separate`).
+ *
+ * @internal
+ */
+export type Fate =
+  | { readonly _tag: "register"; readonly expiry: bigint; readonly extended: boolean }
+  | { readonly _tag: "leave"; readonly reason: string }
+  | { readonly _tag: "separate" }
+
+/**
+ * The fate of `child` in `target`.
+ *
+ * **Details**
+ *
+ * D11.2: a WrapperRegistry refuses to register a child it counts as migratable (`NameRequiresMigration`):
+ * `LibMigration.isEmancipatedChild` of its `getData` fuses, which the NameWrapper clears once the child's expiry passes.
+ * Wrapped, its holder migrates it. Unwrapped (abandoned), it cannot migrate, so it stays on ENSv1 until then.
+ *
+ * @internal
+ */
+export const fateOf = (child: Loaded, target: Target): Fate => {
+  const { data, kind, state } = child
+  const wrapper = data.v1?.wrapper
+  const wrapped = kind === "v1-wrapped"
+
+  if (data.parts.encodedLabel) {
+    return { _tag: "leave", reason: "only its labelhash is known, and ENSv2 needs its label" }
   }
-  const childrenOf = (name: string) => Arr.filter(names, (child) => parentOf(child) === name);
-  const descendantsOf = (name: string) =>
-    Arr.filter(names, (child) => Str.endsWith(`.${name}`)(child));
+  if (target._tag === "wrapper" && wrapper !== undefined && isEmancipatedChild(wrapper.fuses)) {
+    if (wrapped) return { _tag: "separate" }
+    // Mainnet's WrapperRegistry from before contracts-v2 v2.0.2 counts a child only while it has an ENSv1 owner.
+    if (target.rule === "emancipated" || nonZero(data.v1?.registryOwner) !== null) {
+      const until = new Date(Number(wrapper.expiry) * 1000).toISOString()
 
-  const deploys: { readonly address: Address; readonly call: Plan.Call }[] = [];
-  const registryCalls = new Map<Address, Plan.Call[]>();
-  const wrapped: Plan.Call[] = [];
-  const leftBehind: LeftBehind[] = [];
-  const warnings: Plan.Warning[] = [];
-  const recreated: { readonly name: string; readonly owner: Address }[] = [];
-  const temporary = new Set<Address>();
-
-  const userRegistry = Effect.fnUntraced(function* (
-    node: Hex,
-    holder: Address,
-    into: Address,
-    label: string,
-  ) {
-    // The sender keeps root roles only on registries of names it ends up holding.
-    const holds = isAddressEqual(holder, sender);
-    const deployment = yield* deployUserRegistry(client, {
-      deployer: sender,
-      owners: [holder],
-      emancipated: false,
-      salt: migrationUserRegistrySalt(node),
-      grants: holds ? [] : [{ account: sender, roleBitmap: recreationRoles }],
-    });
-    const { address } = deployment;
-    if (!(yield* Rpc.hasCode(client, address))) {
-      deploys.push(deployment);
-    } else {
-      // Deployed by an interrupted run: it must belong to the same holder.
-      const owns = yield* Rpc.readContractOrUndefined(client, {
-        address,
-        abi: Abis.v2.userRegistry,
-        functionName: "hasRootRoles",
-        args: [rootRoles(false), holder],
-      });
-      if (owns !== true) {
-        return yield* Effect.fail(
-          new MigrationError({
-            code: "NOT_ELIGIBLE",
-            blockers: ["registry-conflict"],
-            context: { contract: address },
-            hint: "An earlier migration created this subname's registry for another holder.",
-          }),
-        );
+      return {
+        _tag: "leave",
+        reason: `it keeps PARENT_CANNOT_CONTROL until ${until}; ENSv2 resolves it through the ENSv1 resolver until then`
       }
     }
-    if (!holds) temporary.add(address);
-    registryCalls.set(address, [
-      {
-        to: address,
+  }
+  if (kind !== "v1-unwrapped" && !wrapped) return { _tag: "leave", reason: "it is not an ENSv1 name" }
+  if (state.owner === null) return { _tag: "leave", reason: "it has no owner on ENSv1" }
+  if (target._tag === "wrapper" && WrapperFuses.has(target.fuses, "cannotCreateSubdomain")) {
+    return { _tag: "leave", reason: `${target.parent} burned cannotCreateSubdomain` }
+  }
+  if (target._tag === "wrapper" && !target.ownerSends) {
+    return { _tag: "leave", reason: `only ${target.parent}'s new owner can register it in its WrapperRegistry` }
+  }
+  if (target._tag === "user" && wrapped && wrapper !== undefined && wrapper.fuses !== 0) {
+    return { _tag: "leave", reason: "it is wrapped with fuses, which a UserRegistry cannot keep" }
+  }
+
+  // L22: a wrapped child keeps a future wrapper expiry. A passed or zero one cannot be set, and an unwrapped child has
+  // none, so they never expire, as they kept resolving on ENSv1.
+  const wrapperExpiry = wrapped && wrapper !== undefined ? wrapper.expiry : BigInt(0)
+  if (wrapperExpiry > data.now) return { _tag: "register", expiry: wrapperExpiry, extended: false }
+
+  return { _tag: "register", expiry: maxUint64, extended: wrapped && wrapperExpiry !== BigInt(0) }
+}
+
+/**
+ * The full, normalized names of `subnames`, given in full or relative to `name`, deduplicated. ENSv2 registers a
+ * subname by its label, so one listed by its labelhash is refused.
+ *
+ * @internal
+ */
+export const listedSubnames = (
+  name: string,
+  subnames: ReadonlyArray<string>,
+  context: EnsforgeError.Context
+): Result.Result<ReadonlyArray<string>, InputError.InputError> => {
+  const tld = name.slice(name.lastIndexOf(".") + 1)
+
+  return Result.map(
+    Result.all(
+      Arr.map(
+        subnames,
+        (input) =>
+          Result.flatMap(normalize(input, context), (normalized): Result.Result<string, InputError.InputError> => {
+            const relative = Str.endsWith(`.${name}`)(normalized) ? normalized.slice(0, -name.length - 1) : normalized
+            // A full name under another parent would otherwise read as a relative one.
+            if (relative === "" || relative === name || relative === tld || Str.endsWith(`.${tld}`)(relative)) {
+              return Result.fail(invalidName(input, { detail: `it is not a subname of ${name}` }, context))
+            }
+            if (
+              Arr.some(Str.split(".")(relative), (label) => encodedLabel.test(label))
+            ) {
+              return Result.fail(invalidName(input, { detail: "ENSv2 registers a subname by its label" }, context))
+            }
+
+            return Result.succeed(`${relative}.${name}`)
+          })
+      )
+    ),
+    Arr.dedupe
+  )
+}
+
+const parentOf = (name: string): string => name.slice(name.indexOf(".") + 1)
+
+/**
+ * Plans the recreation of a migrating name's ENSv1 subnames, listed or found by the indexer, at any depth, as the ENS
+ * app does: each keeps its ENSv1 holder and resolver, with every role.
+ *
+ * **Details**
+ *
+ * An unlocked name, a detached child included (H11), gets a UserRegistry. A locked one registers its children in its
+ * WrapperRegistry once it migrated, which only its new owner can do, and not after `cannotCreateSubdomain` (M21). Every
+ * recreated subname with subnames of its own gets a UserRegistry owned by its holder (M19). Registries follow the ENS
+ * app's salt, so an interrupted run finds them again. A migrated name (a resume) registers in the subregistry it has.
+ * Subnames that cannot be recreated fail the plan with `subnames-left-behind` unless `allowLeavingSubnames`.
+ *
+ * @internal
+ */
+export const planRecreation = Effect.fnUntraced(function*(
+  context: Context,
+  inspection: Inspection,
+  input: Migration.NameInput
+): Effect.fn.Return<Contribution, EnsforgeError.EnsforgeError> {
+  const { reader, sender } = context
+  const v2 = reader.ens.deployment.v2
+  if (v2 === undefined) {
+    return yield* new ConfigError.ConfigError({
+      reason: new ConfigError.UnsupportedOnDeployment({ feature: "ENSv2 migration" }),
+      ...reader.context
+    })
+  }
+
+  const { name } = inspection.parts
+  const { state } = inspection.loaded
+  const migrated = inspection.status.status === "migrated"
+  const owner = migrated ? state.owner ?? context.signer : newOwner(context.options, inspection, context.signer)
+  // The registry the name lives in after migrating: a locked child's is its parent's WrapperRegistry.
+  const home = migrated ? state.registry ?? undefined : yield* landingRegistry(context, inspection)
+  if (home === undefined) {
+    return yield* new MigrationError.MigrationError({
+      reason: new MigrationError.NotEligible({ name, blockers: ["parent-not-migrated"] }),
+      ...reader.context
+    })
+  }
+  const wrapperRegistry = !inspection.locked
+    ? null
+    : migrated
+    ? state.subregistry
+    : (yield* predictWrapperRegistry(reader, inspection.parts, home)) ?? null
+  const existing = migrated && !inspection.locked ? state.subregistry : null
+
+  const listed = typeof input === "string" ? undefined : input.subnames
+  const discovered = listed === undefined ? yield* discoverSubnames(reader, name) : null
+  if (listed === undefined && discovered === null) {
+    return {
+      parts: [],
+      deploys: [],
+      warnings: [{
+        code: "SUBNAMES_NOT_RECREATED",
+        message: `Subnames of ${name} are not carried over unless listed in \`subnames\` or found by an indexer.`
+      }],
+      leftBehind: [],
+      expectation: { subregistry: wrapperRegistry ?? existing, subnames: [] }
+    }
+  }
+
+  const given = listed === undefined
+    ? Arr.filter(discovered ?? [], Str.endsWith(`.${name}`))
+    : yield* Effect.fromResult(listedSubnames(name, listed, reader.context))
+  // Every level between the name and a listed subname is recreated too.
+  const names = Arr.dedupe(Arr.flatMap(given, (subname) => {
+    const labels = Str.split(".")(subname.slice(0, -name.length - 1))
+
+    return Arr.map(labels, (_, index) => `${Arr.join(labels.slice(index), ".")}.${name}`)
+  }))
+  const loaded = new Map(
+    yield* Effect.forEach(names, (each) => Effect.map(load(reader, partsOf(each)), (child) => [each, child] as const), {
+      concurrency: "unbounded"
+    })
+  )
+
+  // Parents before children: a level registers in the registry its parent gets.
+  const leftBehind: Array<Migration.LeftBehind> = []
+  const warnings: Array<Plan.Warning> = []
+  const registered: Array<{ readonly child: Loaded; readonly expiry: bigint }> = []
+  const levels: Array<{ readonly name: string; readonly target: Target }> = [{
+    name,
+    target: wrapperRegistry === null ? { _tag: "user" } : {
+      _tag: "wrapper",
+      parent: name,
+      fuses: inspection.fuses,
+      ownerSends: isAddressEqual(owner, sender),
+      rule: v2.capabilities.wrapperRegistryMigratableChild
+    }
+  }]
+  for (let level = levels.shift(); level !== undefined; level = levels.shift()) {
+    for (const each of Arr.filter(names, (candidate) => parentOf(candidate) === level.name)) {
+      const child = loaded.get(each) as Loaded
+      const fate = fateOf(child, level.target)
+      if (fate._tag === "leave") {
+        leftBehind.push({ name: each, reason: fate.reason })
+        for (const below of Arr.filter(names, Str.endsWith(`.${each}`))) {
+          leftBehind.push({ name: below, reason: `${each} is left behind` })
+        }
+        continue
+      }
+      // A holder migrating the child in this run needs no telling.
+      if (fate._tag === "separate") {
+        if (!Arr.some(context.inspections, (other) => other.parts.name === each)) {
+          warnings.push({
+            code: "SUBNAMES_MIGRATE_SEPARATELY",
+            message: `${each} is emancipated: its holder migrates it, with its subnames, once ${name} has migrated.`
+          })
+        }
+        continue
+      }
+      if (fate.extended) {
+        warnings.push({
+          code: "SUBNAME_EXPIRY_EXTENDED",
+          message: `${each}'s wrapper expiry has passed, so it is recreated without an expiry.`
+        })
+      }
+      registered.push({ child, expiry: fate.expiry })
+      levels.push({ name: each, target: { _tag: "user" } })
+    }
+  }
+
+  if (leftBehind.length > 0 && context.options.allowLeavingSubnames !== true) {
+    return yield* new MigrationError.MigrationError({
+      reason: new MigrationError.NotEligible({
+        name,
+        blockers: ["subnames-left-behind"],
+        detail: Arr.join(Arr.map(leftBehind, (each) => `${each.name}: ${each.reason}`), "; ")
+      }),
+      ...reader.context
+    })
+  }
+
+  // A registry for each level that registers subnames, owned by the level's holder. The sender holds recreation
+  // roles on the registries of others until it is done.
+  const holderOf = (level: string): Address => level === name ? owner : loaded.get(level)?.state.owner as Address
+  const deploymentOf = (level: string) =>
+    deployUserRegistry(v2, {
+      deployer: sender,
+      owners: [holderOf(level)],
+      emancipated: false,
+      salt: VerifiableProxy.migrationUserRegistrySalt(namehash(level)),
+      grants: isAddressEqual(holderOf(level), sender) ? [] : [{ account: sender, roleBitmap: recreationRoles }]
+    })
+  const levelsWithRegistry = Arr.dedupe(
+    Arr.filter(
+      Arr.map(registered, ({ child }) => parentOf(child.data.parts.name)),
+      (level) => level !== name || wrapperRegistry === null
+    )
+  )
+  const registryOf = (level: string): Address =>
+    level === name ? wrapperRegistry ?? existing ?? deploymentOf(level).address : deploymentOf(level).address
+
+  const registersInto = (level: string): ReadonlyArray<Plan.Call> =>
+    Arr.map(
+      Arr.filter(registered, ({ child }) => parentOf(child.data.parts.name) === level),
+      ({ child, expiry }) =>
+        V2Calls.register(registryOf(level), {
+          label: child.data.parts.label,
+          owner: child.state.owner as Address,
+          subregistry: Arr.contains(levelsWithRegistry, child.data.parts.name)
+            ? registryOf(child.data.parts.name)
+            : zeroAddress,
+          resolver: child.state.resolver ?? zeroAddress,
+          roleBitmap: rootRoles(false),
+          expiry
+        })
+    )
+
+  const setup: Array<Plan.Call> = []
+  const deploys: Array<Plan.Deployment> = []
+  const recreation: Array<Plan.Call> = []
+  for (const level of levelsWithRegistry) {
+    const registry = registryOf(level)
+    const reused = level === name && existing !== null
+    if (!reused && !(yield* hasCode(reader, registry))) {
+      setup.push(deploymentOf(level).call)
+      deploys.push({ contract: "registry", address: registry })
+    } else if (!reused) {
+      // Deployed by an interrupted run: it must belong to the same holder.
+      const owns = yield* readContractOrUndefined(reader, {
+        address: registry,
+        abi: Abis.v2.userRegistry,
+        functionName: "hasRootRoles",
+        args: [rootRoles(false), holderOf(level)]
+      })
+      if (owns !== true) {
+        return yield* new MigrationError.MigrationError({
+          reason: new MigrationError.NotEligible({
+            name,
+            blockers: ["registry-conflict"],
+            detail: `an earlier migration created the registry of ${level} for another holder`
+          }),
+          ...reader.context,
+          contract: registry
+        })
+      }
+    }
+    if (!reused) {
+      recreation.push({
+        to: registry,
         data: encodeFunctionData({
           abi: Abis.v2.userRegistry,
           functionName: "setParent",
-          args: [into, label],
+          args: [level === name ? home : registryOf(parentOf(level)), partsOf(level).label]
         }),
-        value: 0n,
-      },
-    ]);
-    return address;
-  });
-
-  const top: Target =
-    options.wrapperRegistry === undefined
-      ? {
-          kind: "user",
-          address: yield* userRegistry(
-            parent.node,
-            options.owner,
-            options.parentRegistry,
-            parent.label,
-          ),
-        }
-      : { kind: "wrapper", ...options.wrapperRegistry };
-
-  // Parents before children: a level is registered in the registry its parent got.
-  const levels: { readonly name: string; readonly target: Target }[] = [
-    { name: parent.name, target: top },
-  ];
-  for (let level = levels.shift(); level !== undefined; level = levels.shift()) {
-    const { target } = level;
-    for (const name of childrenOf(level.name)) {
-      const child = loaded.get(name);
-      if (child === undefined) continue;
-      const { kind, state, data } = child;
-      const fuses = kind === "v1-wrapped" ? (data.v1?.wrapper.fuses ?? 0) : 0;
-      const leave = (reason: string) => {
-        leftBehind.push({ name: state.name, reason });
-        for (const descendant of descendantsOf(name)) {
-          leftBehind.push({ name: descendant, reason: `${state.name} is left behind` });
-        }
-      };
-
-      if (kind !== "v1-unwrapped" && kind !== "v1-wrapped") {
-        leave("not an ENSv1 name");
-        continue;
-      }
-      if (data.parts.encodedLabel || state.owner === null) {
-        leave("unknown label or no owner");
-        continue;
-      }
-      if (target.kind === "wrapper") {
-        if (Fuse.has(fuses, "parentCannotControl")) {
-          warnings.push({
-            code: "SUBNAMES_MIGRATE_SEPARATELY",
-            message: `${state.name} is emancipated: its holder migrates it, with its subnames, once ${level.name} has migrated.`,
-          });
-          continue;
-        }
-        if (Fuse.has(target.fuses, "cannotCreateSubdomain")) {
-          leave(`${level.name} burned cannotCreateSubdomain`);
-          continue;
-        }
-        if (!isAddressEqual(options.owner, sender)) {
-          leave(`only ${level.name}'s new owner can register it in its WrapperRegistry`);
-          continue;
-        }
-      } else if (kind === "v1-wrapped" && fuses !== 0) {
-        leave("wrapped with fuses");
-        continue;
-      }
-
-      // A wrapped child keeps a future wrapper expiry. An unwrapped one has none, and a past or
-      // zero one cannot be set, so they never expire, as they keep resolving on ENSv1.
-      const wrapperExpiry = kind === "v1-wrapped" ? (data.v1?.wrapper.expiry ?? 0n) : 0n;
-      const expiry = wrapperExpiry > data.now ? wrapperExpiry : maxUint64;
-      if (kind === "v1-wrapped" && wrapperExpiry !== 0n && expiry === maxUint64) {
-        warnings.push({
-          code: "SUBNAME_EXPIRY_EXTENDED",
-          message: `${state.name}'s wrapper expiry has passed, so it is recreated without an expiry.`,
-        });
-      }
-
-      const holder = getAddress(state.owner);
-      const subregistry =
-        childrenOf(name).length > 0
-          ? yield* userRegistry(data.parts.node, holder, target.address, data.parts.label)
-          : zeroAddress;
-      const register: Plan.Call = {
-        to: target.address,
+        value: BigInt(0)
+      })
+    }
+    recreation.push(...registersInto(level))
+    if (!reused && !isAddressEqual(holderOf(level), sender)) {
+      recreation.push({
+        to: registry,
         data: encodeFunctionData({
           abi: Abis.v2.userRegistry,
-          functionName: "register",
-          args: [
-            data.parts.label,
-            holder,
-            subregistry,
-            state.resolver ?? zeroAddress,
-            rootRoles(false),
-            expiry,
-          ],
+          functionName: "revokeRootRoles",
+          args: [recreationRoles, sender]
         }),
-        value: 0n,
-      };
-      if (target.kind === "wrapper") wrapped.push(register);
-      else registryCalls.get(target.address)?.push(register);
-      recreated.push({ name: state.name, owner: holder });
-      if (subregistry !== zeroAddress) {
-        levels.push({ name, target: { kind: "user", address: subregistry } });
-      }
+        value: BigInt(0)
+      })
     }
   }
 
-  for (const address of temporary) {
-    registryCalls.get(address)?.push({
-      to: address,
-      data: encodeFunctionData({
-        abi: Abis.v2.userRegistry,
-        functionName: "revokeRootRoles",
-        args: [recreationRoles, sender],
-      }),
-      value: 0n,
-    });
-  }
+  const { depth } = inspection
+  const parts: Array<Part> = [
+    { kind: "setup", name, depth, calls: setup },
+    { kind: "subnames", name, depth, calls: recreation },
+    { kind: "wrapped-subnames", name, depth, calls: wrapperRegistry === null ? [] : registersInto(name) }
+  ]
+
   return {
-    registry: top.kind === "user" ? top.address : undefined,
+    parts: Arr.filter(parts, (part) => part.calls.length > 0),
     deploys,
-    calls: [...registryCalls.values()].flat(),
-    wrapped,
-    leftBehind,
     warnings,
-    recreated,
-  };
-});
+    leftBehind,
+    expectation: {
+      subregistry: wrapperRegistry ?? existing ?? (Arr.contains(levelsWithRegistry, name) ? registryOf(name) : null),
+      subnames: Arr.map(
+        registered,
+        ({ child }) => ({ name: child.data.parts.name, owner: child.state.owner as Address })
+      )
+    }
+  }
+})

@@ -1,0 +1,48 @@
+{
+  "axis": "M:C",
+  "title": "Name matrix: hierarchy",
+  "cases": [
+    {
+      "id": "M:C1",
+      "title": "Root `\"\"`",
+      "notes": "Rejected by every name action"
+    },
+    {
+      "id": "M:C2",
+      "title": "TLDs: `eth`, `reverse`, `arpa`, a DNS TLD"
+    },
+    {
+      "id": "M:C3",
+      "title": "Reverse names",
+      "notes": "`<addr>.addr.reverse`, `<addr>.default.reverse`, `<addr>.<coinTypeHex>.reverse` (ENSIP-19)"
+    },
+    {
+      "id": "M:C4",
+      "title": "DNSSEC-imported DNS name (on-chain, DNSRegistrar / TemporaryDNSRegistrar)"
+    },
+    {
+      "id": "M:C5",
+      "title": "Off-chain DNS name (`ENS1` TXT via OffchainDNSResolver)",
+      "notes": "Devnet DNS fixture, or fork/live only"
+    },
+    {
+      "id": "M:C6",
+      "title": "Encoded labels `[labelhash]`",
+      "notes": "Unknown label: label-keyed reads skipped. Known to the LabelStore: `getLabel` recovers it"
+    },
+    {
+      "id": "M:C7",
+      "title": "Normalization inputs",
+      "notes": "Uppercase, emoji, ZWJ sequences, mixed scripts, confusables, underscores, `[`/`]`, very long labels, empty labels (`a..eth`), leading or trailing dots"
+    },
+    {
+      "id": "M:C8",
+      "title": "Non-normalizable names that exist on-chain (registered by hash)",
+      "notes": "Readable by namehash only. The API rejects them with `INVALID_NAME`"
+    },
+    {
+      "id": "M:C9",
+      "title": "Labels at the registrar minimum length boundary (2, 3, 4, 5+ characters for pricing)"
+    }
+  ]
+}

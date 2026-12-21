@@ -1,0 +1,59 @@
+---
+title: Composing writes
+description: "Build writes as values in the Effect API, merge them into one plan, and prepare, simulate or send it."
+---
+
+This page shows how to combine writes in Effect code. A write, such as `Records.set(...)`, is a value that describes
+a change. Making one sends nothing. You pass one or several to `Write.prepare` or `Write.send`, and ensforge plans them
+against the chain's current state.
+
+## Writes are values
+
+Write constructors are the same functions in both APIs: `Records.set`, `PrimaryName.set`, `Subname.create` and the
+others return a [`Write`](/docs/reference/sdk/Write). A `Write<A, E>` returns `A` when sent and fails with `E` beyond
+the failures every send can have. Its `operation` names the function that made it.
+
+The functions that act on writes need the `Ensforge` service:
+
+| Function             | What it does                                                                      |
+| -------------------- | --------------------------------------------------------------------------------- |
+| `Write.prepare`      | Plans a write, or a tuple of writes merged in order, without sending.             |
+| `Write.simulate`     | Simulates every step of a write or a plan in order.                               |
+| `Write.estimateGas`  | The gas and value sending it takes.                                               |
+| `Write.send`         | Plans, simulates and sends a write, a tuple of writes, or a prepared plan.        |
+| `Write.resume`       | Continues a send that was interrupted, from its plan id or saved progress.        |
+
+## Merge writes into one plan
+
+Pass a tuple. ensforge merges the writes into one plan, in order, and `send` succeeds with a tuple of their values.
+A wallet with atomic EIP-5792 bundles gets consecutive steps as one bundle.
+
+<Example file="14_effect-api/30_composing-writes.ts" />
+
+The plan's `touches` lists the names and addresses the writes change. Use it to drop cached answers after the send
+(see [Caching](/docs/sdk/caching)).
+
+## Prepare, review, send
+
+`Write.prepare` returns a [`Plan`](/docs/reference/sdk/Plan): its steps, calls, requirements and warnings. Show it on
+a review screen, then pass the same plan to `Write.send`. A plan prepared before the name changed fails at the send's
+simulation with `PlanError` (`PlanStale`), before the wallet is asked.
+
+`Write.send` succeeds with the write's value, the plan, the transaction hashes and the receipts. Its options are the
+Promise API's, without `signal`: `confirmations`, `timeout`, `mode`, `onStep` and the others.
+
+## Compose with other effects
+
+Because a send is an effect, the usual combinators apply. A few that fit writes:
+
+- Read state first, then decide what to write, in one `Effect.gen`, as the example reads the owner with `Name.get`.
+- `Effect.timeout` bounds how long the send may take. Interrupting a send stops it where it is. Its progress is
+  saved after every submission, so `Write.resume` continues it later.
+- Catch the failures you expect, such as `WalletError` (`UserRejected`), with `Effect.catchReason`. See
+  [Typed errors](/docs/sdk/effect-errors).
+
+## Your own route
+
+`Write.via` takes a custom route whose members are effects: it shapes the plan (`sender`, `prepare`) and sends each
+step for the signer. Its errors join the send's error type. The [`Write` reference](/docs/reference/sdk/Write) has
+the full shape.

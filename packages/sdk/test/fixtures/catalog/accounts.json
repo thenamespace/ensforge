@@ -1,0 +1,168 @@
+{
+  "axis": "A",
+  "title": "Accounts",
+  "cases": [
+    {
+      "id": "A01",
+      "title": "Registry operator (not owner) calls `setPrimaryName` for another address",
+      "component": "ReverseRegistrar",
+      "expected": "Works when authorised",
+      "domains": [
+        "primary"
+      ]
+    },
+    {
+      "id": "A02",
+      "title": "Delegate (resolver `approve(node, delegate)`) writes records; owner changes",
+      "component": "PublicResolver",
+      "expected": "Delegation is per owner; a new owner voids it",
+      "domains": [
+        "record",
+        "perm"
+      ]
+    },
+    {
+      "id": "A03",
+      "title": "EIP-7702 delegated EOA as owner",
+      "component": "registries",
+      "expected": "ERC-1155 hook depends on the delegate code (KL-20)",
+      "domains": [
+        "reg",
+        "name"
+      ],
+      "bug": true
+    },
+    {
+      "id": "A04",
+      "title": "Receiver that re-enters and unregisters during mint",
+      "component": "PermissionedRegistry",
+      "expected": "Handled (`mutatingReceiver_*`)",
+      "domains": [
+        "reg"
+      ],
+      "notApplicable": "contract re-entrancy handling, covered by contracts-v2 `mutatingReceiver_*` tests; ensforge does not interpret it"
+    },
+    {
+      "id": "A05",
+      "title": "Smart-account approval cancelled mid bulk renew",
+      "component": "app",
+      "expected": "Retry without double charge",
+      "domains": [
+        "renew",
+        "hca"
+      ]
+    },
+    {
+      "id": "A06",
+      "title": "Owner-not-manager edits profile",
+      "component": "app",
+      "expected": "Disabled",
+      "domains": [
+        "record",
+        "perm"
+      ],
+      "notApplicable": "ENS app UI state (a disabled editor); the permission behind it is M:D2/M:D3"
+    },
+    {
+      "id": "A07",
+      "title": "Parent owner sends a PCC child",
+      "component": "app/NameWrapper",
+      "expected": "Not allowed",
+      "domains": [
+        "name",
+        "perm"
+      ]
+    },
+    {
+      "id": "A08",
+      "title": "Emancipated child's parent tries to delete",
+      "component": "app",
+      "expected": "Not allowed",
+      "domains": [
+        "sub"
+      ]
+    },
+    {
+      "id": "A09",
+      "title": "Transfer to self, to zero, to a name, with whitespace",
+      "component": "app",
+      "expected": "Refused / resolved / trimmed",
+      "domains": [
+        "name"
+      ]
+    },
+    {
+      "id": "A10",
+      "title": "Wallet on the wrong chain",
+      "component": "app",
+      "expected": "Typed error",
+      "domains": [
+        "plan"
+      ]
+    },
+    {
+      "id": "A11",
+      "title": "Wallet speeds up a step's transaction, then the plan resumes",
+      "component": "app",
+      "expected": "The replacement confirms the step; resume does not send it again",
+      "domains": [
+        "plan"
+      ]
+    },
+    {
+      "id": "A12",
+      "title": "An app asks who may change a name, and why one account may not",
+      "component": "app",
+      "expected": "Each action lists the accounts the chain allows with their authority, and the account's missing role, burned fuse or HCA route",
+      "domains": [
+        "perm"
+      ]
+    },
+    {
+      "id": "A13",
+      "title": "A Safe (multisig) sends a write: the wallet answers with a `safeTxHash`, not a transaction",
+      "component": "app",
+      "expected": "The write waits for the owners' signatures and resolves to the transaction that executed it",
+      "domains": [
+        "plan"
+      ]
+    },
+    {
+      "id": "A14",
+      "title": "A Safe executes a write whose calls fail (`ExecutionFailure`)",
+      "component": "app",
+      "expected": "Typed error naming the Safe transaction and the executing transaction",
+      "domains": [
+        "plan"
+      ]
+    },
+    {
+      "id": "A15",
+      "title": "A Safe write is interrupted while its owners sign, then resumes",
+      "component": "app",
+      "expected": "Resume waits for the same Safe transaction; it is not proposed again",
+      "domains": [
+        "plan"
+      ]
+    },
+    {
+      "id": "A16",
+      "title": "A step of several calls stops after some were sent, then resumes",
+      "component": "app",
+      "expected": "Resume confirms the calls already sent and sends only the rest",
+      "domains": [
+        "plan"
+      ]
+    },
+    {
+      "id": "A17",
+      "title": "A Safe (or another contract account) sends a plan with an ERC-7884 off-chain step",
+      "component": "OperationRouter (ERC-7884)",
+      "expected": "Typed error before anything is signed or sent: gateways recover the signer with `ecrecover`, not ERC-1271",
+      "domains": [
+        "record",
+        "plan"
+      ]
+    }
+  ]
+}

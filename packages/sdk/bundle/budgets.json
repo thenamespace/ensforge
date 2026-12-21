@@ -1,0 +1,175 @@
+{
+  "Records.getText": {
+    "source": "import { Records } from \"@ensforge/sdk\"\nexport const read = Records.getText",
+    "bytes": 45800
+  },
+  "Effect Records.get": {
+    "source": "import { Records } from \"@ensforge/sdk/effect\"\nexport const read = Records.get",
+    "bytes": 45400
+  },
+  "Name.get and the Records reads": {
+    "source": "import { Name, Records } from \"@ensforge/sdk\"\nexport const reads = [Name.get, Records.get, Records.getAddress, Records.getText, Records.getContentHash, Records.getAvatar]",
+    "bytes": 57100
+  },
+  "Name.normalizeUnsafe": {
+    "source": "import { Name } from \"@ensforge/sdk\"\nexport const normalize = Name.normalizeUnsafe",
+    "bytes": 6400
+  },
+  "CoinType.encodeAddress": {
+    "source": "import { CoinType } from \"@ensforge/sdk\"\nexport const encode = CoinType.encodeAddress",
+    "bytes": 25400
+  },
+  "ContentHash.encode and ContentHash.decode": {
+    "source": "import { ContentHash } from \"@ensforge/sdk\"\nexport const codecs = [ContentHash.encode, ContentHash.decode]",
+    "bytes": 9900
+  },
+  "Ensforge.make": {
+    "source": "import { Ensforge } from \"@ensforge/sdk\"\nexport const make = Ensforge.make",
+    "bytes": 40200
+  },
+  "PrimaryName.get": {
+    "source": "import { PrimaryName } from \"@ensforge/sdk\"\nexport const read = PrimaryName.get",
+    "bytes": 42400
+  },
+  "Every ENS read": {
+    "source": "import { Dns, Event, Name, PrimaryName, Records, Resolver } from \"@ensforge/sdk\"\nexport const reads = [Name.get, Records.get, Records.getAvatar, Resolver.get, PrimaryName.get, Dns.getStatus, Dns.getRecords, Event.get, Event.watch]",
+    "bytes": 87200
+  },
+  "Indexer.getName with bigname": {
+    "source": "import { Indexer, IndexerBigname } from \"@ensforge/sdk\"\nexport const indexer = IndexerBigname.make()\nexport const read = Indexer.getName",
+    "bytes": 56200
+  },
+  "Every read with bigname": {
+    "source": "import { Dns, Event, Indexer, IndexerBigname, Name, PrimaryName, Records, Resolver } from \"@ensforge/sdk\"\nexport const indexer = IndexerBigname.make()\nexport const reads = [Name.get, Records.get, Resolver.get, PrimaryName.get, Dns.getStatus, Event.get, Event.watch, Indexer.getName, Indexer.getSubnames, Indexer.search]",
+    "bytes": 97200
+  },
+  "Effect Event.watch": {
+    "source": "import { Event } from \"@ensforge/sdk/effect\"\nexport const watch = Event.watch",
+    "bytes": 49300
+  },
+  "Records.set with Write.send": {
+    "source": "import { Records, Write } from \"@ensforge/sdk\"\nexport const write = [Records.set, Write.send]",
+    "bytes": 74300
+  },
+  "Every write": {
+    "source": "import { Approval, Hca, HcaGovernance, HcaSession, Migration, Name, Permission, PrimaryName, Records, Registry, Resolver, Role, Subname, Wrapper, Write } from \"@ensforge/sdk\"\nexport const writes = [Records.set, Resolver.set, Resolver.link, Resolver.deploy, Resolver.upgrade, PrimaryName.set, PrimaryName.signClaim, Name.transfer, Name.setManager, Name.reclaim, Name.setTtl, Subname.create, Subname.update, Subname.remove, Registry.deploy, Registry.attach, Registry.setUri, Registry.upgrade, Role.grant, Role.revoke, Permission.setRecordAccess, Approval.setOperator, Approval.setToken, Approval.setDelegate, Wrapper.wrap, Wrapper.unwrap, Wrapper.setFuses, Wrapper.setChildFuses, Wrapper.sync, Migration.migrate, Hca.execute, Hca.deploy, Hca.upgrade, Hca.addDeposit, Hca.withdrawDeposit, HcaSession.revokeAll, HcaGovernance.setDeploymentApproval, HcaGovernance.setUpgradeApproval, HcaGovernance.grantRoles, HcaGovernance.revokeRoles, HcaGovernance.transfer, HcaGovernance.renounce, Write.send, Write.resume, Write.via]",
+    "bytes": 103300
+  },
+  "Registration.getPrice": {
+    "source": "import { Registration } from \"@ensforge/sdk\"\nexport const read = Registration.getPrice",
+    "bytes": 39900
+  },
+  "Registration.register with Write.send": {
+    "source": "import { Registration, Write } from \"@ensforge/sdk\"\nexport const write = [Registration.register, Write.send]",
+    "bytes": 66300
+  },
+  "Subname.create with Write.send": {
+    "source": "import { Subname, Write } from \"@ensforge/sdk\"\nexport const write = [Subname.create, Write.send]",
+    "bytes": 75100
+  },
+  "Name.transfer with Write.send": {
+    "source": "import { Name, Write } from \"@ensforge/sdk\"\nexport const write = [Name.transfer, Write.send]",
+    "bytes": 77900
+  },
+  "Registry.get": {
+    "source": "import { Registry } from \"@ensforge/sdk\"\nexport const read = Registry.get",
+    "bytes": 45600
+  },
+  "Registry.deploy with Write.send": {
+    "source": "import { Registry, Write } from \"@ensforge/sdk\"\nexport const write = [Registry.deploy, Write.send]",
+    "bytes": 70900
+  },
+  "Wrapper.encodeFuses": {
+    "source": "import { Wrapper } from \"@ensforge/sdk\"\nexport const encode = Wrapper.encodeFuses",
+    "bytes": 6700
+  },
+  "Role.from": {
+    "source": "import { Role } from \"@ensforge/sdk\"\nexport const bitmap = Role.from",
+    "bytes": 7000
+  },
+  "Role.grant with Write.send": {
+    "source": "import { Role, Write } from \"@ensforge/sdk\"\nexport const write = [Role.grant, Write.send]",
+    "bytes": 70800
+  },
+  "Permission.check": {
+    "source": "import { Permission } from \"@ensforge/sdk\"\nexport const read = Permission.check",
+    "bytes": 49800
+  },
+  "Approval.getOperator": {
+    "source": "import { Approval } from \"@ensforge/sdk\"\nexport const read = Approval.getOperator",
+    "bytes": 48500
+  },
+  "Approval.setToken with Write.send": {
+    "source": "import { Approval, Write } from \"@ensforge/sdk\"\nexport const write = [Approval.setToken, Write.send]",
+    "bytes": 72000
+  },
+  "Wrapper.getFuses": {
+    "source": "import { Wrapper } from \"@ensforge/sdk\"\nexport const read = Wrapper.getFuses",
+    "bytes": 41300
+  },
+  "Wrapper.wrap with Write.send": {
+    "source": "import { Wrapper, Write } from \"@ensforge/sdk\"\nexport const write = [Wrapper.wrap, Write.send]",
+    "bytes": 71200
+  },
+  "Migration.get": {
+    "source": "import { Migration } from \"@ensforge/sdk\"\nexport const read = Migration.get",
+    "bytes": 48800
+  },
+  "Migration.migrate with Write.send": {
+    "source": "import { Migration, Write } from \"@ensforge/sdk\"\nexport const write = [Migration.migrate, Write.send]",
+    "bytes": 73100
+  },
+  "Hca.get": {
+    "source": "import { Hca } from \"@ensforge/sdk\"\nexport const read = Hca.get",
+    "bytes": 52400,
+    "forbidden": [
+      "viem/account-abstraction"
+    ]
+  },
+  "Records.set through Hca.route with Write.send": {
+    "source": "import { Hca, Records, Write } from \"@ensforge/sdk\"\nexport const write = [Records.set, Hca.route, Write.send]",
+    "bytes": 75500,
+    "forbidden": [
+      "viem/account-abstraction"
+    ]
+  },
+  "Hca.deploy with Write.send": {
+    "source": "import { Hca, Write } from \"@ensforge/sdk\"\nexport const write = [Hca.deploy, Write.send]",
+    "bytes": 64600,
+    "forbidden": [
+      "viem/account-abstraction"
+    ]
+  },
+  "HcaExecutor.owner": {
+    "source": "import { HcaExecutor } from \"@ensforge/sdk\"\nexport const executor = HcaExecutor.owner",
+    "bytes": 1500,
+    "forbidden": [
+      "viem/account-abstraction"
+    ]
+  },
+  "HcaExecutor.bundler": {
+    "source": "import { HcaExecutor } from \"@ensforge/sdk\"\nexport const executor = HcaExecutor.bundler",
+    "bytes": 15700
+  },
+  "HcaExecutor.rhinestone": {
+    "source": "import { HcaExecutor } from \"@ensforge/sdk\"\nexport const executor = HcaExecutor.rhinestone",
+    "bytes": 34700,
+    "forbidden": [
+      "viem/account-abstraction"
+    ]
+  },
+  "HcaSession.authorize": {
+    "source": "import { HcaSession } from \"@ensforge/sdk\"\nexport const authorize = HcaSession.authorize",
+    "bytes": 54900,
+    "forbidden": [
+      "viem/account-abstraction"
+    ]
+  },
+  "HcaGovernance.get": {
+    "source": "import { HcaGovernance } from \"@ensforge/sdk\"\nexport const read = HcaGovernance.get",
+    "bytes": 35900,
+    "forbidden": [
+      "viem/account-abstraction"
+    ]
+  }
+}

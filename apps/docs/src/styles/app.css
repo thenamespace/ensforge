@@ -10,6 +10,7 @@
 @import "./home.css";
 @import "./errors.css";
 @import "./blog.css";
+@import "./mermaid.css";
 
 /*
  * ensforge theme: zinc neutrals after effect.website, with one accent per package (set with

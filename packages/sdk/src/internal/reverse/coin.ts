@@ -1,66 +1,83 @@
-import { type Effect, String as Str } from "effect";
+import * as Deployments from "@ensforge/contracts/Deployments"
+import * as Effect from "effect/Effect"
+import * as Predicate from "effect/Predicate"
+import * as Result from "effect/Result"
+import * as Str from "effect/String"
+import type { Address } from "viem"
 
-import { Deployments } from "@ensforge/contracts";
-import type { Address } from "viem";
-
-import { InvalidInputError } from "../../errors/classes/InvalidInputError.js";
-import type { AnyError } from "../../errors/types.js";
-import * as CoinType from "../../utils/CoinType.js";
-import { tryAny } from "../anyError.js";
-import { defaultEvmCoinType } from "../records/read-profiles.js";
-
-/** Ethereum mainnet's coin type, whose reverse names live under `addr.reverse`. */
-export const ethCoinType = 60n;
+import type * as CoinType from "../../CoinType.ts"
+import type * as EnsforgeError from "../../EnsforgeError.ts"
+import type * as InputError from "../../InputError.ts"
+import * as Coin from "../coinType/coinType.ts"
 
 /**
- * The EVM coin type of a primary-name coin: any EVM coin, or `"default"` for every EVM chain
- * (ENSIP-19). Non-EVM coins have no address-keyed reverse name. The chain ENS runs on is
- * Ethereum's coin for primary names (`addr.reverse`), on a testnet too.
+ * Ethereum's coin type, whose primary names live under `addr.reverse`.
+ *
+ * @internal
  */
-export const primaryNameCoinType = (
-  // oxlint-disable-next-line typescript/no-redundant-type-constituents -- the literal or explicit type argument documents the public type
+export const ethCoinType = BigInt(60)
+
+/**
+ * ENSIP-19's default EVM coin type, whose primary names live under `default.reverse`.
+ *
+ * @internal
+ */
+export const defaultCoinType = BigInt(0x8000_0000)
+
+/**
+ * The coin type of a primary name: an EVM chain, or `"default"` for every EVM chain (ENSIP-19). Non-EVM coins have no
+ * address-keyed reverse name. The chain ENS runs on reads Ethereum's primary names (`addr.reverse`), on a testnet too.
+ * Only a coin symbol loads the coin registry.
+ *
+ * @internal
+ */
+export const primaryNameCoinType = Effect.fnUntraced(function*(
   coin: CoinType.Input | "default" | undefined,
-  ensChainId?: number,
-): Effect.Effect<bigint, AnyError> =>
-  tryAny(() => {
-    const coinType =
-      coin === undefined
-        ? ethCoinType
-        : coin === "default"
-          ? defaultEvmCoinType
-          : CoinType.from(coin);
-    if (
-      ensChainId !== undefined &&
-      ensChainId !== 1 &&
-      coinType === CoinType.fromChainId(ensChainId)
-    ) {
-      return ethCoinType;
-    }
-    if (!CoinType.isEvm(coinType)) {
-      throw new InvalidInputError({
-        code: "INVALID_COIN_TYPE",
-        input: coin,
-        hint: 'Primary names exist for EVM chains: `eth`, `{ chainId }` or `"default"`.',
-      });
-    }
-    return coinType;
-  });
+  ensChainId: number,
+  context: EnsforgeError.Context
+): Effect.fn.Return<bigint, InputError.InputError> {
+  const coinType = coin === undefined
+    ? ethCoinType
+    : coin === "default"
+    ? defaultCoinType
+    : Predicate.isString(coin)
+    ? yield* Effect.fromResult(
+      (yield* Effect.promise(() => import("../coinType/registry.ts"))).fromInput(coin, context)
+    )
+    : Predicate.isObject(coin)
+    ? yield* Effect.fromResult(Coin.fromChainId(coin.chainId, context))
+    : coin
+  if (!Coin.isEvm(coinType)) return yield* Effect.fromResult(Coin.invalidCoinType(coin, context))
+  if (ensChainId !== 1 && coinType === Result.getOrUndefined(Coin.fromChainId(ensChainId))) return ethCoinType
 
-/** ENSIP-19 reverse name of an address for an EVM coin type. */
-export const reverseName = (address: Address, coinType: bigint): string => {
-  const label = Str.toLowerCase(Str.slice(2)(address));
-  if (coinType === ethCoinType) return `${label}.addr.reverse`;
-  if (coinType === defaultEvmCoinType) return `${label}.default.reverse`;
-  return `${label}.${coinType.toString(16)}.reverse`;
-};
+  return coinType
+})
 
 /**
- * The L2 reverse registrars a client on `ensChainId` names through: mainnet L2s through Ethereum
- * mainnet, testnet L2s through Sepolia. A devnet's local L1 reaches either, as its tests do.
+ * The ENSIP-19 reverse name of an address for an EVM coin type: the address in lowercase hex without `0x`, then
+ * `addr`, `default` or the coin type in hex without leading zeros.
+ *
+ * @internal
  */
-export const l2RegistrarsOf = (ensChainId: number): Readonly<Record<number, Address>> =>
-  ensChainId === 1
+export const reverseName = (address: Address, coinType: bigint): string => {
+  const label = Str.toLowerCase(Str.slice(2)(address))
+  const namespace = coinType === ethCoinType ? "addr" : coinType === defaultCoinType ? "default" : coinType.toString(16)
+
+  return `${label}.${namespace}.reverse`
+}
+
+/**
+ * The `L2ReverseRegistrar` of `chainId` that a client on `ensChainId` reads, or `undefined` when there is none: mainnet
+ * L2s through Ethereum mainnet, testnet L2s through Sepolia, and either through any other chain, such as a devnet.
+ *
+ * @internal
+ */
+export const l2RegistrarOf = (ensChainId: number, chainId: number): Address | undefined => {
+  const registrars: Readonly<Record<number, Address | undefined>> = ensChainId === 1
     ? Deployments.mainnetL2ReverseRegistrars
     : ensChainId === 11155111
-      ? Deployments.testnetL2ReverseRegistrars
-      : Deployments.l2ReverseRegistrars;
+    ? Deployments.testnetL2ReverseRegistrars
+    : Deployments.l2ReverseRegistrars
+
+  return registrars[chainId]
+}

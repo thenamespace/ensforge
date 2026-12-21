@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json.schemastore.org/tsconfig",
+  // What an app's type checker does for the published declarations: `pnpm type-cost` checks each file on its own
+  // against the build (`pnpm build` first).
+  "compilerOptions": {
+    "strict": true,
+    "exactOptionalPropertyTypes": true,
+    "noEmit": true,
+    "target": "ES2022",
+    "lib": ["ES2024", "DOM"],
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "skipLibCheck": true,
+    "types": [],
+    "paths": {
+      "@ensforge/contracts": ["../../contracts/dist/index.d.ts"],
+      "@ensforge/contracts/*": ["../../contracts/dist/*.d.ts"],
+      "@ensforge/sdk": ["../dist/index.d.ts"],
+      "@ensforge/sdk/effect": ["../dist/effect/index.d.ts"],
+      "@ensforge/sdk/*": ["../dist/*.d.ts"]
+    }
+  },
+  "include": ["*.ts"]
+}

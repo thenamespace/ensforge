@@ -1,73 +1,69 @@
-import { Effect, Array as Arr } from "effect";
+import * as Abis from "@ensforge/contracts/Abis"
+import type * as Deployments from "@ensforge/contracts/Deployments"
+import * as Roles from "@ensforge/contracts/Roles"
+import * as VerifiableProxy from "@ensforge/contracts/VerifiableProxy"
+import { type Address, bytesToHex, encodeFunctionData, type Hex, isAddressEqual } from "viem"
 
-import { Abis, Roles } from "@ensforge/contracts";
-import { encodeFunctionData, type Address } from "viem";
-
-import type { Client } from "../../client/types.js";
-import { UnsupportedError } from "../../errors/classes/UnsupportedError.js";
-import type { AnyError } from "../../errors/types.js";
-import type { Plan } from "../../plan/Plan.js";
-import { tryAny } from "../anyError.js";
-import { deployProxy } from "../factory/verifiable-proxy.js";
-import type { NameParts } from "../name/parts.js";
-import {
-  encodeRecordWrites,
-  recordWriteCodecs,
-  type RecordWrites,
-} from "../records/write-profiles.js";
+import type * as Plan from "../../Plan.ts"
+import type { Grant } from "../grants.ts"
 
 /**
- * The deployment of an ENSv2 PermissionedResolver at a CREATE2 address: each of `writers` gets
- * every role, in order (plus `grants`), and `records` for `name` are written during `initialize`,
- * when role checks do not apply.
+ * The accounts that get every role on a PermissionedResolver `sender` deploys for `owner`. A route's account (an HCA)
+ * writes records the signer keeps, so when the signer is the owner both are writers, the route's account first, as in
+ * the ENS app (M30). Anyone else deploys for the owner alone.
+ *
+ * @internal
  */
-export const deployPermissionedResolver = Effect.fnUntraced(function* (
-  client: Client,
-  options: {
-    readonly deployer: Address;
-    readonly writers: readonly [Address, ...Address[]];
-    readonly salt: bigint;
-    readonly grants?: readonly { readonly account: Address; readonly roleBitmap: bigint }[];
-    readonly name?: NameParts | undefined;
-    readonly records?: Omit<RecordWrites, "clear" | "pubkey"> | undefined;
-  },
-): Effect.fn.Return<{ readonly call: Plan.Call; readonly address: Address }, AnyError> {
-  const v2 = client.deployment.v2;
-  if (v2 === undefined) {
-    return yield* Effect.fail(
-      new UnsupportedError({ code: "UNSUPPORTED_ON_DEPLOYMENT", feature: "PermissionedResolver" }),
-    );
-  }
+export const writersOf = (sender: Address, owner: Address, signer: Address): ReadonlyArray<Address> =>
+  !isAddressEqual(sender, signer) && isAddressEqual(owner, signer) ? [sender, owner] : [owner]
 
-  const { name, records } = options;
-  const recordCalls =
-    name === undefined || records === undefined
-      ? []
-      : yield* recordWriteCodecs(records).pipe(
-          Effect.flatMap((codecs) =>
-            tryAny(() => encodeRecordWrites("name", name, records, codecs)),
-          ),
-        );
-  return yield* deployProxy(client, {
-    factory: v2.contracts.verifiableFactory,
-    implementation: v2.implementations.permissionedResolver,
-    deployer: options.deployer,
-    salt: options.salt,
-    data: encodeFunctionData({
-      abi: Abis.v2.permissionedResolver,
-      functionName: "initialize",
-      args: [
-        [
-          // The full mask, not only the roles defined today: the ENS app requires it, and an
-          // account can never grant itself the admin roles it was not given here.
-          ...Arr.map(options.writers, (account) => ({
-            account,
-            roleBitmap: Roles.enhancedAccessControl.allRoles,
-          })),
-          ...(options.grants ?? []),
-        ],
-        recordCalls,
-      ],
-    }),
-  });
-});
+/**
+ * A random 256-bit salt, which never collides with a deployed resolver.
+ *
+ * @internal
+ */
+export const randomSalt = (): bigint => BigInt(bytesToHex(globalThis.crypto.getRandomValues(new Uint8Array(32))))
+
+/**
+ * The `deployProxy` call that deploys a PermissionedResolver from `deployer` with `salt`, and the address it gets.
+ * Each writer gets every role (`Role.all`, H7), then `grants` apply; `records` are setter calls run during
+ * `initialize`, when role checks do not apply.
+ *
+ * @internal
+ */
+export const deployPermissionedResolver = (v2: Deployments.V2, options: {
+  readonly deployer: Address
+  readonly writers: ReadonlyArray<Address>
+  readonly grants: ReadonlyArray<Grant>
+  readonly salt: bigint
+  readonly records: ReadonlyArray<Hex>
+}): { readonly call: Plan.Call; readonly address: Address } => {
+  const factory = v2.verifiableFactories.resolvers
+  // The full mask, not only the roles defined today: the ENS app requires it, and an account can never grant itself
+  // admin roles it was not given here.
+  const grants = [
+    ...options.writers.map((account) => ({ account, roleBitmap: Roles.enhancedAccessControl.allRoles })),
+    ...options.grants
+  ]
+
+  return {
+    call: {
+      to: factory.address,
+      data: encodeFunctionData({
+        abi: Abis.v2.verifiableFactory,
+        functionName: "deployProxy",
+        args: [
+          v2.implementations.permissionedResolver,
+          options.salt,
+          encodeFunctionData({
+            abi: Abis.v2.permissionedResolver,
+            functionName: "initialize",
+            args: [grants, options.records]
+          })
+        ]
+      }),
+      value: BigInt(0)
+    },
+    address: VerifiableProxy.predictAddress({ factory, deployer: options.deployer, salt: options.salt })
+  }
+}

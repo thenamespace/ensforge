@@ -1,0 +1,148 @@
+---
+title: Known limitations
+description: "What ensforge 1.3 cannot do, or does differently than you might expect, and what to do instead."
+---
+
+This page lists the limits of ensforge 1.3 that an app can run into, grouped by area. Most come from the ENS
+contracts or the networks, not from ensforge. Each entry says what happens and what to do instead.
+
+## Records and resolvers
+
+- **Frozen resolvers cannot change records.** A PublicResolver bound to the pre-2020 registry reports
+  `authorization: "none"`. Nobody can write it. Point the name at another resolver first.
+- **ENSv2's PublicResolver serves NameWrapper names only.** Setting records on it for another name fails with
+  `AuthorizationError`, or `ResolverError` (`ResolverProfileUnsupported`).
+- **PermissionedResolver roles cover the whole resolver.** A role at the resolver's root, such as one text key, applies
+  to every name on that resolver.
+- **Off-chain resolvers take no writes.** A resolver that serves records through EIP-3668 or ERC-5559 fails writes
+  with `ResolverError` (`ResolverOffchain`). ERC-7884 resolvers can be written.
+- **Some coins are not supported.** A non-EVM coin without a codec, such as EOS (coin type 194), fails with
+  `InputError` (`InvalidCoinType`).
+- **Predicted addresses depend on the sender.** A resolver or registry deployed through ENSv2's VerifiableFactory has
+  an address that depends on the deploying account and the salt. Send the plan from the account it was prepared for.
+  A salt already used fails with `InputError` (`SaltTaken`).
+- **Shared resolvers from ensforge 1.0 and 1.1 lack some roles.** ensforge still uses them, with the warning
+  `RESOLVER_ROLES_PARTIAL`. Their roles cannot be widened.
+- **The default content gateway is `https://ipfs.io`.** Set your own with the client's `gateways` option.
+
+## Writes and plans
+
+- **RPCs without `eth_simulateV1` simulate each call alone.** A call that depends on an earlier call in the same plan
+  can then fail simulation. `Plan.preview` fails with `ChainError` (`SimulationUnsupported`) on such an RPC. Use an RPC
+  that supports `eth_simulateV1`.
+- **Steps after a wait are simulated only where the node supports it.** `Write.simulate` simulates them in later
+  blocks, timed after the wait. On other nodes it simulates only the steps before the first wait, such as a
+  registration's commit without its reveal.
+- **Plans are kept in memory by default.** A reload loses them. Pass `storage: Plan.localStorage()`, or your own
+  `Plan.Storage`, to resume after a reload.
+- **A bundle holds at most 10 calls by default.** Raise it with `maxBundleCalls`.
+- **Off-chain steps need a private-key signer.** Sending an ERC-7884 step from a Safe or another contract account fails
+  with `WalletError` (`OffchainSignerUnsupported`).
+- **A transaction sped up while nothing waited for it is sent again on resume.** Call `Write.reconcile` before you
+  resume. A plan sent through a route resumes only with the same `via`, or fails with `PlanError`
+  (`PlanRouteRequired`).
+
+## Registration
+
+- **Registering takes at least a minute.** The plan waits `MIN_COMMITMENT_AGE + 1` seconds of chain time between the
+  commit and the reveal. Keep the returned secret or the plan: preparing again draws a new secret.
+- **Contracts that reject ERC-1155 tokens cannot own ENSv2 names.** Writes to such a recipient fail with `InputError`
+  (`InvalidAddress`), and migration reports the blocker `recipient-cannot-receive`.
+- **ENSv1 `.eth` registration is closed on Sepolia.** Its ENSv1 controllers were removed. Register on ENSv2.
+
+## Subnames and registries
+
+- **An ENSv2 subname's owner changes only through `Name.transfer`.** `Subname.update` with `owner` fails with
+  `NameError` (`UnsupportedProtocol`).
+- **An ENSv2 subname that never expires cannot get an expiry later.** Changing a subname's expiry needs the `renew`
+  role at its registry's root, and never reduces the expiry.
+- **Registries created before contracts-v2 #505 cannot be upgraded.** `Registry.upgrade` fails with `InputError`
+  (`UpgradeNotApproved`).
+- **`Registry.replace` copies subnames, not everything.** It replaces user registries only. ERC-1155 approvals and the
+  metadata URI are not copied, and subnames the indexer has not seen yet are skipped.
+
+## Permissions and approvals
+
+- **`.eth` owners cannot delegate renewal.** Granting `renew` on a name in a registry that checks it at its root fails
+  with `InvalidRoles`. Grant it with `root: true`.
+- **An ENSv2 operator gets every role the signer holds.** `Role.revoke` cannot remove them; only revoking the approval
+  does.
+- **Revoking an admin role on a name's token cannot be undone.**
+- **A PublicResolver delegate loses access when the name changes hands.**
+- **A burned fuse cannot be restored.** A wrapped name that burned `cannotApprove` keeps its approval forever.
+  Changing it fails with `AuthorizationError` (`FuseBurned`).
+- **Holders are incomplete without an indexer.** `Permission.getHolders` lists only what the chain shows, and never
+  lists PublicResolver delegates.
+
+## L2 and off-chain names
+
+- **Reads at a block number stay on the ENS chain.** An L2 name is read on its L2 at the L2's latest block, except at a
+  block number.
+- **Some writes on L2 names are not supported.**
+  - Celonames, Durin and Namespace subnames fail `Subname.update` and `Subname.remove` with `NameError`
+    (`NameExternal`). Their namespace's app changes them. Moving one works with `Name.transfer`.
+  - A Basenames subname has no expiry: `expiry` fails with `ConfigError` (`UnsupportedOnDeployment`).
+  - `Name.transfer` options `unsafe`, `delegates: "revoke"` and `records: "handover"` fail on every L2 with
+    `ConfigError` (`UnsupportedOnDeployment`).
+- **Linea names resolve from Ethereum only through Linea's PublicResolver.** Any other resolver fails with
+  `ConfigError` (`UnsupportedOnDeployment`).
+- **No indexer serves Linea Names or Celonames.** Indexer reads of them fail with `IndexerError`
+  (`IndexerUnsupported`).
+- **Testnet Basenames do not resolve through Sepolia.** The Basenames testnet gateway no longer resolves, so Basenames
+  reads through Sepolia fail with `GatewayRequestFailed`, and Base Sepolia primary names read through Sepolia fail
+  with `GatewayResponseInvalid`. Read them on Base Sepolia, with a transport for it.
+
+## DNS names
+
+- **Only `Dns.getStatus` and `Dns.claim` verify DNSSEC proofs.** Other DNS reads trust the gateway's answer.
+- **DNSSEC proofs do not verify on Sepolia.** Since the root zone's key rollover in October 2026, Sepolia's DNSSEC
+  oracle does not anchor the root's key. `Dns.getStatus` reports `action: "proof-invalid"` there. Mainnet's oracle
+  anchors both keys.
+- **DNS names are imported into ENSv1.**
+
+## Moving names to ENSv2
+
+- **Migration without an indexer needs records and subnames listed.** Otherwise it fails with `MigrationError`
+  (`RecordsUnknown`), unless you pass `allowIncompleteRecords`.
+- **Subname records stay where they are.** Subnames keep their ENSv1 resolvers. Public keys and DNS records are not
+  copied.
+- **A name in its grace period migrates to the signer** unless you pass `owner`.
+- **Without a batching wallet or an HCA, the steps are separate transactions.** The plan warns `NOT_ATOMIC`. Finish an
+  interrupted migration with `resume: true`.
+- **Abandoned emancipated subnames stay on ENSv1** until their NameWrapper expiry.
+
+## Events and watching
+
+- **Event history over RPC is bounded.** `Event.get` splits ranges the RPC rejects, then fails with `ChainError`
+  (`LogRangeTooLarge`) after `maxRequests`. A name's whole history needs an indexer.
+- **Registrations through ENSv1 controllers retired before 2023 show without their cost.**
+- **`Name.watch` watches only the ENS chain.** Records an off-chain gateway or an L2 serves, and records inherited from
+  an ancestor's resolver, change without an event. `useWatchName` in `@ensforge/react` has the same limit.
+
+## Indexers
+
+- **Indexers lag the chain and disagree on some fields.** Compare with a chain read when the answer must be current.
+- **Goldsky reads only the latest state.** `at` and `finality` other than `latest`, and `Indexer.getResolvers`, fail
+  with `IndexerError` (`IndexerUnsupported`). Use bigname for them.
+- **bigname does not index Basenames yet.** Its reads of them fail with `IndexerUnsupported`, so `IndexerFallback`
+  moves on to the next indexer.
+- **A missing indexer route looks like a missing name.** A 404 on a single-resource read becomes `null`.
+- **Custom indexer answers are checked for shape only.**
+
+## Smart accounts (HCA)
+
+- **Only Rhinestone sends session executions.** The `owner()` and `bundler()` executors have no sessions.
+- **Writes through an HCA are authorized as the HCA.** The HCA, not the signer, needs the permission.
+- **A routed migration leaves an existing NameWrapper approval in place.** An approval the HCA held before the
+  migration is not revoked.
+- **Rhinestone and Pimlico are not tested end to end** against their real endpoints. ensforge tests the parts it owns
+  on a devnet and against recorded data.
+
+## Unstable APIs
+
+- `AgentRegistration` (ENSIP-25) in `@ensforge/sdk`, and its hooks in `@ensforge/react`, are unstable.
+  `AgentRegistration.get` lists only the keys the indexer saw.
+- `EnsforgeAtom` in `@ensforge/react` follows `effect/reactivity`, which is unstable.
+- `HcaSession` in `@ensforge/contracts` is unstable, and so is the `@ensforge/testing` package.
+
+Unstable APIs can change in any release.

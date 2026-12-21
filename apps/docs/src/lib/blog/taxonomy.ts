@@ -7,21 +7,20 @@ export const blogTags = [
   "sdk",
   "contracts",
   "react",
-  "hca",
+  "testing",
   "ens",
   "effect",
   "guide",
   "engineering",
-  "community",
-] as const;
+  "community"
+] as const
 
-export const blogCategories = ["announcement", "release", "guide", "engineering"] as const;
+export const blogCategories = ["announcement", "release", "guide", "engineering"] as const
 
-export const blogPackages = ["sdk", "contracts", "react", "hca"] as const;
+export const blogPackages = ["sdk", "contracts", "react", "testing"] as const
 
-export type BlogTag = (typeof blogTags)[number];
+export type BlogTag = (typeof blogTags)[number]
 
-export const isBlogTag = (tag: string): tag is BlogTag =>
-  (blogTags as readonly string[]).includes(tag);
-export type BlogCategory = (typeof blogCategories)[number];
-export type BlogPackage = (typeof blogPackages)[number];
+export const isBlogTag = (tag: string): tag is BlogTag => (blogTags as ReadonlyArray<string>).includes(tag)
+export type BlogCategory = (typeof blogCategories)[number]
+export type BlogPackage = (typeof blogPackages)[number]

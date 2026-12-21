@@ -1,0 +1,89 @@
+{
+  "$schema": "https://json.schemastore.org/tsconfig",
+  "extends": "./tsconfig.base.json",
+  "references": [
+    {
+      "path": "tsconfig.packages.json"
+    }
+  ],
+  "include": [
+    "./vitest.*.ts",
+    "./commitlint.config.ts",
+    "./scripts/**/*.ts",
+    "./packages/*/test/**/*.ts",
+    "./packages/*/test/**/*.tsx",
+    "./packages/*/typetest/**/*.ts",
+    "./packages/*/package.json"
+  ],
+  "exclude": [
+    "**/node_modules/**",
+    "**/dist/**",
+    "./research/**",
+    "./scripts/test/oxlint/fixtures/**"
+  ],
+  "compilerOptions": {
+    "rootDir": ".",
+    "noEmit": true,
+    // Tests emit nothing, and the devnet declarations' types are too large to serialize.
+    "composite": false,
+    "declaration": false,
+    "declarationMap": false,
+    "erasableSyntaxOnly": false,
+    "resolveJsonModule": true,
+    "types": [
+      "node"
+    ],
+    "lib": [
+      "ES2022",
+      "DOM",
+      "DOM.Iterable"
+    ],
+    "paths": {
+      "@ensforge/contracts": ["./packages/contracts/src/index.ts"],
+      "@ensforge/contracts/*": ["./packages/contracts/src/*.ts"],
+      "@ensforge/sdk": ["./packages/sdk/src/index.ts"],
+      "@ensforge/sdk/effect": ["./packages/sdk/src/effect/index.ts"],
+      "@ensforge/sdk/*": ["./packages/sdk/src/*.ts"],
+      // The services lane's bigname stack, for services tests outside the sdk.
+      "@ensforge/sdk/test/services/*": ["./packages/sdk/test/services/*.ts"],
+      "@ensforge/react": ["./packages/react/src/index.ts"],
+      "@ensforge/react/*": ["./packages/react/src/*.ts"],
+      "@ensforge/testing": ["./packages/testing/src/index.ts"],
+      // The devnet's committed contract artifacts, for tests that deploy one themselves.
+      "@ensforge/testing/artifacts/*": ["./packages/testing/artifacts/*"],
+      // The chain tests' contract-level reads, shared with the sdk's chain tests.
+      "@ensforge/testing/test/chain/*": ["./packages/testing/test/chain/*.ts"],
+      "@ensforge/testing/*": ["./packages/testing/src/*.ts"]
+    },
+    "plugins": [
+      {
+        "name": "@effect/language-service",
+        "effectFn": [
+          "untraced"
+        ],
+        "namespaceImportPackages": [],
+        "includeSuggestionsInTsc": false,
+        "ignoreEffectWarningsInTscExitCode": true,
+        "ignoreEffectErrorsInTscExitCode": false,
+        "overrides": [
+          {
+            "include": [
+              "**/typetest/**/*.ts"
+            ],
+            "options": {
+              "diagnosticSeverity": {
+                "floatingEffect": "off"
+              }
+            }
+          }
+        ],
+        "diagnosticSeverity": {
+          "unknownInEffectCatch": "off",
+          "multipleEffectProvide": "off",
+          "unstableApiUsage": "off",
+          "effectFnOpportunity": "error"
+        }
+      }
+    ]
+  }
+}

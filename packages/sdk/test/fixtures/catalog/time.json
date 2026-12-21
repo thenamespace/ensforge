@@ -1,0 +1,171 @@
+{
+  "axis": "T",
+  "title": "Time boundaries",
+  "cases": [
+    {
+      "id": "T01",
+      "title": "v1 `.eth` at exactly `expiry`",
+      "component": "BaseRegistrar",
+      "expected": "`ownerOf` requires `expiry > now`, so at T = E the name is already expired (`repos/ens-contracts/contracts/ethregistrar/BaseRegistrarImplementation.sol:74`)",
+      "domains": [
+        "name"
+      ],
+      "bug": true
+    },
+    {
+      "id": "T02",
+      "title": "v1 `.eth` at exactly `expiry + 90d`",
+      "component": "BaseRegistrar",
+      "expected": "Renewable (`>=`, line 161) and NOT available (`<`, line 103); available at G+1",
+      "domains": [
+        "reg",
+        "renew"
+      ],
+      "bug": true
+    },
+    {
+      "id": "T03",
+      "title": "Wrapped name at exactly wrapper expiry",
+      "component": "NameWrapper",
+      "expected": "Not expired (`expiry < now` is the test, line 714/825), so one second longer than the registrar. Wrapper `.eth` expiry = registrar + 90d",
+      "domains": [
+        "wrapper",
+        "name"
+      ],
+      "bug": true
+    },
+    {
+      "id": "T04",
+      "title": "v2 name at exactly expiry",
+      "component": "PermissionedRegistry",
+      "expected": "Expired (`now >= expiry`, line 681)",
+      "domains": [
+        "name"
+      ]
+    },
+    {
+      "id": "T05",
+      "title": "v2 grace end",
+      "component": "ETHRegistrar",
+      "expected": "In grace iff `now − expiry < GRACE`; at T = G available",
+      "domains": [
+        "reg"
+      ]
+    },
+    {
+      "id": "T06",
+      "title": "bigname status table: v1 expired `E ≤ T ≤ G`, v2 `E ≤ T < G`, wrapper-only `T ≤ E` active",
+      "component": "indexer",
+      "expected": "Matches T01–T05; release one second after grace for v1",
+      "domains": [
+        "idx"
+      ],
+      "notApplicable": "bigname's own indexing. T01–T05 run against the contracts on the devnet, and the weekly watch checks indexer freshness."
+    },
+    {
+      "id": "T07",
+      "title": "Migration bonus: v2 expiry = v1 expiry + (1 + 90d − 28d); reservation +62d vs +62d+1s",
+      "component": "migration",
+      "expected": "Exact expiry kept",
+      "domains": [
+        "migr"
+      ]
+    },
+    {
+      "id": "T08",
+      "title": "Grace day 1, 45, 89; renew then migrate",
+      "component": "migration",
+      "expected": "V2 expiry = renewed v1 expiry + bonus",
+      "domains": [
+        "migr",
+        "renew"
+      ]
+    },
+    {
+      "id": "T09",
+      "title": "Renewal in grace extends from the original expiry, not now",
+      "component": "registrars",
+      "expected": "E + duration",
+      "domains": [
+        "renew"
+      ]
+    },
+    {
+      "id": "T10",
+      "title": "`block.timestamp` ahead of wall clock (devnet `evm_increaseTime`)",
+      "component": "client",
+      "expected": "Status must use chain time, never `Date.now()`.",
+      "domains": [
+        "name",
+        "reg"
+      ],
+      "bug": true
+    },
+    {
+      "id": "T11",
+      "title": "Historical read before ENSv2 (or UR) deployment block",
+      "component": "client",
+      "expected": "Typed error or v1 path, not `0x` decode failure",
+      "domains": [
+        "all reads"
+      ],
+      "bug": true
+    },
+    {
+      "id": "T12",
+      "title": "Expiry polling near grace end (±5 min)",
+      "component": "app",
+      "expected": "Switches on; `Name.watch` reads the state again at the first block past the expiry or grace end",
+      "domains": [
+        "name"
+      ]
+    },
+    {
+      "id": "T13",
+      "title": "NameWrapper expiry 0 (parent never set) and `MAX_EXPIRY`",
+      "component": "indexer, wrapper",
+      "expected": "`not_set` / `no_expiry`; SDK should not show 1970 or year 584 billion",
+      "domains": [
+        "name",
+        "idx"
+      ]
+    },
+    {
+      "id": "T14",
+      "title": "`uint64.max` expiry (v2 locked child with CAN_EXTEND_EXPIRY, DNS TLD sync)",
+      "component": "v2",
+      "expected": "Never-expiring; bigints",
+      "domains": [
+        "name"
+      ]
+    },
+    {
+      "id": "T15",
+      "title": "`ens_v1.expires_at` saturation at `i64::MAX`",
+      "component": "indexer",
+      "expected": "Large values exact as strings",
+      "domains": [
+        "idx"
+      ]
+    },
+    {
+      "id": "T16",
+      "title": "Stale plan: name expires or changes between plan and send (= M:E5)",
+      "component": "plan",
+      "expected": "Re-validate",
+      "domains": [
+        "plan"
+      ]
+    },
+    {
+      "id": "T17",
+      "title": "Previewing a plan with a chain-time wait (commit, then register)",
+      "component": "plan",
+      "expected": "`Plan.preview` simulates the steps after the wait in a later block, timed past it",
+      "domains": [
+        "plan",
+        "reg"
+      ]
+    }
+  ]
+}

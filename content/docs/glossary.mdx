@@ -1,0 +1,203 @@
+---
+title: Glossary
+description: "The ENS and ensforge terms these docs use, in one sentence each."
+---
+
+The terms these docs use, in alphabetical order. Each links to the guide or reference that explains it.
+
+## Avatar
+
+A text record (`avatar`, ENSIP-12) that points to an image: a URL, or an NFT the name's owner holds. `Records.getAvatar`
+resolves it to a URL a browser loads.
+
+## CCIP-Read
+
+EIP-3668: a contract answers a call with a request to an off-chain gateway, and the caller verifies the gateway's
+answer on-chain. Off-chain names, L2 names and DNS names resolve through it.
+
+## Client
+
+An `Ensforge` value made by `Ensforge.make`. Every function takes it first. It holds the chain, the deployment, the
+transports and the signer, and it is immutable.
+
+## Commitment
+
+The hash a `.eth` registration commits before it registers, so nobody can take the name in between. Registering waits
+at least a minute after the commitment.
+
+## Deployment
+
+The ENS contracts on one chain, as a profile from `@ensforge/contracts`: the addresses of ENSv1 and ENSv2, their
+status, capabilities and the L2 namespaces they resolve. See [Deployments](/docs/contracts/deployments).
+
+## Devnet
+
+A local chain with ENS deployed and names seeded, for tests. See [Testing](/docs/testing).
+
+## Emancipated
+
+A wrapped ENSv1 subname whose parent burned `PARENT_CANNOT_CONTROL`: the parent can no longer take it back or change
+it.
+
+## ENSv1
+
+The first ENS protocol: one registry of every name, the `.eth` registrar, resolvers and the NameWrapper. On mainnet it
+is `legacy` since the ENSv2 launch, and names that have not migrated still resolve through it.
+
+## ENSv2
+
+The current ENS protocol on mainnet: a registry of subnames per name, roles instead of fuses, ERC-1155 name tokens and
+PermissionedResolvers. ensforge reads and writes ENSv1 and ENSv2 names with the same calls.
+
+## Executor
+
+How an HCA's executions run: from the owner's wallet, through an ERC-4337 bundler, through Rhinestone, or through an
+executor of your own.
+
+## Expiry
+
+When a name's registration ends. After it, a `.eth` name enters its grace period.
+
+## Fixture
+
+A name state a devnet seeds ahead of time, such as a wrapped name or a name with every record set. Tests select
+fixtures instead of registering names. See [Fixtures](/docs/testing/fixtures).
+
+## Fuse
+
+A bit of an ENSv1 wrapped name that restricts it once burned, such as `CANNOT_UNWRAP`. A burned fuse cannot be
+restored.
+
+## Gateway
+
+An HTTP server that answers CCIP-Read requests, such as an L2 name system's gateway or the DNSSEC gateway.
+
+## Grace period
+
+The time after a `.eth` name expires during which only its last owner can renew it.
+
+## HCA
+
+A hidden contract account: the smart account ENS gives each owner. A write can be sent as the HCA with `Hca.route`.
+
+## Indexer
+
+A service that indexes ENS events, such as bigname or Goldsky. Lists, history and searches read through it. See the
+`Indexer` module.
+
+## L2 name
+
+A name whose owner, expiry and records live on an L2, such as a Basename on Base. ensforge reads it on that L2 when
+the client has a transport for it.
+
+## Label
+
+One part of a name between dots: `nick` in `nick.eth`.
+
+## Labelhash
+
+The keccak-256 hash of a label. A name whose label is unknown is written with it as an encoded label, `[<labelhash>]`.
+
+## Manager
+
+The ENSv1 account that controls a name in the registry: its resolver, TTL and subnames. It can differ from the
+registrant, who holds the `.eth` token.
+
+## Migration
+
+Moving an ENSv1 name to ENSv2, with its resolver, records and subnames. See the `Migration` module.
+
+## Name
+
+A dot-separated sequence of labels, such as `nick.eth`. ensforge normalizes names before it uses them.
+
+## Namehash
+
+The ENSIP-1 hash of a whole name, the `node` contracts take.
+
+## Namespace
+
+An L2 name system whose names ENS resolves: Basenames, Linea Names, Celonames, Durin or Namespace. Also the name of
+one of them.
+
+## NameWrapper
+
+The ENSv1 contract that wraps a name as an ERC-1155 token with fuses.
+
+## Normalization
+
+ENSIP-15: the rules that turn what a user types into the one form a name has. `Nick.eth` normalizes to `nick.eth`.
+
+## Off-chain name
+
+A name an off-chain gateway serves through CCIP-Read, such as a `cb.id` name. Its owner and expiry are not on any
+chain.
+
+## Owner
+
+Who holds a name. On ENSv2 it is the holder of the name's token. On ENSv1 it depends on the name: the registry owner,
+the `.eth` registrant, or the NameWrapper token holder.
+
+## Permission
+
+Whether an account may do something with a name, such as set its records. Every write checks permissions before the
+wallet prompt.
+
+## Plan
+
+The transactions a write sends, step by step, as plain data you can inspect, merge, store and send later.
+
+## Primary name
+
+The name an address claims for itself, set through a reverse registrar. It counts only when the name resolves back
+to the address.
+
+## Reason
+
+The tagged cause inside an ensforge error: `ResolverError` has reasons such as `ResolverNotFound` and
+`RecordNotFound`. Handle errors by tag and reason.
+
+## Record
+
+Data a resolver serves for a name: an address per coin, text records, a content hash, an ABI, a public key and others.
+
+## Registrant
+
+The ENSv1 account that holds a `.eth` name's ERC-721 token. It can reclaim the name's management.
+
+## Registrar
+
+A contract that registers names under a parent, such as the `.eth` registrar.
+
+## Registry
+
+The contract that records names. ENSv1 has one registry. In ENSv2, each name can have a registry of its subnames.
+
+## Resolver
+
+The contract that answers for a name's records. A name points to one resolver.
+
+## Role
+
+An ENSv2 permission, kept as a bit in a bitmap per resource and account, such as `setResolver` on a registry.
+
+## Route
+
+How a write is sent for its signer, given as `via`: for example through the signer's HCA.
+
+## Session
+
+An HCA session: the owner approves a session key once, and the key then sends executions within a fixed policy without
+further prompts.
+
+## Step
+
+One part of a plan the wallet signs, such as committing or registering. A step holds one or more calls.
+
+## Subname
+
+A name under another name, such as `pay.nick.eth` under `nick.eth`.
+
+## Write
+
+What ensforge sends, as a value you prepare, simulate, estimate and send. Writes merge into one plan.

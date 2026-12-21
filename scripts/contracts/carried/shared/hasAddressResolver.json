@@ -1,0 +1,23 @@
+[
+  {
+    "type": "function",
+    "name": "hasAddr",
+    "stateMutability": "view",
+    "inputs": [
+      {
+        "name": "node",
+        "type": "bytes32"
+      },
+      {
+        "name": "coinType",
+        "type": "uint256"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "",
+        "type": "bool"
+      }
+    ]
+  }
+]

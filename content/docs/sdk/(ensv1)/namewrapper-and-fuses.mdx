@@ -1,0 +1,82 @@
+---
+title: The NameWrapper and fuses
+description: "Read a wrapped name's fuses, wrap and unwrap ENSv1 names, burn fuses, emancipate subnames and sync NameWrapper expiries."
+---
+
+This page covers ENSv1's NameWrapper, which holds wrapped names as ERC-1155 tokens and restricts them with fuses. The
+`Wrapper` module reads and writes it. The NameWrapper holds only ENSv1 names. Reads such as `Name.get` and `Records.get` work on
+wrapped names like on any other.
+
+## Fuses
+
+A fuse is a bit that, once burned, restricts what can be done with a wrapped name until its NameWrapper expiry. The
+low 16 bits are fuses the owner burns, the high 16 bits fuses the parent burns. The table follows the NameWrapper of
+ens-contracts v1.7.0.
+
+| Fuse                    | Once burned                                                     |
+| ----------------------- | --------------------------------------------------------------- |
+| `cannotUnwrap`          | The name cannot leave the NameWrapper. It is locked.            |
+| `cannotBurnFuses`       | No more fuses can be burned.                                    |
+| `cannotTransfer`        | The token cannot be transferred.                                |
+| `cannotSetResolver`     | The resolver cannot change.                                     |
+| `cannotSetTtl`          | The TTL cannot change.                                          |
+| `cannotCreateSubdomain` | No new subnames.                                                |
+| `cannotApprove`         | The token approval cannot change.                               |
+| `parentCannotControl`   | The parent can no longer replace the name or burn its fuses: it is emancipated. |
+| `isDotEth`              | Set by the NameWrapper on `.eth` second-level names.            |
+| `canExtendExpiry`       | The owner may extend the name's expiry.                         |
+
+`Wrapper.fuses` maps each name to its bit. `Wrapper.encodeFuses` builds a mask from names, `Wrapper.decodeFuses` reads
+one back, and `Wrapper.hasFuse` checks a mask.
+
+## Read a wrapped name
+
+`Wrapper.getFuses` reads the holder, the burned fuses and the NameWrapper expiry. It returns `null` when no NameWrapper
+holds the name. A Linea name is read from Linea Names' NameWrapper, on Linea.
+
+<Example file="08_migration/01_namewrapper/01_fuses.ts" />
+
+- The NameWrapper reads every fuse as unburned once the name expires.
+- `owner` is `null` once the name expired after its parent gave up control. A parent-controlled name keeps its holder
+  past its expiry.
+- A `.eth` second-level name's NameWrapper expiry is its registrar expiry plus the 90-day grace period.
+
+## Wrap and unwrap
+
+<Example file="08_migration/01_namewrapper/10_wrap.ts" />
+
+`Wrapper.wrap({ name })` wraps an unwrapped ENSv1 name.
+
+- A `.eth` second-level name is wrapped in one call, by its registrant or an account the registrant approved. It gets
+  `parentCannotControl`: no parent can take it back.
+- Any other name is wrapped by its registry owner or an operator. The owner must approve the NameWrapper in the
+  registry: when it has not, the plan adds that approval. The approval covers every name the owner holds in the
+  registry.
+- `fuses` burns owner fuses while wrapping, on `.eth` second-level names only. Any of them needs `cannotUnwrap` too.
+- `owner` sets who holds the wrapped name, and `resolver` sets a resolver while wrapping.
+
+`Wrapper.unwrap({ name })` unwraps it, as its holder or an approved operator. A `.eth` second-level name returns to the
+registrar. Once `cannotUnwrap` is burned, unwrapping fails with
+[`AuthorizationError`](/docs/reference/sdk/AuthorizationError) (`FuseBurned`).
+
+## Burn fuses
+
+- `Wrapper.setFuses({ name, fuses })` burns the holder's fuses. Only an emancipated name burns them, and any fuse but
+  `cannotUnwrap` needs `cannotUnwrap` too. Otherwise it fails with [`InputError`](/docs/reference/sdk/InputError)
+  (`InvalidFuses`).
+- `Wrapper.setChildFuses({ name, fuses, expiry })` burns fuses on a wrapped subname and sets its expiry, as the
+  parent's holder. Burning `parentCannotControl` emancipates the subname. It needs `cannotUnwrap` burned on the parent
+  first.
+- The NameWrapper never shortens an expiry, and caps a subname's at its parent's.
+
+A burned fuse cannot be restored. It lapses only when the name expires.
+
+## Sync a NameWrapper expiry
+
+A name renewed through a controller that skips the NameWrapper keeps an older NameWrapper expiry. The NameWrapper may
+then read it as expired, with no holder and no fuses, while the registrar still holds it.
+
+`Wrapper.sync({ names })` sets the NameWrapper expiry of wrapped `.eth` second-level names to their registrar expiry
+plus the grace period. Any account may send it, for any number of names in one call. A renewal through
+`Registration.renew` syncs the name as well. Syncing clears the `wrapper-out-of-sync` migration blocker: see
+[Migrate to ENSv2](/docs/sdk/migrate-to-ensv2).

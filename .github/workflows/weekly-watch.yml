@@ -1,0 +1,56 @@
+# Read-only weekly comparison of @ensforge/contracts with upstream releases, the chains and Namespace's
+# addresses, with canary reads through the sdk and the indexers' freshness and OpenAPI specs. Opens one issue on drift, comments on it while the drift remains, and closes it once the watch
+# is clean. A check that could not run (an RPC or GitHub failed) also reaches the issue; the report says so.
+name: Weekly network watch
+
+on:
+  schedule:
+    - cron: "0 5 * * 1"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: weekly-watch
+  cancel-in-progress: false
+
+jobs:
+  watch:
+    name: Watch
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      issues: write # the drift issue
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          cache: pnpm
+      - id: watch
+        continue-on-error: true
+        env:
+          ENSFORGE_MAINNET_RPC_URL: ${{ secrets.ENSFORGE_MAINNET_RPC_URL }}
+          ENSFORGE_SEPOLIA_RPC_URL: ${{ secrets.ENSFORGE_SEPOLIA_RPC_URL }}
+          GITHUB_TOKEN: ${{ github.token }} # the GitHub API rate limit of the upstream checks
+        run: node scripts/bin.ts network-watch --report "$RUNNER_TEMP/network-watch.md"
+      - name: Open, update or close the drift issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OUTCOME: ${{ steps.watch.outcome }}
+        run: |
+          number=$(gh issue list --label network-watch --state open --json number --jq '.[0].number // empty')
+          cat "$RUNNER_TEMP/network-watch.md" >> "$GITHUB_STEP_SUMMARY"
+          if [ "$OUTCOME" = success ]; then
+            if [ -n "$number" ]; then gh issue close "$number" --comment "The watch is clean again."; fi
+            exit 0
+          fi
+          if [ -n "$number" ]; then
+            gh issue comment "$number" --body-file "$RUNNER_TEMP/network-watch.md"
+          else
+            gh label create network-watch --force --color d93f0b --description "Drift found by the weekly network watch"
+            gh issue create --title "Network watch: drift" --label network-watch --body-file "$RUNNER_TEMP/network-watch.md"
+          fi
+          exit 1

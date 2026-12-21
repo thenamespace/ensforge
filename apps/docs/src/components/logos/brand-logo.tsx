@@ -1,11 +1,11 @@
-import type { SVGProps } from "react";
+import type { SVGProps } from "react"
 
 export const logoColors = {
   background: "#070707",
-  foreground: "#f8f8f8",
-} as const;
+  foreground: "#f8f8f8"
+} as const
 
-export type LogoVariant = "mark" | "badge";
+export type LogoVariant = "mark" | "badge"
 
 export interface LogoProps extends Omit<SVGProps<SVGSVGElement>, "children"> {
   /**
@@ -14,9 +14,9 @@ export interface LogoProps extends Omit<SVGProps<SVGSVGElement>, "children"> {
    *
    * @defaultValue "mark"
    */
-  readonly variant?: LogoVariant;
+  readonly variant?: LogoVariant
   /** Accessible name. Omit for decorative usage. */
-  readonly title?: string;
+  readonly title?: string
 }
 
 /**
@@ -30,7 +30,7 @@ export function BrandLogo({
   outline,
   ...props
 }: LogoProps & { readonly glyph: string; readonly outline?: string }) {
-  const isBadge = variant === "badge";
+  const isBadge = variant === "badge"
 
   return (
     <svg
@@ -54,5 +54,5 @@ export function BrandLogo({
       )}
       <path fill="currentColor" fillRule="evenodd" d={glyph} />
     </svg>
-  );
+  )
 }

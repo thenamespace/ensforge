@@ -1,0 +1,32 @@
+// Project settings for Zed: dprint formats (as `pnpm format` does), the native TypeScript 7 server (tsgo
+// extension) type-checks, and the oxc extension runs oxlint with .oxlintrc.json.
+{
+  "format_on_save": "on",
+  "auto_install_extensions": {
+    "dprint": true,
+    "oxc": true,
+    "tsgo": true
+  },
+  "languages": {
+    "TypeScript": {
+      "language_servers": ["typescript-ls", "oxc", "!vtsls", "!typescript-language-server", "..."],
+      "formatter": { "language_server": { "name": "dprint" } }
+    },
+    "TSX": {
+      "language_servers": ["typescript-ls", "oxc", "!vtsls", "!typescript-language-server", "..."],
+      "formatter": { "language_server": { "name": "dprint" } }
+    },
+    "JavaScript": {
+      "formatter": { "language_server": { "name": "dprint" } }
+    },
+    "JSON": {
+      "formatter": { "language_server": { "name": "dprint" } }
+    },
+    "JSONC": {
+      "formatter": { "language_server": { "name": "dprint" } }
+    },
+    "Markdown": {
+      "formatter": { "language_server": { "name": "dprint" } }
+    }
+  }
+}

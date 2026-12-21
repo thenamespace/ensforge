@@ -1,0 +1,100 @@
+---
+title: Reading
+description: "Read names, records and lists with hooks: named hooks, any read with useRead, Suspense, paged lists and live names."
+---
+
+Read hooks read ENS data, cache it and keep it fresh. This page shows the named hooks, `useRead` for any read,
+Suspense, paged lists, and how reads follow changes.
+
+## Named hooks
+
+Each named hook takes the options of the sdk function it mirrors, or `undefined` to wait.
+
+<Example file="10_react/01_reading/01_profile.ts" />
+
+| Hook                                                       | Reads                                                        |
+| ---------------------------------------------------------- | ------------------------------------------------------------ |
+| `useRecords`, `useTypedRecords`                            | A selection of records (`Records.get`, `Records.getTyped`)   |
+| `useText`, `useAddress`, `useAvatar`, `useHeader`          | One record                                                   |
+| `useName`                                                  | A name's owner, manager, expiry, resolver and registry       |
+| `usePrimaryName`, `usePrimaryNames`                        | The primary name of one address, or of many                  |
+| `useAvailability`, `useRegistrationPrice`                  | Whether a name is available, and its price                   |
+| `usePermissions`, `usePermissionExplanation`               | What an account may do with a name, and why                  |
+| `useMigrationStatus`                                       | Whether a name can move to ENSv2                             |
+| `usePreview`                                               | What sending a plan would change, before anyone signs it     |
+| `useAgentRegistrations`, `useAgentVerification` (unstable) | ENSIP-25 agent registrations                                 |
+| `useSubnames`, `useNamesForAddress`, `useNameHistory`      | Paged lists from the indexer                                 |
+| `useWatchName`                                             | A name's changes as blocks arrive                            |
+
+## What a read hook returns
+
+| Field          | Meaning                                                                                    |
+| -------------- | ------------------------------------------------------------------------------------------ |
+| `data`         | The latest value. It stays while the read runs again.                                      |
+| `error`        | The read's typed error, the value the sdk's Promise API rejects with.                      |
+| `status`       | `idle` while disabled, `loading` until the first answer, then `success` or `error`.        |
+| `isLoading`    | No answer yet, and reading.                                                                |
+| `isRefreshing` | Reading again, with the previous answer shown.                                             |
+| `refresh`      | Reads again.                                                                               |
+
+- Pass `undefined` options, or `enabled: false`, to wait, such as until the user types a name.
+- An error keeps its tag and reason, such as `InputError` (`InvalidName`). See [Errors](/docs/sdk/errors).
+- A record that is not set reads as `null`, as in the sdk. `data` is `undefined` only before the first answer.
+
+## Any read with `useRead`
+
+Every named hook is a preset of `useRead`. It takes a read definition and its options. The `*Reads` namespaces
+(`RecordsReads`, `NameReads`, `PrimaryNameReads`, `IndexerReads` and others) hold a definition for each sdk read,
+including the ones without a named hook. `Read.make` makes your own. `useReads` runs a changing number of reads, such
+as one per row.
+
+<Example file="10_react/01_reading/10_any-read.ts" />
+
+The third argument sets the hook's freshness (`staleTime`, `idleTTL`, `refetchInterval`, `refreshOnWindowFocus`),
+`enabled`, and the `client` to read with. See [the provider](/docs/react/provider#default-freshness).
+
+## Caching and sharing
+
+- Components that read the same read and options, with clients of the same chain, account and indexer, share one
+  request and one cached answer.
+- Options are compared by value, after normalizing names, so `Nick.eth` and `nick.eth` share a read.
+- Unmounting keeps the answer for `idleTTL`. A component that mounts within it shows the answer at once.
+- Reads that run at the same time share the client's multicall batches.
+
+## Suspense
+
+`useSuspenseRead` suspends until the value is there, so `data` is always set. A failure throws to the nearest error
+boundary and stays cached until it resets. `ReadErrorResetBoundary` and `useReadErrorReset` give the `reset` to call
+from the error boundary's reset.
+
+<Example file="10_react/01_reading/20_suspense.ts" />
+
+On the server, a Suspense read that was not prefetched throws, so React renders the fallback there and reads in the
+browser. See [Frameworks](/docs/react/frameworks).
+
+## Paged lists
+
+`useSubnames`, `useNamesForAddress` and `useNameHistory` load pages from the client's indexer. `useInfiniteRead` does
+the same for any paged read. They return `items`, `pages`, `hasMore`, `loadMore`, `isLoading`, `isLoadingMore` and
+`error`.
+
+<Example file="10_react/01_reading/30_lists.ts" />
+
+The client needs an indexer, such as `IndexerBigname.make()`. Without one, these hooks fail with `ConfigError`
+(`IndexerNotConfigured`). See [Indexers](/docs/sdk/choosing-an-indexer).
+
+## Following changes
+
+Writes sent through ensforge refresh the reads they touched: see [Writing](/docs/react/writing#after-a-write). For
+changes made elsewhere, `useWatchName` follows a name as blocks arrive, and `useInvalidate` reads a name or address
+again when your app learns of a change.
+
+<Example file="10_react/01_reading/40_live.ts" />
+
+- `useWatchName` returns the state when the watch starts, then each change with `changed` listing what changed.
+- Each change also refreshes the cached chain reads of the name and of the accounts that held it.
+- Components watching the same name with the same options share one watch. It stops when the last one unmounts.
+- It does not run on the server.
+
+Reference: [ReadHooks](/docs/reference/react/ReadHooks), [RecordsHooks](/docs/reference/react/RecordsHooks),
+[InfiniteRead](/docs/reference/react/InfiniteRead), [ReadErrorReset](/docs/reference/react/ReadErrorReset).

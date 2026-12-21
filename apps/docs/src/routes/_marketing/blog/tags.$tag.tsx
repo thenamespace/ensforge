@@ -1,23 +1,23 @@
-import { createFileRoute, Link, redirect } from "@tanstack/react-router";
+import { createFileRoute, Link, redirect } from "@tanstack/react-router"
 
-import { BlogHeader, PostGrid } from "@/components/blog/blog-index";
-import { Container } from "@/components/marketing/section";
-import { tagLabels } from "@/lib/blog/format";
-import { loadBlogTag } from "@/lib/blog/loaders";
-import { siteImageUrl } from "@/lib/og/urls";
-import { breadcrumbLd, seo } from "@/lib/seo";
-import { site } from "@/lib/site";
+import { Container } from "../../../components/marketing/section.tsx"
+import { loadBlogTag } from "../../../features/blog/model/loaders.ts"
+import { BlogHeader, PostGrid } from "../../../features/blog/screens/blog-index.tsx"
+import { tagLabels } from "../../../lib/blog/format.ts"
+import { siteImageUrl } from "../../../lib/og-urls.ts"
+import { breadcrumbLd, seo } from "../../../lib/seo.ts"
+import { site } from "../../../lib/site.ts"
 
 export const Route = createFileRoute("/_marketing/blog/tags/$tag")({
   beforeLoad: () => {
-    if (!site.blogEnabled) throw redirect({ to: "/" });
+    if (!site.blogEnabled) throw redirect({ to: "/" })
   },
   loader: ({ params }) => loadBlogTag({ data: params.tag }),
   head: ({ loaderData }) => {
-    if (!loaderData) return {};
+    if (!loaderData) return {}
 
-    const label = tagLabels[loaderData.tag];
-    const path = `/blog/tags/${loaderData.tag}`;
+    const label = tagLabels[loaderData.tag]
+    const path = `/blog/tags/${loaderData.tag}`
 
     return seo({
       title: `${label} posts`,
@@ -28,17 +28,17 @@ export const Route = createFileRoute("/_marketing/blog/tags/$tag")({
         breadcrumbLd([
           { name: site.name, path: "/" },
           { name: "Blog", path: "/blog" },
-          { name: label, path },
-        ]),
-      ],
-    });
+          { name: label, path }
+        ])
+      ]
+    })
   },
-  component: Page,
-});
+  component: Page
+})
 
 function Page() {
-  const { tag, posts } = Route.useLoaderData();
-  const count = `${posts.length} ${posts.length === 1 ? "post" : "posts"}`;
+  const { tag, posts } = Route.useLoaderData()
+  const count = `${posts.length} ${posts.length === 1 ? "post" : "posts"}`
 
   return (
     <>
@@ -55,5 +55,5 @@ function Page() {
         <PostGrid posts={posts} />
       </Container>
     </>
-  );
+  )
 }

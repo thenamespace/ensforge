@@ -1,0 +1,23 @@
+{
+  "name": "@ensforge/ai-docs",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The examples and guides ensforge ships to AI agents in every package, as AGENTS.md and ai-docs/.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "dependencies": {
+    "@ensforge/contracts": "workspace:*",
+    "@ensforge/react": "workspace:*",
+    "@ensforge/sdk": "workspace:*",
+    "@ensforge/testing": "workspace:*",
+    "@effect/vitest": "catalog:",
+    "@types/node": "catalog:",
+    "@types/react": "catalog:",
+    "devnet": "catalog:",
+    "effect": "catalog:",
+    "react": "catalog:",
+    "viem": "catalog:",
+    "vitest": "catalog:",
+    "wagmi": "catalog:"
+  }
+}

@@ -1,94 +1,54 @@
 /**
- * ENS deployment profiles: contract addresses, per-deployment behaviour flags and provenance for
- * every supported chain.
+ * ENS deployment profiles: the ENSv1 and ENSv2 contract addresses on each supported chain. Each profile also says
+ * what behaviour differs between deployments, which L2 namespaces they resolve, and where the addresses come from.
  *
  * **Example** (Reading an address)
  *
- * ```ts
+ * ```ts import.meta.vitest
  * import { Deployments } from "@ensforge/contracts"
  *
- * Deployments.mainnet.v2.contracts.ethRegistry
- * Deployments.get({ chainId: 11155111 })?.v2?.capabilities.resolutionErrorWrapping
+ * Deployments.mainnet.v2.contracts.ethRegistry // => "0xf60aba43E1f7F3DAB1186Ff03B561401C9Df85E2"
+ * Deployments.get({ chainId: 11155111 })?.name // => "sepolia"
  * ```
  *
- * @since 1.0.0
+ * @stability stable
+ * @since 1.3.0
  */
-import { mainnetV1 } from "./deployments/mainnet-v1.js";
-import { mainnetV2 } from "./deployments/mainnet-v2.js";
-import type { NamespaceId, OffchainProvider } from "./deployments/namespace-types.js";
+import {
+  mainnetL2ReverseRegistrars as mainnetL2s,
+  testnetL2ReverseRegistrars as testnetL2s
+} from "./deployments/l2ReverseRegistrars.ts"
+import { mainnetV1 } from "./deployments/mainnetV1.ts"
+import { mainnetV2 } from "./deployments/mainnetV2.ts"
 import {
   basenames,
   celonames,
   durin,
   linea,
   namespace,
-  offchainProviders,
-} from "./deployments/namespaces.js";
-import { sepoliaV1 } from "./deployments/sepolia-v1.js";
-import { sepoliaV2 } from "./deployments/sepolia-v2.js";
-import type {
-  Capabilities,
-  Profile,
-  V1,
-  V1Contracts,
-  V2,
-  V2Contracts,
-  V2Dns,
-  V2Hca,
-  V2Implementations,
-  V2Infrastructure,
-  V2Migration,
-  V2PaymentTokens,
-} from "./deployments/types.js";
+  offchainProviders as providers
+} from "./deployments/namespaces.ts"
+import type { NamespaceId, OffchainProvider } from "./deployments/namespaceTypes.ts"
+import { sepoliaV1 } from "./deployments/sepoliaV1.ts"
+import { sepoliaV2 } from "./deployments/sepoliaV2.ts"
+import type { DeployedContract, Profile } from "./deployments/types.ts"
+import { contractAt } from "./internal/contractAt.ts"
+import { profileIssues } from "./internal/profileIssues.ts"
 
-export {
-  l2ReverseRegistrars,
-  mainnetL2ReverseRegistrars,
-  testnetL2ReverseRegistrars,
-} from "./deployments/l2-reverse-registrars.js";
-export { offchainProviders } from "./deployments/namespaces.js";
-export type {
-  NamespaceId,
-  // Holds Durin's deployment, experimental like Durin upstream.
-  // oxlint-disable-next-line effecttsgo/api-stability-leak
-  Namespaces,
-  ParentNamespace,
-  BasenamesContracts,
-  LineaContracts,
-  CelonamesContracts,
-  // Durin is experimental upstream; the rest of the namespace table is stable.
-  // oxlint-disable-next-line effecttsgo/api-stability-leak
-  DurinDeployment,
-  NamespaceChainContracts,
-  NamespaceDeployment,
-  NamespaceFamily,
-  OffchainProviderStatus,
-  OffchainProvider,
-} from "./deployments/namespace-types.js";
-export type {
-  Status,
-  Provenance,
-  V1Contracts,
-  V1,
-  V2Contracts,
-  V2Implementations,
-  V2Migration,
-  V2Infrastructure,
-  V2Dns,
-  V2Hca,
-  V2PaymentTokens,
-  Capabilities,
-  // `V2.hca` is the experimental `V2Hca` (see `V2`).
-  // oxlint-disable-next-line effecttsgo/api-stability-leak
-  V2,
-  Profile,
-} from "./deployments/types.js";
+export * from "./deployments/namespaceTypes.ts"
+export * from "./deployments/types.ts"
 
 /**
- * ENSv1 and ENSv2 on Ethereum mainnet.
+ * ENSv1 and ENSv2 on Ethereum mainnet, and the L2 namespaces mainnet resolves.
+ *
+ * **Details**
+ *
+ * ENSv1 is `legacy`: since the ENSv2 cutover its controllers no longer register or renew `.eth` names. Its addresses
+ * remain for reading names that have not migrated.
  *
  * @stability stable
- * @since 1.0.0
+ * @category constants
+ * @since 1.3.0
  */
 export const mainnet = {
   name: "mainnet",
@@ -100,15 +60,16 @@ export const mainnet = {
     linea: linea.mainnet,
     celonames: celonames.mainnet,
     durin: durin.mainnet,
-    namespace: namespace.mainnet,
-  },
-} as const satisfies Profile;
+    namespace: namespace.mainnet
+  }
+} as const satisfies Profile
 
 /**
- * ENSv1 (legacy) and ENSv2 on Sepolia.
+ * ENSv1 and ENSv2 on Sepolia, and the L2 namespaces Sepolia resolves.
  *
  * @stability stable
- * @since 1.0.0
+ * @category constants
+ * @since 1.3.0
  */
 export const sepolia = {
   name: "sepolia",
@@ -119,433 +80,302 @@ export const sepolia = {
     basenames: basenames.testnet,
     linea: linea.testnet,
     durin: durin.testnet,
-    namespace: namespace.testnet,
-  },
-} as const satisfies Profile;
+    namespace: namespace.testnet
+  }
+} as const satisfies Profile
 
-const builtIn: readonly Profile[] = [mainnet, sepolia];
+const builtIn: ReadonlyArray<Profile> = [mainnet, sepolia]
 
 /**
- * Returns the built-in profile for a chain, or `undefined` when ensforge ships none.
+ * The built-in profile of a chain, or `undefined` when ensforge ships none.
  *
- * **Example** (Looking up the connected chain)
+ * **Example** (Looking up a chain)
  *
- * ```ts
+ * ```ts import.meta.vitest
  * import { Deployments } from "@ensforge/contracts"
  *
- * const profile = Deployments.get({ chainId: await client.getChainId() })
- * const registry = profile?.v1?.contracts.registry
+ * Deployments.get({ chainId: 1 })?.v1?.contracts.registry // => "0x00000000000C2E074eC69A0dFb2997BA6C7d2e1e"
+ * Deployments.get({ chainId: 31337 }) // => undefined
  * ```
  *
  * @stability stable
- * @since 1.0.0
+ * @category getters
+ * @since 1.3.0
  */
 export const get = (options: { readonly chainId: number }): Profile | undefined =>
-  builtIn.find((profile) => profile.chainId === options.chainId);
+  builtIn.find((profile) => profile.chainId === options.chainId)
 
 /**
- * Lists the built-in profiles.
+ * The built-in profiles.
  *
  * **Example** (Listing supported chains)
  *
- * ```ts
+ * ```ts import.meta.vitest
  * import { Deployments } from "@ensforge/contracts"
  *
- * const chainIds = Deployments.list().map((profile) => profile.chainId)
+ * Deployments.list().map((profile) => profile.chainId) // => [1, 11155111]
  * ```
  *
  * @stability stable
- * @since 1.0.0
+ * @category getters
+ * @since 1.3.0
  */
-export const list = (): readonly Profile[] => builtIn;
+export const list = (): ReadonlyArray<Profile> => builtIn
 
 /**
- * L2 namespaces by ID: names whose owner, expiry and records live on an L2, not on the ENS chain.
+ * The role `address` plays in the ENS deployments of a chain, or `null` when it is not one of their contracts.
  *
  * **Details**
  *
- * `basenames`, `linea` and `celonames` each serve one parent name. `durin` and `namespace` serve
- * any parent whose ENS resolver is theirs, and their resolver tells which L2 a parent uses. Durin
- * is experimental upstream.
+ * Pass `chainId` for a built-in profile or `profile` for a custom one (a devnet or fork). The match ignores case. An
+ * address that plays several roles is described by the first: ENSv2 before ENSv1, and a deployment's `contracts`
+ * before its other groups. A chain without a built-in profile describes nothing.
+ *
+ * **Example** (Naming contracts in a transaction history)
+ *
+ * ```ts import.meta.vitest
+ * import { Deployments } from "@ensforge/contracts"
+ *
+ * const registry = "0x00000000000C2E074eC69A0dFb2997BA6C7d2e1e"
+ *
+ * const described = Deployments.describe({ chainId: 1, address: registry })
+ *
+ * described?.contract // => "registry"
+ * described?.deployment // => "mainnet-v1"
+ * Deployments.describe({ profile: Deployments.sepolia, address: registry })?.deployment // => "sepolia-v1"
+ * Deployments.describe({ chainId: 1, address: "0x0000000000000000000000000000000000000001" }) // => null
+ * ```
+ *
+ * @stability stable
+ * @category getters
+ * @since 1.3.0
+ */
+export const describe = (
+  options:
+    & { readonly address: string }
+    & (
+      | { readonly chainId: number; readonly profile?: undefined }
+      | { readonly profile: Profile; readonly chainId?: undefined }
+    )
+): DeployedContract | null => {
+  const profile = options.profile ?? get({ chainId: options.chainId })
+
+  return profile === undefined ? null : contractAt(profile, options.address)
+}
+
+/**
+ * The L2 namespaces by ID: names whose owner, expiry and records live on an L2, not on the ENS chain.
+ *
+ * **Details**
+ *
+ * `basenames`, `linea` and `celonames` each serve one parent name. `durin` and `namespace` serve any parent whose ENS
+ * resolver is theirs, and that resolver names the L2 a parent uses. Durin is experimental upstream.
  *
  * **Example** (Reading the Basenames registrar)
  *
- * ```ts
+ * ```ts import.meta.vitest
  * import { Deployments } from "@ensforge/contracts"
  *
- * const { chainId, contracts } = Deployments.namespaces.basenames.mainnet
- * contracts.baseRegistrar
+ * Deployments.namespaces.basenames.mainnet.chainId // => 8453
  * ```
  *
  * @stability stable
- * @since 1.1.0
+ * @category constants
+ * @since 1.3.0
  */
-export const namespaces = { basenames, linea, celonames, durin, namespace } as const;
+export const namespaces = { basenames, linea, celonames, durin, namespace } as const
 
 /**
- * Returns the L2 namespace of `profile` whose ENS resolver is `resolver`, or `undefined` when none
- * uses it.
+ * The L2 namespace of `profile` whose ENS resolver is `resolver`, or `undefined` when none uses it.
  *
  * **Details**
  *
- * `resolver` is the resolver of a parent name in the ENS deployment `profile` describes. Matching
- * the resolver, not the name, also finds every Durin and Namespace parent.
+ * `resolver` is the resolver of a parent name in the ENS deployment `profile` describes. Matching the resolver, not
+ * the name, also finds every Durin and Namespace parent.
  *
  * **Example** (Finding the namespace of a parent name)
  *
- * ```ts
+ * ```ts import.meta.vitest
  * import { Deployments } from "@ensforge/contracts"
  *
- * Deployments.namespaceOf({
- *   profile: Deployments.mainnet,
- *   resolver: "0xde9049636F4a1dfE0a64d1bFe3155C0A14C54F31",
- * })
- * // "basenames"
+ * const resolver = "0xde9049636F4a1dfE0a64d1bFe3155C0A14C54F31"
+ *
+ * Deployments.namespaceOf({ profile: Deployments.mainnet, resolver }) // => "basenames"
  * ```
  *
  * @stability stable
- * @since 1.1.0
+ * @category getters
+ * @since 1.3.0
  */
 export const namespaceOf = (options: {
-  readonly profile: Profile;
-  readonly resolver: string;
+  readonly profile: Profile
+  readonly resolver: string
 }): NamespaceId | undefined => {
-  const resolver = options.resolver.toLowerCase();
-  const table = options.profile.namespaces ?? {};
-  const candidates: readonly (readonly [NamespaceId, readonly string[]])[] = [
+  const resolver = options.resolver.toLowerCase()
+  const table = options.profile.namespaces ?? {}
+  const candidates: ReadonlyArray<readonly [NamespaceId, ReadonlyArray<string>]> = [
     ["basenames", table.basenames === undefined ? [] : [table.basenames.l1Resolver]],
     ["linea", table.linea === undefined ? [] : [table.linea.l1Resolver]],
     ["celonames", table.celonames === undefined ? [] : [table.celonames.l1Resolver]],
     ["durin", table.durin === undefined ? [] : [table.durin.l1Resolver]],
-    [
-      "namespace",
-      table.namespace === undefined ? [] : Object.values(table.namespace.hybridResolvers),
-    ],
-  ];
+    ["namespace", table.namespace === undefined ? [] : Object.values(table.namespace.hybridResolvers)]
+  ]
 
-  return candidates.find(([, resolvers]) =>
-    resolvers.some((address) => address.toLowerCase() === resolver),
-  )?.[0];
-};
+  return candidates.find(([, resolvers]) => resolvers.some((address) => address.toLowerCase() === resolver))?.[0]
+}
 
 /**
- * Returns the off-chain provider that owns `resolver` on the ENS chain `chainId`, or `undefined`.
+ * The off-chain providers on Ethereum mainnet, by ID, with their status: their gateways as checked on 2026-11-19 and
+ * their parent names on 2026-12-21. A name under one of their resolvers resolves through CCIP-Read; its owner and
+ * expiry are not on any chain.
+ *
+ * @stability stable
+ * @category constants
+ * @since 1.3.0
+ */
+export const offchainProviders: typeof providers = providers
+
+/**
+ * The off-chain provider that owns `resolver` on the ENS chain `chainId`, or `undefined`.
  *
  * **Example** (Identifying cb.id's resolver)
  *
- * ```ts
+ * ```ts import.meta.vitest
  * import { Deployments } from "@ensforge/contracts"
  *
- * const provider = Deployments.offchainProvider({
- *   chainId: 1,
- *   resolver: "0x1934FC75aD10d7eEd51dc7A92773cAc96A06BE56",
- * })
- * provider?.status // "active"
+ * const resolver = "0x1934FC75aD10d7eEd51dc7A92773cAc96A06BE56"
+ *
+ * Deployments.offchainProvider({ chainId: 1, resolver })?.id // => "coinbase"
  * ```
  *
  * @stability stable
- * @since 1.1.0
+ * @category getters
+ * @since 1.3.0
  */
 export const offchainProvider = (options: {
-  readonly chainId: number;
-  readonly resolver: string;
+  readonly chainId: number
+  readonly resolver: string
 }): OffchainProvider | undefined => {
-  const resolver = options.resolver.toLowerCase();
-  return Object.values(offchainProviders).find(
-    (provider: OffchainProvider) =>
-      provider.ensChainId === options.chainId &&
-      provider.resolvers.some((address) => address.toLowerCase() === resolver),
-  );
-};
+  const resolver = options.resolver.toLowerCase()
+  return Object.values(offchainProviders).find((provider: OffchainProvider) =>
+    provider.ensChainId === options.chainId
+    && provider.resolvers.some((address) => address.toLowerCase() === resolver)
+  )
+}
 
 /**
- * Thrown by {@link define} with every problem found in a profile.
+ * The ENSv1 `L2ReverseRegistrar` of each mainnet L2, by chain ID: where an address sets its primary name for that
+ * chain (`<coinType>.reverse`), read through Ethereum mainnet. Its ABI is `Abis.v1.l2ReverseRegistrar`.
+ *
+ * **Details**
+ *
+ * Every mainnet L2 shares one address, so one signed name claim covers all of them.
  *
  * @stability stable
- * @since 1.0.0
+ * @category constants
+ * @since 1.3.0
  */
-// @ensforge/contracts is runtime-neutral (no Effect); `_tag` still lets Effect users catch it.
-export class InvalidProfileError extends Error {
-  override readonly name = "Deployments.InvalidProfileError";
-  readonly _tag = "Deployments.InvalidProfileError";
-  readonly issues: readonly string[];
+export const mainnetL2ReverseRegistrars: typeof mainnetL2s = mainnetL2s
 
-  constructor(options: { readonly issues: readonly string[] }) {
-    super(
-      `Invalid ENS deployment profile:\n${options.issues.map((issue) => `- ${issue}`).join("\n")}`,
-    );
-    this.issues = options.issues;
+/**
+ * The ENSv1 `L2ReverseRegistrar` of each testnet L2, by chain ID, read through Sepolia. Every one shares one address.
+ *
+ * @stability stable
+ * @category constants
+ * @since 1.3.0
+ */
+export const testnetL2ReverseRegistrars: typeof testnetL2s = testnetL2s
+
+/**
+ * The ENSv1 `L2ReverseRegistrar` of every chain it is deployed on, by chain ID: {@link mainnetL2ReverseRegistrars}
+ * and {@link testnetL2ReverseRegistrars} together.
+ *
+ * @stability stable
+ * @category constants
+ * @since 1.3.0
+ */
+export const l2ReverseRegistrars = { ...mainnetL2s, ...testnetL2s } as const
+
+/**
+ * Every problem in a profile, or an empty array when it is valid.
+ *
+ * **Details**
+ *
+ * Checks that the chain IDs agree, that every required contract group and address is present and well-formed, and
+ * that every capability has a known value. It does not read the chain.
+ *
+ * **Example** (Checking a devnet profile)
+ *
+ * ```ts import.meta.vitest
+ * import { Deployments } from "@ensforge/contracts"
+ *
+ * const fork = { ...Deployments.mainnet, chainId: 31337 }
+ *
+ * Deployments.issues(Deployments.mainnet) // => []
+ * Deployments.issues(fork)[0] // => "v1.chainId must equal the profile chainId 31337"
+ * ```
+ *
+ * @stability stable
+ * @category validation
+ * @since 1.3.0
+ */
+export const issues = (profile: Profile): ReadonlyArray<string> => profileIssues(profile)
+
+/**
+ * The error {@link defineUnsafe} throws, with every problem found in the profile.
+ *
+ * **Details**
+ *
+ * The package does not depend on Effect, so this is a plain `Error`. Its `_tag` lets Effect code catch it by tag.
+ *
+ * @stability stable
+ * @category errors
+ * @since 1.3.0
+ */
+export class InvalidProfileError extends Error {
+  override readonly name = "InvalidProfileError"
+  readonly _tag = "InvalidProfileError"
+  readonly issues: ReadonlyArray<string>
+
+  constructor(options: { readonly issues: ReadonlyArray<string> }) {
+    super(`Invalid ENS deployment profile:\n${options.issues.map((issue) => `- ${issue}`).join("\n")}`)
+    this.issues = options.issues
   }
 }
 
 /**
- * Validates a custom profile (a devnet, a fork or a chain ensforge does not ship) and returns it
- * unchanged.
+ * Whether `u` is an {@link InvalidProfileError}.
+ *
+ * @stability stable
+ * @category guards
+ * @since 1.3.0
+ */
+export const isInvalidProfileError = (u: unknown): u is InvalidProfileError => u instanceof InvalidProfileError
+
+/**
+ * Returns a custom profile (a devnet, a fork, a chain ensforge does not ship) unchanged when it is valid.
  *
  * **Details**
  *
- * Checks that the chain IDs agree, that every required contract group and address is present and
- * well-formed, and that every capability flag has a known value. It does not read the chain.
+ * Throws an {@link InvalidProfileError} listing every problem {@link issues} finds. Use {@link issues} to check a
+ * profile without throwing.
  *
- * **Example** (Defining a devnet profile)
+ * **Example** (Defining a fork of mainnet)
  *
- * ```ts
+ * ```ts import.meta.vitest
  * import { Deployments } from "@ensforge/contracts"
  *
- * const devnet = Deployments.define({
- *   name: "devnet",
- *   chainId: 31337,
- *   v2: { ...devnetAddresses, capabilities: Deployments.mainnet.v2.capabilities },
- * })
+ * const fork = Deployments.defineUnsafe({ ...Deployments.mainnet, name: "fork" })
+ *
+ * fork.chainId // => 1
  * ```
  *
- * @throws `Deployments.InvalidProfileError` listing every problem found.
  * @stability stable
- * @since 1.0.0
+ * @category unsafe
+ * @since 1.3.0
  */
-export const define = <const profile extends Profile>(profile: profile): profile => {
-  const issues: string[] = [];
-
-  if (typeof profile.name !== "string" || profile.name.length === 0)
-    issues.push("name must be a non-empty string");
-  if (!Number.isSafeInteger(profile.chainId) || profile.chainId <= 0)
-    issues.push("chainId must be a positive integer");
-  if (profile.v1 === undefined && profile.v2 === undefined)
-    issues.push("at least one of v1 and v2 is required");
-  if (profile.v1 !== undefined) validateV1(profile.v1, profile.chainId, issues);
-  if (profile.v2 !== undefined) validateV2(profile.v2, profile.chainId, issues);
-  if (profile.namespaces !== undefined)
-    validateNamespaces(profile.namespaces, profile.chainId, issues);
-
-  if (issues.length > 0) throw new InvalidProfileError({ issues });
-  return profile;
-};
-
-// Runtime key lists for validation; `satisfies` keeps them in sync with the interfaces.
-const v1ContractKeys = {
-  required: [
-    "registry",
-    "baseRegistrar",
-    "ethRegistrarController",
-    "bulkRenewal",
-    "priceOracle",
-    "nameWrapper",
-    "publicResolver",
-    "universalResolver",
-    "reverseRegistrar",
-    "defaultReverseRegistrar",
-    "dnsRegistrar",
-    "dnssecOracle",
-    "offchainDnsResolver",
-  ],
-  optional: ["wrappedEthRegistrarController"],
-} as const satisfies Keys<V1Contracts>;
-
-const v2GroupKeys = {
-  contracts: {
-    required: [
-      "universalResolver",
-      "universalHelper",
-      "rootRegistry",
-      "ethRegistry",
-      "ethRegistrar",
-      "rentPriceOracle",
-      "ensV2Resolver",
-      "publicResolver",
-      "verifiableFactory",
-      "labelStore",
-      "contractNamer",
-      "reverseRegistrarAdapter",
-      "defaultReverseRegistrarAdapter",
-    ],
-    optional: [],
-  } satisfies Keys<V2Contracts>,
-  implementations: {
-    required: [
-      "universalResolver",
-      "permissionedResolver",
-      "userRegistry",
-      "wrapperRegistry",
-      "contractNamer",
-    ],
-    optional: ["universalResolverV1"],
-  } satisfies Keys<V2Implementations>,
-  migration: {
-    required: [
-      "ensV1Resolver",
-      "ethRenewerV1",
-      "unlockedMigrationController",
-      "lockedMigrationController",
-      "migrationHelper",
-      "graveyard",
-      "publicResolverSet",
-      "registryUpgradeSet",
-    ],
-    optional: [],
-  } satisfies Keys<V2Migration>,
-  infrastructure: {
-    required: ["batchRegistrar", "rootBatchRegistrar"],
-    optional: ["ensUriRenderer", "boxedEnsUriRenderer", "managedUniversalResolverProxy"],
-  } satisfies Keys<V2Infrastructure>,
-  dns: {
-    required: ["tldResolver", "aliasResolver", "txtResolver", "gatewayProvider"],
-    optional: ["temporaryRegistrar", "legacyTldResolver"],
-  } satisfies Keys<V2Dns>,
-  hca: {
-    required: [
-      "ownerAndSessionValidator",
-      "upgradeSet",
-      "standaloneFactory",
-      "standaloneImplementation",
-      "entryPoint",
-      "intentExecutor",
-      "gasRefundPaymaster",
-    ],
-    optional: [],
-  } satisfies Keys<V2Hca>,
-  paymentTokens: { required: ["dai", "usdc"], optional: [] } satisfies Keys<V2PaymentTokens>,
-} as const;
-
-const capabilityValues = {
-  resolutionErrorWrapping: [true, false],
-  wrapperRegistryInitializer: ["explicit", "fuse-derived"],
-  wrapperRegistryEmancipation: ["static", "role-derived"],
-  lockedMigrationRenewal: ["renew-role", "max-expiry"],
-  userRegistryUpgradeGate: [true, false],
-  userRegistryRootRenewal: [true, false],
-  hcaSameChainSourceRejected: [true, false],
-  hcaSessionDomain: ["smart-session", "hca"],
-  hcaContractOwners: [true, false],
-} as const satisfies { readonly [key in keyof Capabilities]: readonly Capabilities[key][] };
-
-/** Required and optional keys of an address group; a misspelled or misplaced key fails to compile. */
-type Keys<group> = {
-  readonly required: readonly RequiredKeys<group>[];
-  readonly optional: readonly Exclude<keyof group, RequiredKeys<group>>[];
-};
-type RequiredKeys<group> = {
-  [key in keyof group]-?: undefined extends group[key] ? never : key;
-}[keyof group];
-
-const addressPattern = /^0x[0-9a-fA-F]{40}$/;
-
-const validateGroup = (
-  path: string,
-  group: unknown,
-  keys: { readonly required: readonly string[]; readonly optional: readonly string[] },
-  issues: string[],
-): void => {
-  if (typeof group !== "object" || group === null) {
-    issues.push(`${path} must be an object`);
-    return;
-  }
-
-  for (const key of keys.required) {
-    if (Reflect.get(group, key) === undefined) issues.push(`${path}.${key} is required`);
-  }
-  for (const key of Object.keys(group)) {
-    const value: unknown = Reflect.get(group, key);
-    if (!keys.required.includes(key) && !keys.optional.includes(key))
-      issues.push(`${path}.${key} is not a known contract`);
-    else if (value !== undefined && (typeof value !== "string" || !addressPattern.test(value))) {
-      issues.push(`${path}.${key} must be a 0x-prefixed 20-byte address`);
-    }
-  }
-};
-
-const validateIdentity = (
-  path: string,
-  deployment: V1 | V2,
-  chainId: number,
-  issues: string[],
-): void => {
-  if (typeof deployment.id !== "string" || deployment.id.length === 0)
-    issues.push(`${path}.id must be a non-empty string`);
-  if (deployment.chainId !== chainId)
-    issues.push(`${path}.chainId must equal the profile chainId ${chainId}`);
-  if (!["active", "beta", "legacy"].includes(deployment.status))
-    issues.push(`${path}.status must be active, beta or legacy`);
-};
-
-const validateV1 = (deployment: V1, chainId: number, issues: string[]): void => {
-  validateIdentity("v1", deployment, chainId, issues);
-  if (deployment.protocol !== "v1") issues.push('v1.protocol must be "v1"');
-  validateGroup("v1.contracts", deployment.contracts, v1ContractKeys, issues);
-
-  for (const key of ["legacyPublicResolvers", "frozenPublicResolvers"] as const) {
-    const addresses: unknown = deployment[key];
-    if (
-      addresses !== undefined &&
-      !(
-        Array.isArray(addresses) &&
-        addresses.every((address) => typeof address === "string" && addressPattern.test(address))
-      )
-    ) {
-      issues.push(`v1.${key} must be an array of 0x-prefixed 20-byte addresses`);
-    }
-  }
-};
-
-const validateV2 = (deployment: V2, chainId: number, issues: string[]): void => {
-  validateIdentity("v2", deployment, chainId, issues);
-  if (deployment.protocol !== "v2") issues.push('v2.protocol must be "v2"');
-
-  for (const [group, keys] of Object.entries(v2GroupKeys)) {
-    const value: unknown = Reflect.get(deployment, group);
-    if (value === undefined && ["dns", "hca", "paymentTokens"].includes(group)) continue;
-    validateGroup(`v2.${group}`, value, keys, issues);
-  }
-
-  const capabilities: unknown = deployment.capabilities;
-  if (typeof capabilities !== "object" || capabilities === null) {
-    issues.push("v2.capabilities is required");
-    return;
-  }
-
-  for (const [flag, allowed] of Object.entries(capabilityValues)) {
-    if (!(allowed as readonly unknown[]).includes(Reflect.get(capabilities, flag))) {
-      issues.push(
-        `v2.capabilities.${flag} must be one of ${allowed.map((value) => JSON.stringify(value)).join(", ")}`,
-      );
-    }
-  }
-};
-
-const namespaceIds: readonly string[] = [
-  "basenames",
-  "linea",
-  "celonames",
-  "durin",
-  "namespace",
-] satisfies readonly NamespaceId[];
-
-// Every string leaf that looks like an address must be one; the shapes are checked by the types.
-const validateAddresses = (path: string, value: object, issues: string[]): void => {
-  for (const [key, child] of Object.entries(value)) {
-    const childPath = `${path}.${key}`;
-    if (typeof child === "string" && child.startsWith("0x") && !addressPattern.test(child))
-      issues.push(`${childPath} must be a 0x-prefixed 20-byte address`);
-    else if (typeof child === "object" && child !== null)
-      validateAddresses(childPath, child, issues);
-  }
-};
-
-const validateNamespaces = (table: unknown, chainId: number, issues: string[]): void => {
-  if (typeof table !== "object" || table === null) {
-    issues.push("namespaces must be an object");
-    return;
-  }
-
-  for (const [id, deployment] of Object.entries(table)) {
-    const path = `namespaces.${id}`;
-    if (!namespaceIds.includes(id)) issues.push(`${path} is not a known namespace`);
-    else if (deployment === undefined) continue;
-    else if (typeof deployment !== "object" || deployment === null)
-      issues.push(`${path} must be an object`);
-    else {
-      if (Reflect.get(deployment, "ensChainId") !== chainId)
-        issues.push(`${path}.ensChainId must equal the profile chainId ${chainId}`);
-      validateAddresses(path, deployment, issues);
-    }
-  }
-};
+export const defineUnsafe = <const P extends Profile>(profile: P): P => {
+  const found = profileIssues(profile)
+  if (found.length > 0) throw new InvalidProfileError({ issues: found })
+  return profile
+}

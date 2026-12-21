@@ -1,0 +1,447 @@
+{
+  "axis": "K",
+  "title": "Records",
+  "cases": [
+    {
+      "id": "K01",
+      "title": "`addr(node)` vs `addr(node,60)` share storage",
+      "component": "PublicResolver",
+      "expected": "Equal; `setAddr(60, …)` clears `addr(node)` too",
+      "domains": [
+        "record"
+      ]
+    },
+    {
+      "id": "K02",
+      "title": "Default EVM address (`0x80000000`) used for EVM coin types",
+      "component": "PublicResolver, PermissionedResolver",
+      "expected": "Used for 60 and `default|chain`; NOT for non-EVM (0, 1 → `0x`)",
+      "domains": [
+        "record"
+      ]
+    },
+    {
+      "id": "K03",
+      "title": "Explicit `address(0)` set for a coin blocks the default fallback",
+      "component": "PublicResolver",
+      "expected": "Returns 20 zero bytes, not the default. Clients that treat zero as unset then show the default",
+      "domains": [
+        "record"
+      ],
+      "bug": true
+    },
+    {
+      "id": "K04",
+      "title": "Zero-20-byte vs empty value",
+      "component": "resolvers, bigname",
+      "expected": "v2 PermissionedResolver: zero counts as set (`hasAddr` true). bigname: zero-20 `addr:60` = `not_found` even if a default exists. Pick and document one meaning",
+      "domains": [
+        "record",
+        "idx"
+      ]
+    },
+    {
+      "id": "K05",
+      "title": "ENSIP-19 default must not fall back to coin 60",
+      "component": "ENSIP-19",
+      "expected": "`addr(node, 0x80000000)` only",
+      "domains": [
+        "record",
+        "primary"
+      ]
+    },
+    {
+      "id": "K06",
+      "title": "Invalid EVM address bytes (`0x1234`)",
+      "component": "PublicResolver",
+      "expected": "`InvalidEVMAddress`",
+      "domains": [
+        "record"
+      ]
+    },
+    {
+      "id": "K07",
+      "title": "Mixed-case ETH address with a bad checksum as input",
+      "component": "ENSIP-9",
+      "expected": "Reject; all-lower or all-upper accepted",
+      "domains": [
+        "record",
+        "util"
+      ]
+    },
+    {
+      "id": "K08",
+      "title": "RSK (coin 137) checksum with chainId 30",
+      "component": "ENSIP-9",
+      "expected": "RSKIP60 checksum",
+      "domains": [
+        "record"
+      ]
+    },
+    {
+      "id": "K09",
+      "title": "BTC P2PKH, P2SH, bech32 v0 and **v1 (taproot `OP_1`)**",
+      "component": "ENSIP-9",
+      "expected": "Native scriptPubkey bytes",
+      "domains": [
+        "record"
+      ]
+    },
+    {
+      "id": "K10",
+      "title": "BCH legacy vs cashaddr; XRP r- vs X-address",
+      "component": "ENSIP-9",
+      "expected": "Same bytes",
+      "domains": [
+        "record"
+      ]
+    },
+    {
+      "id": "K11",
+      "title": "EVM chainId ≥ 2^31",
+      "component": "ENSIP-11",
+      "expected": "Cannot be a coin type; reject",
+      "domains": [
+        "record",
+        "primary",
+        "util"
+      ],
+      "bug": true
+    },
+    {
+      "id": "K12",
+      "title": "Legacy SLIP-44 EVM coins (ETC 61, XDAI 700…)",
+      "component": "ENSIP-11",
+      "expected": "Read-only `_LEGACY` names; `etcLegacy` alias",
+      "domains": [
+        "record"
+      ]
+    },
+    {
+      "id": "K13",
+      "title": "AVAX / RSK keep SLIP-44 types, not `0x80000000|chainId`",
+      "component": "ENSIP-11",
+      "expected": "Exceptions honoured",
+      "domains": [
+        "record"
+      ]
+    },
+    {
+      "id": "K14",
+      "title": "Coins dropped by address-encoder 3 (KL-16)",
+      "component": "client",
+      "expected": "Raw bytes or `INVALID_COIN_TYPE`",
+      "domains": [
+        "record"
+      ]
+    },
+    {
+      "id": "K15",
+      "title": "Text missing → `\"\"`; unicode and emoji values",
+      "component": "ENSIP-5",
+      "expected": "`\"\"` → null; unicode round-trips",
+      "domains": [
+        "record"
+      ]
+    },
+    {
+      "id": "K16",
+      "title": "`display` text that does not case-fold-match the name",
+      "component": "ENSIP-5",
+      "expected": "Ignore",
+      "domains": [
+        "record"
+      ]
+    },
+    {
+      "id": "K17",
+      "title": "Service keys `com.twitter` vs legacy `vnd.twitter`",
+      "component": "ENSIP-5",
+      "expected": "Fallback to legacy key (client choice)",
+      "domains": [
+        "record"
+      ],
+      "notApplicable": "ensforge reads text keys exactly as given and does not alias legacy `vnd.*` keys; ENSIP-5 leaves aliasing to the app"
+    },
+    {
+      "id": "K18",
+      "title": "ENSIP-18 `theme` with a bad colour, `description` > 160, `url` not http(s)",
+      "component": "ENSIP-18",
+      "expected": "Skip / client validation",
+      "domains": [
+        "record"
+      ],
+      "notApplicable": "text records come back as stored; validating ENSIP-18 values (colour, length, URL scheme) is the app's job"
+    },
+    {
+      "id": "K19",
+      "title": "Very large text value (e.g. 100 KB)",
+      "component": "resolver, UR",
+      "expected": "Readable; gas of `eth_call` may hit the RPC cap.",
+      "domains": [
+        "record"
+      ],
+      "bug": true
+    },
+    {
+      "id": "K20",
+      "title": "Text key with whitespace or comma",
+      "component": "bigname",
+      "expected": "Outside the key grammar → 400",
+      "domains": [
+        "idx"
+      ],
+      "notApplicable": "the key grammar is bigname's; ensforge passes keys through and maps bigname's 400 to `INDEXER_REQUEST_REJECTED` (tests/unit/sdk/indexer/http.test.ts)"
+    },
+    {
+      "id": "K21",
+      "title": "Contenthash ipfs CIDv1 dag-pb ↔ text CIDv0 `Qm…`",
+      "component": "ENSIP-7",
+      "expected": "Both directions",
+      "domains": [
+        "record"
+      ]
+    },
+    {
+      "id": "K22",
+      "title": "Contenthash ipns, bzz, onion (16), onion3 (56), sia, arweave, adnl, tonstorage",
+      "component": "multicodec",
+      "expected": "Round-trip; wrong lengths throw",
+      "domains": [
+        "record"
+      ]
+    },
+    {
+      "id": "K23",
+      "title": "Unknown contenthash codec `0xdeadbeef`",
+      "component": "client",
+      "expected": "Null (non-strict) / error (strict); never crash",
+      "domains": [
+        "record"
+      ]
+    },
+    {
+      "id": "K24",
+      "title": "ABI type not a power of two (3)",
+      "component": "PublicResolver / PermissionedResolver",
+      "expected": "`setABI` reverts / `InvalidContentType`",
+      "domains": [
+        "record"
+      ]
+    },
+    {
+      "id": "K25",
+      "title": "ABI read mask returns the LOWEST matching type (mask 7 with types 2 and 4 → 2)",
+      "component": "PublicResolver",
+      "expected": "Lowest bit",
+      "domains": [
+        "record"
+      ]
+    },
+    {
+      "id": "K26",
+      "title": "ABI type 256 / bit 255",
+      "component": "PublicResolver / v2",
+      "expected": "v1 read → `0x` → null; v2 allows bit 255",
+      "domains": [
+        "record"
+      ]
+    },
+    {
+      "id": "K27",
+      "title": "Malformed or oversized CBOR / zlib ABI",
+      "component": "client",
+      "expected": "Null (non-strict); other records in the same call kept",
+      "domains": [
+        "record"
+      ]
+    },
+    {
+      "id": "K28",
+      "title": "ABI lookup falls back to the reverse record of the name's address",
+      "component": "ENSIP-4",
+      "expected": "Optional fallback (client choice)",
+      "domains": [
+        "record"
+      ],
+      "notApplicable": "ensforge's ABI read has no fallback to the reverse record; ENSIP-4 makes it optional"
+    },
+    {
+      "id": "K29",
+      "title": "pubkey `(0,0)`",
+      "component": "PublicResolver",
+      "expected": "Null (= matrix)",
+      "domains": [
+        "record"
+      ]
+    },
+    {
+      "id": "K30",
+      "title": "interfaceImplementer unset → fallback ERC-165 on `addr()`; EOA or non-165 target → 0",
+      "component": "ENSIP-8",
+      "expected": "0, not revert",
+      "domains": [
+        "record"
+      ]
+    },
+    {
+      "id": "K31",
+      "title": "`data` record (ENSIP-24) missing key → empty bytes; v1 resolver → revert (KL-05)",
+      "component": "ENSIP-24",
+      "expected": "Empty / typed error",
+      "domains": [
+        "record"
+      ]
+    },
+    {
+      "id": "K32",
+      "title": "DNS records: RRset clear with empty data; mixed-case owner names",
+      "component": "PublicResolver",
+      "expected": "As ENSIP-6",
+      "domains": [
+        "dns"
+      ]
+    },
+    {
+      "id": "K33",
+      "title": "Avatar: https direct image; https pointing to HTML",
+      "component": "ENSIP-12",
+      "expected": "Image OK; HTML invalid",
+      "domains": [
+        "record"
+      ]
+    },
+    {
+      "id": "K34",
+      "title": "Avatar `eip155:1/erc721:…/id` owned / not owned by `addr`",
+      "component": "ENSIP-12",
+      "expected": "Not owned → null (= matrix)",
+      "domains": [
+        "record"
+      ]
+    },
+    {
+      "id": "K35",
+      "title": "Avatar ERC-1155 with `{id}` substitution (hex, 64 chars, no `0x`) and balance 0",
+      "component": "ERC-1155 / ENSIP-12",
+      "expected": "`{id}` replaced; balance 0 → invalid (unverified)",
+      "domains": [
+        "record"
+      ],
+      "bug": true
+    },
+    {
+      "id": "K36",
+      "title": "Avatar `data:image/svg+xml;base64,…` with script",
+      "component": "ENSIP-12",
+      "expected": "Returned as data; consumers must sanitize",
+      "domains": [
+        "record"
+      ]
+    },
+    {
+      "id": "K37",
+      "title": "Avatar on a reverse node (ENSIP-12 address flow)",
+      "component": "ENSIP-19",
+      "expected": "New reverse resolvers do not support `text()`; fall back to forward name",
+      "domains": [
+        "record",
+        "primary"
+      ],
+      "notApplicable": "ensforge reads avatars by name only (`record.getAvatar`); there is no avatar-by-address flow"
+    },
+    {
+      "id": "K38",
+      "title": "Avatar unknown scheme (`ftp://`, `ar://` without gateway)",
+      "component": "ENSIP-12",
+      "expected": "Ignored as unset",
+      "domains": [
+        "record"
+      ]
+    },
+    {
+      "id": "K39",
+      "title": "Records written through `multicall` with a node that differs from the name",
+      "component": "ETHRegistrarController",
+      "expected": "`multicall: All records must have a matching namehash`",
+      "domains": [
+        "reg",
+        "record"
+      ],
+      "notApplicable": "ensforge registers only through the ENSv2 ETHRegistrar and writes records in its own resolver calls; it never passes `data[]` to the ENSv1 controller"
+    },
+    {
+      "id": "K40",
+      "title": "v2 record clear falls back to the default record (KL-34)",
+      "component": "PermissionedResolver",
+      "expected": "Clearing reveals the default value",
+      "domains": [
+        "record"
+      ]
+    },
+    {
+      "id": "K41",
+      "title": "ENSIP-25/26/28/31 agent and payment keys (`agent-registration[…][…]`, `accounts[1]`)",
+      "component": "ENSIP",
+      "expected": "Keys contain `[`, `]` and hex; must round-trip as text keys",
+      "domains": [
+        "record",
+        "idx"
+      ]
+    },
+    {
+      "id": "K42",
+      "title": "Header record (ENSIP-18 `header`) in the avatar format",
+      "component": "ENSIP-18",
+      "expected": "Resolved as an avatar: URLs pass through, NFT only while the name's address holds it (manager's `parseImageRecord`)",
+      "domains": [
+        "record"
+      ]
+    },
+    {
+      "id": "K43",
+      "title": "NFT metadata inline as `data:application/json;utf8,…` with `#` in its JSON",
+      "component": "ENSIP-12",
+      "expected": "Parsed as JSON, not fetched: `fetch` ends a data URL at `#` (viem's and the portal's `parseAvatarRecord` parse it)",
+      "domains": [
+        "record"
+      ]
+    },
+    {
+      "id": "K44",
+      "title": "ERC-7930 interoperable addresses: EVM chain references, other chain types, missing chain or address",
+      "component": "ERC-7930, CAIP-350",
+      "expected": "ERC-7930's examples round-trip; EVM chain ids big-endian without leading zeros; other versions, wrong lengths and trailing bytes fail",
+      "domains": [
+        "record"
+      ]
+    },
+    {
+      "id": "K45",
+      "title": "ENSIP-25 agent registration `agent-registration[<ERC-7930 registry>][<agentId>]`",
+      "component": "ENSIP-25",
+      "expected": "Any non-empty value verifies; agent ids with `[` or `]` refused; keys with extra sections or non-EVM registries are not agents",
+      "domains": [
+        "record"
+      ]
+    },
+    {
+      "id": "K46",
+      "title": "Typed records: an app's own records declared with Effect Schema codecs, read decoded and written encoded",
+      "component": "ensforge",
+      "expected": "A written value reads back as its type; a record not set reads null; a stored value the codec does not decode fails with RecordInvalid; a value the codec does not encode fails before signing",
+      "domains": [
+        "record"
+      ]
+    },
+    {
+      "id": "K47",
+      "title": "Record values checked for a form before a write",
+      "component": "ensforge",
+      "expected": "Records.validate refuses exactly the values Records.set refuses before it reads the chain, with the same InputError reason",
+      "domains": [
+        "record"
+      ]
+    }
+  ]
+}

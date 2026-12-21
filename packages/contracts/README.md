@@ -1,42 +1,32 @@
-# `@ensforge/contracts`
+# @ensforge/contracts
 
-ENS contract ABIs, deployment addresses and protocol constants for viem.
-
-## Installation
+ENS contract ABIs, deployment addresses, roles and interface IDs for viem.
 
 ```sh
 pnpm add @ensforge/contracts viem
 ```
 
-`viem` (`^2.57.0`) is the only peer dependency.
-
-## Example
-
 ```ts
-import { Abis, Deployments } from "@ensforge/contracts";
+import { Abis } from "@ensforge/contracts"
+import { createPublicClient, http, namehash } from "viem"
+import { mainnet } from "viem/chains"
 
-const { v2 } = Deployments.mainnet;
+const client = createPublicClient({ chain: mainnet, transport: http() })
 
-const roles = await publicClient.readContract({
-  address: v2.contracts.ethRegistry,
-  abi: Abis.v2.permissionedRegistry,
-  functionName: "roles",
-  args: [resource, account],
-});
+const owner = await client.readContract({
+  address: "0x00000000000C2E074eC69A0dFb2997BA6C7d2e1e",
+  abi: Abis.v1.ensRegistry,
+  functionName: "owner",
+  args: [namehash("ens.eth")]
+})
 ```
 
-## Features
-
-- ABIs for ENSv1 (ens-contracts v1.7.0) and ENSv2 (contracts-v2 v1.0.1).
-- Mainnet and Sepolia deployment profiles with every address.
-- ABIs and deployments of the L2 namespaces (Basenames, Linea Names, Celonames, Durin, Namespace),
-  and the off-chain providers that serve names through a gateway.
-- Registry and resolver role bitmaps and ERC-165 interface IDs.
-- Flat named exports from `/v1`, `/v2` and `/shared`.
-
-## Documentation
+The ABIs are generated from pinned deployment records of ens-contracts and contracts-v2. The package has no dependency
+but its `viem` peer, and needs Node 22.19 or later.
 
 - [Documentation](https://ensforge.com/docs/contracts)
+- [Upgrading from 1.2](https://ensforge.com/docs/sdk/from-1-2#contracts)
+- [API reference](https://ensforge.com/docs/reference/contracts)
 
 ## License
 

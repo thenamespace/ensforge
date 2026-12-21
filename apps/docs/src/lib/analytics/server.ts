@@ -1,6 +1,6 @@
-import { PostHog } from "posthog-node";
+import { PostHog } from "posthog-node"
 
-import { analyticsConfig } from "./config";
+import { analyticsConfig } from "./config.ts"
 
 // Server only: imported dynamically from request handlers.
 
@@ -9,26 +9,26 @@ import { analyticsConfig } from "./config";
  * Only production servers send; elsewhere these calls do nothing.
  */
 
-const enabled = analyticsConfig.key !== "" && process.env.NODE_ENV === "production";
+const enabled = analyticsConfig.key !== "" && process.env.NODE_ENV === "production"
 
-let client: PostHog | undefined;
+let client: PostHog | undefined
 
 function getClient() {
-  if (!enabled) return undefined;
+  if (!enabled) return undefined
 
   // Events go out immediately: a container can be stopped at any time after responding.
   client ??= new PostHog(analyticsConfig.key, {
     host: analyticsConfig.host,
     flushAt: 1,
-    flushInterval: 0,
-  });
+    flushInterval: 0
+  })
 
-  return client;
+  return client
 }
 
-export type AgentContentKind = "md" | "llms" | "llms_full" | "negotiated";
+export type AgentContentKind = "md" | "llms" | "llms_full" | "negotiated"
 
-const agents: readonly (readonly [RegExp, string])[] = [
+const agents: ReadonlyArray<readonly [RegExp, string]> = [
   [/claude|anthropic/i, "claude"],
   [/chatgpt|gptbot|oai-searchbot|openai/i, "chatgpt"],
   [/perplexity/i, "perplexity"],
@@ -36,35 +36,34 @@ const agents: readonly (readonly [RegExp, string])[] = [
   [/gemini|google-extended|googleother/i, "gemini"],
   [/copilot|github/i, "copilot"],
   [/bytespider|ccbot|amazonbot|applebot|bingbot|googlebot/i, "crawler"],
-  [/curl|wget|httpie|python-requests|node-fetch|undici|axios|go-http/i, "tool"],
-];
+  [/curl|wget|httpie|python-requests|node-fetch|undici|axios|go-http/i, "tool"]
+]
 
 const sectionOf = (path: string) =>
   path.startsWith("/blog")
     ? "blog"
     : path.startsWith("/docs")
-      ? "docs"
-      : path.startsWith("/llms")
-        ? "llms"
-        : "landing";
+    ? "docs"
+    : path.startsWith("/llms")
+    ? "llms"
+    : "landing"
 
-const agentOf = (userAgent: string) =>
-  agents.find(([pattern]) => pattern.test(userAgent))?.[1] ?? "other";
+const agentOf = (userAgent: string) => agents.find(([pattern]) => pattern.test(userAgent))?.[1] ?? "other"
 
 /** Counts an agent reading the docs as text. Waits at most a second so a slow send never holds a response. */
 export async function trackAgentContent(request: Request, kind: AgentContentKind) {
-  const posthog = getClient();
-  const url = new URL(request.url);
+  const posthog = getClient()
+  const url = new URL(request.url)
 
   // Prerendering at build time requests pages from a local server; those are not reads.
-  if (!posthog || url.hostname === "localhost" || url.hostname === "127.0.0.1") return;
+  if (!posthog || url.hostname === "localhost" || url.hostname === "127.0.0.1") return
 
-  const userAgent = request.headers.get("user-agent") ?? "";
-  const agent = agentOf(userAgent);
+  const userAgent = request.headers.get("user-agent") ?? ""
+  const agent = agentOf(userAgent)
 
   // Search crawlers refetch every page on their own schedule: counting them would spend the
   // free event quota on reads nobody asked for.
-  if (agent === "crawler") return;
+  if (agent === "crawler") return
 
   const send = posthog.captureImmediate({
     // One anonymous id per agent family: counts reads, never people.
@@ -78,9 +77,9 @@ export async function trackAgentContent(request: Request, kind: AgentContentKind
       kind,
       agent,
       user_agent: userAgent.slice(0, 200),
-      $process_person_profile: false,
-    },
-  });
+      $process_person_profile: false
+    }
+  })
 
-  await Promise.race([send, new Promise((resolve) => setTimeout(resolve, 1000))]).catch(() => {});
+  await Promise.race([send, new Promise((resolve) => setTimeout(resolve, 1000))]).catch(() => {})
 }

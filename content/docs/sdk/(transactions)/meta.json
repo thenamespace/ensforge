@@ -1,0 +1,11 @@
+{
+  "pages": [
+    "send-a-write",
+    "plans-and-preview",
+    "merge-writes",
+    "progress-and-resume",
+    "wallets",
+    "custom-calls",
+    "gas"
+  ]
+}

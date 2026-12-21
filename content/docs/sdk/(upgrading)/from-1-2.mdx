@@ -1,0 +1,625 @@
+---
+title: Upgrading from 1.2
+description: "Move code from ensforge 1.2 to 1.3: the client, the module functions that replace client methods, writes sent with Write.send, the new error families, and every behaviour change you may notice."
+---
+
+This page moves an application from ensforge 1.2 to 1.3. In 1.3, every call is a function of a module that takes
+the client first, such as `Records.getText(ens, options)`. Writes are values that `Write.send` sends. Errors are
+grouped into families with a tagged reason. Each section below maps the 1.2 calls to the 1.3 ones and lists the
+behaviour you may notice. The [API reference](/docs/reference/sdk/Ensforge) documents every function.
+
+## Before you start
+
+Install the 1.3 packages together. They are released with the same version.
+
+```npm
+npm install @ensforge/sdk@1.3 viem effect
+```
+
+- `effect` 4.2.1 or later is a peer dependency of every package. 1.2 accepted 4.1.4.
+- `viem` 2.57 or later is still a peer dependency.
+- `wagmi` is an optional peer, and must be version 3. 1.2 accepted 2.14 and later.
+- Node.js 22.19 or later is required. 1.2 ran on Node.js 20.19.
+- `@ensforge/hca` is part of `@ensforge/sdk` now. Remove it from your dependencies. See [HCA](#hca).
+- Update `@ensforge/react` and `@ensforge/contracts` to 1.3 with the sdk.
+
+## The client
+
+`Ensforge.make` replaces `Ensforge.create`. A client holds configuration only: it has no methods and no `extend`.
+Pass it as the first argument of every function.
+
+```ts
+// 1.2
+const ens = Ensforge.create({ chain: mainnet }).extend(ensActions())
+const url = await ens.record.getText({ name: "nick.eth", key: "url" })
+
+// 1.3
+const ens = Ensforge.make({ chain: mainnet })
+const url = await Records.getText(ens, { name: "nick.eth", key: "url" })
+```
+
+| 1.2                                                     | 1.3                                                    |
+| ------------------------------------------------------- | ------------------------------------------------------ |
+| `Ensforge.create(options).extend(ensActions())`         | `Ensforge.make(options)`                               |
+| `Ensforge.from(viemClient)`                             | `Ensforge.fromViem(viemClient, options?)`              |
+| `Ensforge.fromWagmi(config)` from `@ensforge/sdk/wagmi` | `fromConfig(config)` from `@ensforge/sdk/Wagmi`        |
+| `ens.client(chainId)`                                   | `Ensforge.viemClient(ens, { chainId })`                |
+| `ens.<group>.<read>(options)`                           | `<Module>.<read>(ens, options)`                        |
+| `Actions.<group>.<read>(client, options)`               | `<Module>.<read>(ens, options)`                        |
+| `ens.<group>.<write>(options)`                          | `Write.send(ens, <Module>.<write>(options))`           |
+| `ens.batch({ ... })`, `action.request(options)`         | `Promise.all([...])`: concurrent reads share multicall |
+| `.extend(indexerActions())` with `indexer: bigname()`   | `Ensforge.make({ indexer: IndexerBigname.make() })`    |
+
+- Functions take an `Ensforge` client only. 1.2 also took a bare viem client: wrap it with `Ensforge.fromViem`.
+- The options of `Ensforge.make` are the options of 1.2's `Ensforge.create`: `chain`, `transports`, `wallet`,
+  `account`, `deployment`, `indexer`, `storage` and the rest. See [Create a client](/docs/sdk/create-a-client).
+- `Ensforge.make` and `Ensforge.fromViem` throw a `ConfigError` for a bad setup, such as `UnknownChain`.
+- A wagmi client's `ens.account` is the connected account, read on each use.
+- The entry points are `@ensforge/sdk`, `@ensforge/sdk/effect` and one per module, such as `@ensforge/sdk/Records`.
+  `@ensforge/sdk/actions`, `/extension`, `/indexer` and `/wagmi` are gone.
+- The `.path`, `.request`, `.prepare`, `.simulate` and `.estimateGas` properties of actions are gone. The `Write`
+  module does the write-side ones: see [Writes and transactions](#writes-and-transactions).
+
+### Client groups and modules
+
+| 1.2 group                                 | 1.3 module                                                                                                                                       |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `ens.name`                                | [`Name`](/docs/reference/sdk/Name)                                                                                                               |
+| `ens.record`                              | [`Records`](/docs/reference/sdk/Records)                                                                                                         |
+| `ens.resolver`                            | [`Resolver`](/docs/reference/sdk/Resolver)                                                                                                       |
+| `ens.primaryName`                         | [`PrimaryName`](/docs/reference/sdk/PrimaryName)                                                                                                 |
+| `ens.registration`                        | [`Registration`](/docs/reference/sdk/Registration)                                                                                               |
+| `ens.subname`                             | [`Subname`](/docs/reference/sdk/Subname)                                                                                                         |
+| `ens.registry`                            | [`Registry`](/docs/reference/sdk/Registry)                                                                                                       |
+| `ens.role`, `ens.permission`              | [`Role`](/docs/reference/sdk/Role), [`Permission`](/docs/reference/sdk/Permission)                                                               |
+| `ens.approval`                            | [`Approval`](/docs/reference/sdk/Approval)                                                                                                       |
+| `ens.wrapper`                             | [`Wrapper`](/docs/reference/sdk/Wrapper)                                                                                                         |
+| `ens.migration`                           | [`Migration`](/docs/reference/sdk/Migration)                                                                                                     |
+| `ens.dns`                                 | [`Dns`](/docs/reference/sdk/Dns)                                                                                                                 |
+| `ens.event`                               | [`Event`](/docs/reference/sdk/Event)                                                                                                             |
+| `ens.indexer`                             | [`Indexer`](/docs/reference/sdk/Indexer)                                                                                                         |
+| `ens.plan`                                | [`Write`](/docs/reference/sdk/Write), [`Plan`](/docs/reference/sdk/Plan)                                                                         |
+| `ens.hca`, `ens.hcaAdmin` (`@ensforge/hca`) | [`Hca`](/docs/reference/sdk/Hca), [`HcaSession`](/docs/reference/sdk/HcaSession), [`HcaGovernance`](/docs/reference/sdk/HcaGovernance) |
+
+### Pure helpers
+
+Pure functions that can fail return an Effect `Result` instead of throwing. Each has an `…Unsafe` twin that throws
+the error, as 1.2 did.
+
+```ts
+import * as Result from "effect/Result"
+
+const normalized = Name.normalize(input) // Result<Name.Normalized, InputError>
+if (Result.isSuccess(normalized)) console.log(normalized.success)
+
+const hash = Name.namehashUnsafe("nick.eth") // throws InputError (InvalidName)
+```
+
+| 1.2                                                                                                     | 1.3                                                                                                     |
+| ------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `Name.normalize`, `namehash`, `labelhash`, `dnsEncode`, `parse`, `toTokenId` (throw)                    | The same names return a `Result`; `Name.normalizeUnsafe`, `namehashUnsafe` and the others throw         |
+| `Name.getParent(name)`                                                                                  | `Name.parseUnsafe(name).parent`                                                                         |
+| `Name.dnsDecode`                                                                                        | `Name.dnsDecode` returns a `Result`; `Name.dnsDecodeUnsafe` throws                                      |
+| `CoinType.from(input)`                                                                                  | `CoinType.fromInput(input)` (`Result`) or `CoinType.fromInputUnsafe(input)`                             |
+| `CoinType.fromChainId(id)`                                                                              | Returns a `Result`; `CoinType.fromChainIdUnsafe` throws                                                 |
+| `CoinType.encodeAddress`, `CoinType.decodeAddress`                                                      | The same names return a `Promise`: codecs load on demand                                                |
+| `ContentHash.encode`, `ContentHash.decode`                                                              | The same names return a `Result`; `encodeUnsafe` and `decodeUnsafe` throw                               |
+| `Duration.years(n)`, `Duration.days(n)`                                                                 | `Registration.years(n)`, `Registration.days(n)`; both take fractions                                    |
+| `Fuse.from`, `Fuse.has`, `Fuse.decode`                                                                  | `Wrapper.encodeFuses` (`Result`), `Wrapper.hasFuse`, `Wrapper.decodeFuses` (a list of fuse names)       |
+| `Role.from(names)`, `Role.has(bitmap, names)`                                                           | `Role.from(names, target)` (`Result`) or `Role.fromUnsafe`; `Role.has(bitmap, names, target)`           |
+| `Errors.*`                                                                                              | One module per error family. See [Errors](#errors)                                                      |
+
+- `Role.has` and `Role.toNames` take the target, `"registry"` or `"resolver"`, because the two role tables share
+  bits.
+- `Name.dnsDecode` returns `[labelhash]` for a label with a dot, a stray bracket or bytes that are not UTF-8. 1.2
+  failed or returned text that named another label.
+- `Name` gains `beautify`, `split`, `tokenize`, `escape` and `looksLikeAddress`.
+
+## Records
+
+Reads keep their options. Writes are values sent with `Write.send`.
+
+```ts
+// 1.2
+const profile = await ens.record.get({ name, texts: ["url"], addresses: ["btc"] })
+await ens.record.setSync({ name, texts: { url: "https://example.com" } })
+
+// 1.3
+const profile = await Records.get(ens, { name, texts: ["url"], addresses: ["btc"] })
+await Write.send(ens, Records.set({ name, texts: { url: "https://example.com" } }))
+```
+
+- `Records.getAddress`, `getText`, `getContentHash` and `getAvatar` keep their names. `Records.getHeader` is new.
+- With `strict: true`, a single-record read's type is not nullable: it fails with `ResolverError` instead.
+- `Records.validate` runs the value checks of `Records.set` without the chain. `Records.schema`,
+  `Records.getTyped` and `Records.setTyped` read and write an app's own records through Effect `Schema` codecs.
+- A resolver address without code fails reads with `ResolverError` (`ResolverNotDeployed`).
+- A DNS name whose resolver answers without encoding reads its records. 1.2 read `null`.
+- An NFT avatar on another chain resolves when the client reaches that chain. A failed NFT metadata load is
+  `GatewayError` (`GatewayRequestFailed`).
+- A gateway that answers 404 means no records: the read is `null`, or a `ResolverError` with `strict`.
+- Off-chain reads in one call go to the gateway in one request.
+- `bzz://` content hashes must be whole bytes of hex. Content hash bytes that are not hex fail with `InputError`
+  (`InvalidContentHash`). 1.2 read bad pairs as zero bytes.
+- `ContentHash.Protocol` adds `adnl` and `tonstorage`.
+- A CBOR ABI record with byte strings, tags, integers outside the safe range or deep nesting reads as raw bytes with
+  `abi: null`. Writing an ABI value with no JSON type fails with `InputError` (`InvalidRecordValue`).
+- Indexed records leave out empty values, as chain reads do.
+
+### Writing records
+
+- `Records.set` checks permissions before the wallet prompt. A signer that may not write the records fails with
+  `AuthorizationError` (`NotOwner`, `MissingRoles` or `FuseBurned`).
+- An ERC-7884 resolver that takes writes through its gateway is written to. The signer signs an off-chain step.
+- A Basenames or Linea name takes `resolver` on its L2. Other L2 namespaces fail with `NameError` (`NameExternal`).
+- `Records.set` with the name's current `resolver` and no records fails with `InputError` (`InvalidArgument`).
+- A malformed public key is refused on a PermissionedResolver.
+
+## Resolvers
+
+| 1.2                       | 1.3                                                            |
+| ------------------------- | -------------------------------------------------------------- |
+| `ens.resolver.get`        | `Resolver.get(ens, options)`                                   |
+| `ens.resolver.getLink`    | `Resolver.getLink(ens, options)`                               |
+| `ens.resolver.resolve`    | `Resolver.resolve(ens, options)`                               |
+| `ens.resolver.set`        | `Write.send(ens, Resolver.set(options))`                       |
+| `ens.resolver.link`       | `Write.send(ens, Resolver.link(options))`                      |
+| `ens.resolver.create`     | `Write.send(ens, Resolver.deploy(options))`                    |
+| `ens.resolver.upgrade`    | `Write.send(ens, Resolver.upgrade(options))`                   |
+
+- `Resolver.deploy` returns `{ resolver }` as the result's `value`. The signer gets every role (`Role.all`). With
+  `via`, the route's account deploys it and gets every role too.
+- `Resolver.Info` has `chainId`. `Resolver.getLink` answers `null` for a resolver that is not a PermissionedResolver.
+- `Resolver.get` reports `serving: true` for DNS-imported ENSv1 names.
+- A link target without records, and an upgrade to the running implementation, fail with `InputError`
+  (`InvalidArgument`).
+- `Resolver.set` on a Basenames or Linea name points it at a resolver on its L2. Other L2 namespaces fail with
+  `NameError` (`NameExternal`).
+- `Resolver.getRecordCopy` is new: it shows what `Resolver.set({ records: "copy" })` would copy.
+
+## Primary names
+
+| 1.2                            | 1.3                                           |
+| ------------------------------ | --------------------------------------------- |
+| `ens.primaryName.get(options)` | `PrimaryName.get(ens, options)`               |
+| `ens.primaryName.set(options)` | `Write.send(ens, PrimaryName.set(options))`   |
+| `ens.primaryName.signClaim`    | `PrimaryName.signClaim(ens, options)`         |
+
+- `PrimaryName.getMany(ens, { addresses })` is new. It answers in the order of `addresses`.
+- A stored name that is not normalized counts as no primary name.
+- `PrimaryName.set` with a name that is not normalized fails with `InputError` (`InvalidName`). 1.2 normalized it.
+- Claims are EIP-191 messages, not EIP-712, as the deployed `L2ReverseRegistrar` checks.
+- A claim's `expiresIn` is at most one hour, the registrar's limit. `chainIds` must be in ascending order.
+
+## Names and their state
+
+| 1.2                           | 1.3                                      |
+| ----------------------------- | ---------------------------------------- |
+| `ens.name.get(options)`       | `Name.get(ens, options)`                 |
+| `ens.name.getNamespace`       | `Name.getLocation(ens, options)`         |
+| `ens.name.getLabel`           | `Name.getLabel(ens, options)`            |
+| `Name.Namespace`              | `Name.Location`                          |
+| `ens.name.transfer`           | `Write.send(ens, Name.transfer(options))` |
+| `ens.name.setManager`         | `Write.send(ens, Name.setManager(options))` |
+| `ens.name.reclaim`            | `Write.send(ens, Name.reclaim(options))` |
+| `ens.name.setTtl`             | `Write.send(ens, Name.setTtl(options))`  |
+
+- `Name.State.namespace` is `location`. `Name.State` gains `resolvesUntil`.
+- A wildcard or off-chain name reads `status: "external"`. 1.2 read `"available"`.
+- A wrapped subname past its expiry reads `registered`, with its holder, while its parent controls it.
+- A cleared ENSv1 registry row reports its resolver.
+- A Basenames subname has its second-level name's expiry. 1.2 read `null`.
+- `Name.watch` is new: it calls `onChange` with the name's state, then with each change.
+
+### Transfers
+
+- `Name.transfer` trims `to`, resolves an ENS name given as `to`, and refuses the zero address and the current holder
+  with `InputError`.
+- `role: "registrant"` on a wrapped or ENSv2 name fails with `NameError` (`UnsupportedProtocol`).
+- `Name.transfer` works on Basenames, Linea Names, Celonames, Durin and Namespace names on their L2.
+- A transfer planned before the seller regenerated the token fails with `PlanError` (`PlanStale`), not
+  `NotApproved`.
+
+## Registration
+
+| 1.2                                      | 1.3                                                           |
+| ---------------------------------------- | ------------------------------------------------------------- |
+| `ens.registration.isAvailable`, `getPrice`, `getRenewalPrice`, `getParameters`, `getCommitmentStatus` | The same names on `Registration`, called as `Registration.getPrice(ens, options)` |
+| `ens.registration.commit`, `commitSync`  | `Write.send(ens, Registration.commit(options))`               |
+| `ens.registration.register`, `registerSync` | `Write.send(ens, Registration.register(options))`          |
+| `ens.registration.renew`, `renewSync`    | `Write.send(ens, Registration.renew(options))`                |
+| `Duration.years(1)`                      | `Registration.years(1)`                                       |
+
+```ts
+// 1.3
+const { value } = await Write.send(
+  ens,
+  Registration.register({ names: "alice.eth", duration: Registration.years(1) })
+)
+value.names // [{ name, tokenId, expiry }]
+```
+
+- `register` returns `{ secret, commitments, names, paid }` as the result's `value`. `names` lists each name's
+  `tokenId` and `expiry`. `renew` returns `{ names: [{ name, expiry }], paid }`. Both are read from the receipts.
+- `Write.send` resolves after the receipts. It waits for them even with `confirmations: 0`, to read the value.
+- `PaymentToken` is `"usdc" | "dai" | Address`. Any other string is a type error.
+- `Registration.getPrice` gives a premium of 0 before a name is released.
+- `Registration.isAvailable` is `false` for a label the price oracle refuses.
+- `CommitmentError` (`COMMITMENT_EXISTS`) is `RegistrationError` (`CommitmentExists`), with `readyAt`.
+- `UnsupportedError` (`PAYMENT_TOKEN_UNSUPPORTED`) is `RegistrationError` (`PaymentTokenUnsupported`).
+- `InvalidInputError` (`DURATION_TOO_SHORT`) is `RegistrationError` (`DurationTooShort`).
+- `NotFoundError` (`REGISTRY_NOT_FOUND`) is `NameError` (`RegistryNotFound`).
+- `Registration.makeCommitment` is new, with `makeCommitmentUnsafe`.
+
+## Subnames and registries
+
+| 1.2                       | 1.3                                             |
+| ------------------------- | ----------------------------------------------- |
+| `ens.subname.create`      | `Write.send(ens, Subname.create(options))`      |
+| `ens.subname.update`      | `Write.send(ens, Subname.update(options))`      |
+| `ens.subname.remove`      | `Write.send(ens, Subname.remove(options))`      |
+| `ens.registry.get`        | `Registry.get(ens, options)`                    |
+| `ens.registry.deploy`     | `Write.send(ens, Registry.deploy(options))`     |
+| `ens.registry.attach`     | `Write.send(ens, Registry.attach(options))`     |
+| `ens.registry.setUri`     | `Write.send(ens, Registry.setUri(options))`     |
+| `ens.registry.upgrade`    | `Write.send(ens, Registry.upgrade(options))`    |
+
+- Refusals that 1.2 left to the revert fail before signing: burned fuses, unreachable children, a reduced expiry,
+  missing roles, children awaiting migration, `canTransferAdmin` and registry roles.
+- `Subname.create({ upsert: true })` keeps the owner unless `owner` is given.
+- `Subname.remove` fails with `NameError` (`NameHasSubnames`) when the indexer lists children, unless
+  `allowOrphanedSubnames`. Without an indexer, the plan warns `SUBNAMES_UNCHECKED`.
+- Subname writes on Celonames, Durin and Namespace names fail with `NameError` (`NameExternal`). Basenames and Linea
+  subnames are written on their L2.
+- A wrapped parent refuses labels over 255 bytes and `[labelhash]` labels.
+- `Registry.deploy` returns `{ registry }` as the result's `value`.
+- `Registry.Info.build` is a new field. `Registry.replace` is new.
+- `UnsupportedError` (`UPGRADE_NOT_APPROVED`) is `InputError` (`UpgradeNotApproved`).
+- A prepared plan that attaches a subregistry fails with `PlanError` (`PlanStale`) if the subregistry changed after
+  planning.
+
+## Roles, permissions and approvals
+
+| 1.2                                    | 1.3                                                   |
+| -------------------------------------- | ----------------------------------------------------- |
+| `ens.role.get`                         | `Role.get(ens, options)`                              |
+| `ens.role.grant`, `ens.role.revoke`    | `Write.send(ens, Role.grant(options))`, `Role.revoke` |
+| `ens.permission.check`, `get`          | `Permission.check(ens, options)`, `Permission.get`    |
+| `ens.permission.setRecordAccess`       | `Write.send(ens, Permission.setRecordAccess(options))` |
+| `ens.approval.getOperator`, `getToken`, `getDelegate` | `Approval.getOperator(ens, options)` and the others |
+| `ens.approval.setOperator`, `setToken`, `setDelegate` | `Write.send(ens, Approval.setOperator(options))` and the others |
+
+- `Permission.check` returns a union on `allowed`. `true` carries `via`, `contract` and `resource`. `false` carries
+  `missing`, `error` and `detail`, where `error` is the `AuthorizationError` the write would fail with. `null` means
+  the resolver's permission model cannot be read, such as a custom resolver's.
+- A record operation is `{ record: "text", key }`, with `coin` for addresses.
+- `createSubname` and `removeSubname` are `manageSubnames`, `setSubregistry` and `unregister`. `approve`,
+  `clearRecord`, `unwrap` and `burnFuses` are new. The `anyone` authority is gone. `Summary.can` drops `setRecords`.
+- `Permission.explain` is new: it lists every action on a name and who may perform it.
+- `Role.get` returns role names typed by target.
+- New refusals before signing: `CannotGrantRoles`, a 16th role holder (`InvalidRoles`), a zero-address grantee, an
+  expired name, root-only `renew` on v2.0.2 registries, and an admin role at a WrapperRegistry's root.
+- `Approval.Contract` is `"registry" | "registrar" | "wrapper" | Address`.
+- `Approval.getToken` of a name nobody holds is `null`.
+- Token approvals on ENSv2 names, unwrapped subnames and Basenames subnames fail with `NameError`
+  (`UnsupportedProtocol`).
+- `Approval.setToken` on a name that burned `cannotApprove` fails with `AuthorizationError` (`FuseBurned`).
+- `Approval.setDelegate` on a PermissionedResolver fails with `ResolverError` (`ResolverProfileUnsupported`). Use
+  `Permission.setRecordAccess` there.
+- `Approval.setToken` and `Approval.setOperator({ name })` accept unreachable ENSv1 names.
+- A ContractNamer that is not the namer fails with `AuthorizationError` (`NotApproved`).
+
+## The NameWrapper
+
+| 1.2                          | 1.3                                             |
+| ---------------------------- | ----------------------------------------------- |
+| `ens.wrapper.getFuses`       | `Wrapper.getFuses(ens, options)`                |
+| `ens.wrapper.wrap`, `unwrap` | `Write.send(ens, Wrapper.wrap(options))`, `Wrapper.unwrap` |
+| `ens.wrapper.setFuses`, `setChildFuses` | `Write.send(ens, Wrapper.setFuses(options))`, `Wrapper.setChildFuses` |
+| `ens.wrapper.sync`           | `Write.send(ens, Wrapper.sync(options))`        |
+| `Fuse.*`                     | `Wrapper.fuses`, `encodeFuses`, `hasFuse`, `decodeFuses` |
+
+- `Wrapper.getFuses` returns `{ owner, fuses, burned, unknownFuses, expiry, chainId }`, or `null` unless the
+  NameWrapper holds the name. Bit 31 is reported as a positive number.
+- `Wrapper.encodeFuses` fails with `InputError` (`InvalidFuses`) for an unknown fuse name.
+- New refusals: `InvalidExpiry` for fuses on an expired child, and `FuseBurned` for more fuses on an emancipated
+  child.
+- `Wrapper.wrap` refuses labels over 255 bytes and `[labelhash]` labels.
+- The NameWrapper's `IncorrectTargetOwner` revert decodes as `InputError` (`InvalidAddress`), and
+  `IncompatibleParent` as `NameError` (`UnsupportedProtocol`).
+
+## Migration to ENSv2
+
+| 1.2                                     | 1.3                                              |
+| --------------------------------------- | ------------------------------------------------ |
+| `ens.migration.get(options)`            | `Migration.get(ens, options)`                    |
+| `ens.migration.migrate`, `migrateSync`  | `Write.send(ens, Migration.migrate(options))`    |
+
+- `Write.send(ens, Migration.migrate(options))` verifies the result after the last step.
+- `MigrationError` has tagged reasons with 1.2's codes. `VerificationFailed.differences` are
+  `{ name, field, expected, actual }` objects. 1.2 used strings.
+- `Migration.Blocker` adds `resolver-conflict`, `registry-conflict` and `subnames-left-behind`. `not-required` and
+  "more than 500 subnames" are no longer blockers.
+- `Migration.Status.fuses` lists fuse names.
+- Discovery returns one list of subnames. Unknown labels keep their `[labelhash]` form. Listing a `[labelhash]`
+  subname in `subnames` fails with `InputError` (`InvalidName`).
+- A batched transfer moves at most 18 NameWrapper tokens. 1.2 moved 57.
+- `NOT_ATOMIC` and `RECORDS_AFTER_MIGRATION` are plan warning codes.
+- Records are read from the resolver contract. ABI and `name` records are copied even when the indexer does not list
+  them. A set public key, and the keys of an off-chain resolver, fail closed.
+- An unwrapped child with a stale `PARENT_CANNOT_CONTROL` under a locked parent is left behind with a reason.
+- Each name goes to its holder by default, or to the signer while the name is in grace, never to a route's account.
+
+## DNS, events and indexers
+
+| 1.2                                  | 1.3                                                 |
+| ------------------------------------ | --------------------------------------------------- |
+| `ens.dns.getStatus`, `getProof`, `getOffchainResolver`, `getRecords` | `Dns.getStatus(ens, options)` and the others |
+| `ens.dns.claim`, `claimSync`         | `Write.send(ens, Dns.claim(options))`               |
+| `ens.dns.setRecords`                 | No function. Send the resolver's `setDNSRecords` with `Write.fromCalls` |
+| `ens.event.get`, `watch`, `decode`   | `Event.get(ens, options)`, `Event.watch`, `Event.decode` |
+| `bigname()`, `goldsky()`, `fallback()` | `IndexerBigname.make()`, `IndexerGoldsky.make()`, `IndexerFallback.make([a, b])` |
+| `defineIndexer(...)`                 | `Indexer.fromPromise(...)`                          |
+| `ens.indexer.search(options)`        | `Indexer.search(ens, options)`                      |
+
+- `Dns.getStatus` reports `action: "unsupported"` for names the DNS registrar can never import, and
+  `"proof-invalid"` for a proof older than the one the name was imported with. Both were `"claim"`.
+- `Dns.claim` writes the address after the claim. `DnsError` adds `TldNotManaged`. `Dns.diagnose` is new.
+- `Event.get` fails with `ChainError` (`LogRangeTooLarge`) after `maxRequests` requests. `LogRangeTooLarge` is not
+  retryable.
+- `Event.get` returns ENSv1 renewals made through the ENSv2 renewer.
+- Indexer reads answer `null` for an unknown resource. With `strict: true` they fail with `IndexerError`
+  (`IndexerNotFound`). Every indexer failure is an `IndexerError`.
+- `IndexedPrimaryName.coinType` is a `bigint`.
+- `includeTotal` is accepted only by `getNamesForAddress`, `getHistory` and `getEvents`. Indexer reads retry a
+  `409 stale` answer.
+
+## Writes and transactions
+
+A write is a value. Making one reads and sends nothing. The `Write` module prepares, simulates, estimates and sends
+it.
+
+```ts
+// 1.2
+const { hash } = await ens.record.set({ name, texts })
+const { receipt } = await ens.record.setSync({ name, texts, confirmations: 2 })
+const plan = await ens.record.set.prepare({ name, texts })
+
+// 1.3
+const { hash, receipts } = await Write.send(ens, Records.set({ name, texts }), { confirmations: 2 })
+const plan = await Write.prepare(ens, Records.set({ name, texts }))
+```
+
+| 1.2                                              | 1.3                                                    |
+| ------------------------------------------------ | ------------------------------------------------------ |
+| `ens.<group>.<write>(options)`                   | `Write.send(ens, write, sendOptions)`                  |
+| `ens.<group>.<write>Sync(options)`               | `Write.send(ens, write, sendOptions)`                  |
+| `action.prepare(options)`                        | `Write.prepare(ens, write)`                            |
+| `action.simulate(options)`                       | `Write.simulate(ens, write)`                           |
+| `action.estimateGas(options)`                    | `Write.estimateGas(ens, write)`                        |
+| `ens.plan.send(plan)`, `sendSync`                | `Write.send(ens, plan)`                                |
+| `ens.plan.resume({ id })`, `resumeSync`          | `Write.resume(ens, { id })`                            |
+| `ens.plan.get({ id })`                           | `Write.getProgress(ens, { id })`                       |
+| `ens.plan.list(options)`                         | `Write.listProgress(ens, options)`                     |
+| `ens.plan.reconcile(options)`                    | `Write.reconcile(ens, options)`                        |
+| `Plan.serialize`, `deserialize`, `deserializeRecord` | `Plan.toJson`, `Plan.fromJsonUnsafe`, `Plan.progressFromJsonUnsafe` |
+| `Plan.Record`                                    | `Plan.Progress`                                        |
+
+- The options that shaped a send (`account`, `simulate`, `mode`, `maxBundleCalls`, `paymaster`, `via`, `onStep`,
+  `confirmations`, `timeout`, `signal`) move to the third argument of `Write.send`. The write's own options stay on
+  the write.
+- `Write.send` waits for one confirmation by default. Pass `confirmations: 0` to resolve once every transaction is
+  submitted.
+- The result has `value`, `plan`, `hash`, `hashes`, `receipts` and `bundleId`. `value` is the write's own result, such
+  as a deployed resolver's address.
+- `Write.send(ens, [a, b])` and `Write.prepare(ens, [a, b])` merge writes into one plan. `Plan.mergeUnsafe` merges
+  prepared plans.
+- `Plan.fromJson` and `Plan.progressFromJson` check the shape and return a `Result`; their `Unsafe` forms throw. `references` is always present. `Plan.account` is
+  optional.
+- `Write.Event` gains `planId`, `bundleId` and `reference`. A Safe step reports `awaiting-signatures`.
+- `Write.fromCalls({ calls })` makes a write from your own contract calls. `Plan.preview` is new.
+- Writes go as one EIP-5792 bundle when the wallet reports atomic support (`mode: "auto"`).
+- A wallet on another chain is asked to switch. A refusal fails with `WalletError` (`ChainMismatch`).
+- A step whose calls must land together fails with `WalletError` (`WalletBatchUnsupported`) on a wallet without
+  atomic batches, before anything is sent.
+- `paymaster` with `mode: "sequential"` or with `via` fails with `ConfigError` (`InvalidOption`).
+- Resuming a routed plan without `via` fails with `PlanError` (`PlanRouteRequired`). The Promise `Write.via` returns
+  a `Via` whose errors are `EnsforgeError`.
+- A replaced transaction fails with `ChainError` (`TransactionReplaced`). A sped-up or Safe transaction is recorded
+  under the hash that executed it.
+- From a Safe, `Write.send` follows the Safe's execution to the transaction that ran it.
+- A plan with an off-chain step fails before signing when the signer is a contract account, with `WalletError`
+  (`OffchainSignerUnsupported`).
+
+See [Send a write](/docs/sdk/send-a-write) and [Progress and resume](/docs/sdk/progress-and-resume).
+
+## Errors
+
+1.2 had one class per kind of failure, with a `code`. 1.3 has one class per family, each with a tagged `reason`.
+Codes keep their 1.2 strings, so code that reads `error.code` keeps working once the family is right.
+
+```ts
+// 1.2
+if (error instanceof Errors.NotFoundError && error.code === "RECORD_NOT_FOUND") {}
+
+// 1.3
+if (ResolverError.isResolverError(error) && error.reason._tag === "RecordNotFound") {}
+```
+
+| 1.2 class                | 1.3 family and reason                                                                                         |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------- |
+| `CommitmentError`        | `RegistrationError`                                                                                           |
+| `ConfigError`            | `ConfigError`; `WALLET_NOT_CONFIGURED` is `WalletError` (`WalletNotConfigured`)                               |
+| `ContractRevertError`    | `ChainError` (`ContractReverted`)                                                                             |
+| `DnsError`               | `DnsError`                                                                                                    |
+| `GatewayError`           | `GatewayError`                                                                                                |
+| `IndexerError`           | `IndexerError`                                                                                                |
+| `InsufficientFundsError` | `WalletError` (`InsufficientEth`, `InsufficientTokenBalance`)                                                 |
+| `InternalError`          | Gone: a bug rejects with the thrown error                                                                     |
+| `InvalidInputError`      | `InputError`; `DURATION_TOO_SHORT` is `RegistrationError` (`DurationTooShort`)                                |
+| `MigrationError`         | `MigrationError`                                                                                              |
+| `NameStateError`         | `NameError`                                                                                                   |
+| `NetworkError`           | `ChainError` (`RpcRequestFailed`, `RpcTimeout`, `RateLimited`, `LogRangeTooLarge`)                            |
+| `NotFoundError`          | `ResolverError` (`ResolverNotFound`, `ResolverNotDeployed`, `RecordNotFound`, `PrimaryNameNotSet`, `PrimaryNameMismatch`), `NameError` (`RegistryNotFound`), `PlanError` (`PlanNotFound`), `IndexerError` (`IndexerNotFound`) |
+| `PlanError`              | `PlanError`                                                                                                   |
+| `TransactionError`       | `ChainError` (`TransactionReverted`, `ReceiptTimeout`, `NonceConflict`)                                       |
+| `UnauthorizedError`      | `AuthorizationError`                                                                                          |
+| `UnsupportedError`       | `RegistrationError` (`PaymentTokenUnsupported`), `ResolverError` (`ResolverProfileUnsupported`), `ConfigError` (`UnsupportedOnDeployment`), `NameError` (`UnsupportedProtocol`), `InputError` (`UpgradeNotApproved`), `WalletError` (`WalletBatchUnsupported`) |
+| `UserRejectedError`      | `WalletError` (`UserRejected`)                                                                                |
+| `WalletError`            | `WalletError`                                                                                                 |
+| `HcaError` (`@ensforge/hca`) | `HcaError`                                                                                                |
+
+- Import each family from `@ensforge/sdk`: `import { ResolverError } from "@ensforge/sdk"`. Each has a guard, such
+  as `ResolverError.isResolverError`. `EnsforgeError.isEnsforgeError` recognises every family.
+- `Errors.hasCode`, `Errors.describe`, `Errors.fromCause` and `Errors.setConfig` are gone.
+- `retryable` is `isRetryable`. `details` is the cause's message as a string, or `undefined`.
+- Context fields are on the error itself, not under `context`. The name field is `ensName`: `error.ensName`, not
+  `error.context.name`.
+- `error.cause` is the reason. The underlying failure, such as viem's error, is `error.reason.cause`.
+- `docsUrl` points at `https://ensforge.com/docs/reference/sdk/<Family>#<reason>`, and `docsPath` holds its path. 1.2
+  linked `/docs/reference/errors/<CODE>`. The origin is fixed.
+- New codes: `INVALID_OPTION`, `INVALID_ARGUMENT`, `RESOLVER_OFFCHAIN`, `INSUFFICIENT_ALLOWANCE`,
+  `TRANSACTION_REPLACED` and others. See [Errors](/docs/sdk/errors).
+- `ChainMismatch`'s `expectedChainId` is optional.
+- The 1.2 codes `NOT_ATOMIC` and `RECORDS_AFTER_MIGRATION` are plan warnings now.
+- In the Effect API, catch with `Effect.catchTag("ResolverError", …)` and `Effect.catchReason("ResolverError",
+  "RecordNotFound", …)`. See [Typed errors](/docs/sdk/effect-errors).
+
+## HCA
+
+`@ensforge/hca` is part of `@ensforge/sdk`. Import `Hca`, `HcaSession`, `HcaExecutor`, `HcaGovernance` and
+`HcaError` from `@ensforge/sdk`.
+
+```ts
+// 1.2
+import { hca } from "@ensforge/hca"
+await ens.record.set({ name, texts, via: hca() })
+
+// 1.3
+import { Hca, Records, Write } from "@ensforge/sdk"
+await Write.send(ens, Records.set({ name, texts }), { via: Hca.route() })
+```
+
+| 1.2 (`@ensforge/hca`)                                        | 1.3 (`@ensforge/sdk`)                                       |
+| ------------------------------------------------------------ | ----------------------------------------------------------- |
+| `hca(options)`                                               | `Hca.route(options)`                                        |
+| `owner()`, `bundler()`, `pimlico()`, `rhinestone()`          | `HcaExecutor.owner()`, `bundler()`, `pimlico()`, `rhinestone()` |
+| `defineExecutor(...)`                                        | `HcaExecutor.make(...)`                                     |
+| `ens.hca.get`, `verify`, `predictAddress`, `getDeposit`, `getUpgrade` | `Hca.get(ens, options)` and the others             |
+| `ens.hca.deploy`, `execute`, `upgrade`, `addDeposit`, `withdrawDeposit` | `Write.send(ens, Hca.deploy())`, `Hca.execute(options)` and the others |
+| `ens.hca.authorizeSession`                                   | `HcaSession.authorize(ens, options)`                        |
+| `ens.hca.getSession`                                         | `HcaSession.getStatus(ens, options)`                        |
+| `ens.hca.checkSessionCalls`                                  | `HcaSession.checkCalls(ens, options)`                       |
+| `ens.hca.revokeSessions`                                     | `Write.send(ens, HcaSession.revokeAll())`                   |
+| `ens.hcaAdmin.getGovernance`                                 | `HcaGovernance.get(ens, options)`                           |
+| `ens.hcaAdmin.setDeploymentApproval`, `setUpgradeApproval`   | `HcaGovernance.setDeploymentApproval`, `setUpgradeApproval` |
+| `ens.hcaAdmin.grantUpgradeSetRoles`, `revokeUpgradeSetRoles` | `HcaGovernance.grantRoles`, `HcaGovernance.revokeRoles`     |
+| `ens.hcaAdmin.transferGovernance`, `renounceGovernance`      | `HcaGovernance.transfer`, `HcaGovernance.renounce`          |
+
+- A routed plan's `account` is the HCA. The route's id is `"hca"`. The executor id is in the step references.
+- No executor that fits the write fails when the plan is prepared, not when the route is built.
+- With `HcaExecutor.owner()`, the owner's executions are sent on their own, not in an EIP-5792 bundle with the setup
+  step.
+- Sessions sign under `ENS HCA Authorization` where the deployment says `"hca"`. 1.2 failed there.
+- A failed refund quote fails `HcaSession.authorize`. 1.2 fell back to a 500,000 gas floor.
+- A session refund over its caps fails with `HcaError` (`HcaRouteRejected`). 1.2 failed with `HCA_SESSION_INVALID`.
+- A session that pays fees in another token fails with `HcaError` (`HcaActionNotAllowed`).
+- `Hca.getUpgrade` returns `{ allowed, current, reason }`.
+- Governance refusals follow the contract: the factory fails with `AuthorizationError` (`NotOwner`), the upgrade set
+  with `MissingRoles` or `CannotGrantRoles`.
+- A routed migration through the signer's HCA moves tokens with the MigrationHelper. A routed primary name uses the
+  adapters' HCA functions.
+- The NameWrapper's "caller is not owner nor approved" revert is `AuthorizationError` (`NotApproved`).
+
+See [HCA](/docs/sdk/hca).
+
+## React
+
+Hooks keep their names. Generic hooks take read definitions instead of action functions, and write hooks send
+instead of mutate.
+
+```tsx
+// 1.2
+const url = useRead(Actions.record.getText, { name, key: "url" })
+const { mutate } = useWrite(Actions.record.set)
+mutate({ name, texts: { url } })
+
+// 1.3
+const url = useRead(RecordsReads.getText, { name, key: "url" })
+const { send } = useWrite()
+send(Records.set({ name, texts: { url } }))
+```
+
+| 1.2                                                      | 1.3                                                      |
+| -------------------------------------------------------- | -------------------------------------------------------- |
+| `useRead(Actions.<group>.<read>, options)`               | `useRead(<Module>Reads.<read>, options)`                 |
+| `useReads([[Actions.<group>.<read>, options]])`         | `useReads([[<Module>Reads.<read>, options]])`            |
+| `useWrite(action)`, `mutate(options)`, `mutateAsync`     | `useWrite()`, `send(write, sendOptions?)`, `sendAsync`   |
+| Named write hooks' `mutate(options)`                     | `send(options)`                                          |
+| `usePrepare(Actions.<group>.<write>, options)`           | `usePrepare(<Module>.<write>(options))`                  |
+| `readKey`                                                | `Read.keyOf`                                             |
+| `prefetch(registry, client, action, options, freshness?)` | `Prefetch.read(prefetch, client, read, options)`        |
+| `dehydrate`                                              | `Prefetch.dehydrate`                                     |
+| `ensAtom`, `ensPagesAtom`, `ensWriteAtom`, `invalidate`  | `EnsforgeAtom.read`, `.pages`, `.write`, `.invalidate`   |
+| `Freshness`                                              | `Freshness.Freshness`                                    |
+| `@ensforge/react/atoms`, `@ensforge/react/server`        | `@ensforge/react` or `@ensforge/react/<Module>`          |
+
+- Read results have no `result` (`AsyncResult`). `ReadSpec`, `ReadsResult`, `PageAction`, `PreparableAction` and
+  `optionsKey` are gone.
+- Read keys use `Ensforge.cacheKey`, so they follow account switches.
+- `WriteResult` has no `result`. `steps` holds `Write.Event`s. Write subjects come from the plan.
+- `useRegister().send` takes the options of `Registration.register`.
+- `useSuspenseRead` throws a cached failure until `useReadErrorReset().reset()` runs. 1.2 read again on remount.
+- `HydrationBoundary` is ensforge's own. It takes a `Prefetch.DehydratedState`. `Prefetch.dehydrate` leaves out
+  defects.
+- A named hook's `error` is the typed sdk error. `useAddress` data is `Address | null` for ETH.
+- New hooks include `useInvalidate`, `usePrimaryNames`, `useHeader`, `useWatchName`, `usePreview` and
+  `usePermissionExplanation`.
+
+See [Reading with hooks](/docs/react/reading) and [Writing with hooks](/docs/react/writing).
+
+## Contracts
+
+| 1.2                                                     | 1.3                                                       |
+| ------------------------------------------------------- | --------------------------------------------------------- |
+| `@ensforge/contracts/v1`, `/v2`, `/shared`, `/namespaces` | `@ensforge/contracts`: `Abis`, `Deployments`, `InterfaceIds`, `Roles`, `Fuses`, `VerifiableProxy` |
+| `@ensforge/contracts/v2/experimental/hca`               | `Abis.v2` for the ABIs, `HcaSession` for the session helpers |
+| `ensRegistryV1Abi` and other `…V1Abi`, `…V2Abi` names   | `Abis.v1.ensRegistry` and other camelCase names           |
+| `Deployments.define(profile)`                           | `Deployments.defineUnsafe(profile)` (throws), `Deployments.issues(profile)` (lists problems) |
+| `hcaSession…` helpers                                   | `HcaSession.*`, without the `hca` prefix                  |
+
+- `Deployments.defineUnsafe` throws `InvalidProfileError`. `Deployments.isInvalidProfileError` guards it.
+- `Roles.RegistryRole` is a key of `Roles.registry`, not a bitmap value. On v2.0.2 registries, `renew` is root-only.
+- The ENSv1 `publicResolver` ABI loses `data`.
+- `V1Contracts` gains a required `root`. `V2` gains a required `verifiableFactories` and the capability
+  `wrapperRegistryMigratableChild`. Custom profiles need them.
+- The Sepolia profile points at the redeployed ENSv2 contracts of 2026-12-07. Mainnet DNS points at the redeployed
+  contracts. Sepolia DNS stays on v1.7.0.
+- `HcaSession` helpers read the signing domain from `capabilities.hcaSessionDomain`.
+- `lockedMigrationRenewal` is gone. Clave is `unavailable`, and Namespace no longer lists `offchainsub.eth`.
+
+See [Contracts](/docs/contracts).
+
+## Testing
+
+`@ensforge/testing` is new in 1.3. It runs your tests on a local ENS devnet, with seeded names, dev accounts and a
+client wired to the devnet (`DevnetClient.make`). It is unstable: its API can change in any release. See
+[Testing](/docs/testing).
+
+## The Effect API
+
+`@ensforge/sdk/effect` has the same modules as the Promise API. Its functions take the options without the client,
+and need the `Ensforge` service.
+
+```ts
+// 1.2
+yield* Actions.record.getText(ens, { name, key: "url" })
+
+// 1.3
+yield* Records.getText({ name, key: "url" })
+```
+
+- Provide the service with `Ensforge.layer(options)`, `Ensforge.layerViem(client)` or `Wagmi.layer(config)`.
+- `HcaExecutor.Capabilities`, `Request` and `QuotedRefund` are in `HcaExecutor.HcaExecutor`.
+
+See [The Effect API](/docs/sdk/effect-api).

@@ -1,0 +1,53 @@
+---
+title: Installation
+description: "Install @ensforge/sdk with its peer dependencies viem and effect, and check the runtime and TypeScript settings it needs."
+---
+
+Install `@ensforge/sdk` with its two peer dependencies, `viem` and `effect`.
+
+```npm
+npm install @ensforge/sdk viem effect
+```
+
+- `viem` 2.57 or later reaches the chains.
+- `effect` 4.2.1 or later (version 4) is the runtime ensforge is built on. You need it installed even if you only use
+  the Promise API.
+- `wagmi` 3 is an optional peer. Install it only to make the client from a wagmi config with
+  `@ensforge/sdk/Wagmi`. Apps without wagmi never load that code.
+
+`@ensforge/contracts`, the ENS ABIs and deployments, comes with the sdk as a dependency.
+
+## Requirements
+
+| Requirement                   | Value                                         |
+| ----------------------------- | --------------------------------------------- |
+| Node.js                       | 22.19 or later                                |
+| Module format                 | ES modules (`"type": "module"`, or a bundler) |
+| TypeScript `moduleResolution` | `"bundler"`, `"node16"` or `"nodenext"`       |
+
+The package ships ES modules only, with an `exports` map. Each module is also an entry point, such as
+`@ensforge/sdk/Records`, so bundlers load only what you import.
+
+## Check the install
+
+This script reads the ETH address of a name from Ethereum mainnet through its public RPC. It prints an address when
+the sdk, viem and effect are installed.
+
+```ts title="check.ts"
+import { Ensforge, Records } from "@ensforge/sdk"
+import { mainnet } from "viem/chains"
+
+const ens = Ensforge.make({ chain: mainnet })
+
+console.log(await Records.getAddress(ens, { name: "nick.eth" }))
+```
+
+Public RPCs are rate limited. Pass your own RPC URL in production: see [Create a client](/docs/sdk/create-a-client).
+
+## Other packages
+
+| Package               | What it adds                                                                   |
+| --------------------- | ------------------------------------------------------------------------------ |
+| `@ensforge/react`     | React hooks over the sdk. See [React](/docs/react).                            |
+| `@ensforge/contracts` | ENS ABIs, deployments, roles and interface IDs. See [Contracts](/docs/contracts). |
+| `@ensforge/testing`   | An ENS devnet for your application's tests. See [Testing](/docs/testing).      |

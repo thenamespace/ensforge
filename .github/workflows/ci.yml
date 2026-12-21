@@ -1,6 +1,6 @@
-# Fast lane: pull requests, pushes to main, the merge queue and manual runs. Network- and
-# chain-free; the devnet, fuzz and services lanes run in extended.yml and the release, the fork,
-# live and watch lanes in networks.yml.
+# Pull requests, pushes to main, the merge queue and manual runs. Each job runs one stage of
+# `pnpm check`, all in parallel once the gate passes, so a failure names the stage; the tests also run
+# on the oldest Node the packages support. Only the chain shards wait, for the devnet state they share.
 name: CI
 
 on:
@@ -13,17 +13,281 @@ on:
 permissions:
   contents: read
 
+env:
+  # devnet needs anvil 1.10.1 or later, and its cached chain state is keyed on the anvil build.
+  FOUNDRY_VERSION: v1.10.1
+
+# One run per branch or PR: a newer push cancels the run in progress, on main too.
 concurrency:
-  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
-  check:
-    # The version PR only changes versions and changelogs, and GitHub does not run workflows on
-    # PRs the workflow token opens; dispatch CI on its branch to check it.
+  # Decides whether CI runs at all, in seconds, so no job waits on another's work. GitHub does not run
+  # workflows on PRs the workflow token opens: the version PR is checked by dispatching CI on its branch,
+  # and again by the release before publishing. Dependabot's PRs are checked here once their updates are
+  # applied on main, so CI skips them; every job needs this one.
+  gate:
+    name: Gate
     if: >-
       github.event_name != 'pull_request' ||
-      github.event.pull_request.user.login != 'github-actions[bot]' ||
+      (github.event.pull_request.user.login != 'dependabot[bot]' &&
+      (github.event.pull_request.user.login != 'github-actions[bot]' ||
       github.event.pull_request.head.repo.full_name != github.repository ||
-      github.head_ref != 'changeset-release/main'
-    uses: ./.github/workflows/_check.yml
+      github.head_ref != 'changeset-release/main'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: echo "CI runs for this event"
+
+  static:
+    name: Static
+    needs: gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          cache: pnpm
+      - run: pnpm format:check
+      - run: pnpm lint
+      - run: pnpm circular
+      - run: pnpm coverage:ledger
+      - run: pnpm docs:check
+      # The upstream files the ABIs and devnet artifacts are derived from. They are pinned, so the cache never goes
+      # stale.
+      - uses: actions/cache@v6.1.0
+        with:
+          path: .data/contracts
+          key: contracts-${{ hashFiles('scripts/contracts/sources.ts', 'scripts/devnetArtifacts/**/*.ts') }}
+      # The ABIs, devnet artifacts, barrels, exports maps and the version modules.
+      - name: Require generated files to be committed
+        run: pnpm codegen:check
+
+  # Pull requests merge with a merge commit, so every commit in one lands on main: each must pass
+  # commitlint, as the commit-msg hook checks locally. Merge commits are ignored.
+  commits:
+    name: Commits
+    needs: gate
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: ./.github/actions/setup
+        with:
+          cache: pnpm
+          ignore-scripts: "true"
+      - name: Check every commit message
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: pnpm exec commitlint --from "$BASE" --to "$HEAD" --verbose
+
+  types:
+    name: Types
+    needs: gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          cache: pnpm
+      - run: pnpm typecheck:tsc
+      - run: pnpm test:types
+
+  # The stripped build the release publishes, then the packed tarballs.
+  build:
+    name: Build
+    needs: gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          cache: pnpm
+      - run: pnpm release:build
+      - run: pnpm api-snapshot --check
+      - run: pnpm bundle-size
+      - run: pnpm pack:check
+
+  unit:
+    name: Unit (Node ${{ matrix.node || 'from .node-version' }})
+    needs: gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        # Empty uses .node-version; 22.19.0 is the oldest Node the packages support (`engines`).
+        node: ["", "22.19.0"]
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          cache: pnpm
+          node-version: ${{ matrix.node }}
+      - run: pnpm exec vitest run --project '!@ensforge/*/devnet*'
+      - run: pnpm test:docs
+
+  # Builds the ENS devnet's state once per run for the chain shards. The cache key covers what the setup reads
+  # (the declarations, artifacts and contracts, the dependencies, anvil), so a miss rebuilds from scratch with
+  # `--force` and the cache holds only current layers. devnet's own layer keys decide validity: `--check` fails on a
+  # missing or stale layer.
+  devnet-state:
+    name: Devnet state
+    needs: gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: ${{ env.FOUNDRY_VERSION }}
+      - uses: ./.github/actions/setup
+        with:
+          cache: pnpm
+      - id: cache
+        uses: actions/cache/restore@v6.1.0
+        with:
+          path: .devnet/cache
+          key: >-
+            devnet-state-${{ env.FOUNDRY_VERSION }}-${{ hashFiles('packages/testing/{src,artifacts}/**',
+            'packages/sdk/test/devnet/**', 'packages/contracts/src/**', 'pnpm-lock.yaml', 'patches/**') }}
+      # A miss means an input changed, so the new layers are first built twice and compared.
+      - if: steps.cache.outputs.cache-hit != 'true'
+        run: node scripts/bin.ts devnet-state --determinism
+      - if: steps.cache.outputs.cache-hit != 'true'
+        run: node scripts/bin.ts devnet-state --force
+      - run: node scripts/bin.ts devnet-state --check
+      - if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6.1.0
+        with:
+          path: .devnet/cache
+          key: ${{ steps.cache.outputs.cache-primary-key }}
+
+  # The chain tests on the frozen devnet state, split into shards of about equal time by each file's duration on
+  # main (`test-shards`); a file without a recorded time counts as the median.
+  chain:
+    name: Chain (Node ${{ matrix.node || 'from .node-version' }}, ${{ matrix.shard }}/3)
+    needs: devnet-state
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      DEVNET_CACHE: frozen
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ["", "22.19.0"]
+        shard: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: ${{ env.FOUNDRY_VERSION }}
+      - uses: ./.github/actions/setup
+        with:
+          cache: pnpm
+          node-version: ${{ matrix.node }}
+      - uses: actions/cache/restore@v6.1.0
+        with:
+          path: .devnet/cache
+          key: >-
+            devnet-state-${{ env.FOUNDRY_VERSION }}-${{ hashFiles('packages/testing/{src,artifacts}/**',
+            'packages/sdk/test/devnet/**', 'packages/contracts/src/**', 'pnpm-lock.yaml', 'patches/**') }}
+          fail-on-cache-miss: true
+      - uses: actions/cache/restore@v6.1.0
+        with:
+          path: tmp/test-durations
+          key: test-durations-${{ github.sha }}
+          restore-keys: test-durations-
+      - name: Run the shard's chain tests
+        env:
+          SHARD: ${{ matrix.shard }}
+          REPORT: tmp/reports/chain-${{ matrix.node || 'default' }}-${{ matrix.shard }}.json
+        run: |
+          mapfile -t files < <(node scripts/bin.ts test-shards --shard "$SHARD/3" --durations tmp/test-durations \
+            'packages/{sdk,react,testing}/test/chain/**/*.chain.test.{ts,tsx}' 'ai-docs/test/**/*.chain.test.ts')
+          if [ "${#files[@]}" -eq 0 ] || [ -z "${files[0]}" ]; then echo "no files in this shard"; exit 0; fi
+          pnpm exec vitest run --project '@ensforge/*/devnet*' \
+            --reporter=default --reporter=json --outputFile.json="$REPORT" "${files[@]}"
+      - if: github.event_name == 'push' && github.ref == 'refs/heads/main' && matrix.node == ''
+        uses: actions/upload-artifact@v7
+        with:
+          name: chain-durations-${{ matrix.shard }}
+          path: tmp/reports/
+          retention-days: 1
+
+  # Records the chain tests' durations from a run on main, for the next runs' shards. Pull requests only restore
+  # them.
+  chain-durations:
+    name: Chain durations
+    needs: chain
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: chain-durations-*
+          path: tmp/test-durations
+          merge-multiple: true
+      - uses: actions/cache/save@v6.1.0
+        with:
+          path: tmp/test-durations
+          key: test-durations-${{ github.sha }}
+
+  zizmor:
+    name: Workflow audit
+    if: github.event_name != 'pull_request' || github.event.pull_request.user.login != 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      # Annotations instead of code scanning: SARIF uploads would need `security-events: write`.
+      - uses: zizmorcore/zizmor-action@v0.9.2
+        with:
+          version: 1.32.0
+          config: .github/zizmor.yml
+          advanced-security: false
+          annotations: true
+
+  # The one check the main branch ruleset requires, so the required list doesn't change when jobs do.
+  # It fails when any job failed or was cancelled; a skipped job (Commits outside pull requests, every
+  # job on Dependabot's) counts as passed, as GitHub counts a skipped required check.
+  required:
+    name: Required
+    if: always()
+    needs: [gate, static, commits, types, build, unit, devnet-state, chain, chain-durations, zizmor]
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          for result in $RESULTS; do
+            case "$result" in
+              success | skipped) ;;
+              *) echo "a job this check covers ended: $result"; exit 1 ;;
+            esac
+          done

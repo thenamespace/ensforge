@@ -1,0 +1,49 @@
+---
+title: Promise or Effect
+description: "The Promise API every application can use, and the optional Effect API at @ensforge/sdk/effect for applications written with Effect."
+---
+
+ensforge has two APIs with the same modules and the same behaviour. This page shows both and when to choose each.
+
+## The Promise API
+
+`@ensforge/sdk` is the Promise API, in the style of viem. Each function takes the client first and its options
+second, and returns a Promise.
+
+<Example file="01_getting-started/02_reading-a-name.ts" />
+
+- A failed call rejects with an ensforge error, such as `ResolverError` or `InputError`. Its `reason` says what went
+  wrong: check `error.reason._tag`, as [Addresses](/docs/sdk/addresses) shows.
+- Every read takes a `signal` (an `AbortSignal`). Aborting it rejects the call with `signal.reason` and stops its RPC
+  requests.
+- Writes are values. `PrimaryName.set(...)` sends nothing: `Write.send(ens, write)` plans, checks and sends it.
+
+Use the Promise API unless your application is written with Effect. You never write Effect code with it, but `effect`
+must be installed: ensforge runs on it.
+
+## The Effect API
+
+`@ensforge/sdk/effect` mirrors the Promise API module by module. Its functions take the same options without the
+client, and return an `Effect` that needs the `Ensforge` service.
+
+<Example file="01_getting-started/10_effect-api.ts" />
+
+- Failures are typed: the error channel holds ensforge's errors, and `Effect.catchReasons` handles their reasons by
+  tag.
+- Provide the client once at the entry point with `Ensforge.layer(options)`, `Ensforge.layerViem(client)` or
+  `Wagmi.layer(config)`, or provide a client you already made with `Effect.provideService(Ensforge.Ensforge, ens)`.
+- Interruption stops a call's requests, as a `signal` does in the Promise API.
+- The errors are the same instances in both APIs, so a Promise rejection and an Effect failure carry the same
+  `reason`.
+
+## Choosing
+
+| You have                                     | Use                                                     |
+| -------------------------------------------- | ------------------------------------------------------- |
+| A Node.js, Vue, Svelte or other application  | The Promise API (`@ensforge/sdk`)                        |
+| A React application                          | `@ensforge/react`, which runs the Effect API for you      |
+| An application or library written with Effect | The Effect API (`@ensforge/sdk/effect`)                  |
+
+The two APIs can share one client: a client made with `Ensforge.make` is the value the Effect API's `Ensforge`
+service holds. The [API reference](/docs/reference/sdk) shows both for each function, in tabs. The
+[Effect API](/docs/sdk/effect-api) guides cover layers, typed errors and testing.

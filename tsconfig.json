@@ -1,4 +1,10 @@
 {
-  "extends": "klarity/tsconfig/base",
-  "files": []
+  "$schema": "https://json.schemastore.org/tsconfig",
+  "include": [],
+  "references": [
+    { "path": "tsconfig.packages.json" },
+    { "path": "tsconfig.tests.json" },
+    { "path": "ai-docs" },
+    { "path": "apps/docs" }
+  ]
 }

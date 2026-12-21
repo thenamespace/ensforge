@@ -1,84 +1,80 @@
-import { Effect, Array as Arr, String as Str } from "effect";
+import * as Arr from "effect/Array"
+import * as Effect from "effect/Effect"
 
-import type { Client } from "../../client/types.js";
-import { MigrationError } from "../../errors/classes/MigrationError.js";
-import type { AnyError } from "../../errors/types.js";
-import { callIndexer } from "../indexer/call.js";
-import { wrappedName } from "../name/wrapped-label.js";
+import type * as EnsforgeError from "../../EnsforgeError.ts"
+import * as MigrationError from "../../MigrationError.ts"
+import { callIndexer } from "../indexer/call.ts"
+import { partsOf } from "../name/parts.ts"
+import { wrappedLabel } from "../name/wrappedLabel.ts"
+import type { Reader } from "../rpc/reader.ts"
 
 // Recreating more subnames than this in one migration is better done with an explicit list.
-const maxDiscovered = 500;
+const maxDiscovered = 500
+
+const notFound = (error: EnsforgeError.EnsforgeError) =>
+  error._tag === "IndexerError" && error.reason._tag === "IndexerNotFound"
 
 /**
- * The live subnames of `name` at every depth, from the client's indexer: `names` can be
- * recreated, `unknown` have labels known only by hash (the NameWrapper names the wrapped ones).
- * Only children the indexer counts subnames for are searched further. `null` without an indexer
- * or when the indexer does not know the name.
+ * M22: the live subnames of `name` at every depth, from the client's indexer, parents before their children. A label
+ * the indexer knows only by its hash keeps its `[hash]` form unless the NameWrapper recorded it, so the planner can
+ * leave it behind with a reason (M15). Only children the indexer counts subnames for, or does not count, are searched
+ * further. `null` without an indexer, or when the indexer does not know the name.
+ *
+ * @internal
  */
-export const discoverSubnames = Effect.fnUntraced(function* (
-  client: Client,
-  name: string,
-): Effect.fn.Return<
-  { readonly names: readonly string[]; readonly unknown: readonly string[] } | null,
-  AnyError
-> {
-  if (client.config.indexer === undefined) return null;
+export const discoverSubnames = Effect.fnUntraced(function*(
+  reader: Reader,
+  name: string
+): Effect.fn.Return<ReadonlyArray<string> | null, EnsforgeError.EnsforgeError> {
+  if (reader.ens.config.indexer === undefined) return null
 
-  const names: string[] = [];
-  const unknown: string[] = [];
-  const parents = [name];
+  const found: Array<string> = []
+  const parents = [name]
   for (let parent = parents.shift(); parent !== undefined; parent = parents.shift()) {
-    let cursor: string | undefined;
+    let cursor: string | undefined
     do {
-      const page = yield* callIndexer(client, "getSubnames", {
+      const page = yield* callIndexer(reader.ens, "getSubnames", {
         name: parent,
         namespace: "ens",
         includeExpired: false,
         limit: 200,
-        cursor,
-      }).pipe(Effect.catchTag("NotFoundError", () => Effect.succeed(null)));
-      if (page === null) {
-        // Only the migrating name itself decides whether the indexer knows the tree.
-        if (parent === name) return null;
-        break;
-      }
+        cursor
+      }, reader.context).pipe(Effect.catchIf(notFound, () => Effect.succeed(null)))
+      // Only the migrating name itself decides whether the indexer knows the tree.
+      if (page === null && parent === name) return null
+      if (page === null) break
 
       // Lists can include children that no longer exist (unregistered in the ENSv1 registry).
-      const live = Arr.filter(
-        page.items,
-        (child) => child.status === "active" || child.status === null,
-      );
-      const known = yield* Effect.forEach(
+      const live = Arr.filter(page.items, (child) => child.status === "active" || child.status === null)
+      const named = yield* Effect.forEach(
         live,
         (child) =>
-          Str.includes("[")(child.name)
-            ? wrappedName(client, child.name)
-            : Effect.succeed(child.name),
-        { concurrency: "unbounded" },
-      );
-      for (const [index, child] of live.entries()) {
-        const full = known[index] ?? null;
-        if (full === null) {
-          unknown.push(child.name);
-          continue;
-        }
-        names.push(full);
-        // A count of `null` means the indexer does not say: look.
-        if (child.subnameCount !== 0) parents.push(full);
+          Effect.map(wrappedLabel(reader, partsOf(child.name)), (label) => ({
+            child,
+            name: label === undefined ? child.name : [label, ...child.name.split(".").slice(1)].join(".")
+          })),
+        { concurrency: "unbounded" }
+      )
+      for (const { child, name: full } of named) {
+        found.push(full)
+        // A child known only by its hash cannot be searched by name.
+        if (child.subnameCount !== 0 && !partsOf(full).encodedLabel) parents.push(full)
       }
-      if (names.length + unknown.length > maxDiscovered) {
-        return yield* Effect.fail(
-          new MigrationError({
-            code: "NOT_ELIGIBLE",
-            blockers: [`more than ${maxDiscovered} subnames`],
-            context: { name },
-            hint: "Pass the subnames to recreate in `subnames`, or `[]` to leave them behind.",
+      if (found.length > maxDiscovered) {
+        return yield* new MigrationError.MigrationError({
+          reason: new MigrationError.NotEligible({
+            name,
+            blockers: ["subnames-left-behind"],
+            detail: `the indexer lists more than ${maxDiscovered} subnames; pass the ones to recreate in \`subnames\``
           }),
-        );
+          ...reader.context,
+          ensName: name
+        })
       }
-      cursor = page.hasMore ? (page.cursor ?? undefined) : undefined;
-    } while (cursor !== undefined);
+
+      cursor = page.hasMore ? (page.cursor ?? undefined) : undefined
+    } while (cursor !== undefined)
   }
 
-  return { names, unknown };
-});
+  return found
+})

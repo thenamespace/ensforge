@@ -15,8 +15,8 @@ body:
       options:
         - "@ensforge/sdk"
         - "@ensforge/react"
-        - "@ensforge/hca"
         - "@ensforge/contracts"
+        - "@ensforge/testing"
     validations:
       required: true
   - type: input

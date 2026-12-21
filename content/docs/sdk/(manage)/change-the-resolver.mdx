@@ -1,0 +1,71 @@
+---
+title: Change the resolver
+description: "Point a name at another resolver with its records, deploy a PermissionedResolver, share record sets, and upgrade."
+---
+
+This page shows how to change which resolver answers for a name, and how to manage ENSv2's PermissionedResolver. For
+what a resolver is, see [Resolvers and records](/docs/sdk/resolvers-and-records).
+
+## Preview a change
+
+[`Resolver.get`](/docs/reference/sdk/Resolver#get) describes the name's current resolver.
+[`Resolver.getRecordCopy`](/docs/reference/sdk/Resolver#getrecordcopy) reads what a copy would carry to a new one.
+
+<Example file="05_managing/02_resolvers/01_previewing-a-move.ts" />
+
+The copy reads the keys an indexer lists, and each value from the resolver itself, never through a CCIP-Read
+gateway. Without an indexer it reads the common keys only, and `complete` is `false`. Keys it cannot carry over, such
+as a public key, are in `notCopied`.
+
+## Move a name and its records
+
+[`Resolver.set`](/docs/reference/sdk/Resolver#set) points a name at a resolver. `records` says what happens to the
+name's records.
+
+<Example file="05_managing/02_resolvers/40_switch-resolver.ts" />
+
+| `records`        | What the new resolver holds for the name                                          |
+| ---------------- | --------------------------------------------------------------------------------- |
+| `"keep"`         | Whatever it held already. Nothing is written. The default.                        |
+| `"copy"`         | The current resolver's records, written first, replacing any it held.             |
+| `"clear"`        | Nothing: its records for the name are deleted first.                              |
+
+Copy and clear write on the new resolver and switch the name in one step, records first, so the name never resolves
+to an empty profile.
+
+- `"default"` is ENSv1's public resolver, for ENSv1 names. An ENSv2 name fails with
+  [`NameError`](/docs/reference/sdk/NameError) (`UnsupportedProtocol`): give it a resolver of its own.
+- `null` removes the resolver. It takes only `records: "keep"`.
+- An address without code fails with [`ResolverError`](/docs/reference/sdk/ResolverError) (`ResolverNotDeployed`)
+  unless `allowNonContract`.
+- A copy that cannot see every record fails with [`InputError`](/docs/reference/sdk/InputError) (`RecordsUnknown`)
+  unless `allowIncompleteRecords`. Copying to the resolver the name already uses fails with `InvalidArgument`.
+- The signer must be able to write records on the new resolver, or the plan fails before anything is signed.
+
+## Give a name a resolver of its own
+
+[`Resolver.deploy`](/docs/reference/sdk/Resolver#deploy) deploys a PermissionedResolver. With `name`, it writes
+`records` while the resolver initializes and points the name at it, in one plan.
+
+<Example file="05_managing/02_resolvers/20_deploy-resolver.ts" />
+
+The signer, or `owner`, gets every role. `grants` give other accounts roles at the resolver's root, which cover every
+name on it. The address depends on the deploying account and `salt`, and is in `plan.deploys` before sending, so send
+the plan from the account it was prepared for.
+
+## Share records between names
+
+[`Resolver.link`](/docs/reference/sdk/Resolver#link) points a name at another name's record set on the same
+PermissionedResolver. A change to the record set shows on every name linked to it.
+
+<Example file="05_managing/02_resolvers/30_link-records.ts" />
+
+A target without records on that resolver fails with `InputError` (`InvalidArgument`). A name whose resolver is not a
+PermissionedResolver fails with `ResolverError` (`ResolverProfileUnsupported`).
+
+## Upgrade a resolver
+
+[`Resolver.upgrade`](/docs/reference/sdk/Resolver#upgrade) moves a name's PermissionedResolver to another
+implementation, the deployment's current one by default. The upgrade changes the resolver for every name on it.
+
+<Example file="05_managing/02_resolvers/50_upgrade-resolver.ts" />

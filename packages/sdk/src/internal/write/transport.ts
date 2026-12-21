@@ -1,171 +1,340 @@
-import { Duration, Effect, Array as Arr } from "effect";
-
-import { WaitForCallsStatusTimeoutError, type Hex } from "viem";
+import * as Duration from "effect/Duration"
+import * as Effect from "effect/Effect"
+import * as Option from "effect/Option"
+import type { Hex, ReplacementReason, TransactionReceipt } from "viem"
 import {
   estimateGas,
-  getBlock,
+  getBlockNumber,
   getCallsStatus,
   getCapabilities,
   sendCalls,
   sendTransaction,
-  waitForCallsStatus,
-} from "viem/actions";
+  waitForTransactionReceipt
+} from "viem/actions"
 
-import type { Client } from "../../client/types.js";
-import { TransactionError } from "../../errors/classes/TransactionError.js";
-import type { Plan } from "../../plan/Plan.js";
-import type { Write } from "../../Types.js";
-import { addressOf } from "../address.js";
-import { failWith, Untranslated } from "../anyError.js";
-import { fromPromise } from "../rpc/fromPromise.js";
-import { withHeadroom } from "./gas.js";
-import { receiptsOf } from "./receipts.js";
-import type { Signer } from "./signer.js";
+import * as ChainError from "../../ChainError.ts"
+import type * as Ensforge from "../../Ensforge.ts"
+import type * as EnsforgeError from "../../EnsforgeError.ts"
+import type * as Plan from "../../Plan.ts"
+import type * as Write from "../../Write.ts"
+import { fromViem } from "../errors/fromViem.ts"
+import type { Proposal, Safe } from "./safe.ts"
+import type { Execution } from "./safeExecution.ts"
+import type { Signer } from "./signer.ts"
+import { withHeadroom } from "./simulate.ts"
 
-/** Whether the wallet sends atomic EIP-5792 bundles without asking to upgrade the account. */
-export const supportsAtomicBatch = (signer: Signer, chainId: number): Effect.Effect<boolean> =>
-  fromPromise(() =>
-    getCapabilities(signer.walletClient, { account: signer.account, chainId }),
+/**
+ * Where a step's transactions go: the chain's read client, the signer, and the context their errors carry.
+ *
+ * @internal
+ */
+export interface Transport {
+  readonly client: Ensforge.ViemClient
+  readonly signer: Signer
+  readonly chainId: number
+  readonly context: EnsforgeError.Context
+  /** How long to wait for a receipt or a bundle, in milliseconds. */
+  readonly timeout?: number | undefined
+  /** The Safe the signer is, and how long to wait for its owners to execute each Safe transaction, in milliseconds. */
+  readonly safe?: { readonly account: Safe; readonly timeout: number } | undefined
+}
+
+const tryRpc = <A>(transport: Transport, f: () => Promise<A>, extra?: EnsforgeError.Context) =>
+  Effect.tryPromise({ try: f, catch: (error) => fromViem(error, { ...transport.context, ...extra }) })
+
+/**
+ * What the wallet does with EIP-5792 bundles on the chain: send them atomically without asking to upgrade the
+ * account first (`atomic.status` `"supported"`, not `"ready"`), and pay through an ERC-7677 paymaster. A wallet
+ * without EIP-5792 rejects the request, and does neither.
+ *
+ * @internal
+ */
+export const capabilitiesOf = (
+  transport: Transport
+): Effect.Effect<{ readonly atomic: boolean; readonly paymaster: boolean }> =>
+  Effect.tryPromise(() =>
+    getCapabilities(transport.signer.wallet, { account: transport.signer.account, chainId: transport.chainId })
   ).pipe(
-    // `ready` means the wallet would first ask the user to upgrade the account (EIP-7702);
-    // `auto` does not trigger that prompt, `mode: "batch"` still does.
-    Effect.map((capabilities) => capabilities.atomic?.status === "supported"),
-    // Wallets without EIP-5792 reject the request; they get sequential transactions.
-    Effect.orElseSucceed(() => false),
-  );
+    // viem reads the chain's entry out of the wallet's answer: a wallet that lists other chains only gives none.
+    Effect.map((capabilities) => {
+      const chain: Partial<typeof capabilities> | undefined = capabilities
 
-/**
- * Sends a step's calls as one transaction each, in order. Each waits for the previous one's
- * receipt: a call may depend on the one before (a payment after its approval), and wallets
- * estimate its gas against mined state, so a call sent early can run out of gas or be refused.
- */
-export const sendSequential = Effect.fnUntraced(function* (
-  client: Client,
-  signer: Signer,
-  step: Plan.Step,
-) {
-  const account = addressOf(signer.account);
-  const hashes: Hex[] = [];
-
-  for (const call of step.calls) {
-    const previous = hashes.at(-1);
-    if (previous !== undefined) yield* receiptsOf(client, [previous]);
-
-    const context = { contract: call.to, account, chainId: client.chain.id };
-    const estimate = yield* fromPromise(
-      () =>
-        estimateGas(client.client(), {
-          account,
-          to: call.to,
-          data: call.data,
-          value: call.value,
-        }),
-      context,
-    );
-    const hash = yield* fromPromise(
-      () =>
-        sendTransaction(signer.walletClient, {
-          account: signer.account,
-          chain: signer.walletClient.chain ?? null,
-          to: call.to,
-          data: call.data,
-          value: call.value,
-          gas: withHeadroom(estimate),
-        }),
-      context,
-    );
-    hashes.push(hash);
-  }
-  return hashes;
-});
-
-/**
- * Sends a step as one EIP-5792 bundle and waits for it to settle. A bundle has no transaction
- * hash until it is included, so this waits for its receipts. Some wallets report success before
- * the receipts exist, so a bundle only counts as settled with receipts or a final status.
- */
-export const sendBatch = Effect.fnUntraced(function* (
-  client: Client,
-  signer: Signer,
-  step: Plan.Step,
-  timeout: number | undefined,
-  paymaster?: Write.Options["paymaster"],
-) {
-  const context = { account: addressOf(signer.account), chainId: client.chain.id };
-  const { id } = yield* fromPromise(
-    () =>
-      sendCalls(signer.walletClient, {
-        account: signer.account,
-        ...(signer.walletClient.chain === undefined ? {} : { chain: signer.walletClient.chain }),
-        calls: Arr.map(step.calls, (call) => ({ to: call.to, data: call.data, value: call.value })),
-        forceAtomic: true,
-        ...(paymaster === undefined
-          ? {}
-          : {
-              capabilities: {
-                paymasterService: {
-                  url: paymaster.url,
-                  ...(paymaster.context === undefined ? {} : { context: paymaster.context }),
-                },
-              },
-            }),
-      }),
-    context,
-  );
-
-  const result = yield* Effect.tryPromise({
-    try: () =>
-      waitForCallsStatus(signer.walletClient, {
-        id,
-        // Without a `timeout`, five minutes: a bundle has no hash to check on later.
-        timeout: timeout ?? 300_000,
-        status: ({ statusCode, receipts }) =>
-          statusCode >= 300 || (statusCode >= 200 && (receipts?.length ?? 0) > 0),
-      }),
-    catch: (cause) => new Untranslated({ cause }),
-  }).pipe(
-    Effect.catchTag("Untranslated", ({ cause }) =>
-      cause instanceof WaitForCallsStatusTimeoutError
-        ? Effect.fail(new TransactionError({ code: "RECEIPT_TIMEOUT", bundleId: id, cause }))
-        : failWith(cause, context),
-    ),
-  );
-
-  const hashes = Arr.map(result.receipts ?? [], (receipt) => receipt.transactionHash);
-  // `failure` is a revert even when the transaction carrying the bundle succeeded (ERC-4337).
-  if (result.status !== "success" || hashes.length === 0) {
-    return yield* Effect.fail(
-      new TransactionError({ code: "TRANSACTION_REVERTED", bundleId: id, hash: hashes.at(-1) }),
-    );
-  }
-  return { id, hashes };
-});
-
-/** Waits until the latest block's timestamp reaches `timestamp` (chain time, not wall time). */
-export const waitForChainTime = Effect.fnUntraced(function* (client: Client, timestamp: bigint) {
-  for (;;) {
-    const block = yield* fromPromise(() => getBlock(client.client(), { blockTag: "latest" }));
-    if (block.timestamp >= timestamp) return;
-    // Chain time can run ahead of wall time (devnets, forks), so check again at least every
-    // polling interval instead of sleeping the whole difference.
-    const remaining = Duration.seconds(Math.max(1, Number(timestamp - block.timestamp)));
-    yield* Effect.sleep(Duration.min(remaining, Duration.millis(client.client().pollingInterval)));
-  }
-});
-
-/**
- * What became of a bundle sent before (resuming): its transactions once it landed, `pending`, or
- * `failed` (reverted or unknown to the wallet), in which case its steps are sent again.
- */
-export const bundleOutcome = (
-  signer: Signer,
-  id: string,
-): Effect.Effect<readonly Hex[] | "pending" | "failed"> =>
-  fromPromise(() => getCallsStatus(signer.walletClient, { id })).pipe(
-    Effect.map((status) => {
-      const hashes = Arr.map(status.receipts ?? [], (receipt) => receipt.transactionHash);
-      if (status.status === "success" && hashes.length > 0) return hashes;
-      return status.status === "pending" ? ("pending" as const) : ("failed" as const);
+      return {
+        atomic: chain?.atomic?.status === "supported",
+        paymaster: chain?.paymasterService?.supported === true
+      }
     }),
-    Effect.orElseSucceed(() => "failed" as const),
-  );
+    Effect.orElseSucceed(() => ({ atomic: false, paymaster: false }))
+  )
+
+/**
+ * Waits for the receipts of `hashes`, in order. A reverted one fails as `TransactionReverted`. viem follows a
+ * transaction the wallet replaced to its replacement's receipt: a speed-up stands in for it, but a cancellation or
+ * another call never ran the step, and fails as `TransactionReplaced` whatever its receipt says.
+ *
+ * @internal
+ */
+export const receiptsOf = Effect.fnUntraced(function*(
+  transport: Transport,
+  hashes: ReadonlyArray<Hex>,
+  confirmations: number
+): Effect.fn.Return<ReadonlyArray<TransactionReceipt>, EnsforgeError.EnsforgeError> {
+  const receipts: Array<TransactionReceipt> = []
+  for (const hash of hashes) {
+    let replacedBy: ReplacementReason | undefined
+    const receipt = yield* tryRpc(transport, () =>
+      waitForTransactionReceipt(transport.client, {
+        hash,
+        confirmations: Math.max(1, confirmations),
+        onReplaced: (replacement) => {
+          replacedBy = replacement.reason
+        },
+        ...(transport.timeout === undefined ? {} : { timeout: transport.timeout })
+      }))
+    if (replacedBy === "cancelled" || replacedBy === "replaced") {
+      return yield* new ChainError.ChainError({
+        reason: new ChainError.TransactionReplaced({ hash, replacement: receipt.transactionHash, replacedBy }),
+        ...transport.context
+      })
+    }
+    if (receipt.status === "reverted") {
+      return yield* new ChainError.ChainError({
+        reason: new ChainError.TransactionReverted({ hash }),
+        ...transport.context
+      })
+    }
+    receipts.push(receipt)
+  }
+
+  return receipts
+})
+
+/**
+ * Sends calls as one transaction each, in order, each after the previous one's receipt: a call may depend on the one
+ * before (a payment after its approval), and wallets estimate gas against mined state. `onSent` sees the hashes
+ * after each submission, to save them: a sped-up one under the hash that landed. From a Safe, the wallet answers with
+ * a `safeTxHash`: `onProposed` sees it, and the call's hash is the transaction that executed it.
+ *
+ * @internal
+ */
+export const sendSequential = Effect.fnUntraced(function*(
+  transport: Transport,
+  calls: ReadonlyArray<Plan.Call>,
+  gas: bigint | undefined,
+  onSent: (hashes: ReadonlyArray<Hex>) => Effect.Effect<void>,
+  onProposed: (proposal: Proposal) => Effect.Effect<void> = () => Effect.void
+): Effect.fn.Return<
+  { readonly hashes: ReadonlyArray<Hex>; readonly receipts: ReadonlyArray<TransactionReceipt> },
+  EnsforgeError.EnsforgeError
+> {
+  const { signer } = transport
+  const hashes: Array<Hex> = []
+  const receipts: Array<TransactionReceipt> = []
+  for (const { to, data, value } of calls) {
+    const last = hashes.at(-1)
+    if (last !== undefined) {
+      const confirmed = yield* receiptsOf(transport, [last], 1)
+      receipts.push(...confirmed)
+      // A speed-up landed under another hash: `onSent` saves that one, the hash the node still knows.
+      hashes.splice(-1, 1, ...confirmed.map((receipt) => receipt.transactionHash))
+    }
+
+    // A Safe's wallet sets the gas of the transaction that executes the call, whoever sends it: a limit means nothing.
+    const limit = transport.safe !== undefined ? undefined : gas ?? withHeadroom(
+      yield* tryRpc(transport, () => estimateGas(transport.client, { account: signer.address, to, data, value }), {
+        contract: to
+      })
+    )
+    // A Safe may execute before the wallet answers (a 1-of-1 Safe), so its logs are read from before the prompt.
+    const fromBlock = yield* proposalBlock(transport)
+    const sent = yield* tryRpc(
+      transport,
+      () =>
+        sendTransaction(signer.wallet, {
+          account: signer.account,
+          chain: signer.wallet.chain ?? null,
+          to,
+          data,
+          value,
+          ...(limit === undefined ? {} : { gas: limit })
+        }),
+      { contract: to }
+    )
+    if (fromBlock === undefined) {
+      hashes.push(sent)
+    } else {
+      const proposal = { safeTxHash: sent, fromBlock }
+      yield* onProposed(proposal)
+      hashes.push(yield* executionOf(transport, proposal))
+    }
+    yield* onSent([...hashes])
+  }
+
+  return { hashes, receipts }
+})
+
+/**
+ * The transaction that executed a Safe transaction the wallet proposed. It follows the Safe's execution logs, and takes
+ * the hash itself once a node knows it as a transaction, as from a wallet that runs the Safe through a module. Polls
+ * every polling interval, up to the Safe's timeout: `ReceiptTimeout` with the `safeTxHash` after that.
+ *
+ * @internal
+ */
+export const executionOf = (
+  transport: Transport,
+  proposal: Proposal
+): Effect.Effect<Hex, EnsforgeError.EnsforgeError> => {
+  const { client, context, safe } = transport
+  if (safe === undefined) return Effect.succeed(proposal.safeTxHash)
+
+  const poll: Effect.Effect<Hex, EnsforgeError.EnsforgeError> = Effect.gen(function*() {
+    const { executionScanner, minedAs, settle } = yield* Effect.promise(() => import("./safeExecution.ts"))
+    const scan = executionScanner(client, safe.account, proposal, context)
+    for (;;) {
+      const mined = yield* minedAs(client, proposal.safeTxHash, context)
+      if (mined !== undefined) return mined
+
+      const execution = yield* scan
+      if (Option.isSome(execution)) return yield* settle(safe.account, proposal.safeTxHash, execution.value, context)
+
+      yield* Effect.sleep(Duration.millis(client.pollingInterval))
+    }
+  })
+
+  return poll.pipe(Effect.timeoutOrElse({
+    duration: Duration.millis(safe.timeout),
+    orElse: () =>
+      Effect.fail(
+        new ChainError.ChainError({
+          reason: new ChainError.ReceiptTimeout({
+            safeTxHash: proposal.safeTxHash,
+            detail: `the Safe's owners did not execute Safe transaction ${proposal.safeTxHash}`
+          }),
+          ...context
+        })
+      )
+  }))
+}
+
+/**
+ * The block a Safe's logs are read from for a proposal the wallet is about to make; `undefined` for other signers.
+ *
+ * @internal
+ */
+export const proposalBlock = (transport: Transport): Effect.Effect<bigint | undefined, EnsforgeError.EnsforgeError> =>
+  transport.safe === undefined
+    ? Effect.undefined
+    : tryRpc(transport, () => getBlockNumber(transport.client, { cacheTime: 0 }))
+
+/**
+ * Sends calls as one EIP-5792 bundle (`wallet_sendCalls`), through an ERC-7677 paymaster when one is given: the
+ * bundle's id. `atomic` asks the wallet to land every call or none (`atomicRequired`); a wallet without atomic
+ * bundles refuses such a bundle, so it is set only for several calls on a wallet that sends them.
+ *
+ * @internal
+ */
+export const sendBundle = (
+  transport: Transport,
+  calls: ReadonlyArray<Plan.Call>,
+  options: { readonly atomic: boolean; readonly paymaster: Write.Write.Paymaster | undefined }
+): Effect.Effect<string, EnsforgeError.EnsforgeError> =>
+  tryRpc(transport, () =>
+    sendCalls(transport.signer.wallet, {
+      account: transport.signer.account,
+      chain: transport.signer.wallet.chain,
+      calls: calls.map(({ to, data, value }) => ({ to, data, value })),
+      forceAtomic: options.atomic,
+      ...(options.paymaster === undefined ? {} : {
+        capabilities: {
+          paymasterService: {
+            url: options.paymaster.url,
+            ...(options.paymaster.context === undefined ? {} : { context: options.paymaster.context })
+          }
+        }
+      })
+    })).pipe(Effect.map(({ id }) => id))
+
+/**
+ * Follows a bundle until the wallet reports it final: its transactions, or `undefined` when it failed without any
+ * (rejected, or unknown to the wallet: it can be sent again). One the wallet reports partly landed (EIP-5792 status
+ * 600) fails as `BundlePartiallyLanded` with the transactions that succeeded. Another that failed with transactions
+ * fails as `TransactionReverted`, since a reverted ERC-4337 operation can land in a successful transaction. Polls every
+ * polling interval, up to `timeout` (five minutes by default, since a bundle has no hash to check later):
+ * `ReceiptTimeout` with the bundle id after that. A Safe's bundle, the `proposal` of a `safeTxHash`, is also followed
+ * through the Safe's execution logs, up to the Safe's timeout.
+ *
+ * @internal
+ */
+export const followBundle = (
+  transport: Transport,
+  id: string,
+  proposal?: Proposal | undefined
+): Effect.Effect<ReadonlyArray<Hex> | undefined, EnsforgeError.EnsforgeError> => {
+  const { safe } = transport
+  const poll: Effect.Effect<ReadonlyArray<Hex> | undefined, EnsforgeError.EnsforgeError> = Effect.gen(function*() {
+    const tracked = safe === undefined || proposal === undefined ? undefined : yield* Effect.map(
+      Effect.promise(() => import("./safeExecution.ts")),
+      ({ executionScanner, settle }) => ({
+        scan: executionScanner(transport.client, safe.account, proposal, transport.context),
+        settle: (execution: Execution) => settle(safe.account, proposal.safeTxHash, execution, transport.context)
+      })
+    )
+    for (;;) {
+      if (tracked !== undefined) {
+        const executed = yield* tracked.scan
+        if (Option.isSome(executed)) {
+          return [yield* tracked.settle(executed.value)]
+        }
+      }
+
+      const status = yield* Effect.tryPromise(() => getCallsStatus(transport.signer.wallet, { id })).pipe(
+        Effect.orElseSucceed(() => undefined)
+      )
+      // A Safe's wallet may not know the bundle once its owners take over: its execution logs still tell.
+      if (status === undefined && tracked === undefined) return undefined
+      if (status === undefined) {
+        yield* Effect.sleep(Duration.millis(transport.client.pollingInterval))
+        continue
+      }
+
+      const hashes = (status.receipts ?? []).map((receipt) => receipt.transactionHash)
+      // Some wallets report success before the receipts exist.
+      if (status.status === "success" && hashes.length > 0) return hashes
+      if (status.status === "failure") {
+        const landed = (status.receipts ?? []).filter((receipt) => receipt.status === "success")
+        if (status.statusCode === 600 && landed.length > 0) {
+          return yield* new ChainError.ChainError({
+            reason: new ChainError.BundlePartiallyLanded({
+              bundleId: id,
+              hashes: landed.map((receipt) => receipt.transactionHash)
+            }),
+            ...transport.context
+          })
+        }
+
+        const hash = hashes.at(-1)
+        if (hash === undefined) return undefined
+
+        return yield* new ChainError.ChainError({
+          reason: new ChainError.TransactionReverted({ hash, detail: `bundle ${id} failed` }),
+          ...transport.context
+        })
+      }
+
+      yield* Effect.sleep(Duration.millis(transport.client.pollingInterval))
+    }
+  })
+
+  return poll.pipe(
+    Effect.timeoutOrElse({
+      duration: Duration.millis(safe?.timeout ?? transport.timeout ?? 300_000),
+      orElse: () =>
+        Effect.fail(
+          new ChainError.ChainError({
+            reason: new ChainError.ReceiptTimeout({ bundleId: id, safeTxHash: proposal?.safeTxHash }),
+            ...transport.context
+          })
+        )
+    })
+  )
+}

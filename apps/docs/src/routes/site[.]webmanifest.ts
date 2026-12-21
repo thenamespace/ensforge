@@ -1,6 +1,6 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute } from "@tanstack/react-router"
 
-import { site } from "@/lib/site";
+import { site } from "../lib/site.ts"
 
 export const Route = createFileRoute("/site.webmanifest")({
   server: {
@@ -25,12 +25,12 @@ export const Route = createFileRoute("/site.webmanifest")({
                 src: "/icon-maskable-512.png",
                 sizes: "512x512",
                 type: "image/png",
-                purpose: "maskable",
-              },
-            ],
+                purpose: "maskable"
+              }
+            ]
           },
-          { headers: { "Content-Type": "application/manifest+json; charset=utf-8" } },
-        ),
-    },
-  },
-});
+          { headers: { "Content-Type": "application/manifest+json; charset=utf-8" } }
+        )
+    }
+  }
+})

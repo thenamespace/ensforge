@@ -7,7 +7,7 @@
   /* The ENS brand palette lifted for the dark theme, as the package accents in marketing.css. */
   --ens-blue: oklch(72% 0.13 236);
   --ens-react: oklch(71% 0.19 356);
-  --ens-hca: oklch(90% 0.17 104);
+  --ens-testing: oklch(90% 0.17 104);
   --ens-contracts: oklch(76% 0.16 150);
   /* ENS light blue (#cee1e8), lifted to read as names on the dark background. */
   --ens-sky: oklch(87% 0.045 225);
@@ -32,7 +32,7 @@
   --step: var(--ens-react);
 }
 .ek-step-3 {
-  --step: var(--ens-hca);
+  --step: var(--ens-testing);
 }
 
 .ek-dotted {
@@ -222,7 +222,7 @@
 }
 .ens-forge-spark {
   fill: none;
-  stroke: var(--ens-hca);
+  stroke: var(--ens-testing);
   stroke-width: 1.3;
   stroke-linecap: round;
   opacity: 0;
@@ -365,5 +365,5 @@ a.ens-chip:hover {
   color: #ffc799;
 }
 .ens-json [data-token="null"] {
-  color: #71717a;
+  color: #82828c;
 }
