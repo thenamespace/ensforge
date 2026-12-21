@@ -1,12 +1,12 @@
 import { assert } from "@effect/vitest"
 import { Abis, Fuses } from "@ensforge/contracts"
 import { Name, Records, Subname, Write } from "@ensforge/sdk/effect"
+import { Accounts } from "@ensforge/testing"
+import { Mainnet } from "@ensforge/testing/EnsDevnet"
 import { DevnetTest } from "devnet/vitest/effect"
 import * as Effect from "effect/Effect"
 import { encodeFunctionData, getAddress, labelhash, maxUint64, namehash, zeroAddress } from "viem"
 
-import { accounts } from "../../devnet/accounts.ts"
-import { Mainnet } from "../../devnet/index.ts"
 import { subnameSigner, v1Record } from "./subname.test-utils.ts"
 
 const url = { texts: { url: "https://sub.example" } }
@@ -16,7 +16,7 @@ DevnetTest.layer(Mainnet, { isolate: true })("Subname.create on the Mainnet devn
     "creates an ENSv1 subname with records on its own resolver under an unwrapped parent",
     () =>
       Effect.gen(function*() {
-        const { l1, layer } = yield* subnameSigner(accounts.alice)
+        const { l1, layer } = yield* subnameSigner(Accounts.alice)
         const { facts } = yield* l1.fixtures.byId("v1.subname")
         const name = `new.${String(facts["parent"])}`
 
@@ -25,7 +25,7 @@ DevnetTest.layer(Mainnet, { isolate: true })("Subname.create on the Mainnet devn
         const text = yield* Records.getText({ name, key: "url" }).pipe(Effect.provide(layer))
 
         assert.deepStrictEqual(plan.deploys.map((deploy) => deploy.contract), ["resolver"])
-        assert.strictEqual(state.owner, accounts.alice.address)
+        assert.strictEqual(state.owner, Accounts.alice.address)
         assert.strictEqual(state.resolver, plan.deploys[0]?.address)
         assert.strictEqual(text, "https://sub.example")
       }),
@@ -36,14 +36,14 @@ DevnetTest.layer(Mainnet, { isolate: true })("Subname.create on the Mainnet devn
     "creates emancipated and locked subnames under a locked wrapped parent",
     () =>
       Effect.gen(function*() {
-        const { l1, layer } = yield* subnameSigner(accounts.alice)
+        const { l1, layer } = yield* subnameSigner(Accounts.alice)
         const { name: parent } = yield* l1.fixtures.byId("v1.wrapped.locked")
         const name = `fresh.${parent}`
 
         yield* Write.send(
           Subname.create({
             name,
-            owner: accounts.bob.address,
+            owner: Accounts.bob.address,
             resolver: null,
             fuses: ["parentCannotControl", "cannotUnwrap"]
           })
@@ -51,7 +51,7 @@ DevnetTest.layer(Mainnet, { isolate: true })("Subname.create on the Mainnet devn
         const record = yield* v1Record(name)
         const parentRecord = yield* v1Record(parent)
 
-        assert.strictEqual(record.wrapper.owner, accounts.bob.address)
+        assert.strictEqual(record.wrapper.owner, Accounts.bob.address)
         assert.strictEqual(
           record.wrapper.fuses,
           Fuses.nameWrapper.parentCannotControl | Fuses.nameWrapper.cannotUnwrap
@@ -65,7 +65,7 @@ DevnetTest.layer(Mainnet, { isolate: true })("Subname.create on the Mainnet devn
     "refuses impossible fuse transitions before signing",
     () =>
       Effect.gen(function*() {
-        const { l1, layer } = yield* subnameSigner(accounts.alice)
+        const { l1, layer } = yield* subnameSigner(Accounts.alice)
         const { name: unlocked } = yield* l1.fixtures.byId("v1.wrapped")
         const { name: locked } = yield* l1.fixtures.byId("v1.wrapped.locked")
         const refusal = (options: Subname.create.Options) =>
@@ -92,7 +92,7 @@ DevnetTest.layer(Mainnet, { isolate: true })("Subname.create on the Mainnet devn
     "creates a subname with records for another owner, then hands it over and burns its fuses",
     () =>
       Effect.gen(function*() {
-        const { l1, layer } = yield* subnameSigner(accounts.alice)
+        const { l1, layer } = yield* subnameSigner(Accounts.alice)
         const { name: parent } = yield* l1.fixtures.byId("v1.wrapped.locked")
         const name = `handed.${parent}`
         const resolver = l1.ensV1.publicResolver.address
@@ -100,7 +100,7 @@ DevnetTest.layer(Mainnet, { isolate: true })("Subname.create on the Mainnet devn
         const { plan } = yield* Write.send(
           Subname.create({
             name,
-            owner: accounts.carol.address,
+            owner: Accounts.carol.address,
             resolver,
             records: url,
             fuses: ["parentCannotControl", "cannotUnwrap", "cannotTransfer"]
@@ -110,7 +110,7 @@ DevnetTest.layer(Mainnet, { isolate: true })("Subname.create on the Mainnet devn
         const text = yield* Records.getText({ name, key: "url" }).pipe(Effect.provide(layer))
 
         assert.deepStrictEqual(plan.steps.map((step) => step.id), ["create", "records", "handover"])
-        assert.strictEqual(record.wrapper.owner, accounts.carol.address)
+        assert.strictEqual(record.wrapper.owner, Accounts.carol.address)
         assert.strictEqual(
           record.wrapper.fuses,
           Fuses.nameWrapper.parentCannotControl | Fuses.nameWrapper.cannotUnwrap | Fuses.nameWrapper.cannotTransfer
@@ -124,7 +124,7 @@ DevnetTest.layer(Mainnet, { isolate: true })("Subname.create on the Mainnet devn
     "upserts an existing ENSv1 subname keeping its owner, and refuses a create over it",
     () =>
       Effect.gen(function*() {
-        const { l1, layer } = yield* subnameSigner(accounts.alice)
+        const { l1, layer } = yield* subnameSigner(Accounts.alice)
         const { name } = yield* l1.fixtures.byId("v1.wrapped.sub")
 
         const taken = yield* Effect.flip(Write.prepare(Subname.create({ name, resolver: null })))
@@ -133,7 +133,7 @@ DevnetTest.layer(Mainnet, { isolate: true })("Subname.create on the Mainnet devn
         const record = yield* v1Record(name)
 
         assert.strictEqual(taken.reason._tag, "NameNotAvailable")
-        assert.strictEqual(record.wrapper.owner, accounts.bob.address)
+        assert.strictEqual(record.wrapper.owner, Accounts.bob.address)
         assert.strictEqual(record.resolver, zeroAddress)
       }),
     { meta: { cases: ["M:A9"] } }
@@ -143,19 +143,19 @@ DevnetTest.layer(Mainnet, { isolate: true })("Subname.create on the Mainnet devn
     "refuses recreating an emancipated subname its holder unwrapped until its expiry, with the date",
     () =>
       Effect.gen(function*() {
-        const { l1, layer } = yield* subnameSigner(accounts.alice)
+        const { l1, layer } = yield* subnameSigner(Accounts.alice)
         const { name, facts } = yield* l1.fixtures.byId("v1.wrapped.sub.emancipated")
         yield* l1.send({
-          account: accounts.bob,
+          account: Accounts.bob,
           to: l1.ensV1.nameWrapper.address,
           data: encodeFunctionData({
             abi: Abis.v1.nameWrapper,
             functionName: "unwrap",
-            args: [namehash(String(facts["parent"])), labelhash("emancipated"), accounts.bob.address]
+            args: [namehash(String(facts["parent"])), labelhash("emancipated"), Accounts.bob.address]
           })
         })
         yield* l1.send({
-          account: accounts.bob,
+          account: Accounts.bob,
           to: l1.ensV1.registry.address,
           data: encodeFunctionData({
             abi: Abis.v1.ensRegistry,
@@ -177,7 +177,7 @@ DevnetTest.layer(Mainnet, { isolate: true })("Subname.create on the Mainnet devn
     "deploys, attaches and fills a subregistry for an ENSv2 parent without one, at depth 2 and 3",
     () =>
       Effect.gen(function*() {
-        const { l1, layer } = yield* subnameSigner(accounts.alice)
+        const { l1, layer } = yield* subnameSigner(Accounts.alice)
         const { name: parent } = yield* l1.fixtures.byId("v2.registered")
 
         const first = yield* Write.send(Subname.create({ name: `a.${parent}`, records: url }))
@@ -196,8 +196,8 @@ DevnetTest.layer(Mainnet, { isolate: true })("Subname.create on the Mainnet devn
         )
         assert.deepStrictEqual(second.plan.deploys.map((deploy) => deploy.contract), ["registry"])
         assert.isDefined(first.plan.steps.find((step) => step.preconditions !== undefined))
-        assert.deepInclude(child, { kind: "v2-native", owner: accounts.alice.address, expiry: null })
-        assert.strictEqual(grandchild?.owner, accounts.alice.address)
+        assert.deepInclude(child, { kind: "v2-native", owner: Accounts.alice.address, expiry: null })
+        assert.strictEqual(grandchild?.owner, Accounts.alice.address)
         assert.strictEqual(text, "https://sub.example")
       }),
     { meta: { cases: ["M:A18", "H24", "G05"] } }
@@ -207,11 +207,11 @@ DevnetTest.layer(Mainnet, { isolate: true })("Subname.create on the Mainnet devn
     "refuses an ENSv2 upsert that changes the owner",
     () =>
       Effect.gen(function*() {
-        const { l1, layer } = yield* subnameSigner(accounts.alice)
+        const { l1, layer } = yield* subnameSigner(Accounts.alice)
         const { name } = yield* l1.fixtures.byId("v2.subnames")
 
         const refused = yield* Effect.flip(
-          Write.prepare(Subname.create({ name, owner: accounts.carol.address, upsert: true }))
+          Write.prepare(Subname.create({ name, owner: Accounts.carol.address, upsert: true }))
         ).pipe(Effect.provide(layer))
 
         assert.strictEqual(refused.reason._tag, "UnsupportedProtocol")
@@ -223,7 +223,7 @@ DevnetTest.layer(Mainnet, { isolate: true })("Subname.create on the Mainnet devn
     "refuses a subname known only by its hash, and a label too long for the NameWrapper",
     () =>
       Effect.gen(function*() {
-        const { l1, layer } = yield* subnameSigner(accounts.alice)
+        const { l1, layer } = yield* subnameSigner(Accounts.alice)
         const { name: parent } = yield* l1.fixtures.byId("v1.wrapped.locked")
         const refusal = (name: string) =>
           Effect.flip(Write.prepare(Subname.create({ name, resolver: null }))).pipe(
@@ -243,7 +243,7 @@ DevnetTest.layer(Mainnet, { isolate: true })("Subname.create on the Mainnet devn
     "creates an abandoned emancipated subname afresh under mainnet's WrapperRegistry, from before v2.0.2",
     () =>
       Effect.gen(function*() {
-        const { l1, layer } = yield* subnameSigner(accounts.alice)
+        const { l1, layer } = yield* subnameSigner(Accounts.alice)
         const { facts } = yield* l1.fixtures.byId("subname.abandoned")
         const name = String(facts["child"])
 
@@ -251,19 +251,19 @@ DevnetTest.layer(Mainnet, { isolate: true })("Subname.create on the Mainnet devn
         // emancipated children with a registry owner as migratable. The Sepolia devnet runs v2.0.2's
         // (`create.sepolia.chain.test.ts`).
         const before = yield* Name.get({ name }).pipe(Effect.provide(layer))
-        yield* Write.send(Subname.create({ name, owner: accounts.carol.address, resolver: null }))
+        yield* Write.send(Subname.create({ name, owner: Accounts.carol.address, resolver: null }))
           .pipe(Effect.provide(layer))
         const created = yield* Name.get({ name }).pipe(Effect.provide(layer))
 
         assert.isTrue(before.available)
-        assert.deepInclude(created, { kind: "v2-native", owner: accounts.carol.address, expiry: null })
+        assert.deepInclude(created, { kind: "v2-native", owner: Accounts.carol.address, expiry: null })
       }),
     { meta: { cases: ["O29"] } }
   )
 
   it.effect("refuses an emancipated subname still on ENSv1 under a migrated locked parent", () =>
     Effect.gen(function*() {
-      const { l1, layer } = yield* subnameSigner(accounts.alice)
+      const { l1, layer } = yield* subnameSigner(Accounts.alice)
       const { facts } = yield* l1.fixtures.byId("migration.locked")
       const name = String(facts["child"])
       const { subregistry } = yield* Name.get({ name: String(facts["name"]) }).pipe(Effect.provide(layer))
@@ -278,7 +278,7 @@ DevnetTest.layer(Mainnet, { isolate: true })("Subname.create on the Mainnet devn
             data: encodeFunctionData({
               abi: Abis.v2.userRegistry,
               functionName: "register",
-              args: ["child", accounts.carol.address, zeroAddress, zeroAddress, 0n, maxUint64]
+              args: ["child", Accounts.carol.address, zeroAddress, zeroAddress, 0n, maxUint64]
             })
           }]
         }))

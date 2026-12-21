@@ -1,15 +1,14 @@
 import { assert } from "@effect/vitest"
 import { Abis } from "@ensforge/contracts"
 import { Dns, Ensforge, Name, Records } from "@ensforge/sdk/effect"
+import { Accounts, DevnetClient } from "@ensforge/testing"
+import { Mainnet } from "@ensforge/testing/EnsDevnet"
+import { factAddress } from "@ensforge/testing/Fixtures"
+import { texts } from "@ensforge/testing/internal/fixtures/values"
 import { DevnetTest } from "devnet/vitest/effect"
 import * as Effect from "effect/Effect"
 import { encodeFunctionData, http, namehash, numberToHex } from "viem"
 
-import { accounts } from "../../devnet/accounts.ts"
-import { toDeployment } from "../../devnet/deployment.ts"
-import { factAddress } from "../../devnet/fixtures/Fixture.ts"
-import { texts } from "../../devnet/fixtures/values.ts"
-import { Mainnet } from "../../devnet/index.ts"
 import { mainnetClient } from "./reads.test-utils.ts"
 
 DevnetTest.layer(Mainnet)("Read options on the Mainnet devnet", (it) => {
@@ -33,13 +32,13 @@ DevnetTest.layer(Mainnet)("Read options on the Mainnet devnet", (it) => {
                 }
               })
             },
-            deployment: toDeployment(l1),
+            deployment: DevnetClient.deployment(l1),
             publicRpc: false
           })
           const before = yield* l1.use((client) => client.getBlockNumber())
 
           yield* l1.send({
-            account: accounts.alice,
+            account: Accounts.alice,
             to: factAddress(fixture.facts, "resolver"),
             data: encodeFunctionData({
               abi: Abis.v1.publicResolver,
@@ -71,7 +70,7 @@ DevnetTest.layer(Mainnet)("Read options on the Mainnet devnet", (it) => {
       const plain = Ensforge.layer({
         chain: { ...l1.chain, contracts },
         transports: { [l1.chainId]: http(l1.rpcUrl) },
-        deployment: toDeployment(l1),
+        deployment: DevnetClient.deployment(l1),
         batch: { multicall: false },
         publicRpc: false
       })
@@ -91,7 +90,7 @@ DevnetTest.layer(Mainnet)("Read options on the Mainnet devnet", (it) => {
       Effect.gen(function*() {
         const { l1, layer } = yield* mainnetClient
         const fixture = yield* l1.fixtures.byId("records.v2")
-        const { v1: _, ...deployment } = toDeployment(l1)
+        const { v1: _, ...deployment } = DevnetClient.deployment(l1)
         const v2Only = Ensforge.layer({
           chain: l1.chain,
           transports: { [l1.chainId]: http(l1.rpcUrl) },
@@ -124,7 +123,7 @@ DevnetTest.layer(Mainnet)("Read options on the Mainnet devnet", (it) => {
         const layer = Ensforge.layer({
           chain: l1.chain,
           transports: { [l1.chainId]: http(l1.rpcUrl) },
-          deployment: toDeployment(l1),
+          deployment: DevnetClient.deployment(l1),
           ccipRead: false,
           publicRpc: false
         })

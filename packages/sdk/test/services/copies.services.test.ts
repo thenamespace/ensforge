@@ -1,16 +1,16 @@
 import { assert } from "@effect/vitest"
 import { Abis, Roles } from "@ensforge/contracts"
 import { Name, Records, Registry, Resolver, Write } from "@ensforge/sdk/effect"
+import { Accounts } from "@ensforge/testing"
+import { Indexed } from "@ensforge/testing/EnsDevnet"
+import { factAddress } from "@ensforge/testing/Fixtures"
+import { texts } from "@ensforge/testing/internal/fixtures/values"
 import { DevnetTest } from "devnet/vitest/effect"
 import * as Effect from "effect/Effect"
 import { getAddress, hexToBigInt, labelhash } from "viem"
 
-import { accounts } from "../devnet/accounts.ts"
-import { factAddress } from "../devnet/fixtures/Fixture.ts"
-import { texts } from "../devnet/fixtures/values.ts"
 import { indexedSigner } from "./bigname.test-utils.ts"
 import { Bigname } from "./Bigname.ts"
-import { Indexed } from "./devnet.ts"
 
 // Copies whose keys only an indexer lists: a name's records to a new resolver, a registry's subnames to a new
 // registry. Nothing reverts in this lane, so each test changes fixtures no other test here touches.
@@ -20,7 +20,7 @@ DevnetTest.layer(Indexed)("copies that ask bigname what to carry over", (it) => 
       "copies every record bigname lists to a new resolver, and refuses an off-chain resolver's",
       () =>
         Effect.gen(function*() {
-          const { l1, layer, bigname } = yield* indexedSigner(accounts.alice)
+          const { l1, layer, bigname } = yield* indexedSigner(Accounts.alice)
           const { name } = yield* l1.fixtures.byId("records.v1")
           const offchain = yield* l1.fixtures.byId("migration.records.offchain")
           yield* bigname.waitForIndexed()
@@ -53,7 +53,7 @@ DevnetTest.layer(Indexed)("copies that ask bigname what to carry over", (it) => 
       "moves a name's subnames to a new registry with their roles and registries, switching it last",
       () =>
         Effect.gen(function*() {
-          const { l1, layer, bigname } = yield* indexedSigner(accounts.alice)
+          const { l1, layer, bigname } = yield* indexedSigner(Accounts.alice)
           const { name: deep, facts } = yield* l1.fixtures.byId("v2.subnames")
           const parent = deep.split(".").slice(2).join(".")
           const childRegistry = factAddress(facts, "registry")
@@ -88,7 +88,7 @@ DevnetTest.layer(Indexed)("copies that ask bigname what to carry over", (it) => 
                 address: sent.value.registry,
                 abi: Abis.v2.userRegistry,
                 functionName: "hasRoles",
-                args: [hexToBigInt(labelhash("sub")), Roles.enhancedAccessControl.allRoles, accounts.alice.address]
+                args: [hexToBigInt(labelhash("sub")), Roles.enhancedAccessControl.allRoles, Accounts.alice.address]
               })
             ),
             childParent: l1.use((client) =>
@@ -99,7 +99,7 @@ DevnetTest.layer(Indexed)("copies that ask bigname what to carry over", (it) => 
                 address: sent.value.registry,
                 abi: Abis.v2.userRegistry,
                 functionName: "hasRootRoles",
-                args: [Roles.registry.registrar, accounts.alice.address]
+                args: [Roles.registry.registrar, Accounts.alice.address]
               })
             )
           })
@@ -107,12 +107,12 @@ DevnetTest.layer(Indexed)("copies that ask bigname what to carry over", (it) => 
           assert.deepStrictEqual(sent.plan.steps.map((step) => step.id), ["deploy", "copy", "switch"])
           assert.strictEqual(info.address, sent.value.registry)
           assert.strictEqual(info.build, "latest")
-          assert.strictEqual(owner, accounts.alice.address)
+          assert.strictEqual(owner, Accounts.alice.address)
           assert.strictEqual(getAddress(subregistry), getAddress(childRegistry))
           assert.isTrue(roles)
           assert.deepStrictEqual([getAddress(childParent[0]), childParent[1]], [sent.value.registry, "sub"])
           assert.isTrue(senderRoot)
-          assert.strictEqual(deepState.owner, accounts.bob.address)
+          assert.strictEqual(deepState.owner, Accounts.bob.address)
         }),
       { meta: { cases: ["H27"] } }
     )

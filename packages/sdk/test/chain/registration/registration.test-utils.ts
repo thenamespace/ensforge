@@ -1,6 +1,8 @@
 import { Plan } from "@ensforge/sdk"
 import type { Write as PromiseWrite } from "@ensforge/sdk"
 import { Ensforge, Name } from "@ensforge/sdk/effect"
+import { DevnetClient } from "@ensforge/testing"
+import { Mainnet, type Sepolia } from "@ensforge/testing/EnsDevnet"
 import { ChainClock, Devnet } from "devnet/effect"
 import { DevnetTest } from "devnet/vitest/effect"
 import * as Effect from "effect/Effect"
@@ -8,9 +10,6 @@ import * as Fiber from "effect/Fiber"
 import * as Queue from "effect/Queue"
 import { http } from "viem"
 import type { PrivateKeyAccount } from "viem/accounts"
-
-import { toDeployment } from "../../devnet/deployment.ts"
-import { Mainnet, type Sepolia } from "../../devnet/index.ts"
 
 /**
  * A plenty of either payment token, in its smallest unit: a million USDC or a millionth of a million DAI.
@@ -33,7 +32,7 @@ export const registrant = Effect.fnUntraced(function*(account?: PrivateKeyAccoun
   const layer = Ensforge.layer({
     chain: l1.chain,
     transports: { [l1.chainId]: http(l1.rpcUrl) },
-    deployment: toDeployment(l1),
+    deployment: DevnetClient.deployment(l1),
     account: signer,
     storage: Plan.memoryStorage(),
     pollingInterval: 50,

@@ -2,13 +2,13 @@ import { assert } from "@effect/vitest"
 import { Abis, Roles } from "@ensforge/contracts"
 import type { Plan } from "@ensforge/sdk"
 import { Migration, Name, Role, Write } from "@ensforge/sdk/effect"
+import { Accounts } from "@ensforge/testing"
+import { Mainnet } from "@ensforge/testing/EnsDevnet"
 import { DevnetTest } from "devnet/vitest/effect"
 import * as Arr from "effect/Array"
 import * as Effect from "effect/Effect"
 import { decodeFunctionData, getAbiItem, getAddress, maxUint64, toFunctionSelector, zeroAddress } from "viem"
 
-import { accounts } from "../../devnet/accounts.ts"
-import { Mainnet } from "../../devnet/index.ts"
 import { subnameSigner } from "../subname/subname.test-utils.ts"
 
 const register = toFunctionSelector(getAbiItem({ abi: Abis.v2.permissionedRegistry, name: "register" }))
@@ -28,7 +28,7 @@ DevnetTest.layer(Mainnet, { isolate: true })("Migration.migrate subnames on the 
     "recreates subnames at any depth, each registry owned by its holder and none by the sender",
     () =>
       Effect.gen(function*() {
-        const { l1, layer } = yield* subnameSigner(accounts.alice)
+        const { l1, layer } = yield* subnameSigner(Accounts.alice)
         const { facts, name } = yield* l1.fixtures.byId("migration.sub.tree")
 
         const { value } = yield* Write.send(Migration.migrate({
@@ -44,23 +44,23 @@ DevnetTest.layer(Mainnet, { isolate: true })("Migration.migrate subnames on the 
           [top.subregistry, a?.subregistry],
           (registry) =>
             Role.get({
-              account: accounts.alice.address,
+              account: Accounts.alice.address,
               target: "registry",
               contract: getAddress(registry ?? ""),
               root: true
             })
         ).pipe(Effect.provide(layer))
         const bobRoles = yield* Role.get({
-          account: accounts.bob.address,
+          account: Accounts.bob.address,
           target: "registry",
           contract: getAddress(a?.subregistry ?? ""),
           root: true
         }).pipe(Effect.provide(layer))
 
         assert.deepStrictEqual(value.leftBehind, [])
-        assert.deepInclude(a, { kind: "v2-native", owner: accounts.bob.address })
-        assert.deepInclude(b, { kind: "v2-native", owner: accounts.carol.address, expiry: null })
-        assert.deepInclude(c, { kind: "v2-native", owner: accounts.alice.address, subregistry: null })
+        assert.deepInclude(a, { kind: "v2-native", owner: Accounts.bob.address })
+        assert.deepInclude(b, { kind: "v2-native", owner: Accounts.carol.address, expiry: null })
+        assert.deepInclude(c, { kind: "v2-native", owner: Accounts.alice.address, subregistry: null })
         // alice owns her name's registry; on bob's she kept none of the roles she recreated `b.a` with.
         assert.isAbove(senderRoles[0]?.names.length ?? 0, 0)
         assert.deepStrictEqual(senderRoles[1]?.names, [])
@@ -73,7 +73,7 @@ DevnetTest.layer(Mainnet, { isolate: true })("Migration.migrate subnames on the 
     "registers a locked name's controlled subname in its WrapperRegistry, and never an unwrapped emancipated one",
     () =>
       Effect.gen(function*() {
-        const { l1, layer } = yield* subnameSigner(accounts.alice)
+        const { l1, layer } = yield* subnameSigner(Accounts.alice)
         const { facts, name } = yield* l1.fixtures.byId("migration.sub.locked")
         const names = { name, subnames: ["ctl", "stale", "det"] }
 
@@ -90,7 +90,7 @@ DevnetTest.layer(Mainnet, { isolate: true })("Migration.migrate subnames on the 
         assert.deepStrictEqual(Arr.map(value.leftBehind, (each) => each.name), [String(facts["stale"])])
         assert.include(value.leftBehind[0]?.reason, "keeps PARENT_CANNOT_CONTROL until")
         assert.include(Arr.map(plan.warnings, (warning) => warning.code), "SUBNAMES_MIGRATE_SEPARATELY")
-        assert.deepInclude(ctl, { kind: "v2-native", owner: accounts.bob.address })
+        assert.deepInclude(ctl, { kind: "v2-native", owner: Accounts.bob.address })
         assert.strictEqual(stale.protocol, "v1")
       }),
     { meta: { cases: ["M20", "M09"] } }
@@ -100,7 +100,7 @@ DevnetTest.layer(Mainnet, { isolate: true })("Migration.migrate subnames on the 
     "migrates a locked child with canExtendExpiry to a never-expiring name with the roles its fuses give",
     () =>
       Effect.gen(function*() {
-        const { l1, layer } = yield* subnameSigner(accounts.alice)
+        const { l1, layer } = yield* subnameSigner(Accounts.alice)
         const { facts, name } = yield* l1.fixtures.byId("migration.sub.locked")
         const child = String(facts["ext"])
 
@@ -116,14 +116,14 @@ DevnetTest.layer(Mainnet, { isolate: true })("Migration.migrate subnames on the 
             address: getAddress(migrated.registry ?? zeroAddress),
             abi: Abis.v2.permissionedRegistry,
             functionName: "roles",
-            args: [migrated.tokenId ?? 0n, accounts.alice.address]
+            args: [migrated.tokenId ?? 0n, Accounts.alice.address]
           })
         )
 
         assert.strictEqual(status.route, "locked-child")
         // The registry stores `uint64.max`, which ensforge reads as never expiring.
         assert.strictEqual(status.after.expiry, maxUint64)
-        assert.deepInclude(migrated, { kind: "v2-migrated", owner: accounts.alice.address, expiry: null })
+        assert.deepInclude(migrated, { kind: "v2-migrated", owner: Accounts.alice.address, expiry: null })
         assert.strictEqual(
           tokenRoles,
           Arr.reduce(status.after.roles, 0n, (bitmap, role) => bitmap | Roles.registry[role])
@@ -136,8 +136,8 @@ DevnetTest.layer(Mainnet, { isolate: true })("Migration.migrate subnames on the 
     "migrates a detached child with its subnames in a registry of its own",
     () =>
       Effect.gen(function*() {
-        const { l1, layer } = yield* subnameSigner(accounts.alice)
-        const bob = yield* subnameSigner(accounts.bob)
+        const { l1, layer } = yield* subnameSigner(Accounts.alice)
+        const bob = yield* subnameSigner(Accounts.bob)
         const { facts, name } = yield* l1.fixtures.byId("migration.sub.locked")
         const det = String(facts["det"])
 
@@ -151,9 +151,9 @@ DevnetTest.layer(Mainnet, { isolate: true })("Migration.migrate subnames on the 
         const x = yield* Name.get({ name: String(facts["x"]) }).pipe(Effect.provide(layer))
 
         assert.deepStrictEqual(value.leftBehind, [])
-        assert.deepInclude(detached, { owner: accounts.bob.address })
+        assert.deepInclude(detached, { owner: Accounts.bob.address })
         assert.notStrictEqual(detached.subregistry ?? zeroAddress, zeroAddress)
-        assert.deepInclude(x, { kind: "v2-native", owner: accounts.carol.address })
+        assert.deepInclude(x, { kind: "v2-native", owner: Accounts.carol.address })
       }),
     { meta: { cases: ["M20", "M:A10"] } }
   )
@@ -162,7 +162,7 @@ DevnetTest.layer(Mainnet, { isolate: true })("Migration.migrate subnames on the 
     "leaves a locked name's subnames behind once it burned cannotCreateSubdomain",
     () =>
       Effect.gen(function*() {
-        const { l1, layer } = yield* subnameSigner(accounts.alice)
+        const { l1, layer } = yield* subnameSigner(Accounts.alice)
         const { facts, name } = yield* l1.fixtures.byId("migration.sub.no-create")
         const names = { name, subnames: ["kid"] }
 

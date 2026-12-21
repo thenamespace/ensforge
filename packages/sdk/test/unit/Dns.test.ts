@@ -3,12 +3,11 @@ import { Deployments } from "@ensforge/contracts"
 import { Dns, Ensforge } from "@ensforge/sdk/effect"
 import { offchainResolversOf, ownerOf } from "@ensforge/sdk/internal/dns/txt"
 import { parseSignedSet, txtStrings } from "@ensforge/sdk/internal/dns/wire"
+import { txtProof } from "@ensforge/testing/internal/fixtures/builders/dnssec"
 import * as Effect from "effect/Effect"
 import * as Result from "effect/Result"
 import { http } from "viem"
 import { mainnet } from "viem/chains"
-
-import { txtProof } from "../devnet/fixtures/builders/dnssec.ts"
 
 const resolver = "0x231b0Ee14048e9dCcD1d247744d114a4EB5E8E63"
 const owner = "0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045"

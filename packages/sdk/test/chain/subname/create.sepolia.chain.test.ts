@@ -2,14 +2,12 @@ import { assert } from "@effect/vitest"
 import { Abis } from "@ensforge/contracts"
 import { Plan } from "@ensforge/sdk"
 import { Ensforge, Name, Subname, Write } from "@ensforge/sdk/effect"
+import { Accounts, DevnetClient } from "@ensforge/testing"
+import { Sepolia } from "@ensforge/testing/EnsDevnet"
 import { Devnet } from "devnet/effect"
 import { DevnetTest } from "devnet/vitest/effect"
 import * as Effect from "effect/Effect"
 import { encodeFunctionData, getAddress, http, maxUint64, zeroAddress } from "viem"
-
-import { accounts } from "../../devnet/accounts.ts"
-import { toDeployment } from "../../devnet/deployment.ts"
-import { Sepolia } from "../../devnet/index.ts"
 
 // The Sepolia devnet runs contracts-v2 v2.0.2's WrapperRegistry (`b3f3a9c`), which mainnet's predates.
 DevnetTest.layer(Sepolia)("Subname.create under a v2.0.2 WrapperRegistry", (it) => {
@@ -21,8 +19,8 @@ DevnetTest.layer(Sepolia)("Subname.create under a v2.0.2 WrapperRegistry", (it) 
         const layer = Ensforge.layer({
           chain: l1.chain,
           transports: { [l1.chainId]: http(l1.rpcUrl) },
-          deployment: toDeployment(l1),
-          account: accounts.alice,
+          deployment: DevnetClient.deployment(l1),
+          account: Accounts.alice,
           storage: Plan.memoryStorage(),
           publicRpc: false
         })
@@ -32,7 +30,7 @@ DevnetTest.layer(Sepolia)("Subname.create under a v2.0.2 WrapperRegistry", (it) 
 
         const before = yield* Name.get({ name }).pipe(Effect.provide(layer))
         const refused = yield* Effect.flip(
-          Write.prepare(Subname.create({ name, owner: accounts.carol.address, resolver: null }))
+          Write.prepare(Subname.create({ name, owner: Accounts.carol.address, resolver: null }))
         ).pipe(Effect.provide(layer))
         const reverted = yield* Effect.flip(
           Write.send(Write.fromCalls({
@@ -42,7 +40,7 @@ DevnetTest.layer(Sepolia)("Subname.create under a v2.0.2 WrapperRegistry", (it) 
               data: encodeFunctionData({
                 abi: Abis.v2.userRegistry,
                 functionName: "register",
-                args: ["abandoned", accounts.carol.address, zeroAddress, zeroAddress, 0n, maxUint64]
+                args: ["abandoned", Accounts.carol.address, zeroAddress, zeroAddress, 0n, maxUint64]
               })
             }]
           }))

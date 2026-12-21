@@ -2,6 +2,8 @@ import { assert } from "@effect/vitest"
 import { Abis, Roles } from "@ensforge/contracts"
 import type { Plan } from "@ensforge/sdk"
 import { Migration, Name, PrimaryName, Registration, Registry, Write } from "@ensforge/sdk/effect"
+import { Accounts } from "@ensforge/testing"
+import { Mainnet } from "@ensforge/testing/EnsDevnet"
 import { ChainClock } from "devnet/effect"
 import { DevnetTest } from "devnet/vitest/effect"
 import * as Deferred from "effect/Deferred"
@@ -10,8 +12,6 @@ import * as Exit from "effect/Exit"
 import * as Fiber from "effect/Fiber"
 import { encodeFunctionData, hexToBigInt, labelhash, namehash } from "viem"
 
-import { accounts } from "../../devnet/accounts.ts"
-import { Mainnet } from "../../devnet/index.ts"
 import { funds } from "../registration/registration.test-utils.ts"
 import { signerOn } from "../writes/writes.test-utils.ts"
 
@@ -29,12 +29,12 @@ DevnetTest.layer(Mainnet, { isolate: true })("Migration.migrate on the Mainnet d
     "migrates unwrapped and wrapped names, leaving the ENSv1 husk to the Graveyard",
     () =>
       Effect.gen(function*() {
-        const { l1, layer } = yield* signerOn(accounts.alice)
+        const { l1, layer } = yield* signerOn(Accounts.alice)
         const unwrapped = yield* l1.fixtures.byId("v2.reserved")
         const wrapped = yield* l1.fixtures.byId("v1.wrapped")
 
         for (const [name, route] of [[unwrapped.name, "unwrapped"], [wrapped.name, "wrapped-unlocked"]] as const) {
-          const before = yield* Migration.get({ name, account: accounts.alice.address }).pipe(Effect.provide(layer))
+          const before = yield* Migration.get({ name, account: Accounts.alice.address }).pipe(Effect.provide(layer))
           const result = yield* Write.send(Migration.migrate({ names: name, resolver: "keep" }))
             .pipe(Effect.provide(layer))
           const after = yield* Name.get({ name }).pipe(Effect.provide(layer))
@@ -51,13 +51,13 @@ DevnetTest.layer(Mainnet, { isolate: true })("Migration.migrate on the Mainnet d
               address: l1.ensV2.ethRegistry.address,
               abi: Abis.v2.permissionedRegistry,
               functionName: "hasRoles",
-              args: [after.tokenId ?? 0n, Roles.registry.wasReserved, accounts.alice.address]
+              args: [after.tokenId ?? 0n, Roles.registry.wasReserved, Accounts.alice.address]
             })
           )
 
           assert.strictEqual(before.route, route)
           assert.deepStrictEqual(ids(result.plan), ["migrate"])
-          assert.deepInclude(after, { kind: "v2-migrated", migrated: true, owner: accounts.alice.address })
+          assert.deepInclude(after, { kind: "v2-migrated", migrated: true, owner: Accounts.alice.address })
           // The name keeps its reservation's expiry exactly.
           assert.strictEqual(after.expiry, before.reservationExpiry)
           assert.strictEqual(husk, l1.ensV2.graveyard.address)
@@ -72,7 +72,7 @@ DevnetTest.layer(Mainnet, { isolate: true })("Migration.migrate on the Mainnet d
     "budgets each step at least the gas its transaction used",
     () =>
       Effect.gen(function*() {
-        const { l1, layer } = yield* signerOn(accounts.alice)
+        const { l1, layer } = yield* signerOn(Accounts.alice)
         const family = yield* l1.fixtures.byId("migration.run.family")
         const controlled = String(family.facts["controlled"])
 
@@ -93,21 +93,21 @@ DevnetTest.layer(Mainnet, { isolate: true })("Migration.migrate on the Mainnet d
     "migrates a locked name into a WrapperRegistry, then its locked child",
     () =>
       Effect.gen(function*() {
-        const { l1, layer } = yield* signerOn(accounts.alice)
-        const bob = yield* signerOn(accounts.bob)
+        const { l1, layer } = yield* signerOn(Accounts.alice)
+        const bob = yield* signerOn(Accounts.bob)
         const parent = yield* l1.fixtures.byId("v1.wrapped.locked")
         const child = yield* l1.fixtures.byId("v1.wrapped.sub.locked")
 
         yield* Write.send(Migration.migrate({ names: parent.name, resolver: "keep" })).pipe(Effect.provide(layer))
         const registry = yield* Registry.get({ name: parent.name }).pipe(Effect.provide(layer))
-        const status = yield* Migration.get({ name: child.name, account: accounts.bob.address })
+        const status = yield* Migration.get({ name: child.name, account: Accounts.bob.address })
           .pipe(Effect.provide(bob.layer))
         yield* Write.send(Migration.migrate({ names: child.name, resolver: "keep" })).pipe(Effect.provide(bob.layer))
         const migrated = yield* Name.get({ name: child.name }).pipe(Effect.provide(layer))
 
         assert.strictEqual(registry?.kind, "wrapper")
         assert.strictEqual(status.route, "locked-child")
-        assert.deepInclude(migrated, { kind: "v2-migrated", owner: accounts.bob.address })
+        assert.deepInclude(migrated, { kind: "v2-migrated", owner: Accounts.bob.address })
         assert.strictEqual(migrated.registry, registry?.address)
       }),
     { meta: { cases: ["M:A22", "O28"] } }
@@ -117,7 +117,7 @@ DevnetTest.layer(Mainnet, { isolate: true })("Migration.migrate on the Mainnet d
     "migrates a locked child listed before its locked parent, parent first",
     () =>
       Effect.gen(function*() {
-        const { l1, layer } = yield* signerOn(accounts.alice)
+        const { l1, layer } = yield* signerOn(Accounts.alice)
         const family = yield* l1.fixtures.byId("migration.run.family")
         const child = String(family.facts["child"])
 
@@ -128,7 +128,7 @@ DevnetTest.layer(Mainnet, { isolate: true })("Migration.migrate on the Mainnet d
 
         assert.deepStrictEqual(ids(result.plan), ["migrate", "migrate-children-1"])
         for (const state of states) {
-          assert.deepInclude(state, { kind: "v2-migrated", owner: accounts.alice.address }, state.name)
+          assert.deepInclude(state, { kind: "v2-migrated", owner: Accounts.alice.address }, state.name)
         }
       }),
     { meta: { cases: ["M20"] } }
@@ -138,7 +138,7 @@ DevnetTest.layer(Mainnet, { isolate: true })("Migration.migrate on the Mainnet d
     "registers a locked name's controlled subnames in its WrapperRegistry once it migrated",
     () =>
       Effect.gen(function*() {
-        const { l1, layer } = yield* signerOn(accounts.alice)
+        const { l1, layer } = yield* signerOn(Accounts.alice)
         const family = yield* l1.fixtures.byId("migration.run.family")
         const controlled = String(family.facts["controlled"])
 
@@ -150,7 +150,7 @@ DevnetTest.layer(Mainnet, { isolate: true })("Migration.migrate on the Mainnet d
 
         assert.deepStrictEqual(ids(result.plan), ["migrate", "wrapped-subnames"])
         assert.include(result.plan.warnings.map((warning) => warning.code), "NOT_ATOMIC")
-        assert.deepInclude(recreated, { kind: "v2-native", owner: accounts.bob.address })
+        assert.deepInclude(recreated, { kind: "v2-native", owner: Accounts.bob.address })
         assert.strictEqual(recreated.registry, registry?.address)
       }),
     { meta: { cases: ["M20"] } }
@@ -160,7 +160,7 @@ DevnetTest.layer(Mainnet, { isolate: true })("Migration.migrate on the Mainnet d
     "finishes an interrupted migration's subnames with Write.resume",
     () =>
       Effect.gen(function*() {
-        const { l1, layer } = yield* signerOn(accounts.alice)
+        const { l1, layer } = yield* signerOn(Accounts.alice)
         const family = yield* l1.fixtures.byId("migration.run.family")
         const controlled = String(family.facts["controlled"])
         const plan = yield* Write.prepare(
@@ -183,7 +183,7 @@ DevnetTest.layer(Mainnet, { isolate: true })("Migration.migrate on the Mainnet d
         yield* Write.resume({ id: plan.id }).pipe(Effect.provide(layer))
         const recreated = yield* Name.get({ name: controlled }).pipe(Effect.provide(layer))
 
-        assert.deepInclude(recreated, { kind: "v2-native", owner: accounts.bob.address })
+        assert.deepInclude(recreated, { kind: "v2-native", owner: Accounts.bob.address })
       }),
     { meta: { cases: ["M20"] } }
   )
@@ -192,7 +192,7 @@ DevnetTest.layer(Mainnet, { isolate: true })("Migration.migrate on the Mainnet d
     "finishes a migration stopped after its transfer with resume, once; again is AlreadyMigrated",
     () =>
       Effect.gen(function*() {
-        const { l1, layer } = yield* signerOn(accounts.alice)
+        const { l1, layer } = yield* signerOn(Accounts.alice)
         const family = yield* l1.fixtures.byId("migration.run.family")
         const controlled = String(family.facts["controlled"])
         const options = { names: { name: family.name, subnames: [controlled] }, resolver: "keep" } as const
@@ -207,7 +207,7 @@ DevnetTest.layer(Mainnet, { isolate: true })("Migration.migrate on the Mainnet d
 
         assert.strictEqual(again._tag === "MigrationError" ? again.reason._tag : again._tag, "AlreadyMigrated")
         assert.deepStrictEqual(ids(resumed.plan), ["wrapped-subnames"])
-        assert.deepInclude(recreated, { kind: "v2-native", owner: accounts.bob.address })
+        assert.deepInclude(recreated, { kind: "v2-native", owner: Accounts.bob.address })
         assert.strictEqual(
           finished._tag === "MigrationError" ? finished.reason._tag : finished._tag,
           "AlreadyMigrated"
@@ -220,7 +220,7 @@ DevnetTest.layer(Mainnet, { isolate: true })("Migration.migrate on the Mainnet d
     "resumes a migrated parent and migrates its locked child in one plan",
     () =>
       Effect.gen(function*() {
-        const { l1, layer } = yield* signerOn(accounts.alice)
+        const { l1, layer } = yield* signerOn(Accounts.alice)
         const family = yield* l1.fixtures.byId("migration.run.family")
         const child = String(family.facts["child"])
         const controlled = String(family.facts["controlled"])
@@ -237,8 +237,8 @@ DevnetTest.layer(Mainnet, { isolate: true })("Migration.migrate on the Mainnet d
         const recreated = yield* Name.get({ name: controlled }).pipe(Effect.provide(layer))
 
         assert.deepStrictEqual(ids(result.plan), ["migrate", "wrapped-subnames"])
-        assert.deepInclude(migrated, { kind: "v2-migrated", owner: accounts.alice.address })
-        assert.deepInclude(recreated, { kind: "v2-native", owner: accounts.bob.address })
+        assert.deepInclude(migrated, { kind: "v2-migrated", owner: Accounts.alice.address })
+        assert.deepInclude(recreated, { kind: "v2-native", owner: Accounts.bob.address })
       }),
     { meta: { cases: ["M20"] } }
   )
@@ -247,14 +247,14 @@ DevnetTest.layer(Mainnet, { isolate: true })("Migration.migrate on the Mainnet d
     "migrates a name late in grace, after its reservation lapsed, with a renewal first",
     () =>
       Effect.gen(function*() {
-        const { l1, layer } = yield* signerOn(accounts.alice)
-        yield* l1.fund({ address: accounts.alice.address, tokens: { [l1.ensV2.paymentTokens.usdc]: funds } })
+        const { l1, layer } = yield* signerOn(Accounts.alice)
+        yield* l1.fund({ address: Accounts.alice.address, tokens: { [l1.ensV2.paymentTokens.usdc]: funds } })
         const { name } = yield* l1.fixtures.byId("migration.run.grace")
-        const before = yield* Migration.get({ name, account: accounts.alice.address }).pipe(Effect.provide(layer))
+        const before = yield* Migration.get({ name, account: Accounts.alice.address }).pipe(Effect.provide(layer))
         const lapsed = (before.reservationExpiry ?? 0n) + Registration.days(1)
 
         yield* ChainClock.warp(Mainnet, lapsed)
-        const late = yield* Migration.get({ name, account: accounts.alice.address }).pipe(Effect.provide(layer))
+        const late = yield* Migration.get({ name, account: Accounts.alice.address }).pipe(Effect.provide(layer))
         const result = yield* Write.send(
           Migration.migrate({ names: name, resolver: "keep", renew: { duration: Registration.years(1) } })
         ).pipe(Effect.provide(layer))
@@ -264,7 +264,7 @@ DevnetTest.layer(Mainnet, { isolate: true })("Migration.migrate on the Mainnet d
         assert.deepStrictEqual(late.blockers, ["expired"])
         assert.deepStrictEqual(ids(result.plan).slice(-1), ["migrate"])
         assert.include(ids(result.plan), "renew")
-        assert.deepInclude(migrated, { kind: "v2-migrated", owner: accounts.alice.address })
+        assert.deepInclude(migrated, { kind: "v2-migrated", owner: Accounts.alice.address })
       }),
     { meta: { cases: ["T08"] } }
   )
@@ -273,13 +273,13 @@ DevnetTest.layer(Mainnet, { isolate: true })("Migration.migrate on the Mainnet d
     "migrates for the registrant when another account is the manager",
     () =>
       Effect.gen(function*() {
-        const { l1, layer } = yield* signerOn(accounts.alice)
+        const { l1, layer } = yield* signerOn(Accounts.alice)
         const { name } = yield* l1.fixtures.byId("v1.unwrapped.manager")
 
         yield* Write.send(Migration.migrate({ names: name, resolver: "keep" })).pipe(Effect.provide(layer))
         const migrated = yield* Name.get({ name }).pipe(Effect.provide(layer))
 
-        assert.deepInclude(migrated, { kind: "v2-migrated", owner: accounts.alice.address })
+        assert.deepInclude(migrated, { kind: "v2-migrated", owner: Accounts.alice.address })
       }),
     { meta: { cases: ["M17"] } }
   )
@@ -288,13 +288,13 @@ DevnetTest.layer(Mainnet, { isolate: true })("Migration.migrate on the Mainnet d
     "keeps the owner's primary name on a name it migrates",
     () =>
       Effect.gen(function*() {
-        const { l1, layer } = yield* signerOn(accounts.alice)
+        const { l1, layer } = yield* signerOn(Accounts.alice)
         const { name } = yield* l1.fixtures.byId("records.v1")
         yield* Write.send(PrimaryName.set({ name })).pipe(Effect.provide(layer))
 
         yield* Write.send(Migration.migrate({ names: name, resolver: "keep" })).pipe(Effect.provide(layer))
         const migrated = yield* Name.get({ name }).pipe(Effect.provide(layer))
-        const primary = yield* PrimaryName.get({ address: accounts.alice.address }).pipe(Effect.provide(layer))
+        const primary = yield* PrimaryName.get({ address: Accounts.alice.address }).pipe(Effect.provide(layer))
 
         assert.strictEqual(migrated.kind, "v2-migrated")
         assert.strictEqual(primary, name)
@@ -306,7 +306,7 @@ DevnetTest.layer(Mainnet, { isolate: true })("Migration.migrate on the Mainnet d
     "fails VerificationFailed when the names differ from the plan once it confirmed",
     () =>
       Effect.gen(function*() {
-        const { l1, layer } = yield* signerOn(accounts.alice)
+        const { l1, layer } = yield* signerOn(Accounts.alice)
         const { name } = yield* l1.fixtures.byId("v2.reserved")
         const label = name.slice(0, -".eth".length)
         // Sent in the same plan after the migration: the name ends up with another resolver than the plan's.
@@ -316,7 +316,7 @@ DevnetTest.layer(Mainnet, { isolate: true })("Migration.migrate on the Mainnet d
             data: encodeFunctionData({
               abi: Abis.v2.permissionedRegistry,
               functionName: "setResolver",
-              args: [hexToBigInt(labelhash(label)), accounts.bob.address]
+              args: [hexToBigInt(labelhash(label)), Accounts.bob.address]
             })
           }]
         })

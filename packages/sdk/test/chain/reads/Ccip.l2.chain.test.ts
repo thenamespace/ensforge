@@ -1,11 +1,11 @@
 import { assert } from "@effect/vitest"
 import { Records } from "@ensforge/sdk/effect"
+import { L2 } from "@ensforge/testing/EnsDevnet"
 import { Devnet, Snapshot } from "devnet/effect"
 import { DevnetTest } from "devnet/vitest/effect"
 import * as Effect from "effect/Effect"
 import * as Option from "effect/Option"
 
-import { L2 } from "../../devnet/index.ts"
 import { l2Client } from "./reads.test-utils.ts"
 
 // A client that does not reach Base reads Basenames through their L1Resolver and its CCIP-Read gateway.

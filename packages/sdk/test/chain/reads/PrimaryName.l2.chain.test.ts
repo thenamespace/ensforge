@@ -1,14 +1,14 @@
 import { assert } from "@effect/vitest"
 import { Abis } from "@ensforge/contracts"
 import { PrimaryName } from "@ensforge/sdk/effect"
+import { Accounts } from "@ensforge/testing"
+import { L2 } from "@ensforge/testing/EnsDevnet"
+import { factAddress } from "@ensforge/testing/Fixtures"
 import { Devnet, Snapshot } from "devnet/effect"
 import { DevnetTest } from "devnet/vitest/effect"
 import * as Effect from "effect/Effect"
 import { type Address, encodeFunctionData, namehash } from "viem"
 
-import { accounts } from "../../devnet/accounts.ts"
-import { factAddress } from "../../devnet/fixtures/Fixture.ts"
-import { L2 } from "../../devnet/index.ts"
 import { l2Client } from "./reads.test-utils.ts"
 
 // L2 primary names are read on the L2 when the client reaches it: its L2ReverseRegistrar, then the default name, then
@@ -20,7 +20,7 @@ DevnetTest.layer(L2)("PrimaryName reads of L2 primary names", (it) => {
     const fixture = yield* l1.fixtures.byId("records.v1")
 
     yield* l1.send({
-      account: accounts.alice,
+      account: Accounts.alice,
       to: factAddress(fixture.facts, "resolver"),
       data: encodeFunctionData({
         abi: Abis.v1.publicResolver,
@@ -39,15 +39,15 @@ DevnetTest.layer(L2)("PrimaryName reads of L2 primary names", (it) => {
         const l1 = yield* Devnet.chain(L2, "l1")
         const reaching = yield* l2Client()
         const ethereumOnly = yield* l2Client({ l1Only: true })
-        const alice = accounts.alice.address
+        const alice = Accounts.alice.address
         const chains = [reaching.l2.base, reaching.l2.optimism, reaching.l2.linea]
 
         const read = yield* Effect.gen(function*() {
           const names = yield* Effect.forEach(chains, (chain) =>
             Effect.gen(function*() {
-              const name = yield* setAddress(0x8000_0000n | BigInt(chain.chainId), accounts.alice.address)
+              const name = yield* setAddress(0x8000_0000n | BigInt(chain.chainId), Accounts.alice.address)
               yield* chain.send({
-                account: accounts.alice,
+                account: Accounts.alice,
                 to: chain.l2Namespaces.reverseRegistrar!.address,
                 data: encodeFunctionData({ abi: Abis.v1.l2ReverseRegistrar, functionName: "setName", args: [name] })
               })
@@ -91,21 +91,21 @@ DevnetTest.layer(L2)("PrimaryName reads of L2 primary names", (it) => {
       Effect.gen(function*() {
         const l1 = yield* Devnet.chain(L2, "l1")
         const { layer } = yield* l2Client()
-        const alice = accounts.alice.address
+        const alice = Accounts.alice.address
         // OP Mainnet: `records.v1` has no address of its own there, so its default EVM address applies.
         const read = PrimaryName.get({ address: alice, coin: { chainId: 10 } })
 
         const [fallback, mismatch, unverified, error] = yield* Effect.gen(function*() {
-          const name = yield* setAddress(0x8000_0000n, accounts.alice.address)
+          const name = yield* setAddress(0x8000_0000n, Accounts.alice.address)
           yield* l1.send({
-            account: accounts.alice,
+            account: Accounts.alice,
             to: l1.ensV1.defaultReverseRegistrar.address,
             data: encodeFunctionData({ abi: Abis.v1.defaultReverseRegistrar, functionName: "setName", args: [name] })
           })
           const fallback = yield* read
 
           // An OP Mainnet address of someone else's: the name no longer resolves back.
-          yield* setAddress(0x8000_000an, accounts.bob.address)
+          yield* setAddress(0x8000_000an, Accounts.bob.address)
 
           return yield* Effect.all([
             read,

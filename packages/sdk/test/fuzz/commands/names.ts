@@ -1,10 +1,10 @@
 import { Name, Registration } from "@ensforge/sdk/effect"
+import { Mainnet } from "@ensforge/testing/EnsDevnet"
 import { ChainClock } from "devnet/effect"
 import * as Effect from "effect/Effect"
 import * as Schema from "effect/Schema"
 import type { Address } from "viem"
 
-import { Mainnet } from "../../devnet/index.ts"
 import {
   describe,
   either,

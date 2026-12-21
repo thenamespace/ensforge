@@ -1,13 +1,13 @@
 import { assert } from "@effect/vitest"
 import { Abis, Roles } from "@ensforge/contracts"
 import { Name, Records, Resolver, Subname, Write } from "@ensforge/sdk/effect"
+import { Accounts } from "@ensforge/testing"
+import { Indexed } from "@ensforge/testing/EnsDevnet"
 import { DevnetTest } from "devnet/vitest/effect"
 import * as Effect from "effect/Effect"
 
-import { accounts } from "../devnet/accounts.ts"
 import { indexedSigner } from "./bigname.test-utils.ts"
 import { Bigname } from "./Bigname.ts"
-import { Indexed } from "./devnet.ts"
 
 // Writes whose pre-sign checks only an indexer can answer, against bigname indexing the chain. Nothing reverts in this
 // lane, so each test uses fixtures no other test here changes, and waits for bigname to index its own writes.
@@ -15,7 +15,7 @@ DevnetTest.layer(Indexed)("writes that ask bigname before signing", (it) => {
   it.layer(Bigname.layer, { timeout: "45 minutes" })((it) => {
     it.effect("refuses removing a subname that has subnames, unless orphaning them is allowed", () =>
       Effect.gen(function*() {
-        const { l1, layer, bigname } = yield* indexedSigner(accounts.alice)
+        const { l1, layer, bigname } = yield* indexedSigner(Accounts.alice)
         const fixture = yield* l1.fixtures.byId("v1.subname")
         const parent = String(fixture.facts["parent"])
         yield* bigname.waitForIndexed()
@@ -32,12 +32,12 @@ DevnetTest.layer(Indexed)("writes that ask bigname before signing", (it) => {
       "revokes the roles other accounts hold when a transfer revokes delegates",
       () =>
         Effect.gen(function*() {
-          const { l1, layer, bigname } = yield* indexedSigner(accounts.alice)
+          const { l1, layer, bigname } = yield* indexedSigner(Accounts.alice)
           const fixture = yield* l1.fixtures.byId("v2.roles")
           const label = fixture.name.slice(0, fixture.name.indexOf("."))
           yield* bigname.waitForIndexed()
 
-          yield* Write.send(Name.transfer({ name: fixture.name, to: accounts.bob.address, delegates: "revoke" })).pipe(
+          yield* Write.send(Name.transfer({ name: fixture.name, to: Accounts.bob.address, delegates: "revoke" })).pipe(
             Effect.provide(layer)
           )
           const tokenId = yield* l1.use((client) =>
@@ -53,13 +53,13 @@ DevnetTest.layer(Indexed)("writes that ask bigname before signing", (it) => {
               address: l1.ensV2.ethRegistry.address,
               abi: Abis.v2.permissionedRegistry,
               functionName: "hasRoles",
-              args: [tokenId, Roles.registry.setResolver, accounts.carol.address]
+              args: [tokenId, Roles.registry.setResolver, Accounts.carol.address]
             })
           )
           const state = yield* Name.get({ name: fixture.name }).pipe(Effect.provide(layer))
 
           assert.isFalse(delegated)
-          assert.strictEqual(state.owner, accounts.bob.address)
+          assert.strictEqual(state.owner, Accounts.bob.address)
         }),
       // The revoke regenerates the token: the transfer after it moves the new ID, not the one read at plan time.
       { meta: { cases: ["M:A24", "W25"] } }
@@ -67,7 +67,7 @@ DevnetTest.layer(Indexed)("writes that ask bigname before signing", (it) => {
 
     it.effect("refuses handing over a resolver that another name points at, as the indexer lists it", () =>
       Effect.gen(function*() {
-        const { l1, layer, bigname } = yield* indexedSigner(accounts.alice)
+        const { l1, layer, bigname } = yield* indexedSigner(Accounts.alice)
         const [owned, other] = yield* Effect.forEach(["v2.registered", "v2.regenerated"], l1.fixtures.byId)
         const { value } = yield* Write.send(Resolver.deploy()).pipe(Effect.provide(layer))
         yield* Write.send(Records.set({ name: owned.name, resolver: value.resolver, texts: { url: "https://a" } }))
@@ -77,12 +77,12 @@ DevnetTest.layer(Indexed)("writes that ask bigname before signing", (it) => {
         yield* bigname.waitForIndexed()
 
         const refused = yield* Effect.flip(
-          Write.prepare(Name.transfer({ name: owned.name, to: accounts.bob.address, records: "handover" }))
+          Write.prepare(Name.transfer({ name: owned.name, to: Accounts.bob.address, records: "handover" }))
         ).pipe(Effect.provide(layer))
         yield* Write.send(Resolver.set({ name: other.name, resolver: null })).pipe(Effect.provide(layer))
         yield* bigname.waitForIndexed()
         const plan = yield* Write.prepare(
-          Name.transfer({ name: owned.name, to: accounts.bob.address, records: "handover" })
+          Name.transfer({ name: owned.name, to: Accounts.bob.address, records: "handover" })
         ).pipe(Effect.provide(layer))
 
         assert.strictEqual(refused.reason._tag, "InvalidArgument")

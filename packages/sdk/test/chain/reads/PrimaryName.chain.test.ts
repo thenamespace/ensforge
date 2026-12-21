@@ -1,6 +1,9 @@
 import { assert } from "@effect/vitest"
 import { Abis } from "@ensforge/contracts"
 import { Name, PrimaryName } from "@ensforge/sdk/effect"
+import { Accounts } from "@ensforge/testing"
+import { Mainnet } from "@ensforge/testing/EnsDevnet"
+import { factAddress } from "@ensforge/testing/Fixtures"
 import { Snapshot } from "devnet/effect"
 import { DevnetTest } from "devnet/vitest/effect"
 import * as Effect from "effect/Effect"
@@ -18,9 +21,6 @@ import {
   zeroAddress
 } from "viem"
 
-import { accounts } from "../../devnet/accounts.ts"
-import { factAddress } from "../../devnet/fixtures/Fixture.ts"
-import { Mainnet } from "../../devnet/index.ts"
 import { mainnetClient } from "./reads.test-utils.ts"
 
 const reverseNode = (address: Address, namespace = "addr") =>
@@ -28,7 +28,7 @@ const reverseNode = (address: Address, namespace = "addr") =>
 
 DevnetTest.layer(Mainnet)("PrimaryName reads on the Mainnet devnet", (it) => {
   // Sets `account`'s `addr.reverse` name through the current reverse registrar, as raw string bytes.
-  const setName = (account: (typeof accounts)[keyof typeof accounts], name: Hex) =>
+  const setName = (account: (typeof Accounts)[keyof typeof Accounts], name: Hex) =>
     Effect.flatMap(mainnetClient, ({ l1 }) =>
       l1.send({
         account,
@@ -145,20 +145,20 @@ DevnetTest.layer(Mainnet)("PrimaryName reads on the Mainnet devnet", (it) => {
     () =>
       Effect.gen(function*() {
         const { l1, layer } = yield* mainnetClient
-        const carol = accounts.carol.address
+        const carol = Accounts.carol.address
         const empty = yield* l1.fixtures.byId("resolver.empty-answer")
         const resolvers: ReadonlyArray<readonly [string, Address]> = [
           // The 2017 reverse resolver, an ENSIP-3 resolver with no name for carol.
           ["ENSIP-3 resolver", l1.ensV1.legacy.defaultReverseResolver2017.address],
           ["reverting resolver", l1.mocks.hostile.revert.address],
-          ["resolver without code", accounts.bob.address],
+          ["resolver without code", Accounts.bob.address],
           ["resolver without name()", factAddress(empty.facts, "resolver")]
         ]
 
         const read = yield* Effect.forEach(resolvers, ([, resolver]) =>
           Effect.gen(function*() {
             yield* l1.send({
-              account: accounts.carol,
+              account: Accounts.carol,
               to: l1.ensV1.registry.address,
               data: encodeFunctionData({
                 abi: Abis.v1.ensRegistry,
@@ -188,7 +188,7 @@ DevnetTest.layer(Mainnet)("PrimaryName reads on the Mainnet devnet", (it) => {
       Effect.gen(function*() {
         const { l1, layer } = yield* mainnetClient
         const noAddress = (yield* l1.fixtures.byId("resolver.empty-answer")).name
-        const carol = accounts.carol.address
+        const carol = Accounts.carol.address
         // The stored bytes, and what an unverified read answers for them. Bytes that are not UTF-8 decode with a
         // replacement character, which no name contains.
         const stored: ReadonlyArray<readonly [Hex, string | null]> = [
@@ -199,7 +199,7 @@ DevnetTest.layer(Mainnet)("PrimaryName reads on the Mainnet devnet", (it) => {
 
         const read = yield* Effect.forEach(stored, ([bytes]) =>
           Effect.gen(function*() {
-            yield* setName(accounts.carol, bytes)
+            yield* setName(Accounts.carol, bytes)
 
             return yield* Effect.all([
               PrimaryName.get({ address: carol }),
@@ -224,9 +224,9 @@ DevnetTest.layer(Mainnet)("PrimaryName reads on the Mainnet devnet", (it) => {
 
         const errors = yield* Effect.forEach(fixtures, (fixture) =>
           Effect.gen(function*() {
-            yield* setName(accounts.carol, stringToHex(fixture.name))
+            yield* setName(Accounts.carol, stringToHex(fixture.name))
 
-            return yield* Effect.flip(PrimaryName.get({ address: accounts.carol.address, strict: true })).pipe(
+            return yield* Effect.flip(PrimaryName.get({ address: Accounts.carol.address, strict: true })).pipe(
               Effect.provide(layer)
             )
           }).pipe(Snapshot.isolated(Mainnet)))
@@ -250,7 +250,7 @@ DevnetTest.layer(Mainnet)("PrimaryName reads on the Mainnet devnet", (it) => {
     () =>
       Effect.gen(function*() {
         const { l1, layer } = yield* mainnetClient
-        const alice = accounts.alice
+        const alice = Accounts.alice
         const parent = "rev-alice.eth"
         const name = `late.${parent}`
         const read = PrimaryName.get({ address: alice.address }).pipe(Effect.provide(layer))
@@ -295,12 +295,12 @@ DevnetTest.layer(Mainnet)("PrimaryName reads on the Mainnet devnet", (it) => {
   it.effect("never returns a primary name with an encoded label", () =>
     Effect.gen(function*() {
       const { layer } = yield* mainnetClient
-      const alice = accounts.alice.address
+      const alice = Accounts.alice.address
       // `rev-alice.eth`, which resolves to alice, with its label known only by its hash.
       const encoded = `${Name.fromLabelhash(labelhash("rev-alice"))}.eth`
 
       const names = yield* Effect.gen(function*() {
-        yield* setName(accounts.alice, stringToHex(encoded))
+        yield* setName(Accounts.alice, stringToHex(encoded))
 
         return yield* Effect.all([
           PrimaryName.get({ address: alice }),
@@ -322,7 +322,7 @@ DevnetTest.layer(Mainnet)("PrimaryName reads on the Mainnet devnet", (it) => {
     () =>
       Effect.gen(function*() {
         const { l1, layer } = yield* mainnetClient
-        const { alice, operator } = accounts
+        const { alice, operator } = Accounts
         // `records.v1`'s ETH address is alice's.
         const fixture = yield* l1.fixtures.byId("records.v1")
 
@@ -361,7 +361,7 @@ DevnetTest.layer(Mainnet)("PrimaryName reads on the Mainnet devnet", (it) => {
     () =>
       Effect.gen(function*() {
         const { l1, layer } = yield* mainnetClient
-        const read = PrimaryName.get({ address: accounts.alice.address, coin: { chainId: 10 }, strict: true }).pipe(
+        const read = PrimaryName.get({ address: Accounts.alice.address, coin: { chainId: 10 }, strict: true }).pipe(
           Effect.provide(layer)
         )
 

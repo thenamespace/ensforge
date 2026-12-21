@@ -1,12 +1,12 @@
 import { assert } from "@effect/vitest"
 import { Roles } from "@ensforge/contracts"
 import { HcaGovernance, Write } from "@ensforge/sdk/effect"
+import { Accounts } from "@ensforge/testing"
+import { Mainnet } from "@ensforge/testing/EnsDevnet"
 import { DevnetTest } from "devnet/vitest/effect"
 import * as Effect from "effect/Effect"
 import { getAddress, zeroAddress } from "viem"
 
-import { accounts } from "../../devnet/accounts.ts"
-import { Mainnet } from "../../devnet/index.ts"
 import { signerOn } from "../writes/writes.test-utils.ts"
 
 // Any address works as an implementation the governance approves: the contracts store it without calling it.
@@ -15,8 +15,8 @@ const candidate = getAddress("0x00000000000000000000000000000000000000c0")
 DevnetTest.layer(Mainnet, { isolate: true })("HcaGovernance on the Mainnet devnet", (it) => {
   it.effect("approves implementations for deployments and upgrades, and refuses an account without authority", () =>
     Effect.gen(function*() {
-      const governance = yield* signerOn(accounts.owner)
-      const bob = yield* signerOn(accounts.bob)
+      const governance = yield* signerOn(Accounts.owner)
+      const bob = yield* signerOn(Accounts.bob)
       const { hca } = governance.l1.ensV2
 
       const before = yield* HcaGovernance.get({ implementation: candidate }).pipe(Effect.provide(governance.layer))
@@ -38,7 +38,7 @@ DevnetTest.layer(Mainnet, { isolate: true })("HcaGovernance on the Mainnet devne
       ).pipe(Effect.provide(bob.layer))
 
       assert.deepStrictEqual(before, {
-        owner: accounts.owner.address,
+        owner: Accounts.owner.address,
         upgradeSet: hca.upgradeSet.address,
         deploymentApproved: false,
         upgradeApproved: false
@@ -46,35 +46,35 @@ DevnetTest.layer(Mainnet, { isolate: true })("HcaGovernance on the Mainnet devne
       assert.deepInclude(after, { deploymentApproved: true, upgradeApproved: true })
       assert.deepInclude(unchanged.reason, { _tag: "InvalidArgument", argument: "approved" })
       assert.strictEqual(notOwner._tag, "AuthorizationError")
-      assert.deepInclude(notOwner.reason, { _tag: "NotOwner", owner: accounts.owner.address })
+      assert.deepInclude(notOwner.reason, { _tag: "NotOwner", owner: Accounts.owner.address })
       assert.strictEqual(missingRoles._tag, "AuthorizationError")
       assert.deepInclude(missingRoles.reason, { _tag: "MissingRoles", roles: Roles.addressSet.approve })
     }))
 
   it.effect("grants and revokes upgrade set roles, and refuses an account without their admin roles", () =>
     Effect.gen(function*() {
-      const governance = yield* signerOn(accounts.owner)
-      const bob = yield* signerOn(accounts.bob)
+      const governance = yield* signerOn(Accounts.owner)
+      const bob = yield* signerOn(Accounts.bob)
 
       const ungranted = yield* Effect.flip(
-        Write.prepare(HcaGovernance.grantRoles({ grantee: accounts.carol.address, roles: ["approve"] }))
+        Write.prepare(HcaGovernance.grantRoles({ grantee: Accounts.carol.address, roles: ["approve"] }))
       ).pipe(Effect.provide(bob.layer))
-      yield* Write.send(HcaGovernance.grantRoles({ grantee: accounts.bob.address, roles: ["approve"] })).pipe(
+      yield* Write.send(HcaGovernance.grantRoles({ grantee: Accounts.bob.address, roles: ["approve"] })).pipe(
         Effect.provide(governance.layer)
       )
       yield* Write.send(HcaGovernance.setUpgradeApproval({ implementation: candidate, approved: true })).pipe(
         Effect.provide(bob.layer)
       )
       const unrevoked = yield* Effect.flip(
-        Write.prepare(HcaGovernance.revokeRoles({ holder: accounts.owner.address, roles: ["approve"] }))
+        Write.prepare(HcaGovernance.revokeRoles({ holder: Accounts.owner.address, roles: ["approve"] }))
       ).pipe(Effect.provide(bob.layer))
-      yield* Write.send(HcaGovernance.revokeRoles({ holder: accounts.bob.address, roles: Roles.addressSet.approve }))
+      yield* Write.send(HcaGovernance.revokeRoles({ holder: Accounts.bob.address, roles: Roles.addressSet.approve }))
         .pipe(Effect.provide(governance.layer))
       const revoked = yield* Effect.flip(
         Write.prepare(HcaGovernance.setUpgradeApproval({ implementation: candidate, approved: false }))
       ).pipe(Effect.provide(bob.layer))
       const unknown = yield* Effect.flip(
-        Write.prepare(HcaGovernance.grantRoles({ grantee: accounts.bob.address, roles: Roles.registry.renew }))
+        Write.prepare(HcaGovernance.grantRoles({ grantee: Accounts.bob.address, roles: Roles.registry.renew }))
       ).pipe(Effect.provide(governance.layer))
       const upgradeApproved = yield* HcaGovernance.get({ implementation: candidate }).pipe(
         Effect.map((value) => value.upgradeApproved),
@@ -90,15 +90,15 @@ DevnetTest.layer(Mainnet, { isolate: true })("HcaGovernance on the Mainnet devne
 
   it.effect("transfers and renounces the factory, each only from its owner", () =>
     Effect.gen(function*() {
-      const governance = yield* signerOn(accounts.owner)
-      const bob = yield* signerOn(accounts.bob)
+      const governance = yield* signerOn(Accounts.owner)
+      const bob = yield* signerOn(Accounts.bob)
 
-      const refused = yield* Effect.flip(Write.prepare(HcaGovernance.transfer({ newOwner: accounts.bob.address })))
+      const refused = yield* Effect.flip(Write.prepare(HcaGovernance.transfer({ newOwner: Accounts.bob.address })))
         .pipe(Effect.provide(bob.layer))
       const zero = yield* Effect.flip(Write.prepare(HcaGovernance.transfer({ newOwner: zeroAddress }))).pipe(
         Effect.provide(governance.layer)
       )
-      yield* Write.send(HcaGovernance.transfer({ newOwner: accounts.bob.address })).pipe(
+      yield* Write.send(HcaGovernance.transfer({ newOwner: Accounts.bob.address })).pipe(
         Effect.provide(governance.layer)
       )
       const transferred = yield* HcaGovernance.get().pipe(Effect.provide(bob.layer))
@@ -110,8 +110,8 @@ DevnetTest.layer(Mainnet, { isolate: true })("HcaGovernance on the Mainnet devne
 
       assert.deepInclude(refused.reason, { _tag: "NotOwner" })
       assert.deepInclude(zero.reason, { _tag: "InvalidAddress" })
-      assert.strictEqual(transferred.owner, accounts.bob.address)
-      assert.deepInclude(formerOwner.reason, { _tag: "NotOwner", owner: accounts.bob.address })
+      assert.strictEqual(transferred.owner, Accounts.bob.address)
+      assert.deepInclude(formerOwner.reason, { _tag: "NotOwner", owner: Accounts.bob.address })
       assert.strictEqual(renounced.owner, zeroAddress)
     }))
 })

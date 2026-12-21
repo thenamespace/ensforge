@@ -1,14 +1,12 @@
 import { assert } from "@effect/vitest"
 import { Plan } from "@ensforge/sdk"
 import { Ensforge, Name, Wrapper, Write } from "@ensforge/sdk/effect"
+import { Accounts, DevnetClient } from "@ensforge/testing"
+import { V1Live } from "@ensforge/testing/EnsDevnet"
 import { Devnet } from "devnet/effect"
 import { DevnetTest } from "devnet/vitest/effect"
 import * as Effect from "effect/Effect"
 import { http } from "viem"
-
-import { accounts } from "../../devnet/accounts.ts"
-import { toDeployment } from "../../devnet/deployment.ts"
-import { V1Live } from "../../devnet/index.ts"
 
 // Before the ENSv2 launch a lapsed wrapped `.eth` name can be registered again on the registrar directly.
 DevnetTest.layer(V1Live)("Name reads before the ENSv2 launch", (it) => {
@@ -20,9 +18,9 @@ DevnetTest.layer(V1Live)("Name reads before the ENSv2 launch", (it) => {
         const layer = Ensforge.layer({
           chain: l1.chain,
           transports: { [l1.chainId]: http(l1.rpcUrl) },
-          deployment: toDeployment(l1),
+          deployment: DevnetClient.deployment(l1),
           // The NameWrapper still names alice as the token's holder.
-          account: accounts.alice,
+          account: Accounts.alice,
           storage: Plan.memoryStorage(),
           publicRpc: false
         })
@@ -37,8 +35,8 @@ DevnetTest.layer(V1Live)("Name reads before the ENSv2 launch", (it) => {
         assert.deepInclude(state, {
           kind: "v1-unwrapped",
           wrapped: false,
-          owner: accounts.bob.address,
-          registrant: accounts.bob.address
+          owner: Accounts.bob.address,
+          registrant: Accounts.bob.address
         })
         assert.isNull(fuses)
         assert.deepInclude(burn, { _tag: "NameError" })

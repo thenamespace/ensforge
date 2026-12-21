@@ -1,13 +1,13 @@
 import { assert } from "@effect/vitest"
 import { Migration, Records, Write } from "@ensforge/sdk/effect"
+import { Accounts } from "@ensforge/testing"
+import { Indexed } from "@ensforge/testing/EnsDevnet"
+import { manyRecords } from "@ensforge/testing/internal/fixtures/migrationRecords"
 import { DevnetTest } from "devnet/vitest/effect"
 import * as Effect from "effect/Effect"
 
-import { accounts } from "../devnet/accounts.ts"
-import { manyRecords } from "../devnet/fixtures/migrationRecords.ts"
 import { indexedSigner } from "./bigname.test-utils.ts"
 import { Bigname } from "./Bigname.ts"
-import { Indexed } from "./devnet.ts"
 
 const stepBudget = 15_000_000n
 
@@ -28,7 +28,7 @@ DevnetTest.layer(Indexed)("Migration.migrate copies records bigname lists", (it)
       "copies 50 records over gas-packed steps byte for byte, and fails closed on a key it cannot copy",
       () =>
         Effect.gen(function*() {
-          const { l1, layer, bigname } = yield* indexedSigner(accounts.alice)
+          const { l1, layer, bigname } = yield* indexedSigner(Accounts.alice)
           const { name } = yield* l1.fixtures.byId("migration.records.many")
           yield* bigname.waitForIndexed()
           const before = yield* Records.get({ name, ...selection }).pipe(Effect.provide(layer))

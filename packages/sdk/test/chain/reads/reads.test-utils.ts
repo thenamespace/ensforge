@@ -1,26 +1,16 @@
 import type { Ensforge as Client } from "@ensforge/sdk"
-import { Ensforge } from "@ensforge/sdk/effect"
+import { DevnetClient } from "@ensforge/testing"
+import { L2, Mainnet } from "@ensforge/testing/EnsDevnet"
 import { Devnet } from "devnet/effect"
 import * as Effect from "effect/Effect"
 import { http } from "viem"
-
-import { toDeployment, toNamespaces } from "../../devnet/deployment.ts"
-import { L2, Mainnet } from "../../devnet/index.ts"
 
 /**
  * An ensforge client on the Mainnet devnet's L1 that never falls back to a public RPC.
  *
  * @internal
  */
-export const mainnetClient = Effect.map(Devnet.chain(Mainnet, "l1"), (l1) => ({
-  l1,
-  layer: Ensforge.layer({
-    chain: l1.chain,
-    transports: { [l1.chainId]: http(l1.rpcUrl) },
-    deployment: toDeployment(l1),
-    publicRpc: false
-  })
-}))
+export const mainnetClient = Effect.map(Devnet.chain(Mainnet, "l1"), (l1) => ({ l1, layer: DevnetClient.layer(l1) }))
 
 /**
  * The L2 devnet's chains.
@@ -46,29 +36,7 @@ export const l2Client = Effect.fnUntraced(function*(options?: {
     linea: Devnet.chain(L2, "linea"),
     celo: Devnet.chain(L2, "celo")
   })
-  const namespaces = toNamespaces({
-    chainId: l1.chainId,
-    l2Families: l1.l2Families,
-    l2: {
-      base: chains.base.l2Namespaces,
-      optimism: chains.optimism.l2Namespaces,
-      linea: chains.linea.l2Namespaces,
-      celo: chains.celo.l2Namespaces
-    }
-  })
-  const transports = Object.fromEntries([
-    [l1.chainId, http(l1.rpcUrl)],
-    ...(options?.l1Only === true ? [] : l2Names.map((name) => [chains[name].chainId, http(chains[name].rpcUrl)]))
-  ])
+  const l1Only = options?.l1Only === true ? { transports: { [l1.chainId]: http(l1.rpcUrl) } } : {}
 
-  return {
-    l2: chains,
-    layer: Ensforge.layer({
-      chain: l1.chain,
-      transports,
-      deployment: toDeployment({ ...l1, namespaces }),
-      publicRpc: false,
-      ...options?.client
-    })
-  }
+  return { l2: chains, layer: DevnetClient.layer(l1, { l2: chains, ...l1Only, ...options?.client }) }
 })

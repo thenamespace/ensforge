@@ -15,8 +15,8 @@ import {
 } from "@ensforge/react"
 import { Plan, Registration, type Write } from "@ensforge/sdk"
 import { Ensforge, PrimaryName, Records } from "@ensforge/sdk/effect"
-import { Mainnet } from "@ensforge/sdk/test/devnet"
-import { accounts } from "@ensforge/sdk/test/devnet/accounts"
+import { Accounts } from "@ensforge/testing"
+import { Mainnet } from "@ensforge/testing/EnsDevnet"
 import { ChainClock, Devnet } from "devnet/effect"
 import { DevnetTest } from "devnet/vitest/effect"
 import * as Effect from "effect/Effect"
@@ -86,7 +86,7 @@ DevnetTest.layer(Mainnet)("named write hooks on the Mainnet devnet", (it) => {
         const l1 = yield* Devnet.chain(Mainnet, "l1")
         const { name } = yield* l1.fixtures.byId("records.v1")
 
-        const sent = yield* sendThrough(accounts.alice, useSetRecords, {
+        const sent = yield* sendThrough(Accounts.alice, useSetRecords, {
           name,
           texts: { url: "https://named.example" }
         })
@@ -100,7 +100,7 @@ DevnetTest.layer(Mainnet)("named write hooks on the Mainnet devnet", (it) => {
         const { name } = yield* l1.fixtures.byId("records.v1")
         const Profile = Records.schema({ texts: { "com.example.level": Schema.FiniteFromString } })
 
-        const sent = yield* sendThrough(accounts.alice, () => useSetTypedRecords(Profile), {
+        const sent = yield* sendThrough(Accounts.alice, () => useSetTypedRecords(Profile), {
           name,
           records: { texts: { "com.example.level": 3 } }
         })
@@ -118,7 +118,7 @@ DevnetTest.layer(Mainnet)("named write hooks on the Mainnet devnet", (it) => {
         const l1 = yield* Devnet.chain(Mainnet, "l1")
         const { name } = yield* l1.fixtures.byId("records.v1")
 
-        const sent = yield* sendThrough(accounts.alice, useSetResolver, { name, resolver: null })
+        const sent = yield* sendThrough(Accounts.alice, useSetResolver, { name, resolver: null })
 
         assert.strictEqual(operationOf(sent), "Resolver.set")
       }))
@@ -128,7 +128,7 @@ DevnetTest.layer(Mainnet)("named write hooks on the Mainnet devnet", (it) => {
         const l1 = yield* Devnet.chain(Mainnet, "l1")
         const { name } = yield* l1.fixtures.byId("records.v1")
 
-        const sent = yield* sendThrough(accounts.alice, useSetPrimaryName, { name })
+        const sent = yield* sendThrough(Accounts.alice, useSetPrimaryName, { name })
 
         assert.strictEqual(operationOf(sent), "PrimaryName.set")
       }))
@@ -163,7 +163,7 @@ DevnetTest.layer(Mainnet)("named write hooks on the Mainnet devnet", (it) => {
         const l1 = yield* Devnet.chain(Mainnet, "l1")
         const { name } = yield* l1.fixtures.byId("v2.registered")
 
-        const sent = yield* sendThrough(accounts.alice, useTransferName, { name, to: accounts.bob.address })
+        const sent = yield* sendThrough(Accounts.alice, useTransferName, { name, to: Accounts.bob.address })
 
         assert.strictEqual(operationOf(sent), "Name.transfer")
       }))
@@ -173,7 +173,7 @@ DevnetTest.layer(Mainnet)("named write hooks on the Mainnet devnet", (it) => {
         const l1 = yield* Devnet.chain(Mainnet, "l1")
         const { facts } = yield* l1.fixtures.byId("v1.subname")
 
-        const sent = yield* sendThrough(accounts.alice, useCreateSubname, {
+        const sent = yield* sendThrough(Accounts.alice, useCreateSubname, {
           name: `named.${String(facts["parent"])}`,
           resolver: null
         })
@@ -186,7 +186,7 @@ DevnetTest.layer(Mainnet)("named write hooks on the Mainnet devnet", (it) => {
         const l1 = yield* Devnet.chain(Mainnet, "l1")
         const { name } = yield* l1.fixtures.byId("v2.reserved")
 
-        const sent = yield* sendThrough(accounts.alice, useMigrate, { names: name, resolver: "keep" })
+        const sent = yield* sendThrough(Accounts.alice, useMigrate, { names: name, resolver: "keep" })
 
         assert.strictEqual(operationOf(sent), "Migration.migrate")
       }))
@@ -195,7 +195,7 @@ DevnetTest.layer(Mainnet)("named write hooks on the Mainnet devnet", (it) => {
   it.effect("useSignClaim returns the claim PrimaryName.signClaim signs", () =>
     Effect.gen(function*() {
       const l1 = yield* Devnet.chain(Mainnet, "l1")
-      const { client } = yield* mainnetClient({ account: accounts.alice })
+      const { client } = yield* mainnetClient({ account: Accounts.alice })
       const { name } = yield* l1.fixtures.byId("records.v1")
       const parameters = { name, chainIds: [10], verify: false }
       const hook = yield* renderHook(

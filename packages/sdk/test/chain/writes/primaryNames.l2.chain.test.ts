@@ -2,6 +2,9 @@ import { assert } from "@effect/vitest"
 import { Abis } from "@ensforge/contracts"
 import { Plan, type PrimaryName as Root } from "@ensforge/sdk"
 import { PrimaryName, Write } from "@ensforge/sdk/effect"
+import { Accounts } from "@ensforge/testing"
+import { L2 } from "@ensforge/testing/EnsDevnet"
+import { factAddress } from "@ensforge/testing/Fixtures"
 import { ChainClock, Devnet } from "devnet/effect"
 import { DevnetTest } from "devnet/vitest/effect"
 import * as Effect from "effect/Effect"
@@ -20,12 +23,9 @@ import {
 } from "viem"
 import { toAccount } from "viem/accounts"
 
-import { accounts } from "../../devnet/accounts.ts"
-import walletFactory from "../../devnet/artifacts/mocks/MockERC6492WalletFactory.json" with { type: "json" }
-import mockOwnable from "../../devnet/artifacts/mocks/MockOwnable.json" with { type: "json" }
-import mockWallet from "../../devnet/artifacts/mocks/MockSmartContractWallet.json" with { type: "json" }
-import { factAddress } from "../../devnet/fixtures/Fixture.ts"
-import { L2 } from "../../devnet/index.ts"
+import walletFactory from "@ensforge/testing/artifacts/mocks/MockERC6492WalletFactory.json" with { type: "json" }
+import mockOwnable from "@ensforge/testing/artifacts/mocks/MockOwnable.json" with { type: "json" }
+import mockWallet from "@ensforge/testing/artifacts/mocks/MockSmartContractWallet.json" with { type: "json" }
 import { l2Client } from "../reads/reads.test-utils.ts"
 
 const optimism = { chainId: 10 } as const
@@ -37,7 +37,7 @@ const pointRecordsName = Effect.fnUntraced(function*(address?: Address) {
   const fixture = yield* l1.fixtures.byId("records.v1")
   if (address !== undefined) {
     yield* l1.send({
-      account: accounts.alice,
+      account: Accounts.alice,
       to: factAddress(fixture.facts, "resolver"),
       data: encodeFunctionData({
         abi: Abis.v1.publicResolver,
@@ -64,9 +64,9 @@ DevnetTest.layer(L2, { isolate: true })("PrimaryName.set and signClaim on the L2
     "sets and clears the signer's L2 primary name on the L2, read back there and through Ethereum",
     () =>
       Effect.gen(function*() {
-        const alice = accounts.alice.address
+        const alice = Accounts.alice.address
         const name = yield* pointRecordsName(alice)
-        const signing = yield* l2Client({ client: { account: accounts.alice } })
+        const signing = yield* l2Client({ client: { account: Accounts.alice } })
         const ethereumOnly = yield* l2Client({ l1Only: true })
         const read = PrimaryName.get({ address: alice, coin: optimism })
         const readBoth = Effect.all([
@@ -80,7 +80,7 @@ DevnetTest.layer(L2, { isolate: true })("PrimaryName.set and signClaim on the L2
         yield* Write.send(plan).pipe(Effect.provide(signing.layer))
         const set = yield* readBoth
         const refused = yield* Effect.flip(
-          Write.prepare(PrimaryName.set({ name, address: accounts.bob.address, coin: optimism, verify: false }))
+          Write.prepare(PrimaryName.set({ name, address: Accounts.bob.address, coin: optimism, verify: false }))
         ).pipe(Effect.provide(signing.layer))
         yield* Write.send(PrimaryName.set({ name: null, coin: optimism })).pipe(Effect.provide(signing.layer))
         const cleared = yield* readBoth
@@ -99,8 +99,8 @@ DevnetTest.layer(L2, { isolate: true })("PrimaryName.set and signClaim on the L2
     () =>
       Effect.gen(function*() {
         const op = yield* Devnet.chain(L2, "optimism")
-        const relayer = yield* l2Client({ client: { account: accounts.carol } })
-        const user = accounts.user
+        const relayer = yield* l2Client({ client: { account: Accounts.carol } })
+        const user = Accounts.user
         const wallet = yield* op.deploy({
           label: "test.smartContractWallet",
           artifact: { abi: mockWallet.abi as Abi, bytecode: mockWallet.bytecode as Hex },
@@ -131,14 +131,14 @@ DevnetTest.layer(L2, { isolate: true })("PrimaryName.set and signClaim on the L2
 
         const name = yield* pointRecordsName()
         // records.v1 has no OP Mainnet address: bob's comes from its default EVM address.
-        const byAccount = yield* claimAndRead(accounts.bob, accounts.bob.address)
+        const byAccount = yield* claimAndRead(Accounts.bob, Accounts.bob.address)
         yield* pointRecordsName(wallet.address)
         const bySmartAccount = yield* claimAndRead(smartAccount, wallet.address)
         yield* pointRecordsName(ownable.address)
         const byOwner = yield* claimAndRead(user, ownable.address)
 
         assert.deepStrictEqual([byAccount.name, bySmartAccount.name, byOwner.name], [name, name, name])
-        assert.deepInclude(byAccount.signed.claim, { address: accounts.bob.address, name, chainIds: [10] })
+        assert.deepInclude(byAccount.signed.claim, { address: Accounts.bob.address, name, chainIds: [10] })
         assert.isUndefined(byAccount.signed.claim.owner)
         assert.strictEqual(byOwner.signed.claim.owner, user.address)
       }),
@@ -150,8 +150,8 @@ DevnetTest.layer(L2, { isolate: true })("PrimaryName.set and signClaim on the L2
     () =>
       Effect.gen(function*() {
         const op = yield* Devnet.chain(L2, "optimism")
-        const relayer = yield* l2Client({ client: { account: accounts.carol } })
-        const user = accounts.user
+        const relayer = yield* l2Client({ client: { account: Accounts.carol } })
+        const user = Accounts.user
         const factory = yield* op.deploy({
           label: "test.erc6492WalletFactory",
           artifact: { abi: walletFactory.abi as Abi, bytecode: walletFactory.bytecode as Hex },
@@ -196,9 +196,9 @@ DevnetTest.layer(L2, { isolate: true })("PrimaryName.set and signClaim on the L2
       Effect.gen(function*() {
         const l1 = yield* Devnet.chain(L2, "l1")
         const name = yield* pointRecordsName()
-        const signer = yield* l2Client({ client: { account: accounts.bob } })
-        const ethereumOnly = yield* l2Client({ l1Only: true, client: { account: accounts.bob } })
-        const relayer = yield* l2Client({ client: { account: accounts.carol } })
+        const signer = yield* l2Client({ client: { account: Accounts.bob } })
+        const ethereumOnly = yield* l2Client({ l1Only: true, client: { account: Accounts.bob } })
+        const relayer = yield* l2Client({ client: { account: Accounts.carol } })
         const relay = (options: Root.set.ClaimOptions) =>
           Effect.flip(Write.send(PrimaryName.set(options))).pipe(Effect.provide(relayer.layer))
         const sign = (options: Partial<Root.signClaim.Parameters>) =>
@@ -219,7 +219,7 @@ DevnetTest.layer(L2, { isolate: true })("PrimaryName.set and signClaim on the L2
         yield* l1.clock.advance("10 minutes")
         const ahead = yield* sign({}).pipe(Effect.provide(ethereumOnly.layer))
         const tooDistant = yield* relay(ahead)
-        yield* pointRecordsName(accounts.alice.address)
+        yield* pointRecordsName(Accounts.alice.address)
         const mismatch = yield* Effect.flip(sign({})).pipe(Effect.provide(signer.layer))
 
         assert.deepStrictEqual(refusedInput.map((error) => [error._tag, error.reason._tag]), [
@@ -245,7 +245,7 @@ DevnetTest.layer(L2, { isolate: true })("PrimaryName.set and signClaim on the L2
     () =>
       Effect.gen(function*() {
         const name = yield* pointRecordsName()
-        const ethereumOnly = yield* l2Client({ l1Only: true, client: { account: accounts.alice } })
+        const ethereumOnly = yield* l2Client({ l1Only: true, client: { account: Accounts.alice } })
 
         const errors = yield* Effect.all([
           Effect.flip(Write.prepare(PrimaryName.set({ name, coin: optimism }))),
@@ -266,7 +266,7 @@ DevnetTest.layer(L2, { isolate: true })("PrimaryName.set and signClaim on the L2
   it.effect("resumes a saved L2 plan on the L2", () =>
     Effect.gen(function*() {
       const op = yield* Devnet.chain(L2, "optimism")
-      const alice = accounts.alice.address
+      const alice = Accounts.alice.address
       const name = yield* pointRecordsName(alice)
       const storage = Plan.memoryStorage()
       const node = http(op.rpcUrl)({ chain: op.chain, retryCount: 0 })
@@ -282,7 +282,7 @@ DevnetTest.layer(L2, { isolate: true })("PrimaryName.set and signClaim on the L2
         })
       })
       const rejected = yield* l2Client({ client: { wallet: rejecting, storage } })
-      const signing = yield* l2Client({ client: { account: accounts.alice, storage } })
+      const signing = yield* l2Client({ client: { account: Accounts.alice, storage } })
 
       const error = yield* Effect.flip(Write.send(PrimaryName.set({ name, coin: optimism }))).pipe(
         Effect.provide(rejected.layer)

@@ -1,9 +1,8 @@
+import type { ensV1 } from "@ensforge/testing/internal/modules/ensV1/module"
+import type { ensV2 } from "@ensforge/testing/internal/modules/ensV2/module"
 import type { SetupModule } from "devnet/effect"
 import * as Str from "effect/String"
 import type { Address } from "viem"
-
-import type { ensV1 } from "../../devnet/modules/ensV1/index.ts"
-import type { ensV2 } from "../../devnet/modules/ensV2/index.ts"
 
 type Outputs = SetupModule.Outputs<[typeof ensV1.ref, typeof ensV2.ref]>
 

@@ -1,7 +1,7 @@
+import { Mainnet } from "@ensforge/testing/EnsDevnet"
 import { Snapshot } from "devnet/effect"
 import * as Effect from "effect/Effect"
 
-import { Mainnet } from "../../devnet/index.ts"
 import { type Command, runCommand } from "../commands/index.ts"
 import { invariants } from "../invariants/index.ts"
 import { SequenceFailure, type Tally } from "./command.ts"

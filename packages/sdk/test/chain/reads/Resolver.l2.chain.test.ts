@@ -1,10 +1,10 @@
 import { assert } from "@effect/vitest"
 import { Resolver } from "@ensforge/sdk/effect"
+import { L2 } from "@ensforge/testing/EnsDevnet"
+import { factAddress } from "@ensforge/testing/Fixtures"
 import { DevnetTest } from "devnet/vitest/effect"
 import * as Effect from "effect/Effect"
 
-import { factAddress } from "../../devnet/fixtures/Fixture.ts"
-import { L2 } from "../../devnet/index.ts"
 import { l2Client } from "./reads.test-utils.ts"
 
 DevnetTest.layer(L2)("Resolver reads of L2 names", (it) => {

@@ -1,12 +1,12 @@
 import { assert } from "@effect/vitest"
 import { Abis, Roles } from "@ensforge/contracts"
 import { Name, Records, Resolver, Role, Write } from "@ensforge/sdk/effect"
+import { Accounts } from "@ensforge/testing"
+import { Mainnet } from "@ensforge/testing/EnsDevnet"
 import { DevnetTest } from "devnet/vitest/effect"
 import * as Effect from "effect/Effect"
 import { type Address, encodeFunctionData, toFunctionSelector } from "viem"
 
-import { accounts } from "../../devnet/accounts.ts"
-import { Mainnet } from "../../devnet/index.ts"
 import { signerOn } from "../writes/writes.test-utils.ts"
 
 const codesOf = (plan: { readonly warnings: ReadonlyArray<{ readonly code: string }> }) =>
@@ -28,10 +28,10 @@ DevnetTest.layer(Mainnet, { isolate: true })("Name.transfer on ENSv2 on the Main
     "sends a safe transfer of a .eth name its holder alone holds roles on",
     () =>
       Effect.gen(function*() {
-        const { l1, layer } = yield* signerOn(accounts.alice)
+        const { l1, layer } = yield* signerOn(Accounts.alice)
         const { name } = yield* l1.fixtures.byId("v2.registered")
 
-        const plan = yield* Write.prepare(Name.transfer({ name, to: accounts.bob.address })).pipe(
+        const plan = yield* Write.prepare(Name.transfer({ name, to: Accounts.bob.address })).pipe(
           Effect.provide(layer)
         )
         yield* Write.send(plan).pipe(Effect.provide(layer))
@@ -39,7 +39,7 @@ DevnetTest.layer(Mainnet, { isolate: true })("Name.transfer on ENSv2 on the Main
 
         assert.deepStrictEqual(codesOf(plan), [])
         assert.deepStrictEqual(selectorOf(plan), [safeTransfer])
-        assert.strictEqual(state.owner, accounts.bob.address)
+        assert.strictEqual(state.owner, Accounts.bob.address)
       }),
     { meta: { cases: ["M:A14"] } }
   )
@@ -48,12 +48,12 @@ DevnetTest.layer(Mainnet, { isolate: true })("Name.transfer on ENSv2 on the Main
     "transfers a subname of a registry that is not emancipated unsafely, and refuses with unsafe false",
     () =>
       Effect.gen(function*() {
-        const { l1, layer } = yield* signerOn(accounts.bob)
+        const { l1, layer } = yield* signerOn(Accounts.bob)
         const { name } = yield* l1.fixtures.byId("v2.subnames")
         const state = yield* Name.get({ name }).pipe(Effect.provide(layer))
 
         const refused = yield* Effect.flip(
-          Write.prepare(Name.transfer({ name, to: accounts.carol.address, unsafe: false }))
+          Write.prepare(Name.transfer({ name, to: Accounts.carol.address, unsafe: false }))
         ).pipe(Effect.provide(layer))
         // The registry's own refusal, decoded: a safe transfer sent anyway.
         const reverted = yield* revertOf(Write.fromCalls({
@@ -62,11 +62,11 @@ DevnetTest.layer(Mainnet, { isolate: true })("Name.transfer on ENSv2 on the Main
             data: encodeFunctionData({
               abi: Abis.v2.permissionedRegistry,
               functionName: "safeTransferFrom",
-              args: [accounts.bob.address, accounts.carol.address, state.tokenId ?? 0n, 1n, "0x"]
+              args: [Accounts.bob.address, Accounts.carol.address, state.tokenId ?? 0n, 1n, "0x"]
             })
           }]
         })).pipe(Effect.provide(layer))
-        const plan = yield* Write.prepare(Name.transfer({ name, to: accounts.carol.address })).pipe(
+        const plan = yield* Write.prepare(Name.transfer({ name, to: Accounts.carol.address })).pipe(
           Effect.provide(layer)
         )
         yield* Write.send(plan).pipe(Effect.provide(layer))
@@ -76,7 +76,7 @@ DevnetTest.layer(Mainnet, { isolate: true })("Name.transfer on ENSv2 on the Main
         assert.strictEqual(reverted?.reason._tag, "RegistryNotEmancipated")
         assert.deepStrictEqual(codesOf(plan), ["TRANSFER_UNSAFE"])
         assert.deepStrictEqual(selectorOf(plan), [unsafeTransfer])
-        assert.strictEqual(moved.owner, accounts.carol.address)
+        assert.strictEqual(moved.owner, Accounts.carol.address)
       }),
     { meta: { cases: ["W29"] } }
   )
@@ -85,13 +85,13 @@ DevnetTest.layer(Mainnet, { isolate: true })("Name.transfer on ENSv2 on the Main
     "transfers a regenerated token unsafely, since the registry's single-assignee check never passes for it",
     () =>
       Effect.gen(function*() {
-        const { l1, layer } = yield* signerOn(accounts.alice)
+        const { l1, layer } = yield* signerOn(Accounts.alice)
         const { name } = yield* l1.fixtures.byId("v2.regenerated")
 
         const refused = yield* Effect.flip(
-          Write.prepare(Name.transfer({ name, to: accounts.bob.address, unsafe: false }))
+          Write.prepare(Name.transfer({ name, to: Accounts.bob.address, unsafe: false }))
         ).pipe(Effect.provide(layer))
-        const plan = yield* Write.prepare(Name.transfer({ name, to: accounts.bob.address })).pipe(
+        const plan = yield* Write.prepare(Name.transfer({ name, to: Accounts.bob.address })).pipe(
           Effect.provide(layer)
         )
         yield* Write.send(plan).pipe(Effect.provide(layer))
@@ -100,20 +100,20 @@ DevnetTest.layer(Mainnet, { isolate: true })("Name.transfer on ENSv2 on the Main
         assert.strictEqual(refused.reason._tag, "TransferDisallowed")
         assert.includeMembers(codesOf(plan), ["TRANSFER_UNSAFE"])
         assert.deepStrictEqual(selectorOf(plan), [unsafeTransfer])
-        assert.strictEqual(state.owner, accounts.bob.address)
+        assert.strictEqual(state.owner, Accounts.bob.address)
       }),
     { meta: { cases: ["W24", "M:A25"] } }
   )
 
   it.effect("warns about roles others keep, needs an indexer to revoke them, and decodes the registry's refusal", () =>
     Effect.gen(function*() {
-      const { l1, layer } = yield* signerOn(accounts.alice)
+      const { l1, layer } = yield* signerOn(Accounts.alice)
       const { name } = yield* l1.fixtures.byId("v2.roles")
       const state = yield* Name.get({ name }).pipe(Effect.provide(layer))
 
-      const plan = yield* Write.prepare(Name.transfer({ name, to: accounts.bob.address })).pipe(Effect.provide(layer))
+      const plan = yield* Write.prepare(Name.transfer({ name, to: Accounts.bob.address })).pipe(Effect.provide(layer))
       const revoke = yield* Effect.flip(
-        Write.prepare(Name.transfer({ name, to: accounts.bob.address, delegates: "revoke" }))
+        Write.prepare(Name.transfer({ name, to: Accounts.bob.address, delegates: "revoke" }))
       ).pipe(Effect.provide(layer))
       const reverted = yield* revertOf(Write.fromCalls({
         calls: [{
@@ -121,7 +121,7 @@ DevnetTest.layer(Mainnet, { isolate: true })("Name.transfer on ENSv2 on the Main
           data: encodeFunctionData({
             abi: Abis.v2.permissionedRegistry,
             functionName: "safeTransferFrom",
-            args: [accounts.alice.address, accounts.bob.address, state.tokenId ?? 0n, 1n, "0x"]
+            args: [Accounts.alice.address, Accounts.bob.address, state.tokenId ?? 0n, 1n, "0x"]
           })
         }]
       })).pipe(Effect.provide(layer))
@@ -139,21 +139,21 @@ DevnetTest.layer(Mainnet, { isolate: true })("Name.transfer on ENSv2 on the Main
     "refuses a holder without canTransferAdmin before signing, and decodes the registry's TransferDisallowed",
     () =>
       Effect.gen(function*() {
-        const { l1, layer } = yield* signerOn(accounts.alice)
+        const { l1, layer } = yield* signerOn(Accounts.alice)
         const { name } = yield* l1.fixtures.byId("v2.registered")
         const before = yield* Name.get({ name }).pipe(Effect.provide(layer))
         yield* l1.send({
-          account: accounts.alice,
+          account: Accounts.alice,
           to: before.registry as Address,
           data: encodeFunctionData({
             abi: Abis.v2.permissionedRegistry,
             functionName: "revokeRoles",
-            args: [before.tokenId ?? 0n, Roles.registry.canTransferAdmin, accounts.alice.address]
+            args: [before.tokenId ?? 0n, Roles.registry.canTransferAdmin, Accounts.alice.address]
           })
         })
         const state = yield* Name.get({ name }).pipe(Effect.provide(layer))
 
-        const refused = yield* Effect.flip(Write.prepare(Name.transfer({ name, to: accounts.bob.address })))
+        const refused = yield* Effect.flip(Write.prepare(Name.transfer({ name, to: Accounts.bob.address })))
           .pipe(Effect.provide(layer))
         const reverted = yield* revertOf(Write.fromCalls({
           calls: [{
@@ -161,7 +161,7 @@ DevnetTest.layer(Mainnet, { isolate: true })("Name.transfer on ENSv2 on the Main
             data: encodeFunctionData({
               abi: Abis.v2.permissionedRegistry,
               functionName: "unsafeTransfer",
-              args: [accounts.bob.address, state.tokenId ?? 0n, "0x"]
+              args: [Accounts.bob.address, state.tokenId ?? 0n, "0x"]
             })
           }]
         })).pipe(Effect.provide(layer))
@@ -176,10 +176,10 @@ DevnetTest.layer(Mainnet, { isolate: true })("Name.transfer on ENSv2 on the Main
     "refuses an expired name",
     () =>
       Effect.gen(function*() {
-        const { l1, layer } = yield* signerOn(accounts.alice)
+        const { l1, layer } = yield* signerOn(Accounts.alice)
         const { name } = yield* l1.fixtures.byId("v2.expired")
 
-        const error = yield* Effect.flip(Write.prepare(Name.transfer({ name, to: accounts.bob.address })))
+        const error = yield* Effect.flip(Write.prepare(Name.transfer({ name, to: Accounts.bob.address })))
           .pipe(Effect.provide(layer))
 
         assert.strictEqual(error.reason._tag, "NameExpired")
@@ -191,14 +191,14 @@ DevnetTest.layer(Mainnet, { isolate: true })("Name.transfer on ENSv2 on the Main
     "refuses to hand over a shared resolver, and the other name on it stays writable",
     () =>
       Effect.gen(function*() {
-        const { l1, layer } = yield* signerOn(accounts.bob)
+        const { l1, layer } = yield* signerOn(Accounts.bob)
         const { name } = yield* l1.fixtures.byId("records.v2")
         const linked = yield* l1.fixtures.byId("records.v2.linked")
 
         const refused = yield* Effect.flip(
-          Write.prepare(Name.transfer({ name, to: accounts.carol.address, records: "handover" }))
+          Write.prepare(Name.transfer({ name, to: Accounts.carol.address, records: "handover" }))
         ).pipe(Effect.provide(layer))
-        const kept = yield* Write.prepare(Name.transfer({ name, to: accounts.carol.address })).pipe(
+        const kept = yield* Write.prepare(Name.transfer({ name, to: Accounts.carol.address })).pipe(
           Effect.provide(layer)
         )
         yield* Write.send(Records.set({ name: linked.name, texts: { url: "https://still.mine" } }))
@@ -214,7 +214,7 @@ DevnetTest.layer(Mainnet, { isolate: true })("Name.transfer on ENSv2 on the Main
 
   it.effect("hands over a resolver of the name alone and writes the recipient's ETH address first", () =>
     Effect.gen(function*() {
-      const { l1, layer } = yield* signerOn(accounts.alice)
+      const { l1, layer } = yield* signerOn(Accounts.alice)
       const { name } = yield* l1.fixtures.byId("v2.registered")
       const { value } = yield* Write.send(Resolver.deploy({ name })).pipe(Effect.provide(layer))
       const rolesOf = (account: Address) =>
@@ -228,30 +228,30 @@ DevnetTest.layer(Mainnet, { isolate: true })("Name.transfer on ENSv2 on the Main
         )
 
       const plan = yield* Write.prepare(
-        Name.transfer({ name, to: accounts.carol.address, records: "handover", setEthAddress: true })
+        Name.transfer({ name, to: Accounts.carol.address, records: "handover", setEthAddress: true })
       ).pipe(Effect.provide(layer))
       yield* Write.send(plan).pipe(Effect.provide(layer))
-      const roles = yield* Effect.all([rolesOf(accounts.carol.address), rolesOf(accounts.alice.address)])
+      const roles = yield* Effect.all([rolesOf(Accounts.carol.address), rolesOf(Accounts.alice.address)])
       const eth = yield* Records.getAddress({ name }).pipe(Effect.provide(layer))
 
       assert.deepStrictEqual(codesOf(plan), ["RESOLVER_SHARING_UNCHECKED"])
       assert.deepStrictEqual(roles, [Role.all, 0n])
-      assert.strictEqual(eth, accounts.carol.address)
+      assert.strictEqual(eth, Accounts.carol.address)
     }))
 
   it.effect(
     "takes a name or a padded address as the recipient, and refuses zero and the current holder",
     () =>
       Effect.gen(function*() {
-        const { l1, layer } = yield* signerOn(accounts.alice)
+        const { l1, layer } = yield* signerOn(Accounts.alice)
         const { name } = yield* l1.fixtures.byId("v2.registered")
         const records = yield* l1.fixtures.byId("records.v2")
 
         const errors = yield* Effect.forEach(
-          ["0x0000000000000000000000000000000000000000", accounts.alice.address, "nobody-here.eth"],
+          ["0x0000000000000000000000000000000000000000", Accounts.alice.address, "nobody-here.eth"],
           (to) => Effect.flip(Write.prepare(Name.transfer({ name, to }))).pipe(Effect.provide(layer))
         )
-        const padded = yield* Write.prepare(Name.transfer({ name, to: `  ${accounts.bob.address}\n` })).pipe(
+        const padded = yield* Write.prepare(Name.transfer({ name, to: `  ${Accounts.bob.address}\n` })).pipe(
           Effect.provide(layer)
         )
         yield* Write.send(Name.transfer({ name, to: records.name })).pipe(Effect.provide(layer))
@@ -264,7 +264,7 @@ DevnetTest.layer(Mainnet, { isolate: true })("Name.transfer on ENSv2 on the Main
         ])
         assert.strictEqual(selectorOf(padded).length, 1)
         // `records-v2.eth` resolves to bob.
-        assert.strictEqual(state.owner, accounts.bob.address)
+        assert.strictEqual(state.owner, Accounts.bob.address)
       }),
     { meta: { cases: ["A09"] } }
   )
@@ -273,34 +273,34 @@ DevnetTest.layer(Mainnet, { isolate: true })("Name.transfer on ENSv2 on the Main
     "refuses a transfer planned before the seller revoked a delegate's role, before any transaction",
     () =>
       Effect.gen(function*() {
-        const { l1, layer } = yield* signerOn(accounts.alice)
+        const { l1, layer } = yield* signerOn(Accounts.alice)
         const fixture = yield* l1.fixtures.byId("v2.regenerated")
         const tokenId = BigInt(String(fixture.facts["tokenId"]))
 
         // Carol holds a role on the name, so the plan moves it with `unsafeTransfer`.
-        const plan = yield* Write.prepare(Name.transfer({ name: fixture.name, to: accounts.bob.address })).pipe(
+        const plan = yield* Write.prepare(Name.transfer({ name: fixture.name, to: Accounts.bob.address })).pipe(
           Effect.provide(layer)
         )
         // The front-run: revoking a role in the regeneration set burns the token and mints it under a new ID.
         yield* l1.send({
-          account: accounts.alice,
+          account: Accounts.alice,
           to: l1.ensV2.ethRegistry.address,
           data: encodeFunctionData({
             abi: Abis.v2.permissionedRegistry,
             functionName: "revokeRoles",
-            args: [tokenId, Roles.registry.setSubregistry, accounts.carol.address]
+            args: [tokenId, Roles.registry.setSubregistry, Accounts.carol.address]
           })
         })
-        const nonce = yield* l1.use((client) => client.getTransactionCount({ address: accounts.alice.address }))
+        const nonce = yield* l1.use((client) => client.getTransactionCount({ address: Accounts.alice.address }))
         const error = yield* Effect.flip(Write.send(plan)).pipe(Effect.provide(layer))
-        const after = yield* l1.use((client) => client.getTransactionCount({ address: accounts.alice.address }))
+        const after = yield* l1.use((client) => client.getTransactionCount({ address: Accounts.alice.address }))
         const state = yield* Name.get({ name: fixture.name }).pipe(Effect.provide(layer))
 
         assert.deepStrictEqual(selectorOf(plan), [unsafeTransfer])
         assert.deepInclude(error, { _tag: "PlanError", planId: plan.id })
         assert.strictEqual(error.reason._tag, "PlanStale")
         assert.strictEqual(after, nonce)
-        assert.strictEqual(state.owner, accounts.alice.address)
+        assert.strictEqual(state.owner, Accounts.alice.address)
       }),
     { meta: { cases: ["W25"] } }
   )

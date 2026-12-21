@@ -1,6 +1,8 @@
 import { Abis } from "@ensforge/contracts"
 import { Plan } from "@ensforge/sdk"
 import { Ensforge } from "@ensforge/sdk/effect"
+import { Accounts, DevnetClient } from "@ensforge/testing"
+import { Mainnet } from "@ensforge/testing/EnsDevnet"
 import { Devnet } from "devnet/effect"
 import type * as Context from "effect/Context"
 import * as Effect from "effect/Effect"
@@ -9,9 +11,6 @@ import { http } from "viem"
 import type { PrivateKeyAccount } from "viem/accounts"
 
 import { funds } from "../../chain/registration/registration.test-utils.ts"
-import { accounts } from "../../devnet/accounts.ts"
-import { toDeployment } from "../../devnet/deployment.ts"
-import { Mainnet } from "../../devnet/index.ts"
 
 /**
  * The accounts commands act as.
@@ -90,7 +89,7 @@ export interface World {
  */
 export const makeWorld = Effect.gen(function*() {
   const l1 = yield* l1Chain
-  const actors = { alice: accounts.alice, bob: accounts.bob, carol: accounts.carol }
+  const actors = { alice: Accounts.alice, bob: Accounts.bob, carol: Accounts.carol }
   const { dai, usdc } = l1.ensV2.paymentTokens
   yield* Effect.forEach(
     Object.values(actors),
@@ -101,7 +100,7 @@ export const makeWorld = Effect.gen(function*() {
     Layer.build(Ensforge.layer({
       chain: l1.chain,
       transports: { [l1.chainId]: http(l1.rpcUrl) },
-      deployment: toDeployment(l1),
+      deployment: DevnetClient.deployment(l1),
       ...(account === undefined ? {} : { account }),
       storage: Plan.memoryStorage(),
       pollingInterval: 50,

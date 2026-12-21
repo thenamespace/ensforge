@@ -1,11 +1,11 @@
 import { assert } from "@effect/vitest"
 import { Name, Records, Resolver } from "@ensforge/sdk/effect"
+import { Mainnet } from "@ensforge/testing/EnsDevnet"
 import { DevnetTest } from "devnet/vitest/effect"
 import * as Effect from "effect/Effect"
 import { encodeFunctionData, labelhash, namehash } from "viem"
 
 import { Abis } from "@ensforge/contracts"
-import { Mainnet } from "../../devnet/index.ts"
 import { mainnetClient } from "./reads.test-utils.ts"
 
 DevnetTest.layer(Mainnet)("every read at once", (it) => {

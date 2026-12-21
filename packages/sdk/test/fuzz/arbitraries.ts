@@ -1,4 +1,3 @@
-import { Name } from "@ensforge/sdk"
 import * as Arbitrary from "effect/Arbitrary"
 import * as Schema from "effect/Schema"
 import { type Address, bytesToHex, getAddress, type Hex, zeroAddress } from "viem"
@@ -47,33 +46,6 @@ export const uint = (bits: number): Arbitrary.Arbitrary<bigint> =>
  */
 export const int = (minimum: number, maximum: number): Arbitrary.Arbitrary<number> =>
   Arbitrary.schema(Schema.Int.check(Schema.isBetween({ minimum, maximum })))
-
-// Lowercase and uppercase ASCII, digits, hyphens, Latin letters with marks, Greek, Han and emoji: names users type,
-// including ones normalization changes.
-const characters = [..."abcxyzABZ019-_", ..."éüßΣαω", ..."日本名", ..."😀🚀"]
-
-/**
- * A label ENSIP-15 accepts, often one normalization changes.
- *
- * @internal
- */
-export const label: Arbitrary.Arbitrary<string> = Arbitrary.array(
-  Arbitrary.schema(Schema.Literals(characters)),
-  { minLength: 1, maxLength: 12 }
-).pipe(
-  Arbitrary.map((chars) => chars.join("")),
-  Arbitrary.filter(Name.isValid)
-)
-
-/**
- * A name of one to four labels.
- *
- * @internal
- */
-export const name: Arbitrary.Arbitrary<string> = Arbitrary.array(label, { minLength: 1, maxLength: 4 }).pipe(
-  Arbitrary.map((labels) => labels.join(".")),
-  Arbitrary.filter(Name.isValid)
-)
 
 /**
  * A subset of `items`, in their order.

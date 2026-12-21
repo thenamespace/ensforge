@@ -1,9 +1,9 @@
 import { assert } from "@effect/vitest"
 import { Wrapper } from "@ensforge/sdk/effect"
+import { L2 } from "@ensforge/testing/EnsDevnet"
 import { DevnetTest } from "devnet/vitest/effect"
 import * as Effect from "effect/Effect"
 
-import { L2 } from "../../devnet/index.ts"
 import { l2Client } from "../reads/reads.test-utils.ts"
 
 DevnetTest.layer(L2)("Wrapper.getFuses on Linea names", (it) => {

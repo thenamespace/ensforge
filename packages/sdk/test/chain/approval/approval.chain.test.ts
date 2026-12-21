@@ -1,12 +1,12 @@
 import { assert } from "@effect/vitest"
 import { Approval, Name, Records, Write } from "@ensforge/sdk/effect"
+import { Accounts } from "@ensforge/testing"
+import { Mainnet } from "@ensforge/testing/EnsDevnet"
+import { factAddress } from "@ensforge/testing/Fixtures"
 import { DevnetTest } from "devnet/vitest/effect"
 import * as Effect from "effect/Effect"
 import { zeroAddress } from "viem"
 
-import { accounts } from "../../devnet/accounts.ts"
-import { factAddress } from "../../devnet/fixtures/Fixture.ts"
-import { Mainnet } from "../../devnet/index.ts"
 import { signerOn } from "../writes/writes.test-utils.ts"
 
 DevnetTest.layer(Mainnet, { isolate: true })("Approval on the Mainnet devnet", (it) => {
@@ -14,16 +14,16 @@ DevnetTest.layer(Mainnet, { isolate: true })("Approval on the Mainnet devnet", (
     "reads an ENSv2 operator by name and by contract, and revokes it",
     () =>
       Effect.gen(function*() {
-        const { l1, layer } = yield* signerOn(accounts.carol)
+        const { l1, layer } = yield* signerOn(Accounts.carol)
         const { name } = yield* l1.fixtures.byId("v2.operator")
         const state = yield* Name.get({ name }).pipe(Effect.provide(layer))
-        const query = { owner: accounts.carol.address, operator: accounts.operator.address }
+        const query = { owner: Accounts.carol.address, operator: Accounts.operator.address }
 
         const byName = yield* Approval.getOperator({ ...query, name }).pipe(Effect.provide(layer))
         const byContract = yield* Approval.getOperator({ ...query, contract: state.registry ?? zeroAddress }).pipe(
           Effect.provide(layer)
         )
-        yield* Write.send(Approval.setOperator({ name, operator: accounts.operator.address, approved: false })).pipe(
+        yield* Write.send(Approval.setOperator({ name, operator: Accounts.operator.address, approved: false })).pipe(
           Effect.provide(layer)
         )
         const revoked = yield* Approval.getOperator({ ...query, name }).pipe(Effect.provide(layer))
@@ -39,15 +39,15 @@ DevnetTest.layer(Mainnet, { isolate: true })("Approval on the Mainnet devnet", (
     "reads ENSv1 operators on the registry, the registrar and the NameWrapper, and approves one on the NameWrapper",
     () =>
       Effect.gen(function*() {
-        const { layer } = yield* signerOn(accounts.alice)
-        const query = { owner: accounts.alice.address, operator: accounts.operator.address }
+        const { layer } = yield* signerOn(Accounts.alice)
+        const query = { owner: Accounts.alice.address, operator: Accounts.operator.address }
 
         const [registry, registrar, wrapper] = yield* Effect.forEach(
           ["registry", "registrar", "wrapper"] as const,
           (contract) => Approval.getOperator({ ...query, contract })
         ).pipe(Effect.provide(layer))
         yield* Write.send(
-          Approval.setOperator({ contract: "wrapper", operator: accounts.operator.address, approved: true })
+          Approval.setOperator({ contract: "wrapper", operator: Accounts.operator.address, approved: true })
         )
           .pipe(Effect.provide(layer))
         const approved = yield* Approval.getOperator({ ...query, contract: "wrapper" }).pipe(Effect.provide(layer))
@@ -61,8 +61,8 @@ DevnetTest.layer(Mainnet, { isolate: true })("Approval on the Mainnet devnet", (
     "lets a wrapped name's approved address neither change it nor approve another, and clears the approval",
     () =>
       Effect.gen(function*() {
-        const alice = yield* signerOn(accounts.alice)
-        const approved = yield* signerOn(accounts.approved)
+        const alice = yield* signerOn(Accounts.alice)
+        const approved = yield* signerOn(Accounts.approved)
         const fixture = yield* alice.l1.fixtures.byId("v1.wrapped.approved")
         const { name } = fixture
 
@@ -70,7 +70,7 @@ DevnetTest.layer(Mainnet, { isolate: true })("Approval on the Mainnet devnet", (
         const ttl = yield* Effect.flip(Write.prepare(Name.setTtl({ name, ttl: 60n }))).pipe(
           Effect.provide(approved.layer)
         )
-        const reapproved = yield* Effect.flip(Write.prepare(Approval.setToken({ name, to: accounts.bob.address })))
+        const reapproved = yield* Effect.flip(Write.prepare(Approval.setToken({ name, to: Accounts.bob.address })))
           .pipe(Effect.provide(approved.layer))
         yield* Write.send(Approval.setToken({ name, to: null })).pipe(Effect.provide(alice.layer))
         const after = yield* Approval.getToken({ name }).pipe(Effect.provide(alice.layer))
@@ -87,7 +87,7 @@ DevnetTest.layer(Mainnet, { isolate: true })("Approval on the Mainnet devnet", (
     "refuses a token approval once cannotApprove is burned, and keeps the approval",
     () =>
       Effect.gen(function*() {
-        const { l1, layer } = yield* signerOn(accounts.alice)
+        const { l1, layer } = yield* signerOn(Accounts.alice)
         const fixture = yield* l1.fixtures.byId("v1.wrapped.locked.cannot-approve")
 
         const refused = yield* Effect.flip(Write.prepare(Approval.setToken({ name: fixture.name, to: null }))).pipe(
@@ -105,11 +105,11 @@ DevnetTest.layer(Mainnet, { isolate: true })("Approval on the Mainnet devnet", (
     "approves a resolver delegate that writes records, which a new owner voids",
     () =>
       Effect.gen(function*() {
-        const alice = yield* signerOn(accounts.alice)
-        const bob = yield* signerOn(accounts.bob)
+        const alice = yield* signerOn(Accounts.alice)
+        const bob = yield* signerOn(Accounts.bob)
         const seeded = yield* alice.l1.fixtures.byId("account.resolver-delegate")
         const { name } = yield* alice.l1.fixtures.byId("records.v1")
-        const query = { name, delegate: accounts.bob.address }
+        const query = { name, delegate: Accounts.bob.address }
 
         const seededDelegate = yield* Approval.getDelegate({
           name: seeded.name,
@@ -117,7 +117,7 @@ DevnetTest.layer(Mainnet, { isolate: true })("Approval on the Mainnet devnet", (
         }).pipe(Effect.provide(alice.layer))
 
         const notOwner = yield* Effect.flip(
-          Write.prepare(Approval.setDelegate({ ...query, delegate: accounts.carol.address, approved: true }))
+          Write.prepare(Approval.setDelegate({ ...query, delegate: Accounts.carol.address, approved: true }))
         ).pipe(Effect.provide(bob.layer))
         yield* Write.send(Approval.setDelegate({ ...query, approved: true })).pipe(Effect.provide(alice.layer))
         const delegated = yield* Approval.getDelegate(query).pipe(Effect.provide(alice.layer))
@@ -125,9 +125,9 @@ DevnetTest.layer(Mainnet, { isolate: true })("Approval on the Mainnet devnet", (
           Effect.provide(bob.layer)
         )
         const records = yield* Records.get({ name, texts: ["url"] }).pipe(Effect.provide(bob.layer))
-        yield* Write.send(Name.transfer({ name, to: accounts.carol.address })).pipe(Effect.provide(alice.layer))
+        yield* Write.send(Name.transfer({ name, to: Accounts.carol.address })).pipe(Effect.provide(alice.layer))
         const afterTransfer = yield* Approval.getDelegate(query).pipe(Effect.provide(alice.layer))
-        const asOldOwner = yield* Approval.getDelegate({ ...query, owner: accounts.alice.address }).pipe(
+        const asOldOwner = yield* Approval.getDelegate({ ...query, owner: Accounts.alice.address }).pipe(
           Effect.provide(alice.layer)
         )
 
@@ -145,13 +145,13 @@ DevnetTest.layer(Mainnet, { isolate: true })("Approval on the Mainnet devnet", (
     "refuses delegates on a PermissionedResolver and token approvals on ENSv2 names",
     () =>
       Effect.gen(function*() {
-        const { l1, layer } = yield* signerOn(accounts.bob)
+        const { l1, layer } = yield* signerOn(Accounts.bob)
         const { name } = yield* l1.fixtures.byId("records.v2")
 
         const delegate = yield* Effect.flip(
-          Write.prepare(Approval.setDelegate({ name, delegate: accounts.carol.address, approved: true }))
+          Write.prepare(Approval.setDelegate({ name, delegate: Accounts.carol.address, approved: true }))
         ).pipe(Effect.provide(layer))
-        const delegated = yield* Approval.getDelegate({ name, delegate: accounts.carol.address }).pipe(
+        const delegated = yield* Approval.getDelegate({ name, delegate: Accounts.carol.address }).pipe(
           Effect.provide(layer)
         )
         const token = yield* Effect.flip(Approval.getToken({ name })).pipe(Effect.provide(layer))

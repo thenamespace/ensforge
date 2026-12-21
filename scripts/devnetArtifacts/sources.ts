@@ -1,6 +1,6 @@
 /**
  * Where every devnet artifact comes from. `devnet-artifacts` re-derives each one from these pinned sources and
- * writes `packages/sdk/test/devnet/artifacts/<name>.json`; `--check` fails when a committed file no longer matches.
+ * writes `packages/testing/artifacts/<name>.json`; `--check` fails when a committed file no longer matches.
  */
 import type { Source } from "./Source.ts"
 import { ensV1 } from "./sources/ensV1.ts"

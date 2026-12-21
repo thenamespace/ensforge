@@ -1,13 +1,13 @@
 import { assert } from "@effect/vitest"
 import { Migration, Name, Write } from "@ensforge/sdk/effect"
+import { Accounts } from "@ensforge/testing"
+import { Indexed } from "@ensforge/testing/EnsDevnet"
 import { DevnetTest } from "devnet/vitest/effect"
 import * as Effect from "effect/Effect"
 import { labelhash } from "viem"
 
-import { accounts } from "../devnet/accounts.ts"
 import { indexedSigner } from "./bigname.test-utils.ts"
 import { Bigname } from "./Bigname.ts"
-import { Indexed } from "./devnet.ts"
 
 // A migration recreates the subnames bigname finds, and leaves behind those it knows only by their labelhash.
 DevnetTest.layer(Indexed)("Migration.migrate subnames found through bigname", (it) => {
@@ -16,7 +16,7 @@ DevnetTest.layer(Indexed)("Migration.migrate subnames found through bigname", (i
       "leaves an unknown-label leaf behind with a reason, and recreates the subnames it can",
       () =>
         Effect.gen(function*() {
-          const { l1, layer, bigname } = yield* indexedSigner(accounts.alice)
+          const { l1, layer, bigname } = yield* indexedSigner(Accounts.alice)
           const { name: parent, facts } = yield* l1.fixtures.byId("migration.sub.hidden")
           const sub = String(facts["sub"])
           const unknown = `[${labelhash("unheard").slice(2)}].${parent}`

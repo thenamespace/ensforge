@@ -1,9 +1,9 @@
 import { assert } from "@effect/vitest"
+import { Mainnet } from "@ensforge/testing/EnsDevnet"
 import { DevnetTest } from "devnet/vitest/effect"
 import * as Arbitrary from "effect/Arbitrary"
 import * as Effect from "effect/Effect"
 
-import { Mainnet } from "../../devnet/index.ts"
 import { maxLength, runs, seed, timeoutFor } from "../budget.ts"
 import { Command } from "../commands/index.ts"
 import type { Tally } from "../model/command.ts"

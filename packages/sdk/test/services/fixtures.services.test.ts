@@ -1,5 +1,6 @@
 import { assert } from "@effect/vitest"
 import { Indexer } from "@ensforge/sdk/effect"
+import { Indexed } from "@ensforge/testing/EnsDevnet"
 import { DevnetTest } from "devnet/vitest/effect"
 import * as Arr from "effect/Array"
 import * as Effect from "effect/Effect"
@@ -8,7 +9,6 @@ import * as Str from "effect/String"
 import { indexedClient } from "./bigname.test-utils.ts"
 import { Bigname } from "./Bigname.ts"
 import { nameDifferences, recordDifferences } from "./compare.test-utils.ts"
-import { Indexed } from "./devnet.ts"
 import * as Known from "./differences.ts"
 
 // Every fixture, read through ensforge from the chain and from bigname, at the block bigname indexed. Where they differ

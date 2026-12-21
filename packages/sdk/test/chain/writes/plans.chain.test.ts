@@ -4,6 +4,8 @@ import { Plan } from "@ensforge/sdk"
 import { Ensforge, Registry, Write } from "@ensforge/sdk/effect"
 import { make as makeReader } from "@ensforge/sdk/internal/rpc/reader"
 import { operationHandler } from "@ensforge/sdk/internal/write/erc7884"
+import { Accounts, DevnetClient } from "@ensforge/testing"
+import { Mainnet } from "@ensforge/testing/EnsDevnet"
 import { Devnet } from "devnet/effect"
 import { DevnetTest } from "devnet/vitest/effect"
 import * as Effect from "effect/Effect"
@@ -11,18 +13,15 @@ import * as Result from "effect/Result"
 import { encodeFunctionData, http, namehash } from "viem"
 import type { PrivateKeyAccount } from "viem/accounts"
 
-import { accounts } from "../../devnet/accounts.ts"
-import { toDeployment } from "../../devnet/deployment.ts"
-import { Mainnet } from "../../devnet/index.ts"
 import { encodedString, resolve, textCall } from "../chain.test-utils.ts"
 
 // An ensforge client on the devnet's L1 that signs as `account`, with a plan storage of its own per test.
-const ensforgeOn = Effect.fnUntraced(function*(account: PrivateKeyAccount = accounts.alice) {
+const ensforgeOn = Effect.fnUntraced(function*(account: PrivateKeyAccount = Accounts.alice) {
   const l1 = yield* Devnet.chain(Mainnet, "l1")
   const layer = Ensforge.layer({
     chain: l1.chain,
     transports: { [l1.chainId]: http(l1.rpcUrl) },
-    deployment: toDeployment(l1),
+    deployment: DevnetClient.deployment(l1),
     account,
     storage: Plan.memoryStorage()
   })
@@ -70,24 +69,24 @@ DevnetTest.layer(Mainnet, { isolate: true })("Write plans on the Mainnet devnet"
             data: encodeFunctionData({
               abi: Abis.v2.permissionedRegistry,
               functionName: "safeTransferFrom",
-              args: [accounts.alice.address, accounts.bob.address, tokenId, 1n, "0x"]
+              args: [Accounts.alice.address, Accounts.bob.address, tokenId, 1n, "0x"]
             })
           }]
         })).pipe(Effect.provide(layer))
         // Granting a role regenerates the name's token id.
         yield* l1.send({
-          account: accounts.alice,
+          account: Accounts.alice,
           to: registry,
           data: encodeFunctionData({
             abi: Abis.v2.permissionedRegistry,
             functionName: "grantRoles",
-            args: [tokenId, Roles.registry.setResolver, accounts.bob.address]
+            args: [tokenId, Roles.registry.setResolver, Accounts.bob.address]
           })
         })
-        const nonce = yield* l1.use((client) => client.getTransactionCount({ address: accounts.alice.address }))
+        const nonce = yield* l1.use((client) => client.getTransactionCount({ address: Accounts.alice.address }))
 
         const error = yield* Effect.flip(Write.send(plan).pipe(Effect.provide(layer)))
-        const after = yield* l1.use((client) => client.getTransactionCount({ address: accounts.alice.address }))
+        const after = yield* l1.use((client) => client.getTransactionCount({ address: Accounts.alice.address }))
 
         assert.deepInclude(error, { _tag: "PlanError", planId: plan.id })
         assert.strictEqual(error.reason._tag, "PlanStale")
@@ -107,7 +106,7 @@ DevnetTest.layer(Mainnet, { isolate: true })("Write plans on the Mainnet devnet"
           Effect.provide(layer)
         )
         yield* l1.send({
-          account: accounts.alice,
+          account: Accounts.alice,
           to: l1.ensV2.ethRegistry.address,
           data: encodeFunctionData({
             abi: Abis.v2.permissionedRegistry,
@@ -115,10 +114,10 @@ DevnetTest.layer(Mainnet, { isolate: true })("Write plans on the Mainnet devnet"
             args: [BigInt(String(name.facts["tokenId"])), value.registry]
           })
         })
-        const nonce = yield* l1.use((client) => client.getTransactionCount({ address: accounts.alice.address }))
+        const nonce = yield* l1.use((client) => client.getTransactionCount({ address: Accounts.alice.address }))
 
         const error = yield* Effect.flip(Write.send(plan).pipe(Effect.provide(layer)))
-        const after = yield* l1.use((client) => client.getTransactionCount({ address: accounts.alice.address }))
+        const after = yield* l1.use((client) => client.getTransactionCount({ address: Accounts.alice.address }))
 
         assert.deepInclude(error, { _tag: "PlanError", planId: plan.id })
         assert.strictEqual(error.reason._tag, "PlanStale")
@@ -138,7 +137,7 @@ DevnetTest.layer(Mainnet, { isolate: true })("Write plans on the Mainnet devnet"
             sends++
             const [call] = step.calls
 
-            return l1.send({ account: accounts.alice, to: call!.to, data: call!.data })
+            return l1.send({ account: Accounts.alice, to: call!.to, data: call!.data })
           }).pipe(Effect.map(({ hash }) => hash)),
         status: (reference) => Effect.succeed({ status: "success" as const, hashes: [reference as `0x${string}`] })
       })
@@ -165,8 +164,8 @@ DevnetTest.layer(Mainnet, { isolate: true })("Write plans on the Mainnet devnet"
       const { l1, layer, setName } = yield* ensforgeOn()
       const plan = yield* Write.prepare(setName("a.eth")).pipe(Effect.provide(layer))
       const [call] = plan.calls
-      const own = yield* l1.send({ account: accounts.alice, to: call!.to, data: call!.data })
-      const unrelated = yield* l1.send({ account: accounts.bob, to: accounts.carol.address, value: 1n })
+      const own = yield* l1.send({ account: Accounts.alice, to: call!.to, data: call!.data })
+      const unrelated = yield* l1.send({ account: Accounts.bob, to: Accounts.carol.address, value: 1n })
 
       const result = yield* Effect.gen(function*() {
         // Sending saves the plan's progress, which reconciling then corrects.
@@ -186,7 +185,7 @@ DevnetTest.layer(Mainnet, { isolate: true })("Write plans on the Mainnet devnet"
   it.effect("signs an ERC-7884 off-chain step and posts it to the resolver's gateway", () =>
     Effect.gen(function*() {
       const { l1, layer } = yield* ensforgeOn()
-      const bob = yield* ensforgeOn(accounts.bob)
+      const bob = yield* ensforgeOn(Accounts.bob)
       const { name } = yield* l1.fixtures.byId("resolver.offchain-database")
       const resolver = l1.mocks.resolvers.offchainDatabase.address
       const data = encodeFunctionData({

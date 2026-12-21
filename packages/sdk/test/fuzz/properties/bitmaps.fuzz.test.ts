@@ -1,11 +1,11 @@
 import { Abis } from "@ensforge/contracts"
 import { Name, Role, Wrapper } from "@ensforge/sdk/effect"
+import { Accounts } from "@ensforge/testing"
+import { Mainnet } from "@ensforge/testing/EnsDevnet"
 import { DevnetTest } from "devnet/vitest/effect"
 import * as Effect from "effect/Effect"
 
 import { signerOn } from "../../chain/writes/writes.test-utils.ts"
-import { accounts } from "../../devnet/accounts.ts"
-import { Mainnet } from "../../devnet/index.ts"
 import * as Arbitraries from "../arbitraries.ts"
 import { propertyRuns, seed, timeoutFor } from "../budget.ts"
 
@@ -21,9 +21,9 @@ DevnetTest.layer(Mainnet)("role and fuse bitmaps against the contracts", (it) =>
     },
     ({ holder, roles }) =>
       Effect.gen(function*() {
-        const { l1, layer } = yield* signerOn(accounts.alice)
+        const { l1, layer } = yield* signerOn(Accounts.alice)
         const { name } = yield* l1.fixtures.byId("v2.roles")
-        const account = [accounts.alice, accounts.carol, accounts.bob][holder]!.address
+        const account = [Accounts.alice, Accounts.carol, Accounts.bob][holder]!.address
 
         const held = yield* Role.get({ account, target: "registry", name }).pipe(Effect.provide(layer))
         const onChain = yield* l1.use((client) =>
@@ -46,7 +46,7 @@ DevnetTest.layer(Mainnet)("role and fuse bitmaps against the contracts", (it) =>
     { fuses: Arbitraries.subsetOf(Object.keys(Wrapper.fuses) as Array<Wrapper.Fuse>), pick: Arbitraries.int(0, 999) },
     ({ fuses, pick }) =>
       Effect.gen(function*() {
-        const { l1, layer } = yield* signerOn(accounts.alice)
+        const { l1, layer } = yield* signerOn(Accounts.alice)
         const wrapped = l1.fixtures.where({ kind: "v1-wrapped" })
         const { name } = wrapped[pick % wrapped.length]!
 

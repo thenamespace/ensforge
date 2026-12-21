@@ -1,11 +1,11 @@
 import { Abis } from "@ensforge/contracts"
 import { Name } from "@ensforge/sdk"
+import { NameArbitrary } from "@ensforge/testing"
+import { Mainnet } from "@ensforge/testing/EnsDevnet"
 import { Devnet } from "devnet/effect"
 import { DevnetTest } from "devnet/vitest/effect"
 import * as Effect from "effect/Effect"
 
-import { Mainnet } from "../../devnet/index.ts"
-import * as Arbitraries from "../arbitraries.ts"
 import { propertyRuns, seed, timeoutFor } from "../budget.ts"
 
 DevnetTest.layer(Mainnet)("names against the Universal Resolver", (it) => {
@@ -14,7 +14,7 @@ DevnetTest.layer(Mainnet)("names against the Universal Resolver", (it) => {
   // read them as the hash, so no DNS encoding of an unknown label reaches its node.
   it.effect.prop(
     `Name.dnsEncode and Name.namehash agree with NameCoder (seed ${seed})`,
-    { name: Arbitraries.name },
+    { name: NameArbitrary.name },
     ({ name }) =>
       Effect.gen(function*() {
         const l1 = yield* Devnet.chain(Mainnet, "l1")

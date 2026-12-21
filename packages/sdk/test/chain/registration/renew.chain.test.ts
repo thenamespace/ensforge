@@ -1,5 +1,7 @@
 import { assert } from "@effect/vitest"
 import { Name, Registration, Wrapper, Write } from "@ensforge/sdk/effect"
+import { Accounts } from "@ensforge/testing"
+import { Mainnet } from "@ensforge/testing/EnsDevnet"
 import { ChainClock, Devnet } from "devnet/effect"
 import { DevnetTest } from "devnet/vitest/effect"
 import * as Deferred from "effect/Deferred"
@@ -8,8 +10,6 @@ import * as Exit from "effect/Exit"
 import * as Fiber from "effect/Fiber"
 import { type Address, erc20Abi } from "viem"
 
-import { accounts } from "../../devnet/accounts.ts"
-import { Mainnet } from "../../devnet/index.ts"
 import { expiryOf, registrant } from "./registration.test-utils.ts"
 
 const duration = Registration.years(1)
@@ -85,7 +85,7 @@ DevnetTest.layer(Mainnet, { isolate: true })("Registration.renew on the Mainnet 
         assert.strictEqual(state.expiry, expiry + duration)
         // The NameWrapper keeps the registrar's expiry plus the 90-day grace period, so the holder keeps the token.
         assert.strictEqual(fuses?.expiry, wrapperExpiry + duration)
-        assert.strictEqual(fuses?.owner, accounts.alice.address)
+        assert.strictEqual(fuses?.owner, Accounts.alice.address)
       }),
     { meta: { cases: ["G13"] } }
   )

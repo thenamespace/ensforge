@@ -2,6 +2,8 @@ import { assert } from "@effect/vitest"
 import { Abis } from "@ensforge/contracts"
 import type { Write as PromiseWrite } from "@ensforge/sdk"
 import { Write } from "@ensforge/sdk/effect"
+import { Accounts } from "@ensforge/testing"
+import { Mainnet } from "@ensforge/testing/EnsDevnet"
 import { DevnetTest } from "devnet/vitest/effect"
 import * as Deferred from "effect/Deferred"
 import * as Effect from "effect/Effect"
@@ -9,8 +11,6 @@ import * as Exit from "effect/Exit"
 import * as Fiber from "effect/Fiber"
 import { encodeFunctionData, type Hex, namehash, parseEventLogs } from "viem"
 
-import { accounts } from "../../devnet/accounts.ts"
-import { Mainnet } from "../../devnet/index.ts"
 import { safeOn } from "./safe.test-utils.ts"
 
 // The write every test sends from its Safe: the Safe's reverse name.
@@ -32,9 +32,9 @@ DevnetTest.layer(Mainnet, { isolate: true })("Write.send from a Safe on the Main
     () =>
       Effect.gen(function*() {
         const { l1, layer, proposals } = yield* safeOn({
-          owners: [accounts.alice],
+          owners: [Accounts.alice],
           threshold: 1,
-          executeWith: [accounts.alice]
+          executeWith: [Accounts.alice]
         })
         const events: Array<string> = []
 
@@ -54,7 +54,7 @@ DevnetTest.layer(Mainnet, { isolate: true })("Write.send from a Safe on the Main
     "waits for a 2-of-2 Safe's owners to sign, then resolves to their execution",
     () =>
       Effect.gen(function*() {
-        const { l1, layer, execute } = yield* safeOn({ owners: [accounts.alice, accounts.bob], threshold: 2 })
+        const { l1, layer, execute } = yield* safeOn({ owners: [Accounts.alice, Accounts.bob], threshold: 2 })
         const awaiting = yield* Deferred.make<PromiseWrite.Write.Event>()
 
         const fiber = yield* Effect.forkChild(
@@ -65,7 +65,7 @@ DevnetTest.layer(Mainnet, { isolate: true })("Write.send from a Safe on the Main
           }).pipe(Effect.provide(layer))
         )
         const event = yield* Deferred.await(awaiting)
-        const executed = yield* execute(event.safeTxHash!, [accounts.alice, accounts.bob])
+        const executed = yield* execute(event.safeTxHash!, [Accounts.alice, Accounts.bob])
         const result = yield* Fiber.join(fiber)
 
         assert.strictEqual(event.threshold, 2)
@@ -80,7 +80,7 @@ DevnetTest.layer(Mainnet, { isolate: true })("Write.send from a Safe on the Main
     () =>
       Effect.gen(function*() {
         const { l1, layer, execute, proposals } = yield* safeOn({
-          owners: [accounts.alice, accounts.bob],
+          owners: [Accounts.alice, Accounts.bob],
           threshold: 2,
           bundles: true
         })
@@ -97,7 +97,7 @@ DevnetTest.layer(Mainnet, { isolate: true })("Write.send from a Safe on the Main
           }).pipe(Effect.provide(layer))
         )
         const safeTxHash = yield* Deferred.await(proposed)
-        const executed = yield* execute(safeTxHash, [accounts.alice, accounts.bob])
+        const executed = yield* execute(safeTxHash, [Accounts.alice, Accounts.bob])
         const result = yield* Fiber.join(fiber)
 
         assert.strictEqual(proposals.length, 1)
@@ -113,7 +113,7 @@ DevnetTest.layer(Mainnet, { isolate: true })("Write.send from a Safe on the Main
     () =>
       Effect.gen(function*() {
         const { l1, layer, execute, proposals } = yield* safeOn({
-          owners: [accounts.alice, accounts.bob],
+          owners: [Accounts.alice, Accounts.bob],
           threshold: 2
         })
         const awaiting = yield* Deferred.make<PromiseWrite.Write.Event>()
@@ -126,7 +126,7 @@ DevnetTest.layer(Mainnet, { isolate: true })("Write.send from a Safe on the Main
         )
         const event = yield* Deferred.await(awaiting)
         yield* Fiber.interrupt(fiber)
-        const executed = yield* execute(event.safeTxHash!, [accounts.alice, accounts.bob])
+        const executed = yield* execute(event.safeTxHash!, [Accounts.alice, Accounts.bob])
 
         const saved = yield* Write.getProgress({ id: event.planId }).pipe(Effect.provide(layer))
         const result = yield* Write.resume({ id: event.planId }).pipe(Effect.provide(layer))
@@ -144,9 +144,9 @@ DevnetTest.layer(Mainnet, { isolate: true })("Write.send from a Safe on the Main
       Effect.gen(function*() {
         // A Safe transaction with `safeTxGas` logs `ExecutionFailure` instead of reverting when its calls fail.
         const { l1, layer, safe, proposals } = yield* safeOn({
-          owners: [accounts.alice],
+          owners: [Accounts.alice],
           threshold: 1,
-          executeWith: [accounts.alice],
+          executeWith: [Accounts.alice],
           safeTxGas: BigInt(500_000)
         })
         // The Safe does not own `eth`, so the registry refuses.
@@ -174,7 +174,7 @@ DevnetTest.layer(Mainnet, { isolate: true })("Write.send from a Safe on the Main
 
   it.effect("fails with ReceiptTimeout naming the Safe transaction when the owners do not sign in time", () =>
     Effect.gen(function*() {
-      const { l1, layer, proposals } = yield* safeOn({ owners: [accounts.alice, accounts.bob], threshold: 2 })
+      const { l1, layer, proposals } = yield* safeOn({ owners: [Accounts.alice, Accounts.bob], threshold: 2 })
 
       const error = yield* Effect.flip(
         Write.send(setName(l1.ensV1.reverseRegistrar.address), { safeTimeout: 300 }).pipe(Effect.provide(layer))

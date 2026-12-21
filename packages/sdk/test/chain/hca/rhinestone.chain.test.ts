@@ -1,11 +1,11 @@
 import { assert } from "@effect/vitest"
 import { Hca, HcaSession, Name, Records, Registration, Write } from "@ensforge/sdk/effect"
+import { Accounts } from "@ensforge/testing"
+import { Mainnet } from "@ensforge/testing/EnsDevnet"
 import { ChainClock } from "devnet/effect"
 import { DevnetTest } from "devnet/vitest/effect"
 import * as Effect from "effect/Effect"
 
-import { accounts } from "../../devnet/accounts.ts"
-import { Mainnet } from "../../devnet/index.ts"
 import { passingWaits, registrant } from "../registration/registration.test-utils.ts"
 import { intentExecutor } from "./rhinestone.test-utils.ts"
 
@@ -21,7 +21,7 @@ DevnetTest.layer(Mainnet, { isolate: true })(
       () =>
         Effect.gen(function*() {
           const { l1, layer, signer } = yield* registrant()
-          const executor = intentExecutor(l1, { sessionKey: accounts.bob })
+          const executor = intentExecutor(l1, { sessionKey: Accounts.bob })
 
           const result = yield* Effect.gen(function*() {
             yield* passingWaits((onStep) =>
@@ -33,7 +33,7 @@ DevnetTest.layer(Mainnet, { isolate: true })(
             const { resolver } = yield* Name.get({ name })
             const now = yield* ChainClock.now(Mainnet)
             const session = yield* HcaSession.authorize({
-              sessionKey: accounts.bob.address,
+              sessionKey: Accounts.bob.address,
               validUntil: Number(now) + 3600,
               ...(resolver === null ? {} : { resolver })
             })

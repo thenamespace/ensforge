@@ -1,14 +1,14 @@
 import { assert } from "@effect/vitest"
 import type { Write as Writes } from "@ensforge/sdk"
 import { Name, Permission, Records, Resolver, Write } from "@ensforge/sdk/effect"
+import { Accounts } from "@ensforge/testing"
+import { Mainnet } from "@ensforge/testing/EnsDevnet"
 import { DevnetTest } from "devnet/vitest/effect"
 import * as Effect from "effect/Effect"
 import * as Result from "effect/Result"
 import { type Address, getAddress } from "viem"
 import type { PrivateKeyAccount } from "viem/accounts"
 
-import { accounts } from "../../devnet/accounts.ts"
-import { Mainnet } from "../../devnet/index.ts"
 import { signerOn } from "../writes/writes.test-utils.ts"
 
 // One operation, as `Permission.check` names it and as the write that performs it.
@@ -18,7 +18,7 @@ interface Probe {
   readonly write: (name: string) => Writes.Write.Any
 }
 
-const recipient = accounts.user2.address
+const recipient = Accounts.user2.address
 
 const probes = {
   setResolver: {
@@ -77,12 +77,12 @@ interface Row {
 const rows: ReadonlyArray<Row> = [
   {
     fixture: "v1.unwrapped",
-    planner: accounts.alice,
+    planner: Accounts.alice,
     accounts: [
-      ["owner", accounts.alice],
-      ["operator", accounts.operator],
-      ["resolver delegate", accounts.approved],
-      ["unrelated", accounts.user],
+      ["owner", Accounts.alice],
+      ["operator", Accounts.operator],
+      ["resolver delegate", Accounts.approved],
+      ["unrelated", Accounts.user],
       ["HCA", "hca"],
       ["contract", "contract"]
     ],
@@ -91,107 +91,107 @@ const rows: ReadonlyArray<Row> = [
   },
   {
     fixture: "account.hca.manager",
-    planner: accounts.alice,
-    accounts: [["HCA manager", "hca"], ["registrant", accounts.alice], ["unrelated", accounts.user]],
+    planner: Accounts.alice,
+    accounts: [["HCA manager", "hca"], ["registrant", Accounts.alice], ["unrelated", Accounts.user]],
     probes: v1Name,
     cases: ["M:D9"]
   },
   {
     fixture: "account.contract.manager",
-    planner: accounts.alice,
-    accounts: [["contract manager", "contract"], ["registrant", accounts.alice], ["unrelated", accounts.user]],
+    planner: Accounts.alice,
+    accounts: [["contract manager", "contract"], ["registrant", Accounts.alice], ["unrelated", Accounts.user]],
     probes: v1Name,
     cases: ["M:D10"]
   },
   {
     fixture: "v1.unwrapped.manager",
-    planner: accounts.bob,
-    accounts: [["registrant", accounts.alice], ["manager", accounts.bob], ["unrelated", accounts.user]],
+    planner: Accounts.bob,
+    accounts: [["registrant", Accounts.alice], ["manager", Accounts.bob], ["unrelated", Accounts.user]],
     probes: v1Name,
     cases: ["M:D2", "M:D3", "M:A3"]
   },
   {
     fixture: "v1.wrapped",
-    planner: accounts.alice,
-    accounts: [["owner", accounts.alice], ["registry operator", accounts.operator], ["unrelated", accounts.user]],
+    planner: Accounts.alice,
+    accounts: [["owner", Accounts.alice], ["registry operator", Accounts.operator], ["unrelated", Accounts.user]],
     probes: wrappedName,
     cases: ["M:D1", "R27"]
   },
   {
     fixture: "v1.wrapped.approved",
-    planner: accounts.alice,
-    accounts: [["owner", accounts.alice], ["token-approved", accounts.approved]],
+    planner: Accounts.alice,
+    accounts: [["owner", Accounts.alice], ["token-approved", Accounts.approved]],
     probes: wrappedName,
     cases: ["M:D5", "W12"]
   },
   {
     fixture: "v1.wrapped.sub",
-    planner: accounts.bob,
-    accounts: [["owner", accounts.bob], ["parent owner", accounts.alice]],
+    planner: Accounts.bob,
+    accounts: [["owner", Accounts.bob], ["parent owner", Accounts.alice]],
     probes: wrappedName,
     cases: ["M:D8"]
   },
   {
     fixture: "v1.wrapped.sub.emancipated",
-    planner: accounts.bob,
-    accounts: [["owner", accounts.bob], ["parent owner", accounts.alice]],
+    planner: Accounts.bob,
+    accounts: [["owner", Accounts.bob], ["parent owner", Accounts.alice]],
     probes: wrappedName,
     cases: ["M:D8", "A07"]
   },
   {
     fixture: "v2.registered",
-    planner: accounts.alice,
-    accounts: [["owner", accounts.alice], ["unrelated", accounts.user], ["HCA", "hca"]],
+    planner: Accounts.alice,
+    accounts: [["owner", Accounts.alice], ["unrelated", Accounts.user], ["HCA", "hca"]],
     probes: v2Name,
     cases: ["M:D1", "M:D9", "M:D11"]
   },
   {
     fixture: "v2.roles",
-    planner: accounts.alice,
-    accounts: [["owner", accounts.alice], ["setResolver holder", accounts.carol], ["unrelated", accounts.user]],
+    planner: Accounts.alice,
+    accounts: [["owner", Accounts.alice], ["setResolver holder", Accounts.carol], ["unrelated", Accounts.user]],
     probes: v2Name,
     cases: ["M:D7"]
   },
   {
     fixture: "v2.operator",
-    planner: accounts.carol,
-    accounts: [["owner", accounts.carol], ["operator", accounts.operator], ["unrelated", accounts.user]],
+    planner: Accounts.carol,
+    accounts: [["owner", Accounts.carol], ["operator", Accounts.operator], ["unrelated", Accounts.user]],
     probes: v2Name,
     cases: ["M:D4"]
   },
   {
     fixture: "records.v2",
-    planner: accounts.bob,
-    accounts: [["owner", accounts.bob], ["unrelated", accounts.user]],
+    planner: Accounts.bob,
+    accounts: [["owner", Accounts.bob], ["unrelated", Accounts.user]],
     probes: [probes.url, probes.eth],
     cases: ["M:B5", "M:D11"]
   },
   {
     fixture: "records.v2.partial-roles",
-    planner: accounts.bob,
-    accounts: [["url role holder", accounts.carol], ["unrelated", accounts.user]],
+    planner: Accounts.bob,
+    accounts: [["url role holder", Accounts.carol], ["unrelated", Accounts.user]],
     probes: [probes.url, probes.description, probes.eth],
     cases: ["M:B6", "M:D7"]
   },
   {
     fixture: "resolver.frozen-2019",
-    planner: accounts.alice,
+    planner: Accounts.alice,
     closed: true,
-    accounts: [["owner", accounts.alice], ["unrelated", accounts.user]],
+    accounts: [["owner", Accounts.alice], ["unrelated", Accounts.user]],
     probes: [probes.url],
     cases: ["R12"]
   },
   {
     fixture: "resolver.2020",
-    planner: accounts.alice,
-    accounts: [["owner", accounts.alice], ["unrelated", accounts.user]],
+    planner: Accounts.alice,
+    accounts: [["owner", Accounts.alice], ["unrelated", Accounts.user]],
     probes: [probes.url],
     cases: ["R12"]
   },
   {
     fixture: "primary.addr-reverse",
-    planner: accounts.alice,
-    accounts: [["address", accounts.alice], ["unrelated", accounts.user]],
+    planner: Accounts.alice,
+    accounts: [["address", Accounts.alice], ["unrelated", Accounts.user]],
     probes: [probes.nameRecord],
     cases: ["M:C3"]
   }

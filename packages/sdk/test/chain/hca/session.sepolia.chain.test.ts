@@ -2,17 +2,16 @@ import { assert } from "@effect/vitest"
 import { Abis, HcaSession as HcaSessionTypes } from "@ensforge/contracts"
 import { Plan } from "@ensforge/sdk"
 import { Ensforge, Hca, HcaSession, Write } from "@ensforge/sdk/effect"
+import { Accounts, DevnetClient } from "@ensforge/testing"
+import { Sepolia } from "@ensforge/testing/EnsDevnet"
 import { ChainClock, Devnet } from "devnet/effect"
 import { DevnetTest } from "devnet/vitest/effect"
 import * as Effect from "effect/Effect"
 import { encodeFunctionData, http, zeroHash } from "viem"
 
-import { accounts } from "../../devnet/accounts.ts"
-import { toDeployment } from "../../devnet/deployment.ts"
-import { Sepolia } from "../../devnet/index.ts"
 import { sessionEnvelope, sessionVerdict } from "./rhinestone.test-utils.ts"
 
-const sessionKey = accounts.bob
+const sessionKey = Accounts.bob
 
 // Sepolia runs the contracts-v2 v2.0.2 validator, which checks sessions under its own `ENS HCA Authorization` domain
 // (#498). 1.2 refused to sign under it.
@@ -24,7 +23,7 @@ DevnetTest.layer(Sepolia, { isolate: true })("HcaSession on the Sepolia devnet",
       const layer = Ensforge.layer({
         chain: l1.chain,
         transports: { [l1.chainId]: http(l1.rpcUrl) },
-        deployment: toDeployment(l1),
+        deployment: DevnetClient.deployment(l1),
         account: signer,
         storage: Plan.memoryStorage(),
         publicRpc: false

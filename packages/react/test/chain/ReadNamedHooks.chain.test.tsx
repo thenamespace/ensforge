@@ -25,8 +25,8 @@ import {
   Records,
   Registration
 } from "@ensforge/sdk/effect"
-import { Mainnet } from "@ensforge/sdk/test/devnet"
-import { accounts } from "@ensforge/sdk/test/devnet/accounts"
+import { Accounts } from "@ensforge/testing"
+import { Mainnet } from "@ensforge/testing/EnsDevnet"
 import { DevnetTest } from "devnet/vitest/effect"
 import * as Deferred from "effect/Deferred"
 import * as Effect from "effect/Effect"
@@ -82,7 +82,7 @@ DevnetTest.layer(Mainnet)("named read hooks on the Mainnet devnet", (it) => {
       const { hook, expected } = yield* answers(client, () => useName({ name }), Name.get({ name }))
 
       assert.deepStrictEqual(hook, expected)
-      assert.strictEqual(hook.owner, accounts.bob.address)
+      assert.strictEqual(hook.owner, Accounts.bob.address)
     }))
 
   it.effect("useText, useAddress and useAvatar read one record", () =>
@@ -95,7 +95,7 @@ DevnetTest.layer(Mainnet)("named read hooks on the Mainnet devnet", (it) => {
       const avatar = yield* answers(client, () => useAvatar({ name }), Records.getAvatar({ name }))
 
       assert.deepStrictEqual([text.hook, address.hook, avatar.hook], [text.expected, address.expected, avatar.expected])
-      assert.deepStrictEqual([text.hook, address.hook], ["https://ensforge.com", accounts.bob.address])
+      assert.deepStrictEqual([text.hook, address.hook], ["https://ensforge.com", Accounts.bob.address])
     }))
 
   it.effect("useRecords reads the selected records", () =>
@@ -107,7 +107,7 @@ DevnetTest.layer(Mainnet)("named read hooks on the Mainnet devnet", (it) => {
       const { hook, expected } = yield* answers(client, () => useRecords(selection), Records.get(selection))
 
       assert.deepStrictEqual(hook, expected)
-      assert.deepStrictEqual([hook.texts.url, hook.addresses.eth], ["https://ensforge.com", accounts.bob.address])
+      assert.deepStrictEqual([hook.texts.url, hook.addresses.eth], ["https://ensforge.com", Accounts.bob.address])
     }))
 
   it.effect("useTypedRecords reads a schema's records, decoded", () =>
@@ -128,7 +128,7 @@ DevnetTest.layer(Mainnet)("named read hooks on the Mainnet devnet", (it) => {
       assert.deepStrictEqual(hook, expected)
       assert.deepStrictEqual(
         [hook.texts.url?.href, hook.texts["com.example.unset"], hook.addresses.eth],
-        ["https://ensforge.com/", null, accounts.bob.address]
+        ["https://ensforge.com/", null, Accounts.bob.address]
       )
     }), { meta: { cases: ["K46"] } })
 
@@ -136,7 +136,7 @@ DevnetTest.layer(Mainnet)("named read hooks on the Mainnet devnet", (it) => {
     Effect.gen(function*() {
       const { client, l1 } = yield* mainnetClient()
       const { facts } = yield* l1.fixtures.byId("primary.addr-reverse")
-      const address = accounts.alice.address
+      const address = Accounts.alice.address
 
       const { hook, expected } = yield* answers(client, () => usePrimaryName({ address }), PrimaryName.get({ address }))
 
@@ -175,7 +175,7 @@ DevnetTest.layer(Mainnet)("named read hooks on the Mainnet devnet", (it) => {
       const { client, l1 } = yield* mainnetClient()
       const { name } = yield* l1.fixtures.byId("records.v2")
       const migrated = yield* l1.fixtures.byId("migration.unwrapped")
-      const account = accounts.bob.address
+      const account = Accounts.bob.address
 
       const permissions = yield* answers(
         client,

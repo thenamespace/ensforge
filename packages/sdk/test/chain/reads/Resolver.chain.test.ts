@@ -1,11 +1,11 @@
 import { assert } from "@effect/vitest"
 import { Resolver } from "@ensforge/sdk/effect"
+import { Mainnet } from "@ensforge/testing/EnsDevnet"
+import { factAddress } from "@ensforge/testing/Fixtures"
+import { texts } from "@ensforge/testing/internal/fixtures/values"
 import { DevnetTest } from "devnet/vitest/effect"
 import * as Effect from "effect/Effect"
 
-import { factAddress } from "../../devnet/fixtures/Fixture.ts"
-import { texts } from "../../devnet/fixtures/values.ts"
-import { Mainnet } from "../../devnet/index.ts"
 import { encodedString, textCall } from "../chain.test-utils.ts"
 import { mainnetClient } from "./reads.test-utils.ts"
 

@@ -1,19 +1,19 @@
 import { assert } from "@effect/vitest"
 import { Abis } from "@ensforge/contracts"
 import { Registry, Write } from "@ensforge/sdk/effect"
+import { Accounts } from "@ensforge/testing"
+import { Mainnet } from "@ensforge/testing/EnsDevnet"
 import { DevnetTest } from "devnet/vitest/effect"
 import * as Effect from "effect/Effect"
 import { type Address, encodeFunctionData, getAddress } from "viem"
 
-import { accounts } from "../../devnet/accounts.ts"
-import userRegistryImpl from "../../devnet/artifacts/v2/UserRegistryImpl.json" with { type: "json" }
-import { Mainnet } from "../../devnet/index.ts"
+import userRegistryImpl from "@ensforge/testing/artifacts/v2/UserRegistryImpl.json" with { type: "json" }
 import { signerOn } from "../writes/writes.test-utils.ts"
 
 // A UserRegistry implementation that accepts an upgrade from the deployment's current one, which no deployed
 // implementation does.
 const nextImplementation = Effect.fnUntraced(function*() {
-  const { l1 } = yield* signerOn(accounts.alice)
+  const { l1 } = yield* signerOn(Accounts.alice)
   const v2 = l1.ensV2
 
   return yield* l1.deploy({
@@ -45,7 +45,7 @@ DevnetTest.layer(Mainnet, { isolate: true })(
       "tells the kinds of registry apart",
       () =>
         Effect.gen(function*() {
-          const { l1, layer } = yield* signerOn(accounts.alice)
+          const { l1, layer } = yield* signerOn(Accounts.alice)
           const { name: migrated } = yield* l1.fixtures.byId("migration.locked")
           const kindOf = (target: Registry.Target) =>
             Registry.get({ ...target, strict: true }).pipe(Effect.map((info) => info.kind), Effect.provide(layer))
@@ -54,7 +54,7 @@ DevnetTest.layer(Mainnet, { isolate: true })(
             kindOf({ registry: l1.ensV2.rootRegistry.address }),
             kindOf({ registry: l1.ensV2.ethRegistry.address }),
             kindOf({ name: migrated }),
-            kindOf({ registry: accounts.bob.address })
+            kindOf({ registry: Accounts.bob.address })
           ])
           const none = yield* Registry.get({ name: "nick.eth" }).pipe(Effect.provide(layer))
           const strict = yield* Effect.flip(Registry.get({ name: "nick.eth", strict: true })).pipe(
@@ -72,10 +72,10 @@ DevnetTest.layer(Mainnet, { isolate: true })(
       "keeps a registry on an older implementation, which the latest one does not accept (KL-23)",
       () =>
         Effect.gen(function*() {
-          const { l1, layer } = yield* signerOn(accounts.alice)
+          const { l1, layer } = yield* signerOn(Accounts.alice)
           const old = yield* l1.fixtures.byId("v2.registry.previous-implementation")
 
-          const info = yield* Registry.get({ name: old.name, account: accounts.alice.address, strict: true })
+          const info = yield* Registry.get({ name: old.name, account: Accounts.alice.address, strict: true })
             .pipe(Effect.provide(layer))
           const refused = yield* Effect.flip(Write.prepare(Registry.upgrade({ name: old.name })))
             .pipe(Effect.provide(layer))
@@ -98,8 +98,8 @@ DevnetTest.layer(Mainnet, { isolate: true })(
       "upgrades a registry to an implementation that accepts its current one",
       () =>
         Effect.gen(function*() {
-          const { layer } = yield* signerOn(accounts.alice)
-          const bob = yield* signerOn(accounts.bob)
+          const { layer } = yield* signerOn(Accounts.alice)
+          const bob = yield* signerOn(Accounts.bob)
           const next = yield* nextImplementation()
           const { value } = yield* Write.send(Registry.deploy()).pipe(Effect.provide(layer))
           const registry = value.registry
@@ -133,7 +133,7 @@ DevnetTest.layer(Mainnet, { isolate: true })(
 
     it.effect("refuses an emancipated registry's upgrade its upgrade set does not list, and decodes the revert", () =>
       Effect.gen(function*() {
-        const { layer } = yield* signerOn(accounts.alice)
+        const { layer } = yield* signerOn(Accounts.alice)
         const next = yield* nextImplementation()
         const { value } = yield* Write.send(Registry.deploy({ emancipated: true })).pipe(Effect.provide(layer))
 
@@ -154,7 +154,7 @@ DevnetTest.layer(Mainnet, { isolate: true })(
 
     it.effect("decodes an upgrade that nests another (contracts-v2 #506), which ensforge never plans", () =>
       Effect.gen(function*() {
-        const { layer } = yield* signerOn(accounts.alice)
+        const { layer } = yield* signerOn(Accounts.alice)
         const next = yield* nextImplementation()
         const { value } = yield* Write.send(Registry.deploy()).pipe(Effect.provide(layer))
         const nested = upgradeCall(value.registry, next.address).data
@@ -172,8 +172,8 @@ DevnetTest.layer(Mainnet, { isolate: true })(
 
     it.effect("sets a registry's URI, with and without a renderer", () =>
       Effect.gen(function*() {
-        const { l1, layer } = yield* signerOn(accounts.alice)
-        const bob = yield* signerOn(accounts.bob)
+        const { l1, layer } = yield* signerOn(Accounts.alice)
+        const bob = yield* signerOn(Accounts.bob)
         const { name } = yield* l1.fixtures.byId("v2.registered")
         yield* Write.send(Registry.deploy({ attachTo: name })).pipe(Effect.provide(layer))
         const renderer = getAddress(l1.ensV2.ensUriRenderer.address)

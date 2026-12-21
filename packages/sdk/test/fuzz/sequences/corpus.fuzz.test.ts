@@ -1,6 +1,6 @@
+import { Mainnet } from "@ensforge/testing/EnsDevnet"
 import { DevnetTest } from "devnet/vitest/effect"
 
-import { Mainnet } from "../../devnet/index.ts"
 import { timeoutFor } from "../budget.ts"
 import { load } from "../model/corpus.ts"
 import { runSequence } from "../model/run.ts"

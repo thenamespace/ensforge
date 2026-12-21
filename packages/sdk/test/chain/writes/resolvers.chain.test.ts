@@ -2,17 +2,18 @@ import { assert } from "@effect/vitest"
 import { Abis } from "@ensforge/contracts"
 import { Plan } from "@ensforge/sdk"
 import { Ensforge, Records, Resolver, Role, Write } from "@ensforge/sdk/effect"
+import { Accounts, DevnetClient } from "@ensforge/testing"
+import { Mainnet } from "@ensforge/testing/EnsDevnet"
+import { texts } from "@ensforge/testing/internal/fixtures/values"
 import { Devnet } from "devnet/effect"
 import { DevnetTest } from "devnet/vitest/effect"
 import * as Effect from "effect/Effect"
 import { getAddress, http, namehash, sliceHex, zeroAddress } from "viem"
 import type { PrivateKeyAccount } from "viem/accounts"
 
-import { accounts } from "../../devnet/accounts.ts"
-import permissionedResolverImpl from "../../devnet/artifacts/v2/PermissionedResolverImpl.json" with { type: "json" }
-import { toDeployment } from "../../devnet/deployment.ts"
-import { texts } from "../../devnet/fixtures/values.ts"
-import { Mainnet } from "../../devnet/index.ts"
+import permissionedResolverImpl from "@ensforge/testing/artifacts/v2/PermissionedResolverImpl.json" with {
+  type: "json"
+}
 import { encodedString, resolve, textCall } from "../chain.test-utils.ts"
 
 // An ensforge client on the devnet's L1 that signs as `account`.
@@ -21,7 +22,7 @@ const ensforgeOn = Effect.fnUntraced(function*(account: PrivateKeyAccount) {
   const layer = Ensforge.layer({
     chain: l1.chain,
     transports: { [l1.chainId]: http(l1.rpcUrl) },
-    deployment: toDeployment(l1),
+    deployment: DevnetClient.deployment(l1),
     account,
     storage: Plan.memoryStorage()
   })
@@ -32,7 +33,7 @@ const ensforgeOn = Effect.fnUntraced(function*(account: PrivateKeyAccount) {
 DevnetTest.layer(Mainnet, { isolate: true })("Resolver writes on the Mainnet devnet", (it) => {
   it.effect("removes a name's resolver, then points it at the default resolver", () =>
     Effect.gen(function*() {
-      const { l1, layer } = yield* ensforgeOn(accounts.alice)
+      const { l1, layer } = yield* ensforgeOn(Accounts.alice)
       const { name } = yield* l1.fixtures.byId("records.v1")
       const registry = { address: l1.ensV1.registry.address, abi: Abis.v1.ensRegistry } as const
       const resolverOf = l1.use((client) =>
@@ -52,9 +53,9 @@ DevnetTest.layer(Mainnet, { isolate: true })("Resolver writes on the Mainnet dev
     "refuses an address without code unless allowNonContract is set",
     () =>
       Effect.gen(function*() {
-        const { l1, layer } = yield* ensforgeOn(accounts.alice)
+        const { l1, layer } = yield* ensforgeOn(Accounts.alice)
         const { name } = yield* l1.fixtures.byId("records.v1")
-        const account = accounts.bob.address
+        const account = Accounts.bob.address
 
         const refused = yield* Effect.flip(Write.prepare(Resolver.set({ name, resolver: account })))
           .pipe(Effect.provide(layer))
@@ -79,7 +80,7 @@ DevnetTest.layer(Mainnet, { isolate: true })("Resolver writes on the Mainnet dev
     "unlinks a name from a shared record set and links it back",
     () =>
       Effect.gen(function*() {
-        const { l1, layer } = yield* ensforgeOn(accounts.bob)
+        const { l1, layer } = yield* ensforgeOn(Accounts.bob)
         const linked = yield* l1.fixtures.byId("records.v2.linked")
         const name = linked.name
         const target = String(linked.facts["target"])
@@ -102,7 +103,7 @@ DevnetTest.layer(Mainnet, { isolate: true })("Resolver writes on the Mainnet dev
 
   it.effect("refuses to link to a name without records on the resolver", () =>
     Effect.gen(function*() {
-      const { l1, layer } = yield* ensforgeOn(accounts.bob)
+      const { l1, layer } = yield* ensforgeOn(Accounts.bob)
       const { name } = yield* l1.fixtures.byId("records.v2.linked")
 
       const error = yield* Effect.flip(Write.prepare(Resolver.link({ name, to: "nobody.eth" })))
@@ -116,7 +117,7 @@ DevnetTest.layer(Mainnet, { isolate: true })("Resolver writes on the Mainnet dev
     "deploys a resolver with records for a name, giving the signer every role",
     () =>
       Effect.gen(function*() {
-        const { l1, layer } = yield* ensforgeOn(accounts.alice)
+        const { l1, layer } = yield* ensforgeOn(Accounts.alice)
         const { name } = yield* l1.fixtures.byId("v2.registered")
 
         const sent = yield* Write.send(Resolver.deploy({ name, records: { texts: { url: "https://alice.dev" } } }))
@@ -128,7 +129,7 @@ DevnetTest.layer(Mainnet, { isolate: true })("Resolver writes on the Mainnet dev
             address: sent.value.resolver,
             abi: Abis.v2.permissionedResolver,
             functionName: "hasRootRoles",
-            args: [Role.all, accounts.alice.address]
+            args: [Role.all, Accounts.alice.address]
           })
         )
 
@@ -142,7 +143,7 @@ DevnetTest.layer(Mainnet, { isolate: true })("Resolver writes on the Mainnet dev
 
   it.effect("refuses a salt the account already deployed a resolver with", () =>
     Effect.gen(function*() {
-      const { layer } = yield* ensforgeOn(accounts.alice)
+      const { layer } = yield* ensforgeOn(Accounts.alice)
 
       const first = yield* Write.send(Resolver.deploy({ salt: 1n })).pipe(Effect.provide(layer))
       const error = yield* Effect.flip(Write.prepare(Resolver.deploy({ salt: 1n }))).pipe(Effect.provide(layer))
@@ -153,16 +154,16 @@ DevnetTest.layer(Mainnet, { isolate: true })("Resolver writes on the Mainnet dev
 
   it.effect("upgrades a resolver to an implementation that accepts it, and refuses one that does not", () =>
     Effect.gen(function*() {
-      const { l1, layer } = yield* ensforgeOn(accounts.bob)
+      const { l1, layer } = yield* ensforgeOn(Accounts.bob)
       const { name, facts } = yield* l1.fixtures.byId("records.v2")
       const implementation = yield* l1.deploy({
         label: "test.permissionedResolverImplementation",
         artifact: { abi: Abis.v2.permissionedResolver, bytecode: permissionedResolverImpl.bytecode as `0x${string}` },
-        args: [accounts.owner.address]
+        args: [Accounts.owner.address]
       })
 
       const refused = yield* Effect.flip(
-        Write.prepare(Resolver.upgrade({ name, implementation: accounts.carol.address }))
+        Write.prepare(Resolver.upgrade({ name, implementation: Accounts.carol.address }))
       ).pipe(Effect.provide(layer))
       yield* Write.send(Resolver.upgrade({ name, implementation: implementation.address })).pipe(
         Effect.provide(layer)
@@ -179,8 +180,8 @@ DevnetTest.layer(Mainnet, { isolate: true })("Resolver writes on the Mainnet dev
     }))
   it.effect.each(
     [
-      ["an ENSv1 name", "records.v1", accounts.alice],
-      ["an ENSv2 name", "records.v2", accounts.bob]
+      ["an ENSv1 name", "records.v1", Accounts.alice],
+      ["an ENSv2 name", "records.v2", Accounts.bob]
     ] as const
   )(
     "copies the records of %s to a new PermissionedResolver before switching to it",
@@ -218,7 +219,7 @@ DevnetTest.layer(Mainnet, { isolate: true })("Resolver writes on the Mainnet dev
     "copies a migrated ENSv1 name's records from its ENSv1 PublicResolver to PublicResolverV2",
     () =>
       Effect.gen(function*() {
-        const { l1, layer } = yield* ensforgeOn(accounts.alice)
+        const { l1, layer } = yield* ensforgeOn(Accounts.alice)
         const { name, facts } = yield* l1.fixtures.byId("migration.wrapped-unlocked")
         const publicResolverV2 = l1.ensV2.publicResolver.address
 
@@ -243,7 +244,7 @@ DevnetTest.layer(Mainnet, { isolate: true })("Resolver writes on the Mainnet dev
     "previews a copy, and refuses it before signing when no indexer lists the record keys",
     () =>
       Effect.gen(function*() {
-        const { l1, layer } = yield* ensforgeOn(accounts.alice)
+        const { l1, layer } = yield* ensforgeOn(Accounts.alice)
         const { name } = yield* l1.fixtures.byId("records.v1")
 
         const { copy, refused } = yield* Effect.gen(function*() {
@@ -270,7 +271,7 @@ DevnetTest.layer(Mainnet, { isolate: true })("Resolver writes on the Mainnet dev
 
   it.effect("refuses to copy an ENSv2 name's records to PublicResolverV2, which cannot hold them", () =>
     Effect.gen(function*() {
-      const { l1, layer } = yield* ensforgeOn(accounts.bob)
+      const { l1, layer } = yield* ensforgeOn(Accounts.bob)
       const { name } = yield* l1.fixtures.byId("records.v2")
 
       const error = yield* Effect.flip(

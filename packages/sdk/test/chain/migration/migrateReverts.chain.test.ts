@@ -2,6 +2,8 @@ import { assert } from "@effect/vitest"
 import { Abis, Fuses } from "@ensforge/contracts"
 import type { Plan } from "@ensforge/sdk"
 import { Migration, Write } from "@ensforge/sdk/effect"
+import { Accounts } from "@ensforge/testing"
+import { Mainnet } from "@ensforge/testing/EnsDevnet"
 import { DevnetTest } from "devnet/vitest/effect"
 import * as Effect from "effect/Effect"
 import {
@@ -16,8 +18,6 @@ import {
 } from "viem"
 import { packetToBytes } from "viem/ens"
 
-import { accounts } from "../../devnet/accounts.ts"
-import { Mainnet } from "../../devnet/index.ts"
 import { signerOn } from "../writes/writes.test-utils.ts"
 
 // The error tag and reason a failed effect ends with.
@@ -58,7 +58,7 @@ DevnetTest.layer(Mainnet, { isolate: true })("Migration.migrate reverts on the M
     "decodes the controller errors of a migration plan that no longer fits its name",
     () =>
       Effect.gen(function*() {
-        const { l1, layer } = yield* signerOn(accounts.alice)
+        const { l1, layer } = yield* signerOn(Accounts.alice)
         const { name } = yield* l1.fixtures.byId("v1.wrapped")
         const plan = yield* Write.prepare(Migration.migrate({ names: name, resolver: "keep" }))
           .pipe(Effect.provide(layer))
@@ -75,7 +75,7 @@ DevnetTest.layer(Mainnet, { isolate: true })("Migration.migrate reverts on the M
         ).pipe(Effect.provide(layer))
         // Locked after the plan sent it to the unlocked controller.
         yield* l1.send({
-          account: accounts.alice,
+          account: Accounts.alice,
           to: l1.ensV1.nameWrapper.address,
           data: encodeFunctionData({
             abi: Abis.v1.nameWrapper,
@@ -95,12 +95,12 @@ DevnetTest.layer(Mainnet, { isolate: true })("Migration.migrate reverts on the M
     "decodes the error a migration controller returns through the NameWrapper for a name never premigrated",
     () =>
       Effect.gen(function*() {
-        const { l1, layer } = yield* signerOn(accounts.alice)
+        const { l1, layer } = yield* signerOn(Accounts.alice)
         const { name } = yield* l1.fixtures.byId("v1.unwrapped")
         const label = name.slice(0, -".eth".length)
         // The NameWrapper still wraps a name ENSv2 holds no reservation for.
         yield* l1.send({
-          account: accounts.alice,
+          account: Accounts.alice,
           to: l1.ensV1.baseRegistrar.address,
           data: encodeFunctionData({
             abi: Abis.v1.baseRegistrar,
@@ -109,12 +109,12 @@ DevnetTest.layer(Mainnet, { isolate: true })("Migration.migrate reverts on the M
           })
         })
         yield* l1.send({
-          account: accounts.alice,
+          account: Accounts.alice,
           to: l1.ensV1.nameWrapper.address,
           data: encodeFunctionData({
             abi: Abis.v1.nameWrapper,
             functionName: "wrapETH2LD",
-            args: [label, accounts.alice.address, 0, zeroAddress]
+            args: [label, Accounts.alice.address, 0, zeroAddress]
           })
         })
 
@@ -124,7 +124,7 @@ DevnetTest.layer(Mainnet, { isolate: true })("Migration.migrate reverts on the M
             abi: Abis.v1.nameWrapper,
             functionName: "safeTransferFrom",
             args: [
-              accounts.alice.address,
+              Accounts.alice.address,
               l1.ensV2.unlockedMigrationController.address,
               hexToBigInt(namehash(name)),
               1n,
@@ -138,7 +138,7 @@ DevnetTest.layer(Mainnet, { isolate: true })("Migration.migrate reverts on the M
                     { name: "resolver", type: "address" }
                   ]
                 }],
-                [data(name, accounts.alice.address)]
+                [data(name, Accounts.alice.address)]
               )
             ]
           }),
@@ -154,41 +154,41 @@ DevnetTest.layer(Mainnet, { isolate: true })("Migration.migrate reverts on the M
     "decodes MigrationHelper's reverts: wrapped owner mismatch, parent not migrated, operator not approved",
     () =>
       Effect.gen(function*() {
-        const { l1, layer } = yield* signerOn(accounts.alice)
-        const bob = yield* signerOn(accounts.bob)
+        const { l1, layer } = yield* signerOn(Accounts.alice)
+        const bob = yield* signerOn(Accounts.bob)
         const helper = l1.ensV2.migrationHelper.address
         const plain = (yield* l1.fixtures.byId("v1.wrapped")).name
         const locked = (yield* l1.fixtures.byId("v1.wrapped.locked")).name
 
         const notApproved = yield* simulatedReason([
-          helperCall(helper, [[], [[data(plain, accounts.bob.address)]], [], []])
+          helperCall(helper, [[], [[data(plain, Accounts.bob.address)]], [], []])
         ]).pipe(Effect.provide(bob.layer))
         const parentNotMigrated = yield* simulatedReason([
           helperCall(helper, [[], [], [], [{ parentName: bytesToHex(packetToBytes(locked)), groups: [] }]])
         ]).pipe(Effect.provide(layer))
         // One group moves one owner's names: bob lets alice move his, which is no reason to mix them with hers.
         yield* l1.send({
-          account: accounts.alice,
+          account: Accounts.alice,
           to: l1.ensV1.nameWrapper.address,
           data: encodeFunctionData({
             abi: Abis.v1.nameWrapper,
             functionName: "safeTransferFrom",
-            args: [accounts.alice.address, accounts.bob.address, hexToBigInt(namehash(plain)), 1n, "0x"]
+            args: [Accounts.alice.address, Accounts.bob.address, hexToBigInt(namehash(plain)), 1n, "0x"]
           })
         })
         yield* l1.send({
-          account: accounts.bob,
+          account: Accounts.bob,
           to: l1.ensV1.nameWrapper.address,
           data: encodeFunctionData({
             abi: Abis.v1.nameWrapper,
             functionName: "setApprovalForAll",
-            args: [accounts.alice.address, true]
+            args: [Accounts.alice.address, true]
           })
         })
         const mismatch = yield* simulatedReason([
           helperCall(helper, [
             [],
-            [[data(locked, accounts.alice.address), data(plain, accounts.alice.address)]],
+            [[data(locked, Accounts.alice.address), data(plain, Accounts.alice.address)]],
             [],
             []
           ])

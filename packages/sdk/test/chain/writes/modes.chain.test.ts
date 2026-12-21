@@ -2,6 +2,8 @@ import { assert } from "@effect/vitest"
 import { Abis } from "@ensforge/contracts"
 import { Plan } from "@ensforge/sdk"
 import { Ensforge, Subname, Write } from "@ensforge/sdk/effect"
+import { Accounts, DevnetClient } from "@ensforge/testing"
+import { Mainnet } from "@ensforge/testing/EnsDevnet"
 import { Devnet } from "devnet/effect"
 import type { DevnetWalletOptions } from "devnet/viem"
 import { DevnetTest } from "devnet/vitest/effect"
@@ -11,20 +13,16 @@ import * as Exit from "effect/Exit"
 import * as Fiber from "effect/Fiber"
 import { encodeFunctionData, type Hex, hexToBigInt, hexToNumber, http, namehash } from "viem"
 
-import { accounts } from "../../devnet/accounts.ts"
-import { toDeployment } from "../../devnet/deployment.ts"
-import { Mainnet } from "../../devnet/index.ts"
-
 // An ensforge client on the devnet's L1 that signs as alice through an injected wallet with the given options; the
 // calls the tests send: alice's reverse name, and a registry write the registry refuses, since alice does not own
 // `eth`; and the two writes most tests send, alice's reverse name set twice.
 const withWallet = Effect.fnUntraced(function*(options: DevnetWalletOptions) {
   const l1 = yield* Devnet.chain(Mainnet, "l1")
-  const wallet = l1.wallet(accounts.alice, options)
+  const wallet = l1.wallet(Accounts.alice, options)
   const layer = Ensforge.layer({
     chain: l1.chain,
     transports: { [l1.chainId]: http(l1.rpcUrl) },
-    deployment: toDeployment(l1),
+    deployment: DevnetClient.deployment(l1),
     wallet: wallet.client,
     storage: Plan.memoryStorage()
   })
@@ -38,12 +36,12 @@ const withWallet = Effect.fnUntraced(function*(options: DevnetWalletOptions) {
       data: encodeFunctionData({
         abi: Abis.v1.ensRegistry,
         functionName: "setOwner",
-        args: [namehash("eth"), accounts.alice.address]
+        args: [namehash("eth"), Accounts.alice.address]
       })
     }
   }
   const setName = (name: string) => Write.fromCalls({ operation: "Test.setName", calls: [calls.setName(name)] })
-  const nonce = () => l1.use((client) => client.getTransactionCount({ address: accounts.alice.address }))
+  const nonce = () => l1.use((client) => client.getTransactionCount({ address: Accounts.alice.address }))
 
   return { l1, layer, wallet, calls, nonce, setName, writes: [setName("a.eth"), setName("b.eth")] as const }
 })
@@ -245,8 +243,8 @@ DevnetTest.layer(Mainnet, { isolate: true })("Write modes on the Mainnet devnet"
             }
           })
         },
-        deployment: toDeployment(l1),
-        account: accounts.alice,
+        deployment: DevnetClient.deployment(l1),
+        account: Accounts.alice,
         storage: Plan.memoryStorage(),
         publicRpc: false
       })
@@ -264,8 +262,8 @@ DevnetTest.layer(Mainnet, { isolate: true })("Write modes on the Mainnet devnet"
         const pending = yield* Deferred.await(seen)
         yield* l1.use((client) =>
           client.sendTransaction({
-            account: accounts.alice,
-            to: accounts.alice.address,
+            account: Accounts.alice,
+            to: Accounts.alice.address,
             value: 0n,
             nonce: hexToNumber(pending.nonce),
             maxFeePerGas: hexToBigInt(pending.maxFeePerGas) * 2n,

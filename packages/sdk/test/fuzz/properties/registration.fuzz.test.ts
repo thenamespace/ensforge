@@ -1,5 +1,7 @@
 import { Abis } from "@ensforge/contracts"
 import { Name, Registration, Write } from "@ensforge/sdk/effect"
+import { Accounts, NameArbitrary } from "@ensforge/testing"
+import { Mainnet } from "@ensforge/testing/EnsDevnet"
 import { Devnet } from "devnet/effect"
 import { DevnetTest } from "devnet/vitest/effect"
 import * as Arbitrary from "effect/Arbitrary"
@@ -9,8 +11,6 @@ import { type Abi, type Address, decodeFunctionData, type Hex } from "viem"
 
 import { funds } from "../../chain/registration/registration.test-utils.ts"
 import { signerOn } from "../../chain/writes/writes.test-utils.ts"
-import { accounts } from "../../devnet/accounts.ts"
-import { Mainnet } from "../../devnet/index.ts"
 import * as Arbitraries from "../arbitraries.ts"
 import { propertyRuns, seed, timeoutFor } from "../budget.ts"
 
@@ -21,7 +21,7 @@ DevnetTest.layer(Mainnet, { isolate: true })("registration commitments against E
   it.effect.prop(
     `Registration.makeCommitment agrees with ETHRegistrar.makeCommitment (seed ${seed})`,
     {
-      label: Arbitraries.label,
+      label: NameArbitrary.label,
       owner: Arbitraries.holder,
       secret: Arbitraries.bytes32,
       subregistry: Arbitraries.address,
@@ -66,7 +66,7 @@ DevnetTest.layer(Mainnet, { isolate: true })("registration commitments against E
     `register plans commit to their register call and their resolver's address (seed ${seed})`,
     {
       // Labels under three characters are refused, which is not the point here.
-      label: Arbitrary.filter(Arbitraries.label, (label) => [...Name.normalizeUnsafe(label)].length >= 3),
+      label: Arbitrary.filter(NameArbitrary.label, (label) => [...Name.normalizeUnsafe(label)].length >= 3),
       owner: Arbitraries.holder,
       secret: Arbitraries.bytes32,
       referrer: Arbitraries.bytes32,
@@ -75,9 +75,9 @@ DevnetTest.layer(Mainnet, { isolate: true })("registration commitments against E
     },
     (input) =>
       Effect.gen(function*() {
-        const { l1, layer } = yield* signerOn(accounts.alice)
+        const { l1, layer } = yield* signerOn(Accounts.alice)
         const { dai, usdc } = l1.ensV2.paymentTokens
-        yield* l1.fund({ address: accounts.alice.address, tokens: { [usdc]: funds, [dai]: funds } })
+        yield* l1.fund({ address: Accounts.alice.address, tokens: { [usdc]: funds, [dai]: funds } })
 
         const plan = yield* Write.prepare(Registration.register({
           names: `${input.label}.eth`,
@@ -109,7 +109,7 @@ DevnetTest.layer(Mainnet, { isolate: true })("registration commitments against E
               address: deploy.to,
               abi: Abis.v2.verifiableFactory,
               functionName: "predictProxyAddress",
-              args: [accounts.alice.address, salt]
+              args: [Accounts.alice.address, salt]
             }),
             client.readContract({
               address: register.to,

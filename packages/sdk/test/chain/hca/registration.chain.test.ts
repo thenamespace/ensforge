@@ -1,11 +1,11 @@
 import { assert } from "@effect/vitest"
 import { VerifiableProxy } from "@ensforge/contracts"
 import { Hca, Name, Records, Registration, Write } from "@ensforge/sdk/effect"
+import { DevnetClient } from "@ensforge/testing"
+import { Mainnet } from "@ensforge/testing/EnsDevnet"
 import { DevnetTest } from "devnet/vitest/effect"
 import * as Effect from "effect/Effect"
 
-import { toDeployment } from "../../devnet/deployment.ts"
-import { Mainnet } from "../../devnet/index.ts"
 import { passingWaits, registrant } from "../registration/registration.test-utils.ts"
 
 const duration = Registration.years(1)
@@ -18,7 +18,7 @@ DevnetTest.layer(Mainnet, { isolate: true })("Registration.register through Hca.
     () =>
       Effect.gen(function*() {
         const { l1, layer, signer } = yield* registrant()
-        const v2 = yield* Effect.fromNullishOr(toDeployment(l1).v2).pipe(Effect.orDie)
+        const v2 = yield* Effect.fromNullishOr(DevnetClient.deployment(l1).v2).pipe(Effect.orDie)
 
         const result = yield* Effect.gen(function*() {
           const hca = yield* Hca.predictAddress()

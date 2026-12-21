@@ -1,12 +1,12 @@
 import { assert } from "@effect/vitest"
 import { Abis } from "@ensforge/contracts"
 import { Subname, Wrapper, Write } from "@ensforge/sdk/effect"
+import { Accounts } from "@ensforge/testing"
+import { Mainnet } from "@ensforge/testing/EnsDevnet"
 import { DevnetTest } from "devnet/vitest/effect"
 import * as Effect from "effect/Effect"
 import { type Address, decodeFunctionData, encodeFunctionData, labelhash, namehash } from "viem"
 
-import { accounts } from "../../devnet/accounts.ts"
-import { Mainnet } from "../../devnet/index.ts"
 import { signerOn } from "../writes/writes.test-utils.ts"
 
 // The error a simulation of `calls`, sent by the layer's account, decodes from its revert.
@@ -30,7 +30,7 @@ DevnetTest.layer(Mainnet, { isolate: true })("Wrapper fuses on the Mainnet devne
     "reads wrapped names, and expired ones without fuses, keeping a parent-controlled holder",
     () =>
       Effect.gen(function*() {
-        const { l1, layer } = yield* signerOn(accounts.alice)
+        const { l1, layer } = yield* signerOn(Accounts.alice)
         const ids = [
           "v1.wrapped",
           "v1.unwrapped",
@@ -46,7 +46,7 @@ DevnetTest.layer(Mainnet, { isolate: true })("Wrapper fuses on the Mainnet devne
         ).pipe(Effect.provide(layer))
 
         assert.deepStrictEqual(wrapped, {
-          owner: accounts.alice.address,
+          owner: Accounts.alice.address,
           fuses: Wrapper.fuses.parentCannotControl | Wrapper.fuses.isDotEth,
           burned: ["parentCannotControl", "isDotEth"],
           unknownFuses: 0,
@@ -55,7 +55,7 @@ DevnetTest.layer(Mainnet, { isolate: true })("Wrapper fuses on the Mainnet devne
         })
         assert.isNull(unwrapped)
         assert.deepInclude(expired, { owner: null, fuses: 0, burned: [] })
-        assert.deepInclude(stale, { owner: accounts.bob.address, fuses: 0 })
+        assert.deepInclude(stale, { owner: Accounts.bob.address, fuses: 0 })
         assert.deepInclude(lapsed, { owner: null, fuses: 0 })
       }),
     { meta: { cases: ["W05", "W09", "M:A12"] } }
@@ -63,18 +63,18 @@ DevnetTest.layer(Mainnet, { isolate: true })("Wrapper fuses on the Mainnet devne
 
   it.effect("reports bits no fuse names as unknown fuses, bit 31 included, as uint32", () =>
     Effect.gen(function*() {
-      const { l1, layer } = yield* signerOn(accounts.alice)
+      const { l1, layer } = yield* signerOn(Accounts.alice)
       const { name, node } = yield* l1.fixtures.byId("v1.wrapped.locked")
       const sub = yield* l1.fixtures.byId("v1.wrapped.sub")
       const parent = yield* Wrapper.getFuses({ name: "w-parent.eth" }).pipe(Effect.provide(layer))
       const topBit = 0x8000_0000
       yield* l1.send({
-        account: accounts.alice,
+        account: Accounts.alice,
         to: l1.ensV1.nameWrapper.address,
         data: encodeFunctionData({ abi: Abis.v1.nameWrapper, functionName: "setFuses", args: [node, 128] })
       })
       yield* l1.send({
-        account: accounts.alice,
+        account: Accounts.alice,
         to: l1.ensV1.nameWrapper.address,
         data: encodeFunctionData({
           abi: Abis.v1.nameWrapper,
@@ -105,8 +105,8 @@ DevnetTest.layer(Mainnet, { isolate: true })("Wrapper fuses on the Mainnet devne
     "burns owner fuses on an emancipated name, and refuses the ones the NameWrapper would",
     () =>
       Effect.gen(function*() {
-        const alice = yield* signerOn(accounts.alice)
-        const bob = yield* signerOn(accounts.bob)
+        const alice = yield* signerOn(Accounts.alice)
+        const bob = yield* signerOn(Accounts.bob)
         const { l1 } = alice
         const ids = [
           "v1.wrapped.locked",
@@ -151,7 +151,7 @@ DevnetTest.layer(Mainnet, { isolate: true })("Wrapper fuses on the Mainnet devne
     "emancipates a subname until its parent's expiry, and refuses it under an unlocked parent",
     () =>
       Effect.gen(function*() {
-        const { l1, layer } = yield* signerOn(accounts.alice)
+        const { l1, layer } = yield* signerOn(Accounts.alice)
         const sub = yield* l1.fixtures.byId("v1.wrapped.sub")
         const unlocked = yield* l1.fixtures.byId("wrapper.sub.unlocked-parent")
 
@@ -187,7 +187,7 @@ DevnetTest.layer(Mainnet, { isolate: true })("Wrapper fuses on the Mainnet devne
     "extends a locked subname's expiry, capped at its parent's, and refuses it more fuses",
     () =>
       Effect.gen(function*() {
-        const { l1, layer } = yield* signerOn(accounts.alice)
+        const { l1, layer } = yield* signerOn(Accounts.alice)
         const { name } = yield* l1.fixtures.byId("wrapper.sub.short-locked")
         const parent = yield* Wrapper.getFuses({ name: "w-parent.eth" }).pipe(Effect.provide(layer))
         const parentExpiry = parent?.expiry ?? 0n
@@ -211,7 +211,7 @@ DevnetTest.layer(Mainnet, { isolate: true })("Wrapper fuses on the Mainnet devne
     "burns fuses on an expired parent-controlled subname only with a later expiry",
     () =>
       Effect.gen(function*() {
-        const { l1, layer } = yield* signerOn(accounts.alice)
+        const { l1, layer } = yield* signerOn(Accounts.alice)
         const { name } = yield* l1.fixtures.byId("v1.wrapped.sub.expired")
         const parent = yield* Wrapper.getFuses({ name: "w-parent.eth" }).pipe(Effect.provide(layer))
 
@@ -225,7 +225,7 @@ DevnetTest.layer(Mainnet, { isolate: true })("Wrapper fuses on the Mainnet devne
         const data = yield* Wrapper.getFuses({ name }).pipe(Effect.provide(layer))
 
         assert.strictEqual(refused, "InvalidExpiry")
-        assert.deepInclude(data, { owner: accounts.bob.address, burned: ["canExtendExpiry"] })
+        assert.deepInclude(data, { owner: Accounts.bob.address, burned: ["canExtendExpiry"] })
       }),
     { meta: { cases: ["W01"] } }
   )
@@ -234,8 +234,8 @@ DevnetTest.layer(Mainnet, { isolate: true })("Wrapper fuses on the Mainnet devne
     "lets a holder extend its own expiry only once its parent burned canExtendExpiry",
     () =>
       Effect.gen(function*() {
-        const alice = yield* signerOn(accounts.alice)
-        const bob = yield* signerOn(accounts.bob)
+        const alice = yield* signerOn(Accounts.alice)
+        const bob = yield* signerOn(Accounts.bob)
         const { name } = yield* alice.l1.fixtures.byId("v1.wrapped.sub.expired")
         const parent = yield* Wrapper.getFuses({ name: "w-parent.eth" }).pipe(Effect.provide(alice.layer))
         const { timestamp } = yield* alice.l1.use((client) => client.getBlock())
@@ -264,7 +264,7 @@ DevnetTest.layer(Mainnet, { isolate: true })("Wrapper fuses on the Mainnet devne
     "refuses child fuses on a .eth name, and decodes extendExpiry by its own owner",
     () =>
       Effect.gen(function*() {
-        const { l1, layer } = yield* signerOn(accounts.alice)
+        const { l1, layer } = yield* signerOn(Accounts.alice)
         const { name } = yield* l1.fixtures.byId("v1.wrapped")
 
         const refused = yield* reasonOf(Wrapper.setChildFuses({ name, fuses: ["cannotUnwrap"] })).pipe(
@@ -289,7 +289,7 @@ DevnetTest.layer(Mainnet, { isolate: true })("Wrapper fuses on the Mainnet devne
     "syncs a desynced name's NameWrapper expiry with its registrar's, for any sender",
     () =>
       Effect.gen(function*() {
-        const { l1, layer } = yield* signerOn(accounts.carol)
+        const { l1, layer } = yield* signerOn(Accounts.carol)
         const { name, facts } = yield* l1.fixtures.byId("v1.wrapped.desynced")
         const plain = yield* l1.fixtures.byId("v1.unwrapped")
         const sub = yield* l1.fixtures.byId("v1.wrapped.sub")
@@ -305,7 +305,7 @@ DevnetTest.layer(Mainnet, { isolate: true })("Wrapper fuses on the Mainnet devne
         assert.deepInclude(before, { owner: null, expiry: BigInt(String(facts["wrapperExpiry"])) })
         assert.deepStrictEqual(refused, ["NameNotWrapped", "InvalidName"])
         assert.deepInclude(after, {
-          owner: accounts.alice.address,
+          owner: Accounts.alice.address,
           expiry: BigInt(String(facts["registrarExpiry"])) + days(90n)
         })
       }),

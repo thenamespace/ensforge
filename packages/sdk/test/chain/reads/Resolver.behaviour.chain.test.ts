@@ -1,14 +1,13 @@
 import { assert } from "@effect/vitest"
 import { Abis } from "@ensforge/contracts"
 import { Ensforge, Name, Records, Resolver, Write } from "@ensforge/sdk/effect"
+import { Accounts, DevnetClient } from "@ensforge/testing"
+import { Mainnet } from "@ensforge/testing/EnsDevnet"
+import { factAddress } from "@ensforge/testing/Fixtures"
 import { DevnetTest } from "devnet/vitest/effect"
 import * as Effect from "effect/Effect"
 import { encodeFunctionData, getAddress, http, namehash } from "viem"
 
-import { accounts } from "../../devnet/accounts.ts"
-import { toDeployment } from "../../devnet/deployment.ts"
-import { factAddress } from "../../devnet/fixtures/Fixture.ts"
-import { Mainnet } from "../../devnet/index.ts"
 import { mainnetClient } from "./reads.test-utils.ts"
 
 DevnetTest.layer(Mainnet)("Resolver and Universal Resolver behaviour on the Mainnet devnet", (it) => {
@@ -60,8 +59,8 @@ DevnetTest.layer(Mainnet)("Resolver and Universal Resolver behaviour on the Main
           Effect.provide(Ensforge.layer({
             chain: l1.chain,
             transports: { [l1.chainId]: http(l1.rpcUrl) },
-            deployment: toDeployment(l1),
-            account: accounts.alice,
+            deployment: DevnetClient.deployment(l1),
+            account: Accounts.alice,
             publicRpc: false
           }))
         )
@@ -103,7 +102,7 @@ DevnetTest.layer(Mainnet)("Resolver and Universal Resolver behaviour on the Main
           {
             resolver: factAddress(fixtures[0].facts, "resolver"),
             texts: { url: "https://2019.example", "never-set": null },
-            addresses: { eth: accounts.alice.address, btc: null },
+            addresses: { eth: Accounts.alice.address, btc: null },
             contentHash: null,
             abi: null,
             pubkey: null
@@ -111,7 +110,7 @@ DevnetTest.layer(Mainnet)("Resolver and Universal Resolver behaviour on the Main
           {
             resolver: factAddress(fixtures[1].facts, "resolver"),
             texts: { url: "https://2020.example", "never-set": null },
-            addresses: { eth: accounts.alice.address, btc: null },
+            addresses: { eth: Accounts.alice.address, btc: null },
             contentHash: null,
             abi: null,
             pubkey: null

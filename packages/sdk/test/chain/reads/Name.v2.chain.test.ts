@@ -1,11 +1,11 @@
 import { assert } from "@effect/vitest"
 import { Name, Records, Resolver } from "@ensforge/sdk/effect"
+import { Accounts } from "@ensforge/testing"
+import { Mainnet } from "@ensforge/testing/EnsDevnet"
+import { factAddress } from "@ensforge/testing/Fixtures"
 import { DevnetTest } from "devnet/vitest/effect"
 import * as Effect from "effect/Effect"
 
-import { accounts } from "../../devnet/accounts.ts"
-import { factAddress } from "../../devnet/fixtures/Fixture.ts"
-import { Mainnet } from "../../devnet/index.ts"
 import { mainnetClient } from "./reads.test-utils.ts"
 
 DevnetTest.layer(Mainnet)("Name reads of ENSv2 registries, migration and DNS on the Mainnet devnet", (it) => {
@@ -38,7 +38,7 @@ DevnetTest.layer(Mainnet)("Name reads of ENSv2 registries, migration and DNS on 
         assert.notStrictEqual(tokenId, BigInt(String(fixture.facts["firstTokenId"])))
         assert.deepStrictEqual(
           [state.kind, state.status, state.owner, state.tokenId, state.resource, state.resolver, state.subregistry],
-          ["v2-native", "registered", accounts.bob.address, tokenId, tokenId, null, null]
+          ["v2-native", "registered", Accounts.bob.address, tokenId, tokenId, null, null]
         )
       }),
     { meta: { cases: ["O17", "M:A17"] } }
@@ -56,7 +56,7 @@ DevnetTest.layer(Mainnet)("Name reads of ENSv2 registries, migration and DNS on 
         )
 
       assert.deepStrictEqual([canonical.owner, canonical.registry], [
-        accounts.bob.address,
+        Accounts.bob.address,
         factAddress(fixture.facts, "registry")
       ])
       assert.deepStrictEqual({ ...aliased, name: fixture.name }, canonical)
@@ -118,7 +118,7 @@ DevnetTest.layer(Mainnet)("Name reads of ENSv2 registries, migration and DNS on 
 
         assert.deepStrictEqual([state.kind, state.owner, state.reachable], [
           "v1-unwrapped",
-          accounts.alice.address,
+          Accounts.alice.address,
           true
         ])
         // The ENSv1 bridge finds the ENSv2 bridge as the name's ENSv1 resolver and gives up: one typed error, no loop.
@@ -139,7 +139,7 @@ DevnetTest.layer(Mainnet)("Name reads of ENSv2 registries, migration and DNS on 
       // `type(uint64).max` is "never", not a date in the year 584 billion.
       assert.deepStrictEqual([state.status, state.owner, state.expiry, state.gracePeriodEnd], [
         "registered",
-        accounts.bob.address,
+        Accounts.bob.address,
         null,
         null
       ])
@@ -155,7 +155,7 @@ DevnetTest.layer(Mainnet)("Name reads of ENSv2 registries, migration and DNS on 
 
       assert.notStrictEqual(tokenId, BigInt(String(fixture.facts["originalTokenId"])))
       assert.deepStrictEqual([state.owner, state.tokenId, state.resource], [
-        accounts.alice.address,
+        Accounts.alice.address,
         tokenId,
         BigInt(String(fixture.facts["resource"]))
       ])
@@ -170,7 +170,7 @@ DevnetTest.layer(Mainnet)("Name reads of ENSv2 registries, migration and DNS on 
 
       assert.deepStrictEqual([state.status, state.owner, state.tokenId], [
         "registered",
-        accounts.alice.address,
+        Accounts.alice.address,
         BigInt(String(fixture.facts["tokenId"]))
       ])
     }), { meta: { cases: ["M:A24"] } })
@@ -191,7 +191,7 @@ DevnetTest.layer(Mainnet)("Name reads of ENSv2 registries, migration and DNS on 
           [sub?.kind, sub?.owner, sub?.registry, sub?.subregistry, sub?.expiry, sub?.renewable],
           [
             "v2-native",
-            accounts.alice.address,
+            Accounts.alice.address,
             factAddress(fixture.facts, "parentRegistry"),
             factAddress(fixture.facts, "registry"),
             null,
@@ -202,7 +202,7 @@ DevnetTest.layer(Mainnet)("Name reads of ENSv2 registries, migration and DNS on 
           [deep?.kind, deep?.owner, deep?.registry, deep?.subregistry, deep?.tokenId, deep?.renewable],
           [
             "v2-native",
-            accounts.bob.address,
+            Accounts.bob.address,
             factAddress(fixture.facts, "registry"),
             null,
             BigInt(String(fixture.facts["tokenId"])),
@@ -232,18 +232,18 @@ DevnetTest.layer(Mainnet)("Name reads of ENSv2 registries, migration and DNS on 
 
         assert.deepStrictEqual(
           [unlockedState?.kind, unlockedState?.owner, unlockedState?.wrapped, unlockedState?.migrated],
-          ["v2-migrated", accounts.alice.address, false, true]
+          ["v2-migrated", Accounts.alice.address, false, true]
         )
         assert.strictEqual(unlockedState?.resolver, factAddress(unlocked?.facts ?? {}, "resolver"))
         // Locked migration mounts a WrapperRegistry under the name for its ENSv1 children.
         assert.deepStrictEqual([lockedState?.kind, lockedState?.owner, lockedState?.subregistry], [
           "v2-migrated",
-          accounts.alice.address,
+          Accounts.alice.address,
           factAddress(locked?.facts ?? {}, "wrapperRegistry")
         ])
         assert.deepStrictEqual([childState?.kind, childState?.owner, childState?.reachable], [
           "v1-wrapped",
-          accounts.bob.address,
+          Accounts.bob.address,
           true
         ])
       }),
@@ -314,9 +314,9 @@ DevnetTest.layer(Mainnet)("Name reads of ENSv2 registries, migration and DNS on 
         assert.deepStrictEqual(
           reads.map(([state, address]) => [state.kind, state.owner, state.expiry, state.reachable, address]),
           [
-            ["v1-unwrapped", accounts.alice.address, null, true, accounts.alice.address],
+            ["v1-unwrapped", Accounts.alice.address, null, true, Accounts.alice.address],
             // A name outside `.eth` wrapped without a parent setting its expiry never expires.
-            ["v1-wrapped", accounts.bob.address, null, true, accounts.bob.address]
+            ["v1-wrapped", Accounts.bob.address, null, true, Accounts.bob.address]
           ]
         )
         assert.deepStrictEqual(reads.map(([, , info]) => [info.address, info.serving]), [
@@ -339,7 +339,7 @@ DevnetTest.layer(Mainnet)("Name reads of ENSv2 registries, migration and DNS on 
 
       assert.deepStrictEqual([state.kind, state.owner, state.reachable], [
         "v1-unwrapped",
-        accounts.alice.address,
+        Accounts.alice.address,
         true
       ])
       assert.deepStrictEqual([info.inherited, info.serving], [false, true])

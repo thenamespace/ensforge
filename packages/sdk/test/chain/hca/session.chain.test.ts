@@ -1,18 +1,18 @@
 import { assert } from "@effect/vitest"
 import { Abis, HcaSession as HcaSessionTypes } from "@ensforge/contracts"
 import { Hca, HcaExecutor, HcaSession, Registration, Write } from "@ensforge/sdk/effect"
+import { Accounts } from "@ensforge/testing"
+import { Mainnet } from "@ensforge/testing/EnsDevnet"
 import { ChainClock } from "devnet/effect"
 import { DevnetTest } from "devnet/vitest/effect"
 import * as Effect from "effect/Effect"
 import { encodeFunctionData, keccak256, zeroAddress, zeroHash } from "viem"
 
-import { accounts } from "../../devnet/accounts.ts"
-import { Mainnet } from "../../devnet/index.ts"
 import { registrant } from "../registration/registration.test-utils.ts"
 import { intentExecutor, sessionEnvelope, sessionVerdict } from "./rhinestone.test-utils.ts"
 
 const magicValue = "0x1626ba7e"
-const sessionKey = accounts.bob
+const sessionKey = Accounts.bob
 
 DevnetTest.layer(Mainnet, { isolate: true })("HcaSession on the Mainnet devnet", (it) => {
   it.effect(
@@ -46,7 +46,7 @@ DevnetTest.layer(Mainnet, { isolate: true })("HcaSession on the Mainnet devnet",
 
         // Another signer's approval of the same session.
         const forged = yield* l1.use(() =>
-          accounts.carol.signTypedData(HcaSessionTypes.typedData({
+          Accounts.carol.signTypedData(HcaSessionTypes.typedData({
             domain: "smart-session",
             sessions: [{
               chainId: session.chainId,
@@ -75,7 +75,7 @@ DevnetTest.layer(Mainnet, { isolate: true })("HcaSession on the Mainnet devnet",
               "session-name",
               signer.address,
               zeroHash,
-              accounts.carol.address,
+              Accounts.carol.address,
               session.terms.resolver,
               31_536_000n,
               zeroAddress,
@@ -151,7 +151,7 @@ DevnetTest.layer(Mainnet, { isolate: true })("HcaSession on the Mainnet devnet",
 
   it.effect("refuses to route with a session of another HCA before signing anything (H2)", () =>
     Effect.gen(function*() {
-      const { l1, layer: carol } = yield* registrant(accounts.carol)
+      const { l1, layer: carol } = yield* registrant(Accounts.carol)
       const { layer } = yield* registrant()
       const now = yield* ChainClock.now(Mainnet)
       const session = yield* HcaSession.authorize({ sessionKey: sessionKey.address, validUntil: Number(now) + 3600 })

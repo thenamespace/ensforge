@@ -1,9 +1,9 @@
 import { assert } from "@effect/vitest"
 import { Abis } from "@ensforge/contracts"
 import { EnsforgeProvider, useText, useWatchName } from "@ensforge/react"
-import { Mainnet } from "@ensforge/sdk/test/devnet"
-import { accounts } from "@ensforge/sdk/test/devnet/accounts"
-import { factAddress } from "@ensforge/sdk/test/devnet/fixtures/Fixture"
+import { Accounts } from "@ensforge/testing"
+import { Mainnet } from "@ensforge/testing/EnsDevnet"
+import { factAddress } from "@ensforge/testing/Fixtures"
 import { DevnetTest } from "devnet/vitest/effect"
 import * as Deferred from "effect/Deferred"
 import * as Effect from "effect/Effect"
@@ -53,7 +53,7 @@ DevnetTest.layer(Mainnet, { isolate: true })("watch hooks on the Mainnet devnet"
       yield* actUntil(Deferred.await(started))
       const change = yield* actUntil(Effect.gen(function*() {
         yield* l1.send({
-          account: accounts.alice,
+          account: Accounts.alice,
           to: factAddress(fixture.facts, "resolver"),
           data: encodeFunctionData({
             abi: Abis.v1.publicResolver,

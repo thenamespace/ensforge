@@ -2,23 +2,21 @@ import { assert } from "@effect/vitest"
 import { Abis } from "@ensforge/contracts"
 import { Plan } from "@ensforge/sdk"
 import { Ensforge, Write } from "@ensforge/sdk/effect"
+import { Accounts, DevnetClient } from "@ensforge/testing"
+import { Mainnet } from "@ensforge/testing/EnsDevnet"
 import { Devnet } from "devnet/effect"
 import { DevnetTest } from "devnet/vitest/effect"
 import * as Effect from "effect/Effect"
 import { encodeFunctionData, http, zeroAddress } from "viem"
 import type { PrivateKeyAccount } from "viem/accounts"
 
-import { accounts } from "../../devnet/accounts.ts"
-import { toDeployment } from "../../devnet/deployment.ts"
-import { Mainnet } from "../../devnet/index.ts"
-
 // An ensforge client on the devnet's L1 that signs as `account`, with a plan storage of its own per test.
-const ensforgeOn = Effect.fnUntraced(function*(account: PrivateKeyAccount = accounts.alice) {
+const ensforgeOn = Effect.fnUntraced(function*(account: PrivateKeyAccount = Accounts.alice) {
   const l1 = yield* Devnet.chain(Mainnet, "l1")
   const layer = Ensforge.layer({
     chain: l1.chain,
     transports: { [l1.chainId]: http(l1.rpcUrl) },
-    deployment: toDeployment(l1),
+    deployment: DevnetClient.deployment(l1),
     account,
     storage: Plan.memoryStorage()
   })
@@ -50,9 +48,9 @@ DevnetTest.layer(Mainnet, { isolate: true })("Write on the Mainnet devnet", (it)
 
   it.effect("stops before the wallet prompt with the decoded revert", () =>
     Effect.gen(function*() {
-      const { l1, layer } = yield* ensforgeOn(accounts.bob)
+      const { l1, layer } = yield* ensforgeOn(Accounts.bob)
       const name = yield* l1.fixtures.byId("v2.registered")
-      const nonce = yield* l1.use((client) => client.getTransactionCount({ address: accounts.bob.address }))
+      const nonce = yield* l1.use((client) => client.getTransactionCount({ address: Accounts.bob.address }))
       const write = Write.fromCalls({
         calls: [{
           to: l1.ensV2.ethRegistry.address,
@@ -65,7 +63,7 @@ DevnetTest.layer(Mainnet, { isolate: true })("Write on the Mainnet devnet", (it)
       })
 
       const error = yield* Effect.flip(Write.send(write).pipe(Effect.provide(layer)))
-      const after = yield* l1.use((client) => client.getTransactionCount({ address: accounts.bob.address }))
+      const after = yield* l1.use((client) => client.getTransactionCount({ address: Accounts.bob.address }))
 
       assert.strictEqual(error._tag, "AuthorizationError")
       assert.strictEqual(error.reason._tag, "MissingRoles")
@@ -82,10 +80,10 @@ DevnetTest.layer(Mainnet, { isolate: true })("Write on the Mainnet devnet", (it)
         }]
       })
       const sent = yield* Write.send(write).pipe(Effect.provide(layer))
-      const nonce = yield* l1.use((client) => client.getTransactionCount({ address: accounts.alice.address }))
+      const nonce = yield* l1.use((client) => client.getTransactionCount({ address: Accounts.alice.address }))
 
       const resumed = yield* Write.resume({ id: sent.plan.id }).pipe(Effect.provide(layer))
-      const after = yield* l1.use((client) => client.getTransactionCount({ address: accounts.alice.address }))
+      const after = yield* l1.use((client) => client.getTransactionCount({ address: Accounts.alice.address }))
 
       assert.deepStrictEqual(resumed.hashes, sent.hashes)
       assert.strictEqual(after, nonce)

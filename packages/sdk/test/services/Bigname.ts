@@ -1,4 +1,5 @@
 import { NodeServices } from "@effect/platform-node"
+import { Indexed } from "@ensforge/testing/EnsDevnet"
 import { Container, Devnet, Docker, Stack } from "devnet/effect"
 import * as Context from "effect/Context"
 import * as Effect from "effect/Effect"
@@ -10,7 +11,6 @@ import * as Schema from "effect/Schema"
 
 import { bignameImage, postgresImage, profileRoot } from "./bigname/image.ts"
 import { devnetRoles } from "./bigname/manifests.ts"
-import { Indexed } from "./devnet.ts"
 
 /**
  * bigname's name for the chain it indexes: the devnet answers as Ethereum mainnet.

@@ -1,10 +1,10 @@
 import { assert } from "@effect/vitest"
 import { Dns, Records } from "@ensforge/sdk/effect"
+import { Accounts } from "@ensforge/testing"
+import { Mainnet } from "@ensforge/testing/EnsDevnet"
 import { DevnetTest } from "devnet/vitest/effect"
 import * as Effect from "effect/Effect"
 
-import { accounts } from "../../devnet/accounts.ts"
-import { Mainnet } from "../../devnet/index.ts"
 import { mainnetClient } from "./reads.test-utils.ts"
 
 // The DNSSEC gateway proves the zones the DNS fixtures publish, and the devnet's oracle verifies them: its trust
@@ -28,9 +28,9 @@ DevnetTest.layer(Mainnet)("DNS names whose zones the devnet's DNSSEC gateway pro
 
         assert.deepStrictEqual(found, {
           resolver: l1.ensV1.extendedDnsResolver.address,
-          context: `a[60]=${accounts.bob.address}`
+          context: `a[60]=${Accounts.bob.address}`
         })
-        assert.deepStrictEqual(records.addresses, { eth: accounts.bob.address })
+        assert.deepStrictEqual(records.addresses, { eth: Accounts.bob.address })
         assert.isNull(none)
         assert.deepStrictEqual(unresolved.addresses, { eth: null })
         assert.deepStrictEqual([strict._tag, strict.reason._tag], ["ResolverError", "ResolverNotFound"])
@@ -51,8 +51,8 @@ DevnetTest.layer(Mainnet)("DNS names whose zones the devnet's DNSSEC gateway pro
           Records.get({ name: bare.name, addresses: ["eth"] })
         ]).pipe(Effect.provide(layer))
 
-        assert.deepStrictEqual(onChain.addresses, { eth: accounts.alice.address })
-        assert.deepStrictEqual(gasless.addresses, { eth: accounts.bob.address })
+        assert.deepStrictEqual(onChain.addresses, { eth: Accounts.alice.address })
+        assert.deepStrictEqual(gasless.addresses, { eth: Accounts.bob.address })
       }),
     { meta: { cases: ["D07"] } }
   )
@@ -66,7 +66,7 @@ DevnetTest.layer(Mainnet)("DNS names whose zones the devnet's DNSSEC gateway pro
 
         const records = yield* Records.get({ name: fixture.name, addresses: ["eth"] }).pipe(Effect.provide(layer))
 
-        assert.deepStrictEqual(records.addresses, { eth: accounts.alice.address })
+        assert.deepStrictEqual(records.addresses, { eth: Accounts.alice.address })
       }),
     { meta: { cases: ["D08"] } }
   )
@@ -87,7 +87,7 @@ DevnetTest.layer(Mainnet)("DNS names whose zones the devnet's DNSSEC gateway pro
           read(byName.name)
         ]).pipe(Effect.provide(layer))
 
-        assert.deepStrictEqual(expected.addresses, { eth: accounts.alice.address })
+        assert.deepStrictEqual(expected.addresses, { eth: Accounts.alice.address })
         assert.deepStrictEqual([suffix.texts, suffix.addresses], [expected.texts, expected.addresses])
         assert.deepStrictEqual([name.texts, name.addresses], [expected.texts, expected.addresses])
       }),
@@ -108,7 +108,7 @@ DevnetTest.layer(Mainnet)("DNS names whose zones the devnet's DNSSEC gateway pro
 
         assert.deepStrictEqual(
           statuses.map(({ dnsOwner, proofValid, action }) => ({ dnsOwner, proofValid, action })),
-          ids.map(() => ({ dnsOwner: accounts.alice.address, proofValid: false, action: "proof-invalid" as const }))
+          ids.map(() => ({ dnsOwner: Accounts.alice.address, proofValid: false, action: "proof-invalid" as const }))
         )
       }),
     { meta: { cases: ["D11", "D03"] } }
@@ -141,7 +141,7 @@ DevnetTest.layer(Mainnet)("DNS names whose zones the devnet's DNSSEC gateway pro
 
         assert.deepStrictEqual(
           [status.owner, status.dnsOwner, status.proofValid, status.importedInception, status.action],
-          [accounts.alice.address, accounts.bob.address, true, fixture.facts["importedInception"], "proof-invalid"]
+          [Accounts.alice.address, Accounts.bob.address, true, fixture.facts["importedInception"], "proof-invalid"]
         )
         assert.isBelow(status.proofInception, status.importedInception!)
       }),
@@ -205,7 +205,7 @@ DevnetTest.layer(Mainnet)("DNS names whose zones the devnet's DNSSEC gateway pro
         const status = yield* Dns.getStatus({ name: fixture.name }).pipe(Effect.provide(layer))
 
         assert.deepStrictEqual([status.dnsOwner, status.proofValid, status.action], [
-          accounts.alice.address,
+          Accounts.alice.address,
           true,
           "claim"
         ])
@@ -228,9 +228,9 @@ DevnetTest.layer(Mainnet)("DNS names whose zones the devnet's DNSSEC gateway pro
         )
 
         assert.deepStrictEqual(statuses.map(({ dnsOwner, proofValid, action }) => [dnsOwner, proofValid, action]), [
-          [accounts.alice.address, true, "claim"],
-          [accounts.alice.address, true, "unsupported"],
-          [accounts.alice.address, true, "unsupported"]
+          [Accounts.alice.address, true, "claim"],
+          [Accounts.alice.address, true, "unsupported"],
+          [Accounts.alice.address, true, "unsupported"]
         ])
       }),
     { meta: { cases: ["H21", "H22", "D20"] } }
@@ -299,7 +299,7 @@ DevnetTest.layer(Mainnet)("DNS names whose zones the devnet's DNSSEC gateway pro
             valid.record.verified,
             valid.zones.map(({ zone, verified }) => [zone, verified])
           ],
-          ["valid", accounts.alice.address, true, [[".", true]]]
+          ["valid", Accounts.alice.address, true, [[".", true]]]
         )
         assert.deepStrictEqual([missing.verdict, missing.record.txt, missing.problem], ["record-missing", [], null])
       }),

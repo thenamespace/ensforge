@@ -1,13 +1,12 @@
 import { HcaSession } from "@ensforge/contracts"
+import { Accounts, DevnetClient } from "@ensforge/testing"
+import { Mainnet } from "@ensforge/testing/EnsDevnet"
 import { Devnet } from "devnet/effect"
 import { DevnetTest } from "devnet/vitest/effect"
 import * as Arbitrary from "effect/Arbitrary"
 import * as Effect from "effect/Effect"
 import { concat, type Hex, keccak256, numberToHex, zeroAddress } from "viem"
 
-import { accounts } from "../../devnet/accounts.ts"
-import { toDeployment } from "../../devnet/deployment.ts"
-import { Mainnet } from "../../devnet/index.ts"
 import * as Arbitraries from "../arbitraries.ts"
 import { propertyRuns, seed, timeoutFor } from "../budget.ts"
 
@@ -35,7 +34,7 @@ const chainSessions = Arbitrary.array(
 // its artifact, so the reads are untyped.
 const harness = Effect.gen(function*() {
   const l1 = yield* Devnet.chain(Mainnet, "l1")
-  const domain = toDeployment(l1).v2!.capabilities.hcaSessionDomain
+  const domain = DevnetClient.deployment(l1).v2!.capabilities.hcaSessionDomain
   const read = (functionName: string, args: ReadonlyArray<unknown>) =>
     l1.use((client) =>
       client.readContract({
@@ -127,7 +126,7 @@ DevnetTest.layer(Mainnet)("HCA session approvals against HCAOwnerAndSessionValid
     (input) =>
       Effect.gen(function*() {
         const { domain, l1, read } = yield* harness
-        const owner = [accounts.alice, accounts.bob, accounts.carol][input.owner]!
+        const owner = [Accounts.alice, Accounts.bob, Accounts.carol][input.owner]!
         const others = input.others.filter(({ chainId }) => chainId !== l1.chainId)
         const selected = Math.min(input.selected, others.length)
         const entries = [

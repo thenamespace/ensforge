@@ -2,12 +2,12 @@ import { assert } from "@effect/vitest"
 import { Abis } from "@ensforge/contracts"
 import type { Wrapper as Wrappers } from "@ensforge/sdk"
 import { Name, Wrapper, Write } from "@ensforge/sdk/effect"
+import { Accounts } from "@ensforge/testing"
+import { Mainnet } from "@ensforge/testing/EnsDevnet"
 import { DevnetTest } from "devnet/vitest/effect"
 import * as Effect from "effect/Effect"
 import { type Address, encodeFunctionData, hexToBigInt, labelhash, namehash, zeroAddress } from "viem"
 
-import { accounts } from "../../devnet/accounts.ts"
-import { Mainnet } from "../../devnet/index.ts"
 import { signerOn } from "../writes/writes.test-utils.ts"
 
 // The error a simulation of `calls`, sent by the layer's account, decodes from its revert.
@@ -22,7 +22,7 @@ DevnetTest.layer(Mainnet, { isolate: true })("Wrapper.wrap and Wrapper.unwrap on
     "wraps a .eth name in one registrar call for a registrar operator, keeping its registrant as the holder",
     () =>
       Effect.gen(function*() {
-        const { l1, layer } = yield* signerOn(accounts.operator)
+        const { l1, layer } = yield* signerOn(Accounts.operator)
         const { facts } = yield* l1.fixtures.byId("account.v1-operator")
         const name = String(facts["name"])
 
@@ -32,7 +32,7 @@ DevnetTest.layer(Mainnet, { isolate: true })("Wrapper.wrap and Wrapper.unwrap on
         const data = yield* Wrapper.getFuses({ name }).pipe(Effect.provide(layer))
 
         assert.deepStrictEqual(plan.calls.map((call) => call.to), [l1.ensV1.baseRegistrar.address])
-        assert.strictEqual(data?.owner, accounts.alice.address)
+        assert.strictEqual(data?.owner, Accounts.alice.address)
         assert.deepStrictEqual(data?.burned, ["cannotUnwrap", "parentCannotControl", "isDotEth"])
       }),
     { meta: { cases: ["M:D4"] } }
@@ -42,13 +42,13 @@ DevnetTest.layer(Mainnet, { isolate: true })("Wrapper.wrap and Wrapper.unwrap on
     "refuses a registry owner who is not the registrant, and decodes the NameWrapper's Unauthorised",
     () =>
       Effect.gen(function*() {
-        const { l1, layer } = yield* signerOn(accounts.bob)
+        const { l1, layer } = yield* signerOn(Accounts.bob)
         const { name } = yield* l1.fixtures.byId("v1.unwrapped.manager")
 
         const refused = yield* Effect.flip(Write.prepare(Wrapper.wrap({ name }))).pipe(Effect.provide(layer))
         const reverted = yield* revertOf([{
           to: l1.ensV1.nameWrapper.address,
-          data: wrapEth2ld("v1-managed", accounts.bob.address)
+          data: wrapEth2ld("v1-managed", Accounts.bob.address)
         }]).pipe(Effect.provide(layer))
 
         assert.strictEqual(refused._tag, "AuthorizationError")
@@ -62,27 +62,27 @@ DevnetTest.layer(Mainnet, { isolate: true })("Wrapper.wrap and Wrapper.unwrap on
     "wraps for an account the registrant approved for the token, which wrapETH2LD refuses with Unauthorised",
     () =>
       Effect.gen(function*() {
-        const { l1, layer } = yield* signerOn(accounts.approved)
+        const { l1, layer } = yield* signerOn(Accounts.approved)
         const { name } = yield* l1.fixtures.byId("v1.unwrapped")
         yield* l1.send({
-          account: accounts.alice,
+          account: Accounts.alice,
           to: l1.ensV1.baseRegistrar.address,
           data: encodeFunctionData({
             abi: Abis.v1.baseRegistrar,
             functionName: "approve",
-            args: [accounts.approved.address, hexToBigInt(labelhash("v1-plain"))]
+            args: [Accounts.approved.address, hexToBigInt(labelhash("v1-plain"))]
           })
         })
 
         const reverted = yield* revertOf([{
           to: l1.ensV1.nameWrapper.address,
-          data: wrapEth2ld("v1-plain", accounts.approved.address)
+          data: wrapEth2ld("v1-plain", Accounts.approved.address)
         }]).pipe(Effect.provide(layer))
         yield* Write.send(Wrapper.wrap({ name })).pipe(Effect.provide(layer))
         const data = yield* Wrapper.getFuses({ name }).pipe(Effect.provide(layer))
 
         assert.strictEqual(reverted?.reason._tag, "NotOwner")
-        assert.strictEqual(data?.owner, accounts.alice.address)
+        assert.strictEqual(data?.owner, Accounts.alice.address)
       }),
     { meta: { cases: ["W20"] } }
   )
@@ -91,8 +91,8 @@ DevnetTest.layer(Mainnet, { isolate: true })("Wrapper.wrap and Wrapper.unwrap on
     "approves the NameWrapper for a subname's registry owner, and refuses her registry operator until she has",
     () =>
       Effect.gen(function*() {
-        const alice = yield* signerOn(accounts.alice)
-        const operator = yield* signerOn(accounts.operator)
+        const alice = yield* signerOn(Accounts.alice)
+        const operator = yield* signerOn(Accounts.operator)
         const { name } = yield* alice.l1.fixtures.byId("wrapper.unwrapped-sub")
 
         const refused = yield* Effect.flip(Write.prepare(Wrapper.wrap({ name }))).pipe(
@@ -103,7 +103,7 @@ DevnetTest.layer(Mainnet, { isolate: true })("Wrapper.wrap and Wrapper.unwrap on
 
         assert.strictEqual(refused.reason._tag, "NotApproved")
         assert.deepStrictEqual(plan.steps.map((step) => step.id), ["approve", "wrap"])
-        assert.deepInclude(data, { owner: accounts.alice.address, fuses: 0 })
+        assert.deepInclude(data, { owner: Accounts.alice.address, fuses: 0 })
       }),
     { meta: { cases: ["M:D4"] } }
   )
@@ -112,7 +112,7 @@ DevnetTest.layer(Mainnet, { isolate: true })("Wrapper.wrap and Wrapper.unwrap on
     "refuses a wrapped name, fuses on a subname, and fuses the NameWrapper would refuse, before signing",
     () =>
       Effect.gen(function*() {
-        const { l1, layer } = yield* signerOn(accounts.alice)
+        const { l1, layer } = yield* signerOn(Accounts.alice)
         const wrapped = yield* l1.fixtures.byId("v1.wrapped")
         const plain = yield* l1.fixtures.byId("v1.unwrapped")
         const sub = yield* l1.fixtures.byId("wrapper.unwrapped-sub")
@@ -144,15 +144,15 @@ DevnetTest.layer(Mainnet, { isolate: true })("Wrapper.wrap and Wrapper.unwrap on
     "unwraps a .eth name for its holder when an operator sends it",
     () =>
       Effect.gen(function*() {
-        const { l1, layer } = yield* signerOn(accounts.operator)
+        const { l1, layer } = yield* signerOn(Accounts.operator)
         const { name } = yield* l1.fixtures.byId("v1.wrapped")
         yield* l1.send({
-          account: accounts.alice,
+          account: Accounts.alice,
           to: l1.ensV1.nameWrapper.address,
           data: encodeFunctionData({
             abi: Abis.v1.nameWrapper,
             functionName: "setApprovalForAll",
-            args: [accounts.operator.address, true]
+            args: [Accounts.operator.address, true]
           })
         })
 
@@ -162,8 +162,8 @@ DevnetTest.layer(Mainnet, { isolate: true })("Wrapper.wrap and Wrapper.unwrap on
 
         assert.deepInclude(state, {
           wrapped: false,
-          owner: accounts.alice.address,
-          manager: accounts.alice.address
+          owner: Accounts.alice.address,
+          manager: Accounts.alice.address
         })
         assert.isNull(data)
       }),
@@ -174,8 +174,8 @@ DevnetTest.layer(Mainnet, { isolate: true })("Wrapper.wrap and Wrapper.unwrap on
     "unwraps a subname to its holder, refuses a locked name, and decodes the NameWrapper's unwrap refusals",
     () =>
       Effect.gen(function*() {
-        const bob = yield* signerOn(accounts.bob)
-        const alice = yield* signerOn(accounts.alice)
+        const bob = yield* signerOn(Accounts.bob)
+        const alice = yield* signerOn(Accounts.alice)
         const { name } = yield* bob.l1.fixtures.byId("v1.wrapped.sub")
         const locked = yield* bob.l1.fixtures.byId("v1.wrapped.locked")
         const nameWrapper = bob.l1.ensV1.nameWrapper.address
@@ -192,7 +192,7 @@ DevnetTest.layer(Mainnet, { isolate: true })("Wrapper.wrap and Wrapper.unwrap on
             data: encodeFunctionData({
               abi: Abis.v1.nameWrapper,
               functionName: "unwrapETH2LD",
-              args: [labelhash("w-plain"), nameWrapper, accounts.alice.address]
+              args: [labelhash("w-plain"), nameWrapper, Accounts.alice.address]
             })
           }]),
           revertOf([{
@@ -200,7 +200,7 @@ DevnetTest.layer(Mainnet, { isolate: true })("Wrapper.wrap and Wrapper.unwrap on
             data: encodeFunctionData({
               abi: Abis.v1.nameWrapper,
               functionName: "unwrap",
-              args: [namehash("eth"), labelhash("w-plain"), accounts.alice.address]
+              args: [namehash("eth"), labelhash("w-plain"), Accounts.alice.address]
             })
           }])
         ]).pipe(Effect.provide(alice.layer))
@@ -210,7 +210,7 @@ DevnetTest.layer(Mainnet, { isolate: true })("Wrapper.wrap and Wrapper.unwrap on
         assert.strictEqual(burned.reason._tag, "FuseBurned")
         assert.strictEqual(toWrapper.reason._tag, "InvalidAddress")
         assert.deepStrictEqual(reverted.map((error) => error?.reason._tag), ["InvalidAddress", "UnsupportedProtocol"])
-        assert.deepInclude(state, { wrapped: false, owner: accounts.bob.address })
+        assert.deepInclude(state, { wrapped: false, owner: Accounts.bob.address })
       }),
     { meta: { cases: ["W22"] } }
   )

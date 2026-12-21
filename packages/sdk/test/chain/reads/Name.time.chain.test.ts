@@ -1,12 +1,12 @@
 import { assert } from "@effect/vitest"
 import { Name } from "@ensforge/sdk/effect"
+import { Accounts } from "@ensforge/testing"
+import { Mainnet } from "@ensforge/testing/EnsDevnet"
+import { days } from "@ensforge/testing/internal/fixtures/durations"
 import { ChainClock } from "devnet/effect"
 import { DevnetTest } from "devnet/vitest/effect"
 import * as Effect from "effect/Effect"
 
-import { accounts } from "../../devnet/accounts.ts"
-import { days } from "../../devnet/fixtures/durations.ts"
-import { Mainnet } from "../../devnet/index.ts"
 import { mainnetClient } from "./reads.test-utils.ts"
 
 // Every test moves the chain's clock: each starts from the devnet's baseline.
@@ -30,7 +30,7 @@ DevnetTest.layer(Mainnet, { isolate: true })("Name reads at expiry boundaries on
         )
 
         assert.deepStrictEqual(states.map((state) => [state.status, state.owner, state.registrant]), [
-          ["registered", accounts.alice.address, accounts.alice.address],
+          ["registered", Accounts.alice.address, Accounts.alice.address],
           ["grace", null, null],
           ["grace", null, null],
           ["grace", null, null],
@@ -86,7 +86,7 @@ DevnetTest.layer(Mainnet, { isolate: true })("Name reads at expiry boundaries on
 
         // The NameWrapper's expiry is the registrar's grace end: the token outlives the registration by 90 days.
         assert.deepStrictEqual(states.map((state) => [state.status, state.owner, state.gracePeriodEnd]), [
-          ["grace", accounts.alice.address, wrapperExpiry],
+          ["grace", Accounts.alice.address, wrapperExpiry],
           ["expired", null, wrapperExpiry]
         ])
       }),
@@ -112,7 +112,7 @@ DevnetTest.layer(Mainnet, { isolate: true })("Name reads at expiry boundaries on
         )
 
         assert.deepStrictEqual(states.map((state) => [state.status, state.owner, state.available]), [
-          ["registered", accounts.alice.address, false],
+          ["registered", Accounts.alice.address, false],
           ["grace", null, false],
           ["grace", null, false],
           ["grace", null, false],
@@ -158,8 +158,8 @@ DevnetTest.layer(Mainnet, { isolate: true })("Name reads at expiry boundaries on
         assert.deepStrictEqual(
           [now, later].map((state) => [state.status, state.owner, state.expiry, state.gracePeriodEnd]),
           [
-            ["registered", accounts.bob.address, null, null],
-            ["registered", accounts.bob.address, null, null]
+            ["registered", Accounts.bob.address, null, null],
+            ["registered", Accounts.bob.address, null, null]
           ]
         )
       }),

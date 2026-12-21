@@ -1,6 +1,8 @@
 import { assert } from "@effect/vitest"
 import { Abis, Roles, VerifiableProxy } from "@ensforge/contracts"
 import { Name, PrimaryName, Records, Registration, Write } from "@ensforge/sdk/effect"
+import { Accounts, DevnetClient } from "@ensforge/testing"
+import { Mainnet } from "@ensforge/testing/EnsDevnet"
 import { ChainClock } from "devnet/effect"
 import { DevnetTest } from "devnet/vitest/effect"
 import * as Deferred from "effect/Deferred"
@@ -9,9 +11,6 @@ import * as Exit from "effect/Exit"
 import * as Fiber from "effect/Fiber"
 import { decodeFunctionData, encodeFunctionData, isAddressEqual, pad, zeroAddress } from "viem"
 
-import { accounts } from "../../devnet/accounts.ts"
-import { toDeployment } from "../../devnet/deployment.ts"
-import { Mainnet } from "../../devnet/index.ts"
 import { passingWaits, registrant } from "./registration.test-utils.ts"
 
 const duration = Registration.years(1)
@@ -44,11 +43,11 @@ DevnetTest.layer(Mainnet, { isolate: true })("Registration.register on the Mainn
       const v2 = yield* v2Of(l1)
       const input = {
         name: "committed.eth",
-        owner: accounts.alice.address,
+        owner: Accounts.alice.address,
         secret: pad("0x02", { size: 32 }),
-        resolver: accounts.bob.address,
+        resolver: Accounts.bob.address,
         duration,
-        subregistry: accounts.carol.address,
+        subregistry: Accounts.carol.address,
         referrer: "0x1234"
       } as const
 
@@ -291,7 +290,7 @@ DevnetTest.layer(Mainnet, { isolate: true })("Registration.register on the Mainn
     () =>
       Effect.gen(function*() {
         const { layer } = yield* registrant()
-        const rival = yield* registrant(accounts.bob)
+        const rival = yield* registrant(Accounts.bob)
         const options = { names: "contested.eth", duration }
         const { value } = yield* Write.send(Registration.commit(options)).pipe(Effect.provide(layer))
         yield* passingWaits((onStep) => Write.send(Registration.register(options), { onStep }))
@@ -335,10 +334,10 @@ DevnetTest.layer(Mainnet, { isolate: true })("Registration.register on the Mainn
         const options = { names: "no-code.eth", duration }
 
         const resolver = yield* Effect.flip(
-          Write.prepare(Registration.register({ ...options, resolver: accounts.carol.address }))
+          Write.prepare(Registration.register({ ...options, resolver: Accounts.carol.address }))
         ).pipe(Effect.provide(layer))
         const subregistry = yield* Effect.flip(
-          Write.prepare(Registration.register({ ...options, subregistry: accounts.carol.address }))
+          Write.prepare(Registration.register({ ...options, subregistry: Accounts.carol.address }))
         ).pipe(Effect.provide(layer))
 
         assert.strictEqual(resolver.reason._tag, "ResolverNotDeployed")
@@ -464,4 +463,5 @@ DevnetTest.layer(Mainnet, { isolate: true })("Registration.register on the Mainn
 })
 
 // The deployment's ENSv2, which the Mainnet devnet always has.
-const v2Of = (l1: Parameters<typeof toDeployment>[0]) => Effect.fromNullishOr(toDeployment(l1).v2).pipe(Effect.orDie)
+const v2Of = (l1: Parameters<typeof DevnetClient.deployment>[0]) =>
+  Effect.fromNullishOr(DevnetClient.deployment(l1).v2).pipe(Effect.orDie)

@@ -1,5 +1,6 @@
 import { assert } from "@effect/vitest"
 import { type Ensforge, PrimaryName, Records } from "@ensforge/sdk/effect"
+import { Mainnet } from "@ensforge/testing/EnsDevnet"
 import { DevnetTest } from "devnet/vitest/effect"
 import * as Effect from "effect/Effect"
 import * as Exit from "effect/Exit"
@@ -7,7 +8,6 @@ import * as Layer from "effect/Layer"
 import { type Address, getAddress, isAddress, zeroAddress } from "viem"
 
 import { mainnetClient } from "../../chain/reads/reads.test-utils.ts"
-import { Mainnet } from "../../devnet/index.ts"
 import { documented } from "./documented.ts"
 
 // ensforge against viem's ENS actions over every seeded fixture: the ETH address and `url` text of each name, and the

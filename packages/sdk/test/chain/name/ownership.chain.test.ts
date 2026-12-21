@@ -1,12 +1,12 @@
 import { assert } from "@effect/vitest"
 import { Abis } from "@ensforge/contracts"
 import { Name, Write } from "@ensforge/sdk/effect"
+import { Accounts } from "@ensforge/testing"
+import { Mainnet } from "@ensforge/testing/EnsDevnet"
 import { DevnetTest } from "devnet/vitest/effect"
 import * as Effect from "effect/Effect"
 import { hexToBigInt, namehash, zeroAddress } from "viem"
 
-import { accounts } from "../../devnet/accounts.ts"
-import { Mainnet } from "../../devnet/index.ts"
 import { signerOn } from "../writes/writes.test-utils.ts"
 
 DevnetTest.layer(Mainnet, { isolate: true })("ENSv1 ownership writes on the Mainnet devnet", (it) => {
@@ -14,10 +14,10 @@ DevnetTest.layer(Mainnet, { isolate: true })("ENSv1 ownership writes on the Main
     "transfers a .eth name as its registrant and manager, moving both",
     () =>
       Effect.gen(function*() {
-        const { l1, layer } = yield* signerOn(accounts.alice)
+        const { l1, layer } = yield* signerOn(Accounts.alice)
         const { name } = yield* l1.fixtures.byId("v1.unwrapped")
 
-        const plan = yield* Write.prepare(Name.transfer({ name, to: accounts.bob.address, setEthAddress: true }))
+        const plan = yield* Write.prepare(Name.transfer({ name, to: Accounts.bob.address, setEthAddress: true }))
           .pipe(Effect.provide(layer))
         yield* Write.send(plan).pipe(Effect.provide(layer))
         const state = yield* Name.get({ name }).pipe(Effect.provide(layer))
@@ -32,9 +32,9 @@ DevnetTest.layer(Mainnet, { isolate: true })("ENSv1 ownership writes on the Main
         )
 
         assert.deepStrictEqual(plan.warnings, [])
-        assert.strictEqual(state.registrant, accounts.bob.address)
-        assert.strictEqual(state.manager, accounts.bob.address)
-        assert.strictEqual(eth, accounts.bob.address)
+        assert.strictEqual(state.registrant, Accounts.bob.address)
+        assert.strictEqual(state.manager, Accounts.bob.address)
+        assert.strictEqual(eth, Accounts.bob.address)
       }),
     { meta: { cases: ["M:A2"] } }
   )
@@ -43,22 +43,22 @@ DevnetTest.layer(Mainnet, { isolate: true })("ENSv1 ownership writes on the Main
     "moves only the registrar token with role registrant, and the registrant reclaims the manager",
     () =>
       Effect.gen(function*() {
-        const { l1, layer: alice } = yield* signerOn(accounts.alice)
-        const { layer: bob } = yield* signerOn(accounts.bob)
+        const { l1, layer: alice } = yield* signerOn(Accounts.alice)
+        const { layer: bob } = yield* signerOn(Accounts.bob)
         const { name } = yield* l1.fixtures.byId("v1.unwrapped.manager")
 
         // Bob manages alice's name: he hands the registry record on, she reclaims it.
-        yield* Write.send(Name.setManager({ name, manager: accounts.carol.address })).pipe(Effect.provide(bob))
+        yield* Write.send(Name.setManager({ name, manager: Accounts.carol.address })).pipe(Effect.provide(bob))
         const handedOn = yield* Name.get({ name }).pipe(Effect.provide(alice))
         yield* Write.send(Name.reclaim({ name })).pipe(Effect.provide(alice))
         const reclaimed = yield* Name.get({ name }).pipe(Effect.provide(alice))
-        yield* Write.send(Name.transfer({ name, to: accounts.bob.address, role: "registrant" }))
+        yield* Write.send(Name.transfer({ name, to: Accounts.bob.address, role: "registrant" }))
           .pipe(Effect.provide(alice))
         const moved = yield* Name.get({ name }).pipe(Effect.provide(alice))
 
-        assert.deepInclude(handedOn, { manager: accounts.carol.address, registrant: accounts.alice.address })
-        assert.deepInclude(reclaimed, { manager: accounts.alice.address, registrant: accounts.alice.address })
-        assert.deepInclude(moved, { manager: accounts.alice.address, registrant: accounts.bob.address })
+        assert.deepInclude(handedOn, { manager: Accounts.carol.address, registrant: Accounts.alice.address })
+        assert.deepInclude(reclaimed, { manager: Accounts.alice.address, registrant: Accounts.alice.address })
+        assert.deepInclude(moved, { manager: Accounts.alice.address, registrant: Accounts.bob.address })
       }),
     { meta: { cases: ["M:A3"] } }
   )
@@ -67,16 +67,16 @@ DevnetTest.layer(Mainnet, { isolate: true })("ENSv1 ownership writes on the Main
     "transfers a registrar token received without the registry record, and one never in the registry",
     () =>
       Effect.gen(function*() {
-        const { l1, layer: alice } = yield* signerOn(accounts.alice)
-        const { layer: bob } = yield* signerOn(accounts.bob)
+        const { l1, layer: alice } = yield* signerOn(Accounts.alice)
+        const { layer: bob } = yield* signerOn(Accounts.bob)
         const handedOff = yield* l1.fixtures.byId("v1.unwrapped.transferred")
         const orphan = yield* l1.fixtures.byId("v1.unwrapped.registrar-only")
 
-        yield* Write.send(Name.transfer({ name: handedOff.name, to: accounts.carol.address })).pipe(
+        yield* Write.send(Name.transfer({ name: handedOff.name, to: Accounts.carol.address })).pipe(
           Effect.provide(bob)
         )
         const plan = yield* Write.prepare(
-          Name.transfer({ name: orphan.name, to: accounts.carol.address, setEthAddress: true })
+          Name.transfer({ name: orphan.name, to: Accounts.carol.address, setEthAddress: true })
         ).pipe(Effect.provide(alice))
         yield* Write.send(plan).pipe(Effect.provide(alice))
         const states = yield* Effect.forEach(
@@ -86,7 +86,7 @@ DevnetTest.layer(Mainnet, { isolate: true })("ENSv1 ownership writes on the Main
 
         assert.deepStrictEqual(plan.warnings.map((warning) => warning.code), ["ETH_ADDRESS_NOT_SET"])
         for (const state of states) {
-          assert.deepInclude(state, { manager: accounts.carol.address, registrant: accounts.carol.address })
+          assert.deepInclude(state, { manager: Accounts.carol.address, registrant: Accounts.carol.address })
         }
       }),
     { meta: { cases: ["O03", "O04"] } }
@@ -96,10 +96,10 @@ DevnetTest.layer(Mainnet, { isolate: true })("ENSv1 ownership writes on the Main
     "transfers a wrapped name, clearing its token approval",
     () =>
       Effect.gen(function*() {
-        const { l1, layer } = yield* signerOn(accounts.alice)
+        const { l1, layer } = yield* signerOn(Accounts.alice)
         const { name } = yield* l1.fixtures.byId("v1.wrapped.approved")
 
-        yield* Write.send(Name.transfer({ name, to: accounts.bob.address })).pipe(Effect.provide(layer))
+        yield* Write.send(Name.transfer({ name, to: Accounts.bob.address })).pipe(Effect.provide(layer))
         const state = yield* Name.get({ name }).pipe(Effect.provide(layer))
         const approved = yield* l1.use((client) =>
           client.readContract({
@@ -110,7 +110,7 @@ DevnetTest.layer(Mainnet, { isolate: true })("ENSv1 ownership writes on the Main
           })
         )
 
-        assert.strictEqual(state.owner, accounts.bob.address)
+        assert.strictEqual(state.owner, Accounts.bob.address)
         assert.strictEqual(approved, zeroAddress)
       }),
     { meta: { cases: ["W13"] } }
@@ -118,14 +118,14 @@ DevnetTest.layer(Mainnet, { isolate: true })("ENSv1 ownership writes on the Main
 
   it.effect("refuses a transfer the NameWrapper's fuses forbid, and a registrant role on a wrapped name", () =>
     Effect.gen(function*() {
-      const { l1, layer } = yield* signerOn(accounts.alice)
+      const { l1, layer } = yield* signerOn(Accounts.alice)
       const locked = yield* l1.fixtures.byId("v1.wrapped.locked.cannot-transfer")
       const plain = yield* l1.fixtures.byId("v1.wrapped")
 
-      const burned = yield* Effect.flip(Write.prepare(Name.transfer({ name: locked.name, to: accounts.bob.address })))
+      const burned = yield* Effect.flip(Write.prepare(Name.transfer({ name: locked.name, to: Accounts.bob.address })))
         .pipe(Effect.provide(layer))
       const role = yield* Effect.flip(
-        Write.prepare(Name.transfer({ name: plain.name, to: accounts.bob.address, role: "registrant" }))
+        Write.prepare(Name.transfer({ name: plain.name, to: Accounts.bob.address, role: "registrant" }))
       ).pipe(Effect.provide(layer))
 
       assert.strictEqual(burned.reason._tag, "FuseBurned")
@@ -134,7 +134,7 @@ DevnetTest.layer(Mainnet, { isolate: true })("ENSv1 ownership writes on the Main
 
   it.effect("sets the TTL of unwrapped and wrapped names, and refuses one cannotSetTtl guards", () =>
     Effect.gen(function*() {
-      const { l1, layer } = yield* signerOn(accounts.alice)
+      const { l1, layer } = yield* signerOn(Accounts.alice)
       const unwrapped = yield* l1.fixtures.byId("v1.unwrapped")
       const wrapped = yield* l1.fixtures.byId("v1.wrapped")
       const locked = yield* l1.fixtures.byId("v1.wrapped.locked.cannot-set-ttl")
@@ -161,11 +161,11 @@ DevnetTest.layer(Mainnet, { isolate: true })("ENSv1 ownership writes on the Main
     "refuses a manager change or reclaim from an account that is neither registrant nor manager",
     () =>
       Effect.gen(function*() {
-        const { l1, layer } = yield* signerOn(accounts.carol)
+        const { l1, layer } = yield* signerOn(Accounts.carol)
         const { name } = yield* l1.fixtures.byId("v1.unwrapped.manager")
 
         const errors = yield* Effect.forEach(
-          [Name.setManager({ name, manager: accounts.carol.address }), Name.reclaim({ name })],
+          [Name.setManager({ name, manager: Accounts.carol.address }), Name.reclaim({ name })],
           (write) => Effect.flip(Write.prepare(write)).pipe(Effect.provide(layer))
         )
 
@@ -179,12 +179,12 @@ DevnetTest.layer(Mainnet, { isolate: true })("ENSv1 ownership writes on the Main
 
   it.effect("refuses manager, reclaim and TTL writes on ENSv2 names", () =>
     Effect.gen(function*() {
-      const { l1, layer } = yield* signerOn(accounts.alice)
+      const { l1, layer } = yield* signerOn(Accounts.alice)
       const { name } = yield* l1.fixtures.byId("v2.registered")
 
       const errors = yield* Effect.forEach(
         [
-          Name.setManager({ name, manager: accounts.bob.address }),
+          Name.setManager({ name, manager: Accounts.bob.address }),
           Name.reclaim({ name }),
           Name.setTtl({ name, ttl: 60n })
         ],

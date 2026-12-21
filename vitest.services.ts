@@ -7,8 +7,14 @@ import { exclude } from "./vitest.config.ts"
 // The services lane: bigname in Docker, indexing the `Indexed` devnet. Its own config keeps it out of `pnpm test`.
 // Indexers cannot follow `evm_revert`, so nothing reverts (`isolation: "none"`), and one slot runs the files one after
 // another, each with its own stack. Each project starts its own devnet, one group after the other.
-const indexed = (config: string) =>
-  devnet({ config, export: "Indexed", slots: 1, isolation: "none", startupTimeout: 600_000 })
+const indexed = () =>
+  devnet({
+    config: path.join(import.meta.dirname, "packages/testing/src/EnsDevnet.ts"),
+    export: "Indexed",
+    slots: 1,
+    isolation: "none",
+    startupTimeout: 600_000
+  })
 
 const shared = {
   exclude,
@@ -22,7 +28,7 @@ export default defineConfig({
     projects: [
       {
         resolve: { tsconfigPaths: true },
-        plugins: [indexed("./test/services/devnet.ts")],
+        plugins: [indexed()],
         test: {
           ...shared,
           name: "@ensforge/sdk/services",
@@ -34,7 +40,7 @@ export default defineConfig({
       // React's services tests render in jsdom, as its chain tests do (`vitest.config.ts`).
       {
         resolve: { tsconfigPaths: true },
-        plugins: [indexed("../sdk/test/services/devnet.ts")],
+        plugins: [indexed()],
         test: {
           ...shared,
           name: "@ensforge/react/services",

@@ -1,13 +1,12 @@
 import { assert } from "@effect/vitest"
 import { Ensforge, PrimaryName } from "@ensforge/sdk/effect"
+import { DevnetClient } from "@ensforge/testing"
+import { V1Live } from "@ensforge/testing/EnsDevnet"
+import { factAddress } from "@ensforge/testing/Fixtures"
 import { Devnet } from "devnet/effect"
 import { DevnetTest } from "devnet/vitest/effect"
 import * as Effect from "effect/Effect"
 import { http } from "viem"
-
-import { toDeployment } from "../../devnet/deployment.ts"
-import { factAddress } from "../../devnet/fixtures/Fixture.ts"
-import { V1Live } from "../../devnet/index.ts"
 
 // Before the ENSv2 launch, ENSv1's Universal Resolver reads primary names and checks them against ENSv1.
 DevnetTest.layer(V1Live)("PrimaryName reads before the ENSv2 launch", (it) => {
@@ -19,7 +18,7 @@ DevnetTest.layer(V1Live)("PrimaryName reads before the ENSv2 launch", (it) => {
         const layer = Ensforge.layer({
           chain: l1.chain,
           transports: { [l1.chainId]: http(l1.rpcUrl) },
-          deployment: toDeployment(l1),
+          deployment: DevnetClient.deployment(l1),
           publicRpc: false
         })
         const ids = [

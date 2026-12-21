@@ -1,13 +1,13 @@
 import { assert } from "@effect/vitest"
 import { Name as Helpers } from "@ensforge/sdk"
 import { Name } from "@ensforge/sdk/effect"
+import { Accounts } from "@ensforge/testing"
+import { Mainnet } from "@ensforge/testing/EnsDevnet"
+import { factAddress } from "@ensforge/testing/Fixtures"
 import { DevnetTest } from "devnet/vitest/effect"
 import * as Effect from "effect/Effect"
 import { labelhash } from "viem"
 
-import { accounts } from "../../devnet/accounts.ts"
-import { factAddress } from "../../devnet/fixtures/Fixture.ts"
-import { Mainnet } from "../../devnet/index.ts"
 import { mainnetClient } from "./reads.test-utils.ts"
 
 DevnetTest.layer(Mainnet)("Name reads on the Mainnet devnet", (it) => {
@@ -43,7 +43,7 @@ DevnetTest.layer(Mainnet)("Name reads on the Mainnet devnet", (it) => {
         const state = yield* Name.get({ name: fixture.name }).pipe(Effect.provide(layer))
 
         assert.strictEqual(state.kind, "v1-unwrapped")
-        assert.strictEqual(state.owner, accounts.alice.address)
+        assert.strictEqual(state.owner, Accounts.alice.address)
         assert.isFalse(state.reachable)
       }),
     { meta: { cases: ["M:A2"] } }
@@ -76,7 +76,7 @@ DevnetTest.layer(Mainnet)("Name reads on the Mainnet devnet", (it) => {
       )
 
       assert.deepStrictEqual(states.map((state) => [state.kind, state.status, state.owner]), [
-        ["v2-native", "registered", accounts.alice.address],
+        ["v2-native", "registered", Accounts.alice.address],
         ["v2-native", "grace", null],
         ["v2-native", "expired", null]
       ])
@@ -96,7 +96,7 @@ DevnetTest.layer(Mainnet)("Name reads on the Mainnet devnet", (it) => {
 
       assert.strictEqual(state.kind, "v2-migrated")
       assert.strictEqual(state.protocol, "v2")
-      assert.strictEqual(state.owner, accounts.alice.address)
+      assert.strictEqual(state.owner, Accounts.alice.address)
       assert.isTrue(state.migrated)
     }), { meta: { cases: ["M:A20"] } })
 
@@ -142,7 +142,7 @@ DevnetTest.layer(Mainnet)("Name reads on the Mainnet devnet", (it) => {
 
         assert.strictEqual(state.kind, "v1-unwrapped")
         assert.strictEqual(state.status, "registered")
-        assert.strictEqual(state.owner, accounts.alice.address)
+        assert.strictEqual(state.owner, Accounts.alice.address)
         assert.isTrue(state.reachable)
         assert.isFalse(state.available)
       }),

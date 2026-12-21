@@ -1,11 +1,11 @@
 import { assert } from "@effect/vitest"
 import { Records, Write } from "@ensforge/sdk/effect"
+import { Accounts } from "@ensforge/testing"
+import { Mainnet } from "@ensforge/testing/EnsDevnet"
 import { DevnetTest } from "devnet/vitest/effect"
 import * as Effect from "effect/Effect"
 import { encodeFunctionData, parseAbi } from "viem"
 
-import { accounts } from "../../devnet/accounts.ts"
-import { Mainnet } from "../../devnet/index.ts"
 import { signerOn } from "./writes.test-utils.ts"
 
 // `OffchainWriteResolver.Mode`: how the mock refuses every write.
@@ -20,11 +20,11 @@ const mode = {
 
 // Points `records.v1` at the mock that refuses writes in `refusal`'s way, with a text record to write there.
 const offchainWriter = Effect.fnUntraced(function*(refusal: number) {
-  const { l1, layer } = yield* signerOn(accounts.alice)
+  const { l1, layer } = yield* signerOn(Accounts.alice)
   const { name } = yield* l1.fixtures.byId("records.v1")
   const resolver = l1.mocks.resolvers.offchainWriter.address
   yield* l1.send({
-    account: accounts.alice,
+    account: Accounts.alice,
     to: resolver,
     data: encodeFunctionData({ abi: parseAbi(["function setMode(uint8)"]), functionName: "setMode", args: [refusal] })
   })
@@ -37,7 +37,7 @@ DevnetTest.layer(Mainnet, { isolate: true })("Record writes a resolver cannot ta
     "refuses records an extended resolver declares no profile for",
     () =>
       Effect.gen(function*() {
-        const { l1, layer } = yield* signerOn(accounts.alice)
+        const { l1, layer } = yield* signerOn(Accounts.alice)
         const { name } = yield* l1.fixtures.byId("resolver.offchain")
 
         const error = yield* Effect.flip(Write.prepare(Records.set({ name, texts: { url: "https://lost.example" } })))
@@ -53,7 +53,7 @@ DevnetTest.layer(Mainnet, { isolate: true })("Record writes a resolver cannot ta
     "refuses the data records and the clear the 2020 public resolver predates, and plans the rest",
     () =>
       Effect.gen(function*() {
-        const { l1, layer } = yield* signerOn(accounts.alice)
+        const { l1, layer } = yield* signerOn(Accounts.alice)
         const { name } = yield* l1.fixtures.byId("resolver.2020")
 
         const { data, clear, texts } = yield* Effect.all({

@@ -1,6 +1,9 @@
 import { assert } from "@effect/vitest"
 import { Abis, Roles } from "@ensforge/contracts"
 import { Ensforge, Event, Name, Registration, Write } from "@ensforge/sdk/effect"
+import { Accounts, DevnetClient } from "@ensforge/testing"
+import { Mainnet } from "@ensforge/testing/EnsDevnet"
+import { factAddress } from "@ensforge/testing/Fixtures"
 import { DevnetTest } from "devnet/vitest/effect"
 import * as Effect from "effect/Effect"
 import * as Queue from "effect/Queue"
@@ -19,10 +22,6 @@ import {
 } from "viem"
 import { packetToBytes } from "viem/ens"
 
-import { accounts } from "../../devnet/accounts.ts"
-import { toDeployment } from "../../devnet/deployment.ts"
-import { factAddress } from "../../devnet/fixtures/Fixture.ts"
-import { Mainnet } from "../../devnet/index.ts"
 import { passingWaits, registrant } from "../registration/registration.test-utils.ts"
 import { mainnetClient } from "./reads.test-utils.ts"
 
@@ -38,13 +37,13 @@ DevnetTest.layer(Mainnet, { isolate: true })("Event reads on the Mainnet devnet"
       const { l1, layer } = yield* mainnetClient
       const fixture = yield* l1.fixtures.byId("records.v1")
       const resolver = factAddress(fixture.facts, "resolver")
-      const v1 = toDeployment(l1).v1!.contracts
+      const v1 = DevnetClient.deployment(l1).v1!.contracts
       const node = namehash(fixture.name)
       const fromBlock = (yield* l1.use((client) => client.getBlockNumber())) + 1n
 
       const writes = [
         yield* l1.send({
-          account: accounts.alice,
+          account: Accounts.alice,
           to: resolver,
           data: encodeFunctionData({
             abi: Abis.v1.publicResolver,
@@ -53,17 +52,17 @@ DevnetTest.layer(Mainnet, { isolate: true })("Event reads on the Mainnet devnet"
           })
         }),
         yield* l1.send({
-          account: accounts.alice,
+          account: Accounts.alice,
           to: v1.registry,
           data: encodeFunctionData({ abi: Abis.v1.ensRegistry, functionName: "setResolver", args: [node, resolver] })
         }),
         yield* l1.send({
-          account: accounts.alice,
+          account: Accounts.alice,
           to: v1.baseRegistrar,
           data: encodeFunctionData({
             abi: Abis.v1.baseRegistrar,
             functionName: "transferFrom",
-            args: [accounts.alice.address, accounts.bob.address, BigInt(labelhash("records-v1"))]
+            args: [Accounts.alice.address, Accounts.bob.address, BigInt(labelhash("records-v1"))]
           })
         })
       ]
@@ -91,19 +90,19 @@ DevnetTest.layer(Mainnet, { isolate: true })("Event reads on the Mainnet devnet"
       const { l1, layer } = yield* mainnetClient
       const fixture = yield* l1.fixtures.byId("records.v1")
       const resolver = factAddress(fixture.facts, "resolver")
-      const v1 = toDeployment(l1).v1!.contracts
+      const v1 = DevnetClient.deployment(l1).v1!.contracts
       const node = namehash(fixture.name)
       const fromBlock = (yield* l1.use((client) => client.getBlockNumber())) + 1n
       const setResolver = (to: Address) =>
         l1.send({
-          account: accounts.alice,
+          account: Accounts.alice,
           to: v1.registry,
           data: encodeFunctionData({ abi: Abis.v1.ensRegistry, functionName: "setResolver", args: [node, to] })
         })
 
       yield* setResolver(resolver)
       yield* l1.send({
-        account: accounts.alice,
+        account: Accounts.alice,
         to: resolver,
         data: encodeFunctionData({
           abi: Abis.v1.publicResolver,
@@ -128,12 +127,12 @@ DevnetTest.layer(Mainnet, { isolate: true })("Event reads on the Mainnet devnet"
         const { l1, layer } = yield* mainnetClient
         const fixture = yield* l1.fixtures.byId("records.v2")
         const resolver = factAddress(fixture.facts, "resolver")
-        const registry = toDeployment(l1).v2!.contracts.ethRegistry
+        const registry = DevnetClient.deployment(l1).v2!.contracts.ethRegistry
         const before = yield* Name.get({ name: fixture.name }).pipe(Effect.provide(layer))
         const fromBlock = (yield* l1.use((client) => client.getBlockNumber())) + 1n
         const setResolver = (tokenId: bigint) =>
           l1.send({
-            account: accounts.bob,
+            account: Accounts.bob,
             to: registry,
             data: encodeFunctionData({
               abi: Abis.v2.permissionedRegistry,
@@ -145,18 +144,18 @@ DevnetTest.layer(Mainnet, { isolate: true })("Event reads on the Mainnet devnet"
         yield* setResolver(before.tokenId!)
         // A role in the regeneration set burns the token and mints it under a new id.
         yield* l1.send({
-          account: accounts.bob,
+          account: Accounts.bob,
           to: registry,
           data: encodeFunctionData({
             abi: Abis.v2.permissionedRegistry,
             functionName: "grantRoles",
-            args: [before.tokenId!, Roles.registry.setSubregistry, accounts.carol.address]
+            args: [before.tokenId!, Roles.registry.setSubregistry, Accounts.carol.address]
           })
         })
         const after = yield* Name.get({ name: fixture.name }).pipe(Effect.provide(layer))
         yield* setResolver(after.tokenId!)
         yield* l1.send({
-          account: accounts.bob,
+          account: Accounts.bob,
           to: resolver,
           data: encodeFunctionData({
             abi: Abis.v2.permissionedResolver,
@@ -196,7 +195,7 @@ DevnetTest.layer(Mainnet, { isolate: true })("Event reads on the Mainnet devnet"
       const events = yield* Effect.gen(function*() {
         yield* passingWaits((onStep) => Write.send(Registration.register({ names: name, duration }), { onStep }))
         yield* Write.send(Registration.renew({ names: name, duration }))
-        yield* Write.send(Name.transfer({ name, to: accounts.bob.address }))
+        yield* Write.send(Name.transfer({ name, to: Accounts.bob.address }))
 
         return yield* history
       }).pipe(Effect.provide(layer))
@@ -257,12 +256,12 @@ DevnetTest.layer(Mainnet, { isolate: true })("Event reads on the Mainnet devnet"
             }
           }, { retryCount: 0 })
         },
-        deployment: toDeployment(l1),
+        deployment: DevnetClient.deployment(l1),
         publicRpc: false
       })
       const head = yield* l1.use((client) => client.getBlockNumber())
       yield* l1.send({
-        account: accounts.alice,
+        account: Accounts.alice,
         to: factAddress(fixture.facts, "resolver"),
         data: encodeFunctionData({
           abi: Abis.v1.publicResolver,
@@ -298,7 +297,7 @@ DevnetTest.layer(Mainnet, { isolate: true })("Event reads on the Mainnet devnet"
             }
           })
         },
-        deployment: toDeployment(l1),
+        deployment: DevnetClient.deployment(l1),
         publicRpc: false
       })
       const watched = yield* Queue.unbounded<Event.Event>()
@@ -312,7 +311,7 @@ DevnetTest.layer(Mainnet, { isolate: true })("Event reads on the Mainnet devnet"
       yield* Queue.take(polls)
       yield* Queue.take(polls)
       const { receipt } = yield* l1.send({
-        account: accounts.alice,
+        account: Accounts.alice,
         to: factAddress(fixture.facts, "resolver") as Address,
         data: encodeFunctionData({
           abi: Abis.v1.publicResolver,

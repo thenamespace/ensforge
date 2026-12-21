@@ -1,15 +1,15 @@
 import { assert } from "@effect/vitest"
 import { Abis } from "@ensforge/contracts"
 import { Name, Registration, Write } from "@ensforge/sdk/effect"
+import { Accounts } from "@ensforge/testing"
+import { Mainnet } from "@ensforge/testing/EnsDevnet"
 import { Devnet } from "devnet/effect"
 import { mockErc20Abi } from "devnet/modules/tokens"
 import { DevnetTest } from "devnet/vitest/effect"
 import * as Effect from "effect/Effect"
 import { type Abi, type Address, decodeFunctionData, encodeFunctionData, erc20Abi, isAddressEqual } from "viem"
 
-import { accounts } from "../../devnet/accounts.ts"
-import blacklistToken from "../../devnet/artifacts/mocks/MockERC20Blacklist.json" with { type: "json" }
-import { Mainnet } from "../../devnet/index.ts"
+import blacklistToken from "@ensforge/testing/artifacts/mocks/MockERC20Blacklist.json" with { type: "json" }
 import { mainnetClient } from "../reads/reads.test-utils.ts"
 import { expiryOf, funds, passingWaits, registrant } from "./registration.test-utils.ts"
 
@@ -136,13 +136,13 @@ DevnetTest.layer(Mainnet)("Registration payments on the Mainnet devnet", (it) =>
             Effect.andThen(
               setRatio(token, 10n ** 6n, 1n),
               l1.send({
-                account: accounts.owner,
+                account: Accounts.owner,
                 to: token,
                 data: encodeFunctionData({ abi: mockErc20Abi, functionName: "mint", args: [signer.address, funds] })
               })
             ))
           yield* l1.send({
-            account: accounts.owner,
+            account: Accounts.owner,
             to: blacklist.address,
             data: encodeFunctionData({
               abi: blacklistToken.abi as Abi,
@@ -256,7 +256,7 @@ const setRatio = Effect.fnUntraced(function*(token: Address, numer: bigint, deno
   const l1 = yield* Devnet.chain(Mainnet, "l1")
 
   yield* l1.send({
-    account: accounts.owner,
+    account: Accounts.owner,
     to: l1.ensV2.rentPriceOracle.address,
     data: encodeFunctionData({
       abi: Abis.v2.standardRentPriceOracle,

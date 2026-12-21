@@ -1,15 +1,15 @@
 import { assert } from "@effect/vitest"
 import { Indexer, Name, Records, Resolver, Role, Subname, Write } from "@ensforge/sdk/effect"
+import { Accounts } from "@ensforge/testing"
+import { Indexed } from "@ensforge/testing/EnsDevnet"
+import { days } from "@ensforge/testing/internal/fixtures/durations"
 import { DevnetTest } from "devnet/vitest/effect"
 import * as Arr from "effect/Array"
 import * as Effect from "effect/Effect"
 import * as Stream from "effect/Stream"
 
-import { accounts } from "../devnet/accounts.ts"
-import { days } from "../devnet/fixtures/durations.ts"
 import { indexedSigner } from "./bigname.test-utils.ts"
 import { Bigname } from "./Bigname.ts"
-import { Indexed } from "./devnet.ts"
 
 // What bigname serves after writes that change a name's lifecycle, token, records or subname list, as ensforge's
 // indexer reads map it. Nothing reverts in this lane: each test writes its own subnames of `sub.v2-parent.eth` (alice
@@ -20,7 +20,7 @@ DevnetTest.layer(Indexed)("bigname after writes", (it) => {
       "serves an unregistered subname as released at once, with the expiry it was scheduled to have",
       () =>
         Effect.gen(function*() {
-          const { l1, layer, bigname } = yield* indexedSigner(accounts.alice)
+          const { l1, layer, bigname } = yield* indexedSigner(Accounts.alice)
           const { timestamp } = yield* l1.use((client) => client.getBlock())
           const name = "unregistered.sub.v2-parent.eth"
           const expiry = timestamp + days(365n)
@@ -42,7 +42,7 @@ DevnetTest.layer(Indexed)("bigname after writes", (it) => {
       "serves a write once waitForBlock has seen the block of its receipt",
       () =>
         Effect.gen(function*() {
-          const { layer } = yield* indexedSigner(accounts.alice)
+          const { layer } = yield* indexedSigner(Accounts.alice)
           const name = "waited.sub.v2-parent.eth"
           const { receipts } = yield* Write.send(Subname.create({ name, resolver: null })).pipe(Effect.provide(layer))
           const blockNumber = receipts[receipts.length - 1]!.blockNumber
@@ -60,7 +60,7 @@ DevnetTest.layer(Indexed)("bigname after writes", (it) => {
       "serves a regenerated token's new ID under the same registration ID",
       () =>
         Effect.gen(function*() {
-          const { layer, bigname } = yield* indexedSigner(accounts.alice)
+          const { layer, bigname } = yield* indexedSigner(Accounts.alice)
           const name = "regenerated.sub.v2-parent.eth"
           yield* Write.send(Subname.create({ name, resolver: null })).pipe(Effect.provide(layer))
           yield* bigname.waitForIndexed()
@@ -68,7 +68,7 @@ DevnetTest.layer(Indexed)("bigname after writes", (it) => {
 
           // Granting a role in the regeneration set burns the token and mints it again under a new ID.
           yield* Write.send(
-            Role.grant({ target: "registry", name, grantee: accounts.carol.address, roles: ["setResolver"] })
+            Role.grant({ target: "registry", name, grantee: Accounts.carol.address, roles: ["setResolver"] })
           )
             .pipe(Effect.provide(layer))
           yield* bigname.waitForIndexed()
@@ -87,7 +87,7 @@ DevnetTest.layer(Indexed)("bigname after writes", (it) => {
       "never serves records again once the resolver cleared them or the name moved to another resolver",
       () =>
         Effect.gen(function*() {
-          const { l1, layer, bigname } = yield* indexedSigner(accounts.alice)
+          const { l1, layer, bigname } = yield* indexedSigner(Accounts.alice)
           const { name } = yield* l1.fixtures.byId("records.avatar.https")
 
           // A clear bumps the resolver's record version for the name: every record before it is gone.
@@ -114,7 +114,7 @@ DevnetTest.layer(Indexed)("bigname after writes", (it) => {
       "pages on from the cursor's position, so a row that moves past it while paging comes again",
       () =>
         Effect.gen(function*() {
-          const { l1, layer, bigname } = yield* indexedSigner(accounts.alice)
+          const { l1, layer, bigname } = yield* indexedSigner(Accounts.alice)
           const { timestamp } = yield* l1.use((client) => client.getBlock())
           const names = ["drift-a", "drift-b", "drift-c"]
           yield* Effect.forEach(names, (label, index) =>
@@ -163,7 +163,7 @@ DevnetTest.layer(Indexed)("bigname after writes", (it) => {
       "leaves out released subnames and subnames past their expiry when asked to",
       () =>
         Effect.gen(function*() {
-          const { l1, layer } = yield* indexedSigner(accounts.alice)
+          const { l1, layer } = yield* indexedSigner(Accounts.alice)
           const { name: lapsed } = yield* l1.fixtures.byId("v1.wrapped.sub.expired-emancipated")
           const { name: stale, facts } = yield* l1.fixtures.byId("v1.wrapped.sub.expired")
           const parent = String(facts["parent"])

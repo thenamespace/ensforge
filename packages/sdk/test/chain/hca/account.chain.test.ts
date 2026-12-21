@@ -1,15 +1,15 @@
 import { assert } from "@effect/vitest"
 import { Abis } from "@ensforge/contracts"
 import { Hca, HcaGovernance, Write } from "@ensforge/sdk/effect"
+import { Accounts } from "@ensforge/testing"
+import { Mainnet } from "@ensforge/testing/EnsDevnet"
 import { DevnetTest } from "devnet/vitest/effect"
 import * as Effect from "effect/Effect"
 import { getAddress, parseEventLogs } from "viem"
 
-import { accounts } from "../../devnet/accounts.ts"
-import standaloneImplementation from "../../devnet/artifacts/hca/StandaloneHCAImplementation.json" with {
+import standaloneImplementation from "@ensforge/testing/artifacts/hca/StandaloneHCAImplementation.json" with {
   type: "json"
 }
-import { Mainnet } from "../../devnet/index.ts"
 import { signerOn } from "../writes/writes.test-utils.ts"
 
 DevnetTest.layer(Mainnet, { isolate: true })("Hca accounts on the Mainnet devnet", (it) => {
@@ -17,7 +17,7 @@ DevnetTest.layer(Mainnet, { isolate: true })("Hca accounts on the Mainnet devnet
     "predicts, deploys, reads and verifies the signer's HCA at the address the factory deploys",
     () =>
       Effect.gen(function*() {
-        const { l1, layer } = yield* signerOn(accounts.carol)
+        const { l1, layer } = yield* signerOn(Accounts.carol)
         const { hca } = l1.ensV2
 
         const predicted = yield* Hca.predictAddress().pipe(Effect.provide(layer))
@@ -37,9 +37,9 @@ DevnetTest.layer(Mainnet, { isolate: true })("Hca accounts on the Mainnet devnet
         assert.instanceOf(verified, Hca.Account)
         assert.deepInclude(verified, {
           address: predicted,
-          owner: accounts.carol.address,
+          owner: Accounts.carol.address,
           deployed: true,
-          authorizedOwner: accounts.carol.address,
+          authorizedOwner: Accounts.carol.address,
           implementation: getAddress(hca.standaloneImplementation.address),
           sessionNonce: 0n,
           problems: []
@@ -52,10 +52,10 @@ DevnetTest.layer(Mainnet, { isolate: true })("Hca accounts on the Mainnet devnet
   it.effect("finds the problems of an address that is not the owner's HCA, from the factory, not the account (L43)", () =>
     Effect.gen(function*() {
       // The `account.hca` fixture deployed alice's HCA.
-      const { l1, layer } = yield* signerOn(accounts.alice)
+      const { l1, layer } = yield* signerOn(Accounts.alice)
       const alices = yield* Hca.predictAddress().pipe(Effect.provide(layer))
 
-      const asBobs = yield* Hca.get({ address: alices, owner: accounts.bob.address }).pipe(Effect.provide(layer))
+      const asBobs = yield* Hca.get({ address: alices, owner: Accounts.bob.address }).pipe(Effect.provide(layer))
       const resolver = yield* Hca.get({ address: l1.ensV2.publicResolver.address }).pipe(Effect.provide(layer))
       const refused = yield* Effect.flip(
         Hca.verify({ address: l1.ensV2.publicResolver.address }).pipe(Effect.provide(layer))
@@ -77,9 +77,9 @@ DevnetTest.layer(Mainnet, { isolate: true })("Hca accounts on the Mainnet devnet
     "keeps deployed HCAs verified when governance withdraws their implementation, and refuses new deployments",
     () =>
       Effect.gen(function*() {
-        const alice = yield* signerOn(accounts.alice)
-        const bob = yield* signerOn(accounts.bob)
-        const governance = yield* signerOn(accounts.owner)
+        const alice = yield* signerOn(Accounts.alice)
+        const bob = yield* signerOn(Accounts.bob)
+        const governance = yield* signerOn(Accounts.owner)
         const implementation = alice.l1.ensV2.hca.standaloneImplementation.address
 
         yield* Write.send(HcaGovernance.setDeploymentApproval({ implementation, approved: false })).pipe(
@@ -97,8 +97,8 @@ DevnetTest.layer(Mainnet, { isolate: true })("Hca accounts on the Mainnet devnet
 
   it.effect("upgrades only to an implementation the upgrade set approves and that accepts the current one", () =>
     Effect.gen(function*() {
-      const { l1, layer } = yield* signerOn(accounts.alice)
-      const governance = yield* signerOn(accounts.owner)
+      const { l1, layer } = yield* signerOn(Accounts.alice)
+      const governance = yield* signerOn(Accounts.owner)
       const { hca } = l1.ensV2
       const current = getAddress(hca.standaloneImplementation.address)
       const next = yield* l1.deploy({

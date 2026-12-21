@@ -2,16 +2,14 @@ import { assert } from "@effect/vitest"
 import { Plan } from "@ensforge/sdk"
 import { Ensforge, Records, Write } from "@ensforge/sdk/effect"
 import * as Wagmi from "@ensforge/sdk/Wagmi"
+import { Accounts, DevnetClient } from "@ensforge/testing"
+import { Mainnet } from "@ensforge/testing/EnsDevnet"
 import { Devnet } from "devnet/effect"
 import { DevnetTest } from "devnet/vitest/effect"
 import * as Effect from "effect/Effect"
 import { http } from "viem"
 import { createConfig, mock } from "wagmi"
 import { connect, disconnect, switchAccount } from "wagmi/actions"
-
-import { accounts } from "../../devnet/accounts.ts"
-import { toDeployment } from "../../devnet/deployment.ts"
-import { Mainnet } from "../../devnet/index.ts"
 
 // wagmi's actions are Promise APIs with no Effect form, so the tests call them with `Effect.promise`.
 
@@ -21,12 +19,12 @@ const wagmiApp = Effect.fnUntraced(function*() {
   const l1 = yield* Devnet.chain(Mainnet, "l1")
   const config = createConfig({
     chains: [l1.chain],
-    connectors: [mock({ accounts: [accounts.alice.address] }), mock({ accounts: [accounts.bob.address] })],
+    connectors: [mock({ accounts: [Accounts.alice.address] }), mock({ accounts: [Accounts.bob.address] })],
     transports: { [l1.chainId]: http(l1.rpcUrl) },
     storage: null
   })
   const ens = Wagmi.fromConfig(config, {
-    deployment: toDeployment(l1),
+    deployment: DevnetClient.deployment(l1),
     publicRpc: false,
     storage: Plan.memoryStorage()
   })
@@ -67,7 +65,7 @@ DevnetTest.layer(Mainnet)("Wagmi.fromConfig on the Mainnet devnet", (it) => {
       assert.strictEqual(before.reason._tag, "WalletNotConfigured")
       assert.strictEqual(after.reason._tag, "WalletNotConfigured")
       assert.strictEqual(keyBefore, `${l1.chainId}::`)
-      assert.strictEqual(keyConnected, `${l1.chainId}:${accounts.alice.address.toLowerCase()}:`)
+      assert.strictEqual(keyConnected, `${l1.chainId}:${Accounts.alice.address.toLowerCase()}:`)
       assert.strictEqual(Ensforge.cacheKey(ens), keyBefore)
     }))
 
@@ -88,12 +86,12 @@ DevnetTest.layer(Mainnet)("Wagmi.fromConfig on the Mainnet devnet", (it) => {
         yield* Effect.promise(() => switchAccount(config, { connector: bob }))
         const asBob = { key: Ensforge.cacheKey(ens), sent: yield* setUrl(own.bob.name) }
 
-        assert.strictEqual(asAlice.key, `${l1.chainId}:${accounts.alice.address.toLowerCase()}:`)
-        assert.strictEqual(asBob.key, `${l1.chainId}:${accounts.bob.address.toLowerCase()}:`)
-        assert.strictEqual(asAlice.sent.plan.account, accounts.alice.address)
-        assert.strictEqual(asAlice.sent.receipts.at(-1)?.from, accounts.alice.address.toLowerCase())
-        assert.strictEqual(asBob.sent.plan.account, accounts.bob.address)
-        assert.strictEqual(asBob.sent.receipts.at(-1)?.from, accounts.bob.address.toLowerCase())
+        assert.strictEqual(asAlice.key, `${l1.chainId}:${Accounts.alice.address.toLowerCase()}:`)
+        assert.strictEqual(asBob.key, `${l1.chainId}:${Accounts.bob.address.toLowerCase()}:`)
+        assert.strictEqual(asAlice.sent.plan.account, Accounts.alice.address)
+        assert.strictEqual(asAlice.sent.receipts.at(-1)?.from, Accounts.alice.address.toLowerCase())
+        assert.strictEqual(asBob.sent.plan.account, Accounts.bob.address)
+        assert.strictEqual(asBob.sent.receipts.at(-1)?.from, Accounts.bob.address.toLowerCase())
       }))
   })
 })

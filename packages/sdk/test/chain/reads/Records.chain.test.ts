@@ -1,16 +1,16 @@
 import { assert } from "@effect/vitest"
 import { Abis } from "@ensforge/contracts"
 import { Records } from "@ensforge/sdk/effect"
+import { Accounts } from "@ensforge/testing"
+import { Mainnet } from "@ensforge/testing/EnsDevnet"
+import { factAddress } from "@ensforge/testing/Fixtures"
+import { addresses, hugeText, texts } from "@ensforge/testing/internal/fixtures/values"
+import { avatarImage } from "@ensforge/testing/internal/modules/mocks"
 import { Snapshot } from "devnet/effect"
 import { DevnetTest } from "devnet/vitest/effect"
 import * as Effect from "effect/Effect"
 import { encodeFunctionData, keccak256, namehash, slice, stringToHex } from "viem"
 
-import { accounts } from "../../devnet/accounts.ts"
-import { factAddress } from "../../devnet/fixtures/Fixture.ts"
-import { addresses, hugeText, texts } from "../../devnet/fixtures/values.ts"
-import { Mainnet } from "../../devnet/index.ts"
-import { avatarImage } from "../../devnet/modules/mocks.ts"
 import { mainnetClient } from "./reads.test-utils.ts"
 
 DevnetTest.layer(Mainnet)("Records reads on the Mainnet devnet", (it) => {
@@ -35,12 +35,12 @@ DevnetTest.layer(Mainnet)("Records reads on the Mainnet devnet", (it) => {
         assert.strictEqual(records.resolver, factAddress(fixture.facts, "resolver"))
         assert.deepStrictEqual(records.texts, { ...texts, "never-set": null })
         assert.deepStrictEqual(records.addresses, {
-          eth: accounts.alice.address,
+          eth: Accounts.alice.address,
           btc: addresses.btcSegwitV0.text,
-          "2147492101": accounts.carol.address,
+          "2147492101": Accounts.carol.address,
           // A zero address set on purpose blocks the default.
           "2147483785": null,
-          "2147525809": accounts.bob.address
+          "2147525809": Accounts.bob.address
         })
         // The CIDv0 `QmRAQB6…` of ENSIP-7, decoded to its CIDv1 form.
         assert.strictEqual(
@@ -50,7 +50,7 @@ DevnetTest.layer(Mainnet)("Records reads on the Mainnet devnet", (it) => {
         // The resolver answers the lowest content type the mask accepts.
         assert.deepStrictEqual(records.abi, { contentType: 1n, data: "0x5b5d", abi: [], uri: null })
         assert.isNull(records.pubkey)
-        assert.deepStrictEqual(records.interfaces, { "0x01ffc9a7": accounts.carol.address, "0x12345678": null })
+        assert.deepStrictEqual(records.interfaces, { "0x01ffc9a7": Accounts.carol.address, "0x12345678": null })
       }),
     { meta: { cases: ["M:B1", "M:B8", "K02", "K03", "K05", "K15", "K16", "K25", "K29", "K30", "K41"] } }
   )
@@ -140,8 +140,8 @@ DevnetTest.layer(Mainnet)("Records reads on the Mainnet devnet", (it) => {
 
         assert.deepStrictEqual(records.texts, { url: texts.url })
         assert.deepStrictEqual(records.addresses, {
-          eth: accounts.bob.address,
-          "2147492101": accounts.carol.address,
+          eth: Accounts.bob.address,
+          "2147492101": Accounts.carol.address,
           "2147483785": null
         })
       }),
@@ -231,7 +231,7 @@ DevnetTest.layer(Mainnet)("Records reads on the Mainnet devnet", (it) => {
             })
           )
           yield* l1.send({
-            account: accounts.alice,
+            account: Accounts.alice,
             to: resolver,
             data: encodeFunctionData({
               abi: Abis.v1.publicResolver,

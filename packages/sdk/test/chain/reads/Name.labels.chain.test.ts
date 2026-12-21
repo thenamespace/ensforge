@@ -1,11 +1,11 @@
 import { assert } from "@effect/vitest"
 import { Name, Records } from "@ensforge/sdk/effect"
+import { Accounts } from "@ensforge/testing"
+import { Mainnet } from "@ensforge/testing/EnsDevnet"
 import { DevnetTest } from "devnet/vitest/effect"
 import * as Effect from "effect/Effect"
 import type { Hex } from "viem"
 
-import { accounts } from "../../devnet/accounts.ts"
-import { Mainnet } from "../../devnet/index.ts"
 import { mainnetClient } from "./reads.test-utils.ts"
 
 DevnetTest.layer(Mainnet)("Name reads of unusual labels on the Mainnet devnet", (it) => {
@@ -25,7 +25,7 @@ DevnetTest.layer(Mainnet)("Name reads of unusual labels on the Mainnet devnet", 
         assert.deepStrictEqual([state.name, state.status, state.owner], [
           fixtures[index]?.name,
           "registered",
-          accounts.bob.address
+          Accounts.bob.address
         ])
       }
     }), { meta: { cases: ["H01", "H02"] } })
@@ -55,7 +55,7 @@ DevnetTest.layer(Mainnet)("Name reads of unusual labels on the Mainnet devnet", 
           assert.deepStrictEqual([state.name, state.status, state.owner, label], [
             fixtures[index]?.name,
             "registered",
-            accounts.bob.address,
+            Accounts.bob.address,
             null
           ])
         }

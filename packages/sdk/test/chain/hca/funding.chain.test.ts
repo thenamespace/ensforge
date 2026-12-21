@@ -1,13 +1,13 @@
 import { assert } from "@effect/vitest"
 import { Abis } from "@ensforge/contracts"
 import { Hca, HcaSession, Name, Registration, Write } from "@ensforge/sdk/effect"
+import { Accounts } from "@ensforge/testing"
+import { Mainnet } from "@ensforge/testing/EnsDevnet"
 import { ChainClock } from "devnet/effect"
 import { DevnetTest } from "devnet/vitest/effect"
 import * as Effect from "effect/Effect"
 import { type Address, decodeFunctionData, erc20Abi } from "viem"
 
-import { accounts } from "../../devnet/accounts.ts"
-import { Mainnet } from "../../devnet/index.ts"
 import { passingWaits, registrant } from "../registration/registration.test-utils.ts"
 import { intentExecutor } from "./rhinestone.test-utils.ts"
 
@@ -57,11 +57,11 @@ DevnetTest.layer(Mainnet, { isolate: true })("HCA funding on the Mainnet devnet"
       const usdc = l1.ensV2.paymentTokens.usdc
       const now = yield* ChainClock.now(Mainnet)
       const session = yield* HcaSession.authorize({
-        sessionKey: accounts.bob.address,
+        sessionKey: Accounts.bob.address,
         validUntil: Number(now) + 3600
       })
         .pipe(Effect.provide(layer))
-      const via = Hca.route({ executors: [intentExecutor(l1, { sessionKey: accounts.bob })], session })
+      const via = Hca.route({ executors: [intentExecutor(l1, { sessionKey: Accounts.bob })], session })
       const write = Registration.register({ names: "hca-session-funded.eth", duration, paymentToken: usdc })
 
       const plan = yield* Write.prepare(write, { via }).pipe(Effect.provide(layer))

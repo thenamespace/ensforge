@@ -1,10 +1,10 @@
 import { assert } from "@effect/vitest"
 import { Name } from "@ensforge/sdk/effect"
+import { Accounts } from "@ensforge/testing"
+import { Mainnet } from "@ensforge/testing/EnsDevnet"
 import { DevnetTest } from "devnet/vitest/effect"
 import * as Effect from "effect/Effect"
 
-import { accounts } from "../../devnet/accounts.ts"
-import { Mainnet } from "../../devnet/index.ts"
 import { mainnetClient } from "./reads.test-utils.ts"
 
 DevnetTest.layer(Mainnet)("Name reads across a name's lifecycle on the Mainnet devnet", (it) => {
@@ -18,7 +18,7 @@ DevnetTest.layer(Mainnet)("Name reads across a name's lifecycle on the Mainnet d
       assert.deepStrictEqual([state.status, state.owner, state.manager, state.available], [
         "expired",
         null,
-        accounts.alice.address,
+        Accounts.alice.address,
         true
       ])
     }), { meta: { cases: ["O05", "M:A6"] } })
@@ -79,9 +79,9 @@ DevnetTest.layer(Mainnet)("Name reads across a name's lifecycle on the Mainnet d
       assert.deepStrictEqual(
         states.map((state) => [state.kind, state.status, state.owner, state.manager, state.wrapped]),
         [
-          ["v1-wrapped", "registered", accounts.alice.address, null, true],
-          ["v1-wrapped", "registered", accounts.bob.address, null, true],
-          ["v1-wrapped", "registered", accounts.bob.address, null, true]
+          ["v1-wrapped", "registered", Accounts.alice.address, null, true],
+          ["v1-wrapped", "registered", Accounts.bob.address, null, true],
+          ["v1-wrapped", "registered", Accounts.bob.address, null, true]
         ]
       )
     }), { meta: { cases: ["M:A7", "M:A9", "M:A11"] } })
@@ -100,12 +100,12 @@ DevnetTest.layer(Mainnet)("Name reads across a name's lifecycle on the Mainnet d
         // Without `PARENT_CANNOT_CONTROL` only the fuses lapse: the NameWrapper keeps the holder.
         assert.deepStrictEqual([stale?.status, stale?.owner, stale?.available], [
           "registered",
-          accounts.bob.address,
+          Accounts.bob.address,
           false
         ])
         // An emancipated subname past its expiry has no holder, and its parent can create it again.
         assert.deepStrictEqual([lapsed?.status, lapsed?.owner, lapsed?.available], ["expired", null, true])
-        assert.deepStrictEqual([emancipated?.status, emancipated?.owner], ["registered", accounts.bob.address])
+        assert.deepStrictEqual([emancipated?.status, emancipated?.owner], ["registered", Accounts.bob.address])
       }),
     { meta: { cases: ["W09", "W05", "M:A10"] } }
   )

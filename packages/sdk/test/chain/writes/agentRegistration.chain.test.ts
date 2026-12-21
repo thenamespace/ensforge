@@ -1,10 +1,10 @@
 import { assert } from "@effect/vitest"
 import { AgentRegistration, Records, Write } from "@ensforge/sdk/effect"
+import { Accounts } from "@ensforge/testing"
+import { Mainnet } from "@ensforge/testing/EnsDevnet"
 import { DevnetTest } from "devnet/vitest/effect"
 import * as Effect from "effect/Effect"
 
-import { accounts } from "../../devnet/accounts.ts"
-import { Mainnet } from "../../devnet/index.ts"
 import { signerOn } from "./writes.test-utils.ts"
 
 const registry = { chainId: 1, address: "0x8004A169FB4a3325136EB29fA0ceB6D2e539a432" } as const
@@ -12,8 +12,8 @@ const registry = { chainId: 1, address: "0x8004A169FB4a3325136EB29fA0ceB6D2e539a
 DevnetTest.layer(Mainnet, { isolate: true })("AgentRegistration on the Mainnet devnet", (it) => {
   it.effect.each(
     [
-      ["an ENSv1 PublicResolver", "records.v1", accounts.alice],
-      ["a PermissionedResolver", "records.v2", accounts.bob]
+      ["an ENSv1 PublicResolver", "records.v1", Accounts.alice],
+      ["a PermissionedResolver", "records.v2", Accounts.bob]
     ] as const
   )(
     "attests an agent on %s, verifies it, and withdraws it",
@@ -44,7 +44,7 @@ DevnetTest.layer(Mainnet, { isolate: true })("AgentRegistration on the Mainnet d
 
   it.effect("refuses an agent id with brackets before signing", () =>
     Effect.gen(function*() {
-      const { l1, layer } = yield* signerOn(accounts.bob)
+      const { l1, layer } = yield* signerOn(Accounts.bob)
       const { name } = yield* l1.fixtures.byId("records.v2")
 
       const error = yield* Effect.flip(Write.prepare(AgentRegistration.add({ name, registry, agentId: "1]" })))

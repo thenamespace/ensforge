@@ -1,15 +1,15 @@
 import { assert } from "@effect/vitest"
 import { Abis } from "@ensforge/contracts"
 import { ContentHash, Records, Resolver } from "@ensforge/sdk/effect"
+import { Accounts } from "@ensforge/testing"
+import { Mainnet } from "@ensforge/testing/EnsDevnet"
+import { factAddress } from "@ensforge/testing/Fixtures"
+import { contenthashes, texts } from "@ensforge/testing/internal/fixtures/values"
 import { DevnetTest } from "devnet/vitest/effect"
 import * as Effect from "effect/Effect"
 import * as Result from "effect/Result"
 import { encodeAbiParameters, encodeFunctionData, namehash, stringToHex } from "viem"
 
-import { accounts } from "../../devnet/accounts.ts"
-import { factAddress } from "../../devnet/fixtures/Fixture.ts"
-import { contenthashes, texts } from "../../devnet/fixtures/values.ts"
-import { Mainnet } from "../../devnet/index.ts"
 import { mainnetClient } from "./reads.test-utils.ts"
 
 DevnetTest.layer(Mainnet)("Record profiles on the Mainnet devnet", (it) => {
@@ -32,8 +32,8 @@ DevnetTest.layer(Mainnet)("Record profiles on the Mainnet devnet", (it) => {
           })
         ]).pipe(Effect.provide(layer))
 
-        assert.strictEqual(address, accounts.alice.address)
-        assert.strictEqual(legacy.data, encodeAbiParameters([{ type: "address" }], [accounts.alice.address]))
+        assert.strictEqual(address, Accounts.alice.address)
+        assert.strictEqual(legacy.data, encodeAbiParameters([{ type: "address" }], [Accounts.alice.address]))
       }),
     { meta: { cases: ["K01"] } }
   )
@@ -53,7 +53,7 @@ DevnetTest.layer(Mainnet)("Record profiles on the Mainnet devnet", (it) => {
         // The zero address is set: it blocks the default each resolver holds for chains without an address of their
         // own, such as Arbitrum.
         assert.deepStrictEqual(polygon, [null, null])
-        assert.deepStrictEqual(arbitrum, [accounts.bob.address, accounts.carol.address])
+        assert.deepStrictEqual(arbitrum, [Accounts.bob.address, Accounts.carol.address])
       }),
     { meta: { cases: ["K04"] } }
   )
@@ -161,8 +161,8 @@ DevnetTest.layer(Mainnet)("Record profiles on the Mainnet devnet", (it) => {
         // `records-linked.eth` has no records of its own: every value comes through its link.
         assert.deepStrictEqual(link, target)
         assert.deepStrictEqual([link.texts, link.addresses], [texts, {
-          eth: accounts.bob.address,
-          "2147492101": accounts.carol.address
+          eth: Accounts.bob.address,
+          "2147492101": Accounts.carol.address
         }])
       }),
     { meta: { cases: ["R22", "R23"] } }

@@ -8,15 +8,15 @@ import { make as makeReader } from "@ensforge/sdk/internal/rpc/reader"
 import { explain } from "@ensforge/sdk/internal/write/explain"
 import { context } from "@ensforge/sdk/internal/write/route"
 import { planInput } from "@ensforge/sdk/internal/write/tuple"
+import { Accounts } from "@ensforge/testing"
+import { Mainnet } from "@ensforge/testing/EnsDevnet"
+import { factAddress } from "@ensforge/testing/Fixtures"
 import { DevnetTest } from "devnet/vitest/effect"
 import * as Effect from "effect/Effect"
 import * as Result from "effect/Result"
 import * as TestClock from "effect/testing/TestClock"
 import { type Address, encodeFunctionData, parseEther } from "viem"
 
-import { accounts } from "../../devnet/accounts.ts"
-import { factAddress } from "../../devnet/fixtures/Fixture.ts"
-import { Mainnet } from "../../devnet/index.ts"
 import { signerOn } from "../writes/writes.test-utils.ts"
 
 const text = (name: string) => Effect.map(Records.get({ name, texts: ["url"] }), ({ texts }) => texts.url)
@@ -26,7 +26,7 @@ DevnetTest.layer(Mainnet, { isolate: true })("Hca.route on the Mainnet devnet", 
     "deploys a resolver as the HCA, then writes records through it from the owner's wallet and the bundler",
     () =>
       Effect.gen(function*() {
-        const { l1, layer } = yield* signerOn(accounts.bob)
+        const { l1, layer } = yield* signerOn(Accounts.bob)
         const { name } = yield* l1.fixtures.byId("records.v2")
         const sponsored = HcaExecutor.bundler({ url: l1.aa.bundler.url, paymaster: l1.aa.paymaster.url })
 
@@ -59,20 +59,20 @@ DevnetTest.layer(Mainnet, { isolate: true })("Hca.route on the Mainnet devnet", 
 
   it.effect("lets the bundler deploy the HCA and pay from its balance, with Pimlico's gas prices", () =>
     Effect.gen(function*() {
-      const { l1, layer } = yield* signerOn(accounts.carol)
+      const { l1, layer } = yield* signerOn(Accounts.carol)
       const executor = bundler({ url: l1.aa.bundler.url, gasPrice: "pimlico" })
 
       const result = yield* Effect.gen(function*() {
         const hca = yield* Hca.predictAddress()
         yield* l1.use((client) => client.setBalance({ address: hca, value: parseEther("1") }))
-        const before = yield* l1.use((client) => client.getBalance({ address: accounts.user.address }))
+        const before = yield* l1.use((client) => client.getBalance({ address: Accounts.user.address }))
         const sent = yield* Write.send(
-          Hca.execute({ calls: [{ to: accounts.user.address, data: "0x", value: 5n }] }),
+          Hca.execute({ calls: [{ to: Accounts.user.address, data: "0x", value: 5n }] }),
           {
             via: Hca.route({ executors: [executor] })
           }
         )
-        const after = yield* l1.use((client) => client.getBalance({ address: accounts.user.address }))
+        const after = yield* l1.use((client) => client.getBalance({ address: Accounts.user.address }))
         const account = yield* Hca.get()
 
         return { sent, received: after - before, deployed: account.deployed }
@@ -85,22 +85,22 @@ DevnetTest.layer(Mainnet, { isolate: true })("Hca.route on the Mainnet devnet", 
 
   it.effect("fails HcaExecutionTimeout when a UserOperation stays pending past the timeout", () =>
     Effect.gen(function*() {
-      const { l1, layer } = yield* signerOn(accounts.alice)
+      const { l1, layer } = yield* signerOn(Accounts.alice)
       const executor = PromiseHcaExecutor.bundler({ url: l1.aa.bundler.url, paymaster: l1.aa.paymaster.url })
       yield* l1.aa.bundler.setBundling("manual")
 
       const { pending, timedOut } = yield* Effect.gen(function*() {
         const ens = yield* Ensforge.Ensforge
-        const viaContext = yield* context(ens, l1.chainId, accounts.alice.address)
+        const viaContext = yield* context(ens, l1.chainId, Accounts.alice.address)
         const { send, status } = membersOf(executor)
         const hca = yield* Hca.predictAddress()
         const reference = yield* send!(
           {
             chainId: l1.chainId,
             hca,
-            owner: accounts.alice.address,
+            owner: Accounts.alice.address,
             deployed: false,
-            calls: [{ to: accounts.user.address, data: "0x", value: 0n }],
+            calls: [{ to: Accounts.user.address, data: "0x", value: 0n }],
             description: "pending"
           },
           viaContext,
@@ -119,12 +119,12 @@ DevnetTest.layer(Mainnet, { isolate: true })("Hca.route on the Mainnet devnet", 
 
   it.effect("sends the owner's primary name from the wallet, since reverse registrars name their caller", () =>
     Effect.gen(function*() {
-      const { l1, layer } = yield* signerOn(accounts.alice)
+      const { l1, layer } = yield* signerOn(Accounts.alice)
       const { name } = yield* l1.fixtures.byId("records.v1")
 
       const { sent, primary } = yield* Effect.gen(function*() {
         const sent = yield* Write.send(PrimaryName.set({ name }), { via: Hca.route() })
-        const primary = yield* PrimaryName.get({ address: accounts.alice.address })
+        const primary = yield* PrimaryName.get({ address: Accounts.alice.address })
 
         return { sent, primary }
       }).pipe(Effect.provide(layer))
@@ -138,7 +138,7 @@ DevnetTest.layer(Mainnet, { isolate: true })("Hca.route on the Mainnet devnet", 
     "refuses a name token sent to the HCA",
     () =>
       Effect.gen(function*() {
-        const { l1, layer } = yield* signerOn(accounts.bob)
+        const { l1, layer } = yield* signerOn(Accounts.bob)
         const { name } = yield* l1.fixtures.byId("records.v2")
 
         const refused = yield* Effect.gen(function*() {
@@ -154,15 +154,15 @@ DevnetTest.layer(Mainnet, { isolate: true })("Hca.route on the Mainnet devnet", 
 
   it.effect("checks a routed record write for the HCA, the account the resolver sees, not for the signer", () =>
     Effect.gen(function*() {
-      const alice = yield* signerOn(accounts.alice)
-      const bob = yield* signerOn(accounts.bob)
+      const alice = yield* signerOn(Accounts.alice)
+      const bob = yield* signerOn(Accounts.bob)
       const { name, facts } = yield* alice.l1.fixtures.byId("records.v1")
       const write = Records.set({ name, texts: { url: "https://hca.example" } })
 
       // Alice owns the name and makes Bob's HCA an operator on its PublicResolver; Bob himself may not write.
       const bobHca = yield* Hca.predictAddress().pipe(Effect.provide(bob.layer))
       yield* alice.l1.send({
-        account: accounts.alice,
+        account: Accounts.alice,
         to: factAddress(facts, "resolver"),
         data: encodeFunctionData({
           abi: Abis.v1.publicResolver,
@@ -178,7 +178,7 @@ DevnetTest.layer(Mainnet, { isolate: true })("Hca.route on the Mainnet devnet", 
         Effect.provide(alice.layer)
       )
 
-      assert.deepInclude(signerRefused, { _tag: "AuthorizationError", account: accounts.bob.address })
+      assert.deepInclude(signerRefused, { _tag: "AuthorizationError", account: Accounts.bob.address })
       assert.strictEqual(url, "https://hca.example")
       assert.deepInclude(hcaRefused, { _tag: "AuthorizationError", account: aliceHca })
       assert.strictEqual(hcaRefused.reason._tag, "NotOwner")
@@ -186,11 +186,11 @@ DevnetTest.layer(Mainnet, { isolate: true })("Hca.route on the Mainnet devnet", 
 
   it.effect("explains a routed write's revert for the HCA its calls ran as, not for the signer", () =>
     Effect.gen(function*() {
-      const { l1, layer } = yield* signerOn(accounts.alice)
+      const { l1, layer } = yield* signerOn(Accounts.alice)
       const { name } = yield* l1.fixtures.byId("v1.unwrapped")
       const approve = (hca: Address, approved: boolean) =>
         l1.send({
-          account: accounts.alice,
+          account: Accounts.alice,
           to: l1.ensV1.registry.address,
           data: encodeFunctionData({
             abi: Abis.v1.ensRegistry,
@@ -204,7 +204,7 @@ DevnetTest.layer(Mainnet, { isolate: true })("Hca.route on the Mainnet devnet", 
         const { value: hca } = yield* Write.send(Hca.deploy())
         // The HCA plans as the owner's registry operator, then loses the approval before the plan runs.
         yield* approve(hca.address, true)
-        const prepared = yield* planInput(ens, Name.setTtl({ name, ttl: 60n }), accounts.alice.address, Hca.route())
+        const prepared = yield* planInput(ens, Name.setTtl({ name, ttl: 60n }), Accounts.alice.address, Hca.route())
         yield* approve(hca.address, false)
         const simulation = yield* Write.simulate(prepared.plan)
         const reverted = simulation.steps.find((step) => step.error !== undefined)?.error
@@ -228,19 +228,19 @@ DevnetTest.layer(Mainnet, { isolate: true })("Hca.route on the Mainnet devnet", 
 
   it.effect("resumes a routed plan only through the route, following its references", () =>
     Effect.gen(function*() {
-      const { l1, layer } = yield* signerOn(accounts.carol)
+      const { l1, layer } = yield* signerOn(Accounts.carol)
 
       const result = yield* Effect.gen(function*() {
         const { value } = yield* Write.send(Hca.deploy())
         yield* l1.use((client) => client.setBalance({ address: value.address, value: parseEther("1") }))
-        const execute = Hca.execute({ calls: [{ to: accounts.user.address, data: "0x", value: 1n }] })
+        const execute = Hca.execute({ calls: [{ to: Accounts.user.address, data: "0x", value: 1n }] })
         const sent = yield* Write.send(execute, { via: Hca.route() })
         const progress = yield* Write.getProgress({ id: sent.plan.id })
         const unsent = { ...progress, status: "pending" as const, submitted: {} }
-        const before = yield* l1.use((client) => client.getBalance({ address: accounts.user.address }))
+        const before = yield* l1.use((client) => client.getBalance({ address: Accounts.user.address }))
         const refused = yield* Effect.flip(Write.resume(unsent))
         const resumed = yield* Write.resume(unsent, { via: Hca.route() })
-        const after = yield* l1.use((client) => client.getBalance({ address: accounts.user.address }))
+        const after = yield* l1.use((client) => client.getBalance({ address: Accounts.user.address }))
 
         return { sent, progress, refused, resumed, moved: after - before }
       }).pipe(Effect.provide(layer))

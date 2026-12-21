@@ -2,14 +2,14 @@ import { assert } from "@effect/vitest"
 import { Roles } from "@ensforge/contracts"
 import type { Migration as Migrations } from "@ensforge/sdk"
 import { Migration, Role, Wrapper, Write } from "@ensforge/sdk/effect"
+import { Accounts } from "@ensforge/testing"
+import { Mainnet } from "@ensforge/testing/EnsDevnet"
 import { ChainClock } from "devnet/effect"
 import { DevnetTest } from "devnet/vitest/effect"
 import * as Effect from "effect/Effect"
 import { type Address, pad } from "viem"
 import { getTransactionCount } from "viem/actions"
 
-import { accounts } from "../../devnet/accounts.ts"
-import { Mainnet } from "../../devnet/index.ts"
 import { signerOn } from "../writes/writes.test-utils.ts"
 
 // ERC-1967's implementation slot: where a VerifiableFactory proxy keeps its implementation.
@@ -30,7 +30,7 @@ DevnetTest.layer(Mainnet, { isolate: true })(
       "reads an eligible unwrapped name: its route, holder, manager, resolver plan and ENSv2 state after",
       () =>
         Effect.gen(function*() {
-          const { l1, layer } = yield* signerOn(accounts.alice)
+          const { l1, layer } = yield* signerOn(Accounts.alice)
           const { name } = yield* l1.fixtures.byId("v1.unwrapped.manager")
 
           const status = yield* Migration.get({ name }).pipe(Effect.provide(layer))
@@ -40,8 +40,8 @@ DevnetTest.layer(Mainnet, { isolate: true })(
             status: "eligible",
             route: "unwrapped",
             blockers: [],
-            owner: accounts.alice.address,
-            manager: accounts.bob.address,
+            owner: Accounts.alice.address,
+            manager: Accounts.bob.address,
             fuses: null,
             discovered: null
           })
@@ -57,8 +57,8 @@ DevnetTest.layer(Mainnet, { isolate: true })(
       "names what blocks a name: no reservation, a frozen approval, cannotTransfer, a desynced wrapper, another holder",
       () =>
         Effect.gen(function*() {
-          const alice = yield* signerOn(accounts.alice)
-          const bob = yield* signerOn(accounts.bob)
+          const alice = yield* signerOn(Accounts.alice)
+          const bob = yield* signerOn(Accounts.bob)
           const blockersOf = (id: string, layer = alice.layer) =>
             Effect.flatMap(
               alice.l1.fixtures.byId(id),
@@ -88,7 +88,7 @@ DevnetTest.layer(Mainnet, { isolate: true })(
       "reads a migrated name as migrated and an ENSv2 name as not required, with nothing to discover",
       () =>
         Effect.gen(function*() {
-          const { l1, layer } = yield* signerOn(accounts.alice)
+          const { l1, layer } = yield* signerOn(Accounts.alice)
           const migrated = yield* l1.fixtures.byId("migration.unwrapped")
           const native = yield* l1.fixtures.byId("v2.registered")
 
@@ -109,13 +109,13 @@ DevnetTest.layer(Mainnet, { isolate: true })(
       "reads a locked child's route into its parent's WrapperRegistry, predicted through the controller's factory",
       () =>
         Effect.gen(function*() {
-          const { l1, layer } = yield* signerOn(accounts.bob)
+          const { l1, layer } = yield* signerOn(Accounts.bob)
           const { facts } = yield* l1.fixtures.byId("migration.locked")
           const child = String(facts["child"])
 
           const status = yield* Migration.get({ name: child }).pipe(Effect.provide(layer))
 
-          assert.deepInclude(status, { status: "eligible", route: "locked-child", owner: accounts.bob.address })
+          assert.deepInclude(status, { status: "eligible", route: "locked-child", owner: Accounts.bob.address })
           assert.strictEqual(status.after.registry, facts["wrapperRegistry"])
           assert.strictEqual(status.after.subregistry, "wrapper-registry")
           assert.deepStrictEqual(status.after.roles, ["setResolver", "setResolverAdmin", "canTransferAdmin"])
@@ -127,7 +127,7 @@ DevnetTest.layer(Mainnet, { isolate: true })(
       "refuses a locked child whose parent registry is not the WrapperRegistry the parent's migration created",
       () =>
         Effect.gen(function*() {
-          const { l1, layer } = yield* signerOn(accounts.bob)
+          const { l1, layer } = yield* signerOn(Accounts.bob)
           const { facts } = yield* l1.fixtures.byId("migration.locked")
           const child = String(facts["child"])
           const registry = facts["wrapperRegistry"] as Address
@@ -157,12 +157,12 @@ DevnetTest.layer(Mainnet, { isolate: true })(
       "refuses blocked names before the wallet is asked, naming the first that cannot migrate in a batch",
       () =>
         Effect.gen(function*() {
-          const { l1, layer } = yield* signerOn(accounts.alice)
+          const { l1, layer } = yield* signerOn(Accounts.alice)
           const valid = yield* l1.fixtures.byId("v1.unwrapped.manager")
           const unreserved = yield* l1.fixtures.byId("v1.unwrapped")
           const frozen = yield* l1.fixtures.byId("v1.wrapped.locked.cannot-approve")
           const untransferable = yield* l1.fixtures.byId("v1.wrapped.locked.cannot-transfer")
-          const nonce = () => l1.use((client) => getTransactionCount(client, { address: accounts.alice.address }))
+          const nonce = () => l1.use((client) => getTransactionCount(client, { address: Accounts.alice.address }))
           const before = yield* nonce()
 
           const refused = yield* Effect.all([
@@ -188,7 +188,7 @@ DevnetTest.layer(Mainnet, { isolate: true })(
       "refuses an owner that cannot receive ERC-1155 tokens before anything is sent",
       () =>
         Effect.gen(function*() {
-          const { l1, layer } = yield* signerOn(accounts.alice)
+          const { l1, layer } = yield* signerOn(Accounts.alice)
           const { name } = yield* l1.fixtures.byId("v1.unwrapped.manager")
 
           const refused = yield* refusal({ names: name, owner: l1.mocks.wallets.erc1155Rejecter.address }).pipe(
@@ -204,7 +204,7 @@ DevnetTest.layer(Mainnet, { isolate: true })(
       "refuses a name the NameWrapper lost track of until Wrapper.sync, then reads it eligible",
       () =>
         Effect.gen(function*() {
-          const { l1, layer } = yield* signerOn(accounts.alice)
+          const { l1, layer } = yield* signerOn(Accounts.alice)
           const { name } = yield* l1.fixtures.byId("v1.wrapped.desynced")
 
           const refused = yield* refusal({ names: name }).pipe(Effect.provide(layer))
@@ -212,7 +212,7 @@ DevnetTest.layer(Mainnet, { isolate: true })(
           const status = yield* Migration.get({ name }).pipe(Effect.provide(layer))
 
           assert.deepStrictEqual(refused.blockers, ["wrapper-out-of-sync"])
-          assert.deepInclude(status, { status: "eligible", route: "wrapped-unlocked", owner: accounts.alice.address })
+          assert.deepInclude(status, { status: "eligible", route: "wrapped-unlocked", owner: Accounts.alice.address })
         }),
       { meta: { cases: ["O08"] } }
     )
@@ -221,7 +221,7 @@ DevnetTest.layer(Mainnet, { isolate: true })(
       "drops not-reserved late in grace, once the reservation lapsed, while a renewal can still revive it",
       () =>
         Effect.gen(function*() {
-          const { l1, layer } = yield* signerOn(accounts.alice)
+          const { l1, layer } = yield* signerOn(Accounts.alice)
           const { name } = yield* l1.fixtures.byId("migration.run.grace")
           const early = yield* Migration.get({ name }).pipe(Effect.provide(layer))
           if (early.reservationExpiry === null) return assert.fail("the name has no reservation")

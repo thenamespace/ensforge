@@ -1,10 +1,9 @@
 import { assert } from "@effect/vitest"
 import { EnsforgeProvider, IndexerReads, useCreateSubname, useRead, useSubnames } from "@ensforge/react"
 import { Ensforge, IndexerBigname, Plan } from "@ensforge/sdk"
-import { accounts } from "@ensforge/sdk/test/devnet/accounts"
-import { toDeployment } from "@ensforge/sdk/test/devnet/deployment"
 import { Bigname } from "@ensforge/sdk/test/services/Bigname"
-import { Indexed } from "@ensforge/sdk/test/services/devnet"
+import { Accounts, DevnetClient } from "@ensforge/testing"
+import { Indexed } from "@ensforge/testing/EnsDevnet"
 import { Devnet } from "devnet/effect"
 import { DevnetTest } from "devnet/vitest/effect"
 import * as Effect from "effect/Effect"
@@ -21,9 +20,9 @@ const provider = Effect.gen(function*() {
   const client = Ensforge.make({
     chain: l1.chain,
     transports: { [l1.chainId]: http(l1.rpcUrl) },
-    deployment: toDeployment(l1),
+    deployment: DevnetClient.deployment(l1),
     indexer: IndexerBigname.make({ url: bigname.url }),
-    account: accounts.alice,
+    account: Accounts.alice,
     storage: Plan.memoryStorage(),
     publicRpc: false
   })
@@ -69,7 +68,7 @@ DevnetTest.layer(Indexed)("indexer hooks on bigname", (it) => {
           assert.isNull(before.indexed.data)
           assert.deepStrictEqual(before.subnames.items, [])
           assert.strictEqual(after.write.status, "success")
-          assert.isTrue(isAddressEqual(after.indexed.data?.owner as Address, accounts.alice.address))
+          assert.isTrue(isAddressEqual(after.indexed.data?.owner as Address, Accounts.alice.address))
           assert.strictEqual(after.subnames.items[0]?.name, name)
         })
     )

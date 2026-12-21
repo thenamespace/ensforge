@@ -1,5 +1,7 @@
 import { IndexerBigname, Plan } from "@ensforge/sdk"
 import { Ensforge } from "@ensforge/sdk/effect"
+import { DevnetClient } from "@ensforge/testing"
+import { Indexed } from "@ensforge/testing/EnsDevnet"
 import { Devnet } from "devnet/effect"
 import * as Effect from "effect/Effect"
 import * as HttpClient from "effect/http/HttpClient"
@@ -9,9 +11,7 @@ import * as Schema from "effect/Schema"
 import { http } from "viem"
 import type { PrivateKeyAccount } from "viem/accounts"
 
-import { toDeployment } from "../devnet/deployment.ts"
 import { Bigname } from "./Bigname.ts"
-import { Indexed } from "./devnet.ts"
 
 /**
  * An ensforge client on the `Indexed` devnet's `l1` that reads the lane's bigname and never falls back to a public
@@ -28,7 +28,7 @@ export const indexedClient = Effect.gen(function*() {
     layer: Ensforge.layer({
       chain: l1.chain,
       transports: { [l1.chainId]: http(l1.rpcUrl) },
-      deployment: toDeployment(l1),
+      deployment: DevnetClient.deployment(l1),
       indexer: IndexerBigname.make({ url: bigname.url }),
       publicRpc: false
     })
@@ -50,7 +50,7 @@ export const indexedSigner = Effect.fnUntraced(function*(account: PrivateKeyAcco
     layer: Ensforge.layer({
       chain: l1.chain,
       transports: { [l1.chainId]: http(l1.rpcUrl) },
-      deployment: toDeployment(l1),
+      deployment: DevnetClient.deployment(l1),
       indexer: IndexerBigname.make({ url: bigname.url }),
       account,
       storage: Plan.memoryStorage(),

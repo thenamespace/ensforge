@@ -1,5 +1,6 @@
 import { assert } from "@effect/vitest"
 import { Name } from "@ensforge/sdk/effect"
+import { Indexed } from "@ensforge/testing/EnsDevnet"
 import { DevnetTest } from "devnet/vitest/effect"
 import * as Effect from "effect/Effect"
 import * as FetchHttpClient from "effect/http/FetchHttpClient"
@@ -9,7 +10,6 @@ import { getAddress } from "viem"
 
 import { indexedClient, IndexedName, read } from "./bigname.test-utils.ts"
 import { Bigname } from "./Bigname.ts"
-import { Indexed } from "./devnet.ts"
 
 const Status = Schema.Struct({
   data: Schema.Struct({

@@ -1,13 +1,13 @@
 import { assert } from "@effect/vitest"
 import { Permission } from "@ensforge/sdk/effect"
+import { Accounts } from "@ensforge/testing"
+import { Indexed } from "@ensforge/testing/EnsDevnet"
 import { DevnetTest } from "devnet/vitest/effect"
 import * as Effect from "effect/Effect"
 import { getAddress } from "viem"
 
-import { accounts } from "../devnet/accounts.ts"
 import { indexedSigner } from "./bigname.test-utils.ts"
 import { Bigname } from "./Bigname.ts"
-import { Indexed } from "./devnet.ts"
 
 DevnetTest.layer(Indexed)("Permission.explain against bigname", (it) => {
   it.layer(Bigname.layer, { timeout: "45 minutes" })((it) => {
@@ -15,9 +15,9 @@ DevnetTest.layer(Indexed)("Permission.explain against bigname", (it) => {
       "lists a role holder only the indexer names, checked on chain",
       () =>
         Effect.gen(function*() {
-          const { l1, layer, bigname } = yield* indexedSigner(accounts.alice)
+          const { l1, layer, bigname } = yield* indexedSigner(Accounts.alice)
           const { name } = yield* l1.fixtures.byId("v2.roles")
-          const carol = getAddress(accounts.carol.address)
+          const carol = getAddress(Accounts.carol.address)
 
           const explanation = yield* Effect.gen(function*() {
             yield* bigname.waitForIndexed()

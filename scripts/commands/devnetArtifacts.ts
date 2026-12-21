@@ -27,8 +27,8 @@ export const devnetArtifacts = Command.make(
       yield* refreshArtifacts({
         check,
         sources,
-        contracts: "packages/sdk/test/devnet/contracts",
-        artifacts: "packages/sdk/test/devnet/artifacts",
+        contracts: "packages/testing/contracts",
+        artifacts: "packages/testing/artifacts",
         mainnetRpcUrl
       })
     }).pipe(Effect.provide(Upstream.layer(".data/contracts")))

@@ -1,6 +1,10 @@
 import { assert } from "@effect/vitest"
 import { Abis } from "@ensforge/contracts"
 import { Ensforge, Name } from "@ensforge/sdk/effect"
+import { Accounts, DevnetClient } from "@ensforge/testing"
+import { Mainnet } from "@ensforge/testing/EnsDevnet"
+import { factAddress } from "@ensforge/testing/Fixtures"
+import { texts } from "@ensforge/testing/internal/fixtures/values"
 import { ChainClock, Devnet } from "devnet/effect"
 import { DevnetTest } from "devnet/vitest/effect"
 import * as Effect from "effect/Effect"
@@ -8,12 +12,6 @@ import * as Queue from "effect/Queue"
 import * as Stream from "effect/Stream"
 import { bytesToHex, encodeFunctionData, http, labelhash, namehash, type Transport, webSocket } from "viem"
 import { packetToBytes } from "viem/ens"
-
-import { accounts } from "../../devnet/accounts.ts"
-import { toDeployment } from "../../devnet/deployment.ts"
-import { factAddress } from "../../devnet/fixtures/Fixture.ts"
-import { texts } from "../../devnet/fixtures/values.ts"
-import { Mainnet } from "../../devnet/index.ts"
 
 // Starts watching on the Mainnet devnet and returns the queue of changes once the first, the state when the watch
 // started, is in it: writes after that are changes.
@@ -29,7 +27,9 @@ const watching = Effect.fnUntraced(function*(
 
   yield* Name.watch(options).pipe(
     Stream.runForEach((change) => Queue.offer(changes, change)),
-    Effect.provide(Ensforge.layer({ chain: l1.chain, transports, deployment: toDeployment(l1), publicRpc: false })),
+    Effect.provide(
+      Ensforge.layer({ chain: l1.chain, transports, deployment: DevnetClient.deployment(l1), publicRpc: false })
+    ),
     Effect.forkChild
   )
   const first = yield* Queue.take(changes)
@@ -47,7 +47,7 @@ DevnetTest.layer(Mainnet, { isolate: true })("Name.watch on the Mainnet devnet",
       const { l1, changes, first } = yield* watching({ name: fixture.name, records, pollingInterval: "50 millis" })
 
       const { receipt } = yield* l1.send({
-        account: accounts.alice,
+        account: Accounts.alice,
         to: factAddress(fixture.facts, "resolver"),
         data: encodeFunctionData({
           abi: Abis.v1.publicResolver,
@@ -58,7 +58,7 @@ DevnetTest.layer(Mainnet, { isolate: true })("Name.watch on the Mainnet devnet",
       const change = yield* Queue.take(changes)
 
       assert.deepStrictEqual([first.changed, first.events, first.records?.texts.url], [[], [], texts.url])
-      assert.strictEqual(first.state.owner, accounts.alice.address)
+      assert.strictEqual(first.state.owner, Accounts.alice.address)
       assert.deepStrictEqual(change.changed, ["records"])
       assert.strictEqual(change.records?.texts.url, "https://watched.example")
       assert.strictEqual(change.blockNumber, receipt.blockNumber)
@@ -74,7 +74,7 @@ DevnetTest.layer(Mainnet, { isolate: true })("Name.watch on the Mainnet devnet",
       const { l1, changes } = yield* watching({ name: fixture.name, records }, "webSocket")
 
       yield* l1.send({
-        account: accounts.alice,
+        account: Accounts.alice,
         to: factAddress(fixture.facts, "resolver"),
         data: encodeFunctionData({
           abi: Abis.v1.publicResolver,
@@ -91,7 +91,7 @@ DevnetTest.layer(Mainnet, { isolate: true })("Name.watch on the Mainnet devnet",
     Effect.gen(function*() {
       const l1Fixture = yield* Devnet.chain(Mainnet, "l1")
       const fixture = yield* l1Fixture.fixtures.byId("records.v1")
-      const v1 = toDeployment(l1Fixture).v1!.contracts
+      const v1 = DevnetClient.deployment(l1Fixture).v1!.contracts
       const { l1, changes, first } = yield* watching({
         name: fixture.name,
         primaryName: true,
@@ -99,18 +99,18 @@ DevnetTest.layer(Mainnet, { isolate: true })("Name.watch on the Mainnet devnet",
       })
 
       yield* l1.send({
-        account: accounts.alice,
+        account: Accounts.alice,
         to: v1.reverseRegistrar,
         data: encodeFunctionData({ abi: Abis.v1.reverseRegistrar, functionName: "setName", args: [fixture.name] })
       })
       const claimed = yield* Queue.take(changes)
       yield* l1.send({
-        account: accounts.alice,
+        account: Accounts.alice,
         to: v1.baseRegistrar,
         data: encodeFunctionData({
           abi: Abis.v1.baseRegistrar,
           functionName: "transferFrom",
-          args: [accounts.alice.address, accounts.bob.address, BigInt(labelhash("records-v1"))]
+          args: [Accounts.alice.address, Accounts.bob.address, BigInt(labelhash("records-v1"))]
         })
       })
       const transferred = yield* Queue.take(changes)
@@ -120,7 +120,7 @@ DevnetTest.layer(Mainnet, { isolate: true })("Name.watch on the Mainnet devnet",
       assert.deepStrictEqual([claimed.changed, claimed.primaryName], [["primaryName"], true])
       assert.deepStrictEqual(claimed.events.map((event) => event.type), ["primary_name"])
       assert.deepStrictEqual(transferred.changed, ["owner", "registrant", "primaryName"])
-      assert.deepStrictEqual([transferred.state.owner, transferred.primaryName], [accounts.bob.address, false])
+      assert.deepStrictEqual([transferred.state.owner, transferred.primaryName], [Accounts.bob.address, false])
     }))
 
   it.effect("follows the record events of a resolver set while watching", () =>
@@ -128,19 +128,19 @@ DevnetTest.layer(Mainnet, { isolate: true })("Name.watch on the Mainnet devnet",
       const l1Fixture = yield* Devnet.chain(Mainnet, "l1")
       // The name starts on the 2020 PublicResolver and moves to the current one.
       const fixture = yield* l1Fixture.fixtures.byId("resolver.2020")
-      const deployment = toDeployment(l1Fixture).v1!
+      const deployment = DevnetClient.deployment(l1Fixture).v1!
       const resolver = deployment.contracts.publicResolver
       const node = namehash(fixture.name)
       const { l1, changes, first } = yield* watching({ name: fixture.name, records, pollingInterval: "50 millis" })
 
       yield* l1.send({
-        account: accounts.alice,
+        account: Accounts.alice,
         to: deployment.contracts.registry,
         data: encodeFunctionData({ abi: Abis.v1.ensRegistry, functionName: "setResolver", args: [node, resolver] })
       })
       const moved = yield* Queue.take(changes)
       yield* l1.send({
-        account: accounts.alice,
+        account: Accounts.alice,
         to: resolver,
         data: encodeFunctionData({
           abi: Abis.v1.publicResolver,
@@ -166,7 +166,7 @@ DevnetTest.layer(Mainnet, { isolate: true })("Name.watch on the Mainnet devnet",
       const { l1, changes, first } = yield* watching({ name: fixture.name, records, pollingInterval: "50 millis" })
 
       yield* l1.send({
-        account: accounts.alice,
+        account: Accounts.alice,
         to: factAddress(fixture.facts, "resolver"),
         data: encodeFunctionData({
           abi: Abis.v1.publicResolver,
@@ -188,7 +188,7 @@ DevnetTest.layer(Mainnet, { isolate: true })("Name.watch on the Mainnet devnet",
       const { l1, changes, first } = yield* watching({ name: fixture.name, records, pollingInterval: "50 millis" })
 
       yield* l1.send({
-        account: accounts.bob,
+        account: Accounts.bob,
         to: factAddress(fixture.facts, "resolver"),
         data: encodeFunctionData({
           abi: Abis.v2.permissionedResolver,
@@ -226,7 +226,7 @@ DevnetTest.layer(Mainnet, { isolate: true })("Name.watch on the Mainnet devnet",
       const snapshot = yield* l1.use((client) => client.snapshot())
 
       yield* l1.send({
-        account: accounts.alice,
+        account: Accounts.alice,
         to: factAddress(fixture.facts, "resolver"),
         data: encodeFunctionData({
           abi: Abis.v1.publicResolver,

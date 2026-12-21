@@ -3,8 +3,8 @@ import * as Flag from "effect/cli/Flag"
 
 import { Tools } from "../services/Tools.ts"
 
-// The declarations whose setup modules the chain test projects run. `Captured` starts from committed state files, and
-// `CaptureSources` forks live networks for `devnet-capture`.
+// The `@ensforge/testing` declarations whose setup modules the chain test projects run. The sdk's `Captured` starts from
+// committed state files, and `CaptureSources` forks live networks for `devnet-capture`.
 const declarations = ["Mainnet", "V1Live", "Sepolia", "L2"]
 
 /**
@@ -36,7 +36,7 @@ export const devnetState = Command.make(
           "devnet",
           "state",
           "build",
-          "packages/sdk/test/devnet/index.ts",
+          "packages/testing/src/EnsDevnet.ts",
           "--export",
           declarations.join(","),
           ...Object.entries(flags).flatMap(([flag, on]) => on ? [`--${flag}`] : [])

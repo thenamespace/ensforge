@@ -3,6 +3,8 @@ import { Abis } from "@ensforge/contracts"
 import type { Plan } from "@ensforge/sdk"
 import { Hca, Migration, Name, Records, Registration, Write } from "@ensforge/sdk/effect"
 import { innerCalls } from "@ensforge/sdk/internal/hca/calls"
+import { Accounts } from "@ensforge/testing"
+import { Mainnet } from "@ensforge/testing/EnsDevnet"
 import { DevnetTest } from "devnet/vitest/effect"
 import * as Arr from "effect/Array"
 import * as Deferred from "effect/Deferred"
@@ -12,8 +14,6 @@ import * as Fiber from "effect/Fiber"
 import * as Result from "effect/Result"
 import { type Address, encodeFunctionData, isAddressEqual, namehash } from "viem"
 
-import { accounts } from "../../devnet/accounts.ts"
-import { Mainnet } from "../../devnet/index.ts"
 import { funds } from "../registration/registration.test-utils.ts"
 import { signerOn } from "../writes/writes.test-utils.ts"
 
@@ -36,7 +36,7 @@ DevnetTest.layer(Mainnet, { isolate: true })("Migration.migrate through Hca.rout
     "migrates unwrapped, wrapped and a locked parent with its locked child through MigrationHelper",
     () =>
       Effect.gen(function*() {
-        const { l1, layer } = yield* signerOn(accounts.alice)
+        const { l1, layer } = yield* signerOn(Accounts.alice)
         const family = yield* l1.fixtures.byId("migration.run.family")
         const wrapped = yield* l1.fixtures.byId("v1.wrapped")
         const unwrapped = yield* l1.fixtures.byId("v1.unwrapped.manager")
@@ -57,7 +57,7 @@ DevnetTest.layer(Mainnet, { isolate: true })("Migration.migrate through Hca.rout
         )
 
         for (const state of states) {
-          assert.deepInclude(state, { kind: "v2-migrated", owner: accounts.alice.address }, state.name)
+          assert.deepInclude(state, { kind: "v2-migrated", owner: Accounts.alice.address }, state.name)
         }
         assert.isNotEmpty(helperCalls)
         assert.isFalse(hcaOperator)
@@ -72,7 +72,7 @@ DevnetTest.layer(Mainnet, { isolate: true })("Migration.migrate through Hca.rout
     "copies a locked name's records to PublicResolverV2 as the HCA, delegated and undelegated by the owner",
     () =>
       Effect.gen(function*() {
-        const { l1, layer } = yield* signerOn(accounts.alice)
+        const { l1, layer } = yield* signerOn(Accounts.alice)
         const { name } = yield* l1.fixtures.byId("migration.records.locked-resolver")
         const records = { texts: { url: "https://routed.example" } }
 
@@ -96,7 +96,7 @@ DevnetTest.layer(Mainnet, { isolate: true })("Migration.migrate through Hca.rout
     "takes back the delegation an interrupted routed migration left, when its records already landed",
     () =>
       Effect.gen(function*() {
-        const { l1, layer } = yield* signerOn(accounts.alice)
+        const { l1, layer } = yield* signerOn(Accounts.alice)
         const { name } = yield* l1.fixtures.byId("migration.records.locked-resolver")
         const records = { texts: { url: "https://routed.example" } }
 
@@ -106,7 +106,7 @@ DevnetTest.layer(Mainnet, { isolate: true })("Migration.migrate through Hca.rout
           // the owner's delegate on PublicResolverV2.
           yield* Write.send(Migration.migrate({ names: { name, records } }))
           yield* l1.send({
-            account: accounts.alice,
+            account: Accounts.alice,
             to: l1.ensV2.publicResolver.address,
             data: encodeFunctionData({
               abi: Abis.v2.publicResolver,
@@ -132,7 +132,7 @@ DevnetTest.layer(Mainnet, { isolate: true })("Migration.migrate through Hca.rout
     "fails typed when the owner revokes MigrationHelper's approval between the steps of a routed migration",
     () =>
       Effect.gen(function*() {
-        const { l1, layer } = yield* signerOn(accounts.alice)
+        const { l1, layer } = yield* signerOn(Accounts.alice)
         const { name } = yield* l1.fixtures.byId("v1.wrapped")
         const via = Hca.route()
         const plan = yield* Write.prepare(Migration.migrate({ names: name, resolver: "keep" }), { via })
@@ -150,7 +150,7 @@ DevnetTest.layer(Mainnet, { isolate: true })("Migration.migrate through Hca.rout
         yield* Deferred.await(setUp)
         yield* Fiber.interrupt(fiber)
         yield* l1.send({
-          account: accounts.alice,
+          account: Accounts.alice,
           to: l1.ensV1.nameWrapper.address,
           data: encodeFunctionData({
             abi: Abis.v1.nameWrapper,
@@ -176,8 +176,8 @@ DevnetTest.layer(Mainnet, { isolate: true })("Migration.migrate through Hca.rout
     "migrates a name in grace through the HCA to the signer, with a renewal first",
     () =>
       Effect.gen(function*() {
-        const { l1, layer } = yield* signerOn(accounts.alice)
-        yield* l1.fund({ address: accounts.alice.address, tokens: { [l1.ensV2.paymentTokens.usdc]: funds } })
+        const { l1, layer } = yield* signerOn(Accounts.alice)
+        yield* l1.fund({ address: Accounts.alice.address, tokens: { [l1.ensV2.paymentTokens.usdc]: funds } })
         const { name } = yield* l1.fixtures.byId("migration.run.grace")
 
         const migrated = yield* Effect.gen(function*() {
@@ -189,7 +189,7 @@ DevnetTest.layer(Mainnet, { isolate: true })("Migration.migrate through Hca.rout
           return yield* Name.get({ name })
         }).pipe(Effect.provide(layer))
 
-        assert.deepInclude(migrated, { kind: "v2-migrated", owner: accounts.alice.address })
+        assert.deepInclude(migrated, { kind: "v2-migrated", owner: Accounts.alice.address })
       }),
     { meta: { cases: ["T08"] } }
   )
@@ -204,7 +204,7 @@ const approvedOnWrapper = (l1: L1, operator: Address) =>
       address: l1.ensV1.nameWrapper.address,
       abi: Abis.v1.nameWrapper,
       functionName: "isApprovedForAll",
-      args: [accounts.alice.address, operator]
+      args: [Accounts.alice.address, operator]
     })
   )
 
@@ -215,6 +215,6 @@ const isDelegate = (l1: L1, name: string, delegate: Address) =>
       address: l1.ensV2.publicResolver.address,
       abi: Abis.v2.publicResolver,
       functionName: "isApprovedFor",
-      args: [accounts.alice.address, namehash(name), delegate]
+      args: [Accounts.alice.address, namehash(name), delegate]
     })
   )

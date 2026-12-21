@@ -1,11 +1,11 @@
 import { assert } from "@effect/vitest"
 import { Records, Resolver } from "@ensforge/sdk/effect"
+import { Accounts } from "@ensforge/testing"
+import { Mainnet } from "@ensforge/testing/EnsDevnet"
 import { DevnetTest } from "devnet/vitest/effect"
 import * as Effect from "effect/Effect"
 import { getAddress } from "viem"
 
-import { accounts } from "../../devnet/accounts.ts"
-import { Mainnet } from "../../devnet/index.ts"
 import { mainnetClient } from "./reads.test-utils.ts"
 
 DevnetTest.layer(Mainnet)("Reads against each resolver behaviour on the Mainnet devnet", (it) => {
@@ -45,7 +45,7 @@ DevnetTest.layer(Mainnet)("Reads against each resolver behaviour on the Mainnet 
         // After the launch the ENSv1 bridge answers for ENSv1 names, and finds no usable resolver behind them.
         assert.isNull(address)
         assert.strictEqual(error.reason._tag, "ResolverNotFound")
-        assert.deepStrictEqual([info.address, info.kind], [accounts.bob.address, "custom"])
+        assert.deepStrictEqual([info.address, info.kind], [Accounts.bob.address, "custom"])
       }),
     { meta: { cases: ["M:B14", "R05"] } }
   )
@@ -87,7 +87,7 @@ DevnetTest.layer(Mainnet)("Reads against each resolver behaviour on the Mainnet 
 
       const address = yield* Records.getAddress({ name: fixture.name, strict: true }).pipe(Effect.provide(layer))
 
-      assert.strictEqual(address, accounts.alice.address)
+      assert.strictEqual(address, Accounts.alice.address)
     }), { meta: { cases: ["R11"] } })
 
   it.effect("never follows an OffchainLookup another contract sent to an address", () =>
@@ -123,7 +123,7 @@ DevnetTest.layer(Mainnet)("Reads against each resolver behaviour on the Mainnet 
           true,
           "extended"
         ])
-        assert.strictEqual(exactAddress, accounts.carol.address)
+        assert.strictEqual(exactAddress, Accounts.carol.address)
         assert.deepStrictEqual([exactInfo.inherited, exactInfo.kind], [false, "public-resolver"])
       }),
     { meta: { cases: ["M:B9", "R01", "R03", "R04"] } }

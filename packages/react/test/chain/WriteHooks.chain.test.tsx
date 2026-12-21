@@ -9,8 +9,8 @@ import {
   useSetRecords
 } from "@ensforge/react"
 import { Plan, Records } from "@ensforge/sdk"
-import { Mainnet } from "@ensforge/sdk/test/devnet"
-import { accounts } from "@ensforge/sdk/test/devnet/accounts"
+import { Accounts } from "@ensforge/testing"
+import { Mainnet } from "@ensforge/testing/EnsDevnet"
 import { DevnetTest } from "devnet/vitest/effect"
 import * as Effect from "effect/Effect"
 import type * as React from "react"
@@ -30,8 +30,8 @@ const signingAs = Effect.fnUntraced(function*(account: PrivateKeyAccount) {
 DevnetTest.layer(Mainnet)("write hooks on the Mainnet devnet", (it) => {
   it.effect("plans a write for review, and fails it for an account without permission", () =>
     Effect.gen(function*() {
-      const owner = yield* signingAs(accounts.alice)
-      const stranger = yield* signingAs(accounts.carol)
+      const owner = yield* signingAs(Accounts.alice)
+      const stranger = yield* signingAs(Accounts.carol)
       const { name } = yield* owner.l1.fixtures.byId("records.v1")
       const write = Records.set({ name, texts: { url: "https://review.example" } })
 
@@ -41,14 +41,14 @@ DevnetTest.layer(Mainnet)("write hooks on the Mainnet devnet", (it) => {
       const error = yield* refused.until((result) => result.status !== "loading")
 
       assert.strictEqual(plan.data?.operation, "Records.set")
-      assert.strictEqual(plan.data?.account, accounts.alice.address)
+      assert.strictEqual(plan.data?.account, Accounts.alice.address)
       assert.strictEqual(error.error?._tag, "AuthorizationError")
     }))
 
   it.layer(DevnetTest.isolated(Mainnet), { buildPerTest: true })((it) => {
     it.effect("sets records, and reads of the name show them without a manual refresh", () =>
       Effect.gen(function*() {
-        const { l1, wrap } = yield* signingAs(accounts.alice)
+        const { l1, wrap } = yield* signingAs(Accounts.alice)
         const { name } = yield* l1.fixtures.byId("records.v1")
         const hook = yield* renderHook(
           () => ({ write: useSetRecords(), url: useRead(RecordsReads.getText, { name, key: "url" }) }),
@@ -67,13 +67,13 @@ DevnetTest.layer(Mainnet)("write hooks on the Mainnet devnet", (it) => {
 
     it.effect("sets the signer's primary name, and the signer's primary name read shows it", () =>
       Effect.gen(function*() {
-        const { l1, wrap } = yield* signingAs(accounts.alice)
+        const { l1, wrap } = yield* signingAs(Accounts.alice)
         // Alice's own name: its ETH address is hers, so it verifies.
         const { name } = yield* l1.fixtures.byId("records.v1")
         const hook = yield* renderHook(
           () => ({
             write: useSetPrimaryName(),
-            primary: useRead(PrimaryNameReads.get, { address: accounts.alice.address })
+            primary: useRead(PrimaryNameReads.get, { address: Accounts.alice.address })
           }),
           undefined,
           wrap

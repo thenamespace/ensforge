@@ -2,16 +2,14 @@ import { assert } from "@effect/vitest"
 import { Abis } from "@ensforge/contracts"
 import { Plan } from "@ensforge/sdk"
 import { Ensforge, Write } from "@ensforge/sdk/effect"
+import { Accounts, DevnetClient } from "@ensforge/testing"
+import { Mainnet } from "@ensforge/testing/EnsDevnet"
 import { Devnet } from "devnet/effect"
 import { DevnetTest } from "devnet/vitest/effect"
 import * as Effect from "effect/Effect"
 import * as Fiber from "effect/Fiber"
 import * as Queue from "effect/Queue"
 import { type Address, encodeFunctionData, type Hex, hexToBigInt, hexToNumber, http, namehash } from "viem"
-
-import { accounts } from "../../devnet/accounts.ts"
-import { toDeployment } from "../../devnet/deployment.ts"
-import { Mainnet } from "../../devnet/index.ts"
 
 interface Pending {
   readonly to: Address
@@ -45,8 +43,8 @@ DevnetTest.layer(Mainnet, { isolate: true })("Write.resume on the Mainnet devnet
             }
           })
         },
-        deployment: toDeployment(l1),
-        account: accounts.alice,
+        deployment: DevnetClient.deployment(l1),
+        account: Accounts.alice,
         storage: Plan.memoryStorage(),
         publicRpc: false,
         // A replacement shows on the next block poll: the default 4 seconds would take two of the test's 10.
@@ -63,7 +61,7 @@ DevnetTest.layer(Mainnet, { isolate: true })("Write.resume on the Mainnet devnet
         data: encodeFunctionData({
           abi: Abis.v1.ensRegistry,
           functionName: "setOwner",
-          args: [namehash("eth"), accounts.alice.address]
+          args: [namehash("eth"), Accounts.alice.address]
         })
       }
       const writes = [
@@ -76,7 +74,7 @@ DevnetTest.layer(Mainnet, { isolate: true })("Write.resume on the Mainnet devnet
         const pending = yield* Queue.take(seen)
         const hash = yield* l1.use((client) =>
           client.sendTransaction({
-            account: accounts.alice,
+            account: Accounts.alice,
             to: pending.to,
             data: pending.input,
             nonce: hexToNumber(pending.nonce),
@@ -89,7 +87,7 @@ DevnetTest.layer(Mainnet, { isolate: true })("Write.resume on the Mainnet devnet
 
         return hash
       })
-      const nonce = () => l1.use((client) => client.getTransactionCount({ address: accounts.alice.address }))
+      const nonce = () => l1.use((client) => client.getTransactionCount({ address: Accounts.alice.address }))
       const before = yield* nonce()
 
       // The step's first call is sped up while it waits for the second, and the second while the plan waits for it.
@@ -128,8 +126,8 @@ DevnetTest.layer(Mainnet, { isolate: true })("Write.resume on the Mainnet devnet
           Ensforge.layer({
             chain: l1.chain,
             transports: { [l1.chainId]: http(l1.rpcUrl) },
-            deployment: toDeployment(l1),
-            wallet: l1.wallet(accounts.alice, { atomic: false, rejectAfter }).client,
+            deployment: DevnetClient.deployment(l1),
+            wallet: l1.wallet(Accounts.alice, { atomic: false, rejectAfter }).client,
             storage,
             publicRpc: false
           })
@@ -141,7 +139,7 @@ DevnetTest.layer(Mainnet, { isolate: true })("Write.resume on the Mainnet devnet
           operation: "Test.setName",
           calls: [setName("first.eth"), setName("second.eth")]
         })
-        const nonce = () => l1.use((client) => client.getTransactionCount({ address: accounts.alice.address }))
+        const nonce = () => l1.use((client) => client.getTransactionCount({ address: Accounts.alice.address }))
         const before = yield* nonce()
 
         const stopped = yield* Effect.flip(Write.send(write, { simulate: false }).pipe(Effect.provide(layerOf(1))))
@@ -154,7 +152,7 @@ DevnetTest.layer(Mainnet, { isolate: true })("Write.resume on the Mainnet devnet
             address: l1.ensV1.publicResolver.address,
             abi: Abis.v1.publicResolver,
             functionName: "name",
-            args: [namehash(`${accounts.alice.address.slice(2).toLowerCase()}.addr.reverse`)]
+            args: [namehash(`${Accounts.alice.address.slice(2).toLowerCase()}.addr.reverse`)]
           })
         )
 

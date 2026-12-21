@@ -1,22 +1,22 @@
 import { assert } from "@effect/vitest"
 import { Records, Write } from "@ensforge/sdk/effect"
+import { Accounts } from "@ensforge/testing"
+import { Mainnet } from "@ensforge/testing/EnsDevnet"
 import { ChainClock } from "devnet/effect"
 import { DevnetTest } from "devnet/vitest/effect"
 import * as Effect from "effect/Effect"
 
-import { accounts } from "../../devnet/accounts.ts"
-import { Mainnet } from "../../devnet/index.ts"
 import { signerOn } from "./writes.test-utils.ts"
 
 // The ERC-7884 resolver's gateway stores texts, addresses and content hashes.
-const records = { texts: { "com.ensforge.note": "written by ensforge" }, addresses: { eth: accounts.carol.address } }
+const records = { texts: { "com.ensforge.note": "written by ensforge" }, addresses: { eth: Accounts.carol.address } }
 
 DevnetTest.layer(Mainnet, { isolate: true })("ERC-7884 record writes on the Mainnet devnet", (it) => {
   it.effect(
     "signs the records for the resolver's gateway, and reads them back through CCIP-Read",
     () =>
       Effect.gen(function*() {
-        const { l1, layer } = yield* signerOn(accounts.alice)
+        const { l1, layer } = yield* signerOn(Accounts.alice)
         const { name } = yield* l1.fixtures.byId("resolver.offchain-database")
 
         const { sent, read } = yield* Effect.gen(function*() {
@@ -39,7 +39,7 @@ DevnetTest.layer(Mainnet, { isolate: true })("ERC-7884 record writes on the Main
 
   it.effect("fails with the gateway's refusal when the signer does not own the name", () =>
     Effect.gen(function*() {
-      const { l1, layer } = yield* signerOn(accounts.bob)
+      const { l1, layer } = yield* signerOn(Accounts.bob)
       const { name } = yield* l1.fixtures.byId("resolver.offchain-database")
 
       const error = yield* Effect.flip(Write.send(Records.set({ name, ...records }))).pipe(Effect.provide(layer))
@@ -49,7 +49,7 @@ DevnetTest.layer(Mainnet, { isolate: true })("ERC-7884 record writes on the Main
 
   it.effect("sends a plan prepared before its signed message would expire with a fresh message", () =>
     Effect.gen(function*() {
-      const { l1, layer } = yield* signerOn(accounts.alice)
+      const { l1, layer } = yield* signerOn(Accounts.alice)
       const { name } = yield* l1.fixtures.byId("resolver.offchain-database")
 
       const read = yield* Effect.gen(function*() {
@@ -66,7 +66,7 @@ DevnetTest.layer(Mainnet, { isolate: true })("ERC-7884 record writes on the Main
 
   it.effect("fails with the gateway's status when the gateway fails", () =>
     Effect.gen(function*() {
-      const { l1, layer } = yield* signerOn(accounts.alice)
+      const { l1, layer } = yield* signerOn(Accounts.alice)
       const { name } = yield* l1.fixtures.byId("resolver.offchain-database")
       yield* l1.gateways.override("offchainDatabase", "fail")
 

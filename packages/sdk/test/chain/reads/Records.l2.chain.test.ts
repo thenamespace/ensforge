@@ -1,12 +1,12 @@
 import { assert } from "@effect/vitest"
 import { Records } from "@ensforge/sdk/effect"
+import { L2 } from "@ensforge/testing/EnsDevnet"
+import { factAddress } from "@ensforge/testing/Fixtures"
+import { l2Records } from "@ensforge/testing/internal/fixtures/builders/l2"
 import { Devnet } from "devnet/effect"
 import { DevnetTest } from "devnet/vitest/effect"
 import * as Effect from "effect/Effect"
 
-import { l2Records } from "../../devnet/fixtures/builders/l2.ts"
-import { factAddress } from "../../devnet/fixtures/Fixture.ts"
-import { L2 } from "../../devnet/index.ts"
 import { l2Client, l2Names } from "./reads.test-utils.ts"
 
 // Every family's registered names, which the fixtures gave an ETH address and a `url`.

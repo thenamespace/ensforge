@@ -48,16 +48,19 @@ const project = (name: string, directory: string, config: ViteUserConfig = {}) =
 
 // A chain test project: one devnet declaration, the tests named for it, and a group of its own. The plugin binds a
 // project to one declaration and sizes a group's workers to the machine, so the groups run one after another.
-// `slots` caps the devnets a declaration with several chains starts at once.
+// `slots` caps the devnets a declaration with several chains starts at once. The ENS declarations are
+// `@ensforge/testing`'s; the sdk's `Captured` is its own.
+const ensDevnet = path.join(import.meta.dirname, "packages/testing/src/EnsDevnet.ts")
 const chain = (
+  pkg: "sdk" | "testing",
   name: string,
   declaration: string,
   include: ReadonlyArray<string>,
   groupOrder: number,
-  slots?: number
+  options: { readonly slots?: number; readonly config?: string } = {}
 ) =>
-  project(`@ensforge/sdk/${name}`, "packages/sdk", {
-    plugins: [devnet({ config: "./test/devnet/index.ts", export: declaration, slots })],
+  project(`@ensforge/${pkg}/${name}`, `packages/${pkg}`, {
+    plugins: [devnet({ config: options.config ?? ensDevnet, export: declaration, slots: options.slots })],
     test: { include: [...include], sequence: { groupOrder } }
   })
 
@@ -88,26 +91,37 @@ export default defineConfig({
       project("@ensforge/sdk", "packages/sdk", { test: { include: ["test/unit/**/*.test.ts"] } }),
       // Chain tests run on the owner's devnet. The plugin starts one devnet per worker (a slot), so a slot runs one
       // test at a time; tests that write revert it with `DevnetTest.isolated`.
-      mergeConfig(chain("devnet", "Mainnet", ["test/chain/**/*.chain.test.ts"], 1), { test: { exclude: declared } }),
-      chain("devnet-v1", "V1Live", ["test/chain/**/*.v1.chain.test.ts"], 2),
-      chain("devnet-sepolia", "Sepolia", ["test/chain/**/*.sepolia.chain.test.ts"], 3),
-      chain("devnet-l2", "L2", ["test/chain/**/*.l2.chain.test.ts"], 4, 2),
-      chain("devnet-captured", "Captured", ["test/chain/**/*.captured.chain.test.ts"], 5, 1),
+      mergeConfig(chain("sdk", "devnet", "Mainnet", ["test/chain/**/*.chain.test.ts"], 1), {
+        test: { exclude: declared }
+      }),
+      chain("sdk", "devnet-v1", "V1Live", ["test/chain/**/*.v1.chain.test.ts"], 2),
+      chain("sdk", "devnet-sepolia", "Sepolia", ["test/chain/**/*.sepolia.chain.test.ts"], 3),
+      chain("sdk", "devnet-l2", "L2", ["test/chain/**/*.l2.chain.test.ts"], 4, { slots: 2 }),
+      chain("sdk", "devnet-captured", "Captured", ["test/chain/**/*.captured.chain.test.ts"], 5, {
+        slots: 1,
+        config: "./test/devnet/index.ts"
+      }),
+      mergeConfig(chain("testing", "devnet", "Mainnet", ["test/chain/**/*.chain.test.ts"], 6), {
+        test: { exclude: declared }
+      }),
+      chain("testing", "devnet-v1", "V1Live", ["test/chain/**/*.v1.chain.test.ts"], 7),
+      chain("testing", "devnet-sepolia", "Sepolia", ["test/chain/**/*.sepolia.chain.test.ts"], 8),
+      chain("testing", "devnet-l2", "L2", ["test/chain/**/*.l2.chain.test.ts"], 9, { slots: 2 }),
       project("@ensforge/react", "packages/react", { test: { ...react, include: ["test/unit/**/*.test.{ts,tsx}"] } }),
-      // React's chain tests run on the sdk's Mainnet declaration. Devnet keys its module cache (`.devnet/cache` in the
+      // React's chain tests run on the Mainnet declaration too. Devnet keys its module cache (`.devnet/cache` in the
       // working directory) by the declaration's content, so these slots start from the state the sdk's projects built.
       project("@ensforge/react/devnet", "packages/react", {
-        plugins: [devnet({ config: "../sdk/test/devnet/index.ts", export: "Mainnet" })],
+        plugins: [devnet({ config: ensDevnet, export: "Mainnet" })],
         test: {
           ...react,
           include: ["test/chain/**/*.chain.test.tsx"],
-          sequence: { ...react.sequence, groupOrder: 6 }
+          sequence: { ...react.sequence, groupOrder: 10 }
         }
       }),
       // The fuzz lane runs on the Mainnet devnet with a budget from the environment. Only `pnpm test:fuzz` sets
       // `ENSFORGE_FUZZ`, so `pnpm test` and CI's Unit and Chain jobs never see the project.
       ...(process.env["ENSFORGE_FUZZ"] === "on"
-        ? [chain("fuzz", "Mainnet", ["test/fuzz/**/*.fuzz.test.ts"], 7, 2)]
+        ? [chain("sdk", "fuzz", "Mainnet", ["test/fuzz/**/*.fuzz.test.ts"], 11, { slots: 2 })]
         : [])
     ]
   }

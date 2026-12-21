@@ -11,7 +11,7 @@ import { CheckFailed, SetupError } from "../errors.ts"
 
 const catalog = "packages/sdk/test/fixtures/catalog"
 const tests = "packages/*/test/**/*.test.ts"
-const fixtures = "packages/sdk/test/devnet/fixtures/**/*.ts"
+const fixtures = "packages/testing/src/internal/fixtures/**/*.ts"
 
 const Axis = Schema.Struct({
   axis: Schema.String,

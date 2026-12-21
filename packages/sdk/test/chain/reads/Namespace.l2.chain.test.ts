@@ -1,12 +1,12 @@
 import { assert } from "@effect/vitest"
 import { Name, Records, Resolver } from "@ensforge/sdk/effect"
+import { L2 } from "@ensforge/testing/EnsDevnet"
+import { factAddress } from "@ensforge/testing/Fixtures"
+import { l2Records } from "@ensforge/testing/internal/fixtures/builders/l2"
+import { days } from "@ensforge/testing/internal/fixtures/durations"
 import { DevnetTest } from "devnet/vitest/effect"
 import * as Effect from "effect/Effect"
 
-import { l2Records } from "../../devnet/fixtures/builders/l2.ts"
-import { days } from "../../devnet/fixtures/durations.ts"
-import { factAddress } from "../../devnet/fixtures/Fixture.ts"
-import { L2 } from "../../devnet/index.ts"
 import { l2Client } from "./reads.test-utils.ts"
 
 DevnetTest.layer(L2)("Name and Records reads of L2 namespace names", (it) => {

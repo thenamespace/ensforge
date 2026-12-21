@@ -1,21 +1,21 @@
 import { assert } from "@effect/vitest"
 import { Dns, Records, Write } from "@ensforge/sdk/effect"
+import { Accounts } from "@ensforge/testing"
+import { Mainnet } from "@ensforge/testing/EnsDevnet"
 import { DevnetTest } from "devnet/vitest/effect"
 import * as Effect from "effect/Effect"
 
-import { accounts } from "../../devnet/accounts.ts"
-import { Mainnet } from "../../devnet/index.ts"
 import { signerOn } from "./writes.test-utils.ts"
 
 // The names' `_ens` records name alice, and the devnet's DNSSEC gateway proves them.
 DevnetTest.layer(Mainnet, { isolate: true })("Dns.claim on the Mainnet devnet", (it) => {
   it.effect("imports a name for its DNS owner with the PublicResolver and the address passed", () =>
     Effect.gen(function*() {
-      const { l1, layer } = yield* signerOn(accounts.alice)
+      const { l1, layer } = yield* signerOn(Accounts.alice)
       const { name } = yield* l1.fixtures.byId("dns.owner.lowercase")
 
       const { status, records } = yield* Effect.gen(function*() {
-        yield* Write.send(Dns.claim({ name, address: accounts.alice.address }))
+        yield* Write.send(Dns.claim({ name, address: Accounts.alice.address }))
 
         return {
           status: yield* Dns.getStatus({ name }),
@@ -23,20 +23,20 @@ DevnetTest.layer(Mainnet, { isolate: true })("Dns.claim on the Mainnet devnet", 
         }
       }).pipe(Effect.provide(layer))
 
-      assert.deepStrictEqual([status.owner, status.action], [accounts.alice.address, "none"])
-      assert.deepStrictEqual(records.addresses, { eth: accounts.alice.address })
+      assert.deepStrictEqual([status.owner, status.action], [Accounts.alice.address, "none"])
+      assert.deepStrictEqual(records.addresses, { eth: Accounts.alice.address })
     }))
 
   it.effect(
     "imports a name for its DNS owner when another account sends the claim, which may not choose its resolver",
     () =>
       Effect.gen(function*() {
-        const { l1, layer } = yield* signerOn(accounts.bob)
+        const { l1, layer } = yield* signerOn(Accounts.bob)
         const { name } = yield* l1.fixtures.byId("dns.public-suffix.multi-label")
 
         const { refused, status } = yield* Effect.gen(function*() {
           const refused = yield* Effect.flip(
-            Write.prepare(Dns.claim({ name, resolver: accounts.bob.address }))
+            Write.prepare(Dns.claim({ name, resolver: Accounts.bob.address }))
           )
           yield* Write.send(Dns.claim({ name }))
 
@@ -44,14 +44,14 @@ DevnetTest.layer(Mainnet, { isolate: true })("Dns.claim on the Mainnet devnet", 
         }).pipe(Effect.provide(layer))
 
         assert.deepStrictEqual([refused._tag, refused.reason._tag], ["AuthorizationError", "NotApproved"])
-        assert.deepStrictEqual([status.owner, status.action], [accounts.alice.address, "none"])
+        assert.deepStrictEqual([status.owner, status.action], [Accounts.alice.address, "none"])
       }),
     { meta: { cases: ["D21"] } }
   )
 
   it.effect("refuses a name the DNS registrar cannot import before anything is sent", () =>
     Effect.gen(function*() {
-      const { l1, layer } = yield* signerOn(accounts.alice)
+      const { l1, layer } = yield* signerOn(Accounts.alice)
       const ids = ["dns.custom-tld", "dns.public-suffix.unlisted", "dns.proof.stale", "dns.proof.expired"]
       const fixtures = yield* Effect.forEach(ids, (id) => l1.fixtures.byId(id))
 

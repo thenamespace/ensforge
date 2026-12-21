@@ -3,8 +3,8 @@ import { assert } from "@effect/vitest"
 import { EnsforgeProvider, RecordsReads, useInvalidate, useRead, useSuspenseRead } from "@ensforge/react"
 import { readAtom } from "@ensforge/react/internal/readAtom"
 import { Ensforge as EnsforgeService, Records, Write } from "@ensforge/sdk/effect"
-import { Mainnet } from "@ensforge/sdk/test/devnet"
-import { accounts } from "@ensforge/sdk/test/devnet/accounts"
+import { Accounts } from "@ensforge/testing"
+import { Mainnet } from "@ensforge/testing/EnsDevnet"
 import { DevnetTest } from "devnet/vitest/effect"
 import * as Effect from "effect/Effect"
 import * as Layer from "effect/Layer"
@@ -18,7 +18,7 @@ import { mainnetClient } from "./client.test-utils.ts"
 DevnetTest.layer(Mainnet, { isolate: true })("Read hooks on the Mainnet devnet", (it) => {
   it.effect("reads a seeded name's text, and reads it again once invalidated after an outside write", () =>
     Effect.gen(function*() {
-      const { client, l1 } = yield* mainnetClient({ account: accounts.bob })
+      const { client, l1 } = yield* mainnetClient({ account: Accounts.bob })
       const { name } = yield* l1.fixtures.byId("records.v2")
       const hook = yield* renderHook(
         () => ({ url: useRead(RecordsReads.getText, { name, key: "url" }), invalidate: useInvalidate() }),

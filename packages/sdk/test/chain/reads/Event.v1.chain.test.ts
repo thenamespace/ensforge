@@ -1,14 +1,12 @@
 import { assert } from "@effect/vitest"
 import { Abis } from "@ensforge/contracts"
 import { Ensforge, Event } from "@ensforge/sdk/effect"
+import { Accounts, DevnetClient } from "@ensforge/testing"
+import { V1Live } from "@ensforge/testing/EnsDevnet"
 import { ChainClock, Devnet } from "devnet/effect"
 import { DevnetTest } from "devnet/vitest/effect"
 import * as Effect from "effect/Effect"
 import { encodeFunctionData, getAddress, http, labelhash, zeroHash } from "viem"
-
-import { accounts } from "../../devnet/accounts.ts"
-import { toDeployment } from "../../devnet/deployment.ts"
-import { V1Live } from "../../devnet/index.ts"
 
 // Before the ENSv2 launch, a name's history is its ENSv1 registrar's and controllers' events. The devnet's cached
 // state keeps no logs of the setup, so the test writes the history it reads.
@@ -19,10 +17,10 @@ DevnetTest.layer(V1Live, { isolate: true })("Event reads before the ENSv2 launch
       const layer = Ensforge.layer({
         chain: l1.chain,
         transports: { [l1.chainId]: http(l1.rpcUrl) },
-        deployment: toDeployment(l1),
+        deployment: DevnetClient.deployment(l1),
         publicRpc: false
       })
-      const { alice, bob } = accounts
+      const { alice, bob } = Accounts
       const controller = l1.ensV1.ethRegistrarController.address
       const label = "history-v1"
       const name = `${label}.eth`

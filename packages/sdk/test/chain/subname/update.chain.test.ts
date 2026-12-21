@@ -1,13 +1,13 @@
 import { assert } from "@effect/vitest"
 import { Abis, Roles } from "@ensforge/contracts"
 import { Name, Subname, Write } from "@ensforge/sdk/effect"
+import { Accounts } from "@ensforge/testing"
+import { Mainnet } from "@ensforge/testing/EnsDevnet"
 import { ChainClock } from "devnet/effect"
 import { DevnetTest } from "devnet/vitest/effect"
 import * as Effect from "effect/Effect"
 import { type Address, encodeFunctionData, getAddress, labelhash, namehash, zeroAddress } from "viem"
 
-import { accounts } from "../../devnet/accounts.ts"
-import { Mainnet } from "../../devnet/index.ts"
 import { subnameSigner, v1Record } from "./subname.test-utils.ts"
 
 // Any contract address works as a resolver the update points at.
@@ -19,8 +19,8 @@ DevnetTest.layer(Mainnet, { isolate: true })("Subname.update on the Mainnet devn
     "keeps a wrapped subname wrapped when its unwrapped parent changes its resolver, and lets its holder change it",
     () =>
       Effect.gen(function*() {
-        const alice = yield* subnameSigner(accounts.alice)
-        const bob = yield* subnameSigner(accounts.bob)
+        const alice = yield* subnameSigner(Accounts.alice)
+        const bob = yield* subnameSigner(Accounts.bob)
         const { name } = yield* alice.l1.fixtures.byId("v1.wrapped.sub.unwrapped-parent")
 
         yield* Write.send(Subname.update({ name, resolver: null })).pipe(Effect.provide(alice.layer))
@@ -31,7 +31,7 @@ DevnetTest.layer(Mainnet, { isolate: true })("Subname.update on the Mainnet devn
         const afterHolder = yield* v1Record(name)
 
         assert.strictEqual(afterParent.registryOwner, alice.l1.ensV1.nameWrapper.address)
-        assert.strictEqual(afterParent.wrapper.owner, accounts.bob.address)
+        assert.strictEqual(afterParent.wrapper.owner, Accounts.bob.address)
         assert.strictEqual(afterParent.resolver, zeroAddress)
         assert.deepStrictEqual(holder.calls.map((call) => call.to), [alice.l1.ensV1.nameWrapper.address])
         assert.strictEqual(afterHolder.resolver, resolverOf(alice.l1))
@@ -43,19 +43,19 @@ DevnetTest.layer(Mainnet, { isolate: true })("Subname.update on the Mainnet devn
     "lets the holder of an unwrapped subname under a wrapped parent change it, and refuses the parent alone",
     () =>
       Effect.gen(function*() {
-        const alice = yield* subnameSigner(accounts.alice)
-        const bob = yield* subnameSigner(accounts.bob)
+        const alice = yield* subnameSigner(Accounts.alice)
+        const bob = yield* subnameSigner(Accounts.bob)
         const { name } = yield* alice.l1.fixtures.byId("v1.unwrapped.sub.wrapped-parent")
 
         const refused = yield* Effect.flip(
-          Write.prepare(Subname.update({ name, owner: accounts.carol.address })).pipe(Effect.provide(alice.layer))
+          Write.prepare(Subname.update({ name, owner: Accounts.carol.address })).pipe(Effect.provide(alice.layer))
         )
-        yield* Write.send(Subname.update({ name, resolver: resolverOf(alice.l1), owner: accounts.carol.address }))
+        yield* Write.send(Subname.update({ name, resolver: resolverOf(alice.l1), owner: Accounts.carol.address }))
           .pipe(Effect.provide(bob.layer))
         const record = yield* v1Record(name)
 
         assert.strictEqual(refused.reason._tag, "NameNotWrapped")
-        assert.strictEqual(record.registryOwner, accounts.carol.address)
+        assert.strictEqual(record.registryOwner, Accounts.carol.address)
         assert.strictEqual(record.resolver, resolverOf(alice.l1))
       }),
     { meta: { cases: ["O11"] } }
@@ -65,13 +65,13 @@ DevnetTest.layer(Mainnet, { isolate: true })("Subname.update on the Mainnet devn
     "rewrites a parent-controlled subname from its wrapped parent",
     () =>
       Effect.gen(function*() {
-        const { l1, layer } = yield* subnameSigner(accounts.alice)
+        const { l1, layer } = yield* subnameSigner(Accounts.alice)
         const { name } = yield* l1.fixtures.byId("v1.wrapped.sub")
 
-        yield* Write.send(Subname.update({ name, owner: accounts.carol.address })).pipe(Effect.provide(layer))
+        yield* Write.send(Subname.update({ name, owner: Accounts.carol.address })).pipe(Effect.provide(layer))
         const record = yield* v1Record(name)
 
-        assert.strictEqual(record.wrapper.owner, accounts.carol.address)
+        assert.strictEqual(record.wrapper.owner, Accounts.carol.address)
       }),
     { meta: { cases: ["M:A9", "M:D8"] } }
   )
@@ -80,20 +80,20 @@ DevnetTest.layer(Mainnet, { isolate: true })("Subname.update on the Mainnet devn
     "extends an emancipated subname from its parent but refuses rewriting it",
     () =>
       Effect.gen(function*() {
-        const { l1, layer } = yield* subnameSigner(accounts.alice)
+        const { l1, layer } = yield* subnameSigner(Accounts.alice)
         const { name } = yield* l1.fixtures.byId("v1.wrapped.sub.emancipated")
         const before = yield* v1Record(name)
         const parentExpiry = (yield* v1Record(name.split(".").slice(1).join("."))).wrapper.expiry
 
         const refused = yield* Effect.flip(
-          Write.prepare(Subname.update({ name, owner: accounts.carol.address })).pipe(Effect.provide(layer))
+          Write.prepare(Subname.update({ name, owner: Accounts.carol.address })).pipe(Effect.provide(layer))
         )
         yield* Write.send(Subname.update({ name, expiry: parentExpiry })).pipe(Effect.provide(layer))
         const after = yield* v1Record(name)
 
         assert.strictEqual(refused.reason._tag, "FuseBurned")
         assert.isAtLeast(Number(after.wrapper.expiry), Number(before.wrapper.expiry))
-        assert.strictEqual(after.wrapper.owner, accounts.bob.address)
+        assert.strictEqual(after.wrapper.owner, Accounts.bob.address)
       }),
     { meta: { cases: ["W03", "M:A10", "A08"] } }
   )
@@ -102,7 +102,7 @@ DevnetTest.layer(Mainnet, { isolate: true })("Subname.update on the Mainnet devn
     "extends a subname as its holder only with canExtendExpiry",
     () =>
       Effect.gen(function*() {
-        const bob = yield* subnameSigner(accounts.bob)
+        const bob = yield* subnameSigner(Accounts.bob)
         const extendable = yield* bob.l1.fixtures.byId("v1.wrapped.sub.can-extend")
         const emancipated = yield* bob.l1.fixtures.byId("v1.wrapped.sub.emancipated")
         const expiry = (yield* v1Record(extendable.name)).wrapper.expiry
@@ -127,7 +127,7 @@ DevnetTest.layer(Mainnet, { isolate: true })("Subname.update on the Mainnet devn
     "refuses an expired emancipated subname, which only a new create brings back",
     () =>
       Effect.gen(function*() {
-        const { l1, layer } = yield* subnameSigner(accounts.alice)
+        const { l1, layer } = yield* subnameSigner(Accounts.alice)
         const { name } = yield* l1.fixtures.byId("v1.wrapped.sub.expired-emancipated")
 
         const refused = yield* Effect.flip(
@@ -143,7 +143,7 @@ DevnetTest.layer(Mainnet, { isolate: true })("Subname.update on the Mainnet devn
     "refuses an ownerless registry row that keeps its resolver",
     () =>
       Effect.gen(function*() {
-        const { l1, layer } = yield* subnameSigner(accounts.alice)
+        const { l1, layer } = yield* subnameSigner(Accounts.alice)
         const { name, facts } = yield* l1.fixtures.byId("v1.subname.deleted")
 
         const refused = yield* Effect.flip(Write.prepare(Subname.remove({ name })).pipe(Effect.provide(layer)))
@@ -159,18 +159,18 @@ DevnetTest.layer(Mainnet, { isolate: true })("Subname.update on the Mainnet devn
     "renews an ENSv2 subname with renew at its registry's root, and refuses renew on the token alone",
     () =>
       Effect.gen(function*() {
-        const alice = yield* subnameSigner(accounts.alice)
-        const bob = yield* subnameSigner(accounts.bob)
+        const alice = yield* subnameSigner(Accounts.alice)
+        const bob = yield* subnameSigner(Accounts.bob)
         const { name, facts } = yield* alice.l1.fixtures.byId("v2.subnames")
         const registry = getAddress(String(facts["registry"]))
         const tokenId = BigInt(String(facts["tokenId"]))
         yield* alice.l1.send({
-          account: accounts.alice,
+          account: Accounts.alice,
           to: registry,
           data: encodeFunctionData({
             abi: Abis.v2.userRegistry,
             functionName: "grantRoles",
-            args: [tokenId, Roles.registry.renew, accounts.bob.address]
+            args: [tokenId, Roles.registry.renew, Accounts.bob.address]
           })
         })
         const { expiry } = yield* Name.get({ name }).pipe(Effect.provide(alice.layer))
@@ -194,7 +194,7 @@ DevnetTest.layer(Mainnet, { isolate: true })("Subname.update on the Mainnet devn
 
   it.effect("decodes CannotReduceExpiry and LabelExpired from plans the chain moved past", () =>
     Effect.gen(function*() {
-      const { l1, layer } = yield* subnameSigner(accounts.alice)
+      const { l1, layer } = yield* subnameSigner(Accounts.alice)
       const { name, facts } = yield* l1.fixtures.byId("v2.subnames")
       const registry = getAddress(String(facts["registry"]))
       const tokenId = BigInt(String(facts["tokenId"]))
@@ -206,7 +206,7 @@ DevnetTest.layer(Mainnet, { isolate: true })("Subname.update on the Mainnet devn
       )
 
       yield* l1.send({
-        account: accounts.alice,
+        account: Accounts.alice,
         to: registry,
         data: encodeFunctionData({ abi: Abis.v2.userRegistry, functionName: "renew", args: [tokenId, current + 20n] })
       })
@@ -220,8 +220,8 @@ DevnetTest.layer(Mainnet, { isolate: true })("Subname.update on the Mainnet devn
 
   it.effect("decodes the NameWrapper's Unauthorised and NameIsNotWrapped from plans the chain moved past", () =>
     Effect.gen(function*() {
-      const alice = yield* subnameSigner(accounts.alice)
-      const bob = yield* subnameSigner(accounts.bob)
+      const alice = yield* subnameSigner(Accounts.alice)
+      const bob = yield* subnameSigner(Accounts.bob)
       const { name, facts } = yield* alice.l1.fixtures.byId("v1.wrapped.sub")
       const nameWrapper = alice.l1.ensV1.nameWrapper.address
       const parentExpiry = (yield* v1Record(String(facts["parent"]))).wrapper.expiry
@@ -232,12 +232,12 @@ DevnetTest.layer(Mainnet, { isolate: true })("Subname.update on the Mainnet devn
 
       // Bob unwraps the subname: he no longer holds a token, and the NameWrapper no longer holds the name.
       yield* alice.l1.send({
-        account: accounts.bob,
+        account: Accounts.bob,
         to: nameWrapper,
         data: encodeFunctionData({
           abi: Abis.v1.nameWrapper,
           functionName: "unwrap",
-          args: [namehash(String(facts["parent"])), labelhash(name.split(".")[0] ?? ""), accounts.bob.address]
+          args: [namehash(String(facts["parent"])), labelhash(name.split(".")[0] ?? ""), Accounts.bob.address]
         })
       })
       const unauthorised = yield* Effect.flip(Write.send(holder).pipe(Effect.provide(bob.layer)))

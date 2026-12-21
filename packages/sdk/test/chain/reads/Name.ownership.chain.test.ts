@@ -1,11 +1,11 @@
 import { assert } from "@effect/vitest"
 import { Name, Resolver } from "@ensforge/sdk/effect"
+import { Accounts } from "@ensforge/testing"
+import { Mainnet } from "@ensforge/testing/EnsDevnet"
+import { factAddress } from "@ensforge/testing/Fixtures"
 import { DevnetTest } from "devnet/vitest/effect"
 import * as Effect from "effect/Effect"
 
-import { accounts } from "../../devnet/accounts.ts"
-import { factAddress } from "../../devnet/fixtures/Fixture.ts"
-import { Mainnet } from "../../devnet/index.ts"
 import { mainnetClient } from "./reads.test-utils.ts"
 
 DevnetTest.layer(Mainnet)("Name reads of ENSv1 ownership on the Mainnet devnet", (it) => {
@@ -25,8 +25,8 @@ DevnetTest.layer(Mainnet)("Name reads of ENSv1 ownership on the Mainnet devnet",
           [relicState?.kind, relicState?.owner, relicState?.manager, relicState?.resolver, relicState?.ttl],
           [
             "v1-unwrapped",
-            accounts.alice.address,
-            accounts.alice.address,
+            Accounts.alice.address,
+            Accounts.alice.address,
             factAddress(relic?.facts ?? {}, "resolver"),
             0n
           ]
@@ -34,8 +34,8 @@ DevnetTest.layer(Mainnet)("Name reads of ENSv1 ownership on the Mainnet devnet",
         // Re-creating the name in the current registry retracts the resolver the 2017 registry pointed to.
         assert.deepStrictEqual([movedState?.kind, movedState?.owner, movedState?.manager, movedState?.resolver], [
           "v1-unwrapped",
-          accounts.bob.address,
-          accounts.bob.address,
+          Accounts.bob.address,
+          Accounts.bob.address,
           null
         ])
       }),
@@ -57,8 +57,8 @@ DevnetTest.layer(Mainnet)("Name reads of ENSv1 ownership on the Mainnet devnet",
         )
 
         assert.deepStrictEqual(states.map((state) => [state.status, state.owner, state.registrant, state.manager]), [
-          ["registered", accounts.bob.address, accounts.bob.address, accounts.alice.address],
-          ["registered", accounts.alice.address, accounts.alice.address, null]
+          ["registered", Accounts.bob.address, Accounts.bob.address, Accounts.alice.address],
+          ["registered", Accounts.alice.address, Accounts.alice.address, null]
         ])
       }),
     { meta: { cases: ["O03", "O04"] } }
@@ -97,10 +97,10 @@ DevnetTest.layer(Mainnet)("Name reads of ENSv1 ownership on the Mainnet devnet",
       const states = yield* Effect.forEach(names, (name) => Name.get({ name })).pipe(Effect.provide(layer))
 
       assert.deepStrictEqual(states.map((state) => [state.kind, state.owner, state.manager, state.wrapped]), [
-        ["v1-wrapped", accounts.bob.address, null, true],
-        ["v1-unwrapped", accounts.alice.address, accounts.alice.address, false],
-        ["v1-unwrapped", accounts.bob.address, accounts.bob.address, false],
-        ["v1-wrapped", accounts.alice.address, null, true]
+        ["v1-wrapped", Accounts.bob.address, null, true],
+        ["v1-unwrapped", Accounts.alice.address, Accounts.alice.address, false],
+        ["v1-unwrapped", Accounts.bob.address, Accounts.bob.address, false],
+        ["v1-wrapped", Accounts.alice.address, null, true]
       ])
     }), { meta: { cases: ["O10", "O11"] } })
 
@@ -138,7 +138,7 @@ DevnetTest.layer(Mainnet)("Name reads of ENSv1 ownership on the Mainnet devnet",
 
         assert.deepStrictEqual(
           [state.status, state.owner, state.reachable, state.available, state.renewable],
-          ["registered", accounts.alice.address, false, true, false]
+          ["registered", Accounts.alice.address, false, true, false]
         )
         assert.deepStrictEqual([info.address, info.serving], [factAddress(fixture.facts, "resolver"), false])
       }),
@@ -159,7 +159,7 @@ DevnetTest.layer(Mainnet)("Name reads of ENSv1 ownership on the Mainnet devnet",
 
         assert.deepStrictEqual(
           [state.kind, state.status, state.owner, state.registrant, state.manager, state.available, state.renewable],
-          ["v1-unwrapped", "grace", null, null, accounts.alice.address, false, true]
+          ["v1-unwrapped", "grace", null, null, Accounts.alice.address, false, true]
         )
         assert.strictEqual(state.expiry, fixture.facts["expiry"])
         assert.isTrue(info.serving)
@@ -208,7 +208,7 @@ DevnetTest.layer(Mainnet)("Name reads of ENSv1 ownership on the Mainnet devnet",
 
         assert.deepStrictEqual([state.status, state.owner, state.available, state.renewable], [
           "grace",
-          accounts.alice.address,
+          Accounts.alice.address,
           false,
           true
         ])
@@ -230,7 +230,7 @@ DevnetTest.layer(Mainnet)("Name reads of ENSv1 ownership on the Mainnet devnet",
 
         assert.deepStrictEqual(states.map((state) => [state.kind, state.status, state.owner, state.available]), [
           ["v1-wrapped", "expired", null, true],
-          ["v1-wrapped", "registered", accounts.bob.address, false]
+          ["v1-wrapped", "registered", Accounts.bob.address, false]
         ])
       }),
     { meta: { cases: ["W08", "M:A12"] } }
@@ -260,7 +260,7 @@ DevnetTest.layer(Mainnet)("Name reads of ENSv1 ownership on the Mainnet devnet",
         for (const [index, state] of states.entries()) {
           assert.deepStrictEqual(
             [state.kind, state.status, state.owner, state.manager, state.wrapped, state.expiry],
-            ["v1-wrapped", "registered", accounts.alice.address, null, true, fixtures[index]?.facts["expiry"]],
+            ["v1-wrapped", "registered", Accounts.alice.address, null, true, fixtures[index]?.facts["expiry"]],
             ids[index]
           )
         }
@@ -285,8 +285,8 @@ DevnetTest.layer(Mainnet)("Name reads of ENSv1 ownership on the Mainnet devnet",
             state
           ) => [state.kind, state.owner, state.manager, state.registrant, state.tokenId, state.expiry]),
           [
-            ["v1-unwrapped", accounts.alice.address, accounts.alice.address, null, null, null],
-            ["v1-unwrapped", accounts.bob.address, accounts.bob.address, null, null, null]
+            ["v1-unwrapped", Accounts.alice.address, Accounts.alice.address, null, null, null],
+            ["v1-unwrapped", Accounts.bob.address, Accounts.bob.address, null, null, null]
           ]
         )
         assert.deepStrictEqual(states.map((state) => state.reachable), [true, true])

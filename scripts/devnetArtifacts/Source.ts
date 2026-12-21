@@ -8,7 +8,7 @@ export type Source =
   | { readonly kind: "deployment"; readonly repository: Repository; readonly file: string }
   /**
    * Compiled from a build-info's standard-JSON input with its exact compiler, optionally with extra source files
-   * from the same repository (`add`) or from `packages/sdk/test/devnet/contracts` (`local`), each as
+   * from the same repository (`add`) or from `packages/testing/contracts` (`local`), each as
    * `sourceName` → file.
    */
   | {
@@ -19,7 +19,7 @@ export type Source =
     readonly add?: { readonly [sourceName: string]: string }
     readonly local?: { readonly [sourceName: string]: string }
   }
-  /** ensforge's own contracts under `packages/sdk/test/devnet/contracts`, compiled with solc 0.8.27. */
+  /** ensforge's own contracts under `packages/testing/contracts`, compiled with solc 0.8.27. */
   | { readonly kind: "local"; readonly file: string; readonly contract: string }
   /**
    * Mainnet runtime code at `address`, placed at the same address on the devnet: old ENS generations no source
@@ -65,5 +65,5 @@ export const ensContracts = "project/lib/ens-contracts/contracts"
 /** The exact Sourcify match at `address` on `chainId`. */
 export const sourcify = (chainId: number, address: Address): Source => ({ kind: "sourcify", chainId, address })
 
-/** A contract of ensforge's own, in `packages/sdk/test/devnet/contracts/<file>`. */
+/** A contract of ensforge's own, in `packages/testing/contracts/<file>`. */
 export const local = (file: string, contract: string): Source => ({ kind: "local", file, contract })

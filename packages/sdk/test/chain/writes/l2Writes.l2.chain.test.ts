@@ -2,23 +2,23 @@ import { assert } from "@effect/vitest"
 import { Abis } from "@ensforge/contracts"
 import { Plan } from "@ensforge/sdk"
 import { Name, Records, Resolver, Subname, Wrapper, Write } from "@ensforge/sdk/effect"
+import { Accounts } from "@ensforge/testing"
+import { L2 } from "@ensforge/testing/EnsDevnet"
+import { factAddress } from "@ensforge/testing/Fixtures"
 import { DevnetTest } from "devnet/vitest/effect"
 import * as Effect from "effect/Effect"
 import { hexToBigInt, isAddressEqual, namehash, zeroAddress } from "viem"
 
-import { accounts } from "../../devnet/accounts.ts"
-import { factAddress } from "../../devnet/fixtures/Fixture.ts"
-import { L2 } from "../../devnet/index.ts"
 import { l2Client } from "../reads/reads.test-utils.ts"
 
-const signing = (account: typeof accounts.alice) => l2Client({ client: { account, storage: Plan.memoryStorage() } })
+const signing = (account: typeof Accounts.alice) => l2Client({ client: { account, storage: Plan.memoryStorage() } })
 
 DevnetTest.layer(L2, { isolate: true })("writes on Basenames and Linea names, on their L2", (it) => {
   it.effect(
     "points a Basename at another resolver on Base",
     () =>
       Effect.gen(function*() {
-        const { l2, layer } = yield* signing(accounts.alice)
+        const { l2, layer } = yield* signing(Accounts.alice)
         const fixture = yield* l2.base.l2Fixtures.byId("namespaces.basenames.active")
         const legacy = factAddress((yield* l2.base.l2Fixtures.byId("namespaces.basenames.legacy")).facts, "resolver")
 
@@ -39,7 +39,7 @@ DevnetTest.layer(L2, { isolate: true })("writes on Basenames and Linea names, on
     "switches a Basename's resolver with its records in one write",
     () =>
       Effect.gen(function*() {
-        const { l2, layer } = yield* signing(accounts.alice)
+        const { l2, layer } = yield* signing(Accounts.alice)
         const fixture = yield* l2.base.l2Fixtures.byId("namespaces.basenames.active")
         const legacy = factAddress((yield* l2.base.l2Fixtures.byId("namespaces.basenames.legacy")).facts, "resolver")
 
@@ -59,8 +59,8 @@ DevnetTest.layer(L2, { isolate: true })("writes on Basenames and Linea names, on
     "refuses another resolver on a Linea name, another account's Basename, and other L2 families",
     () =>
       Effect.gen(function*() {
-        const alice = yield* signing(accounts.alice)
-        const bob = yield* signing(accounts.bob)
+        const alice = yield* signing(Accounts.alice)
+        const bob = yield* signing(Accounts.bob)
         const linea = yield* alice.l2.linea.l2Fixtures.byId("namespaces.linea.active")
         const basename = yield* alice.l2.base.l2Fixtures.byId("namespaces.basenames.active")
         const other = factAddress(basename.facts, "resolver")
@@ -85,7 +85,7 @@ DevnetTest.layer(L2, { isolate: true })("writes on Basenames and Linea names, on
     "sets the TTL of a Basename and a Linea name on their L2",
     () =>
       Effect.gen(function*() {
-        const { l2, layer } = yield* signing(accounts.alice)
+        const { l2, layer } = yield* signing(Accounts.alice)
         const names = yield* Effect.all([
           l2.base.l2Fixtures.byId("namespaces.basenames.active"),
           l2.linea.l2Fixtures.byId("namespaces.linea.active")
@@ -110,19 +110,19 @@ DevnetTest.layer(L2, { isolate: true })("writes on Basenames and Linea names, on
     "creates a Basenames subname for another owner with records, from its parent on Base",
     () =>
       Effect.gen(function*() {
-        const { l2, layer } = yield* signing(accounts.alice)
+        const { l2, layer } = yield* signing(Accounts.alice)
         const parent = yield* l2.base.l2Fixtures.byId("namespaces.basenames.active")
         const name = `new.${parent.name}`
 
         const plan = yield* Write.prepare(
-          Subname.create({ name, owner: accounts.bob.address, records: { texts: { url: "https://new" } } })
+          Subname.create({ name, owner: Accounts.bob.address, records: { texts: { url: "https://new" } } })
         ).pipe(Effect.provide(layer))
         yield* Write.send(plan).pipe(Effect.provide(layer))
         const state = yield* Name.get({ name }).pipe(Effect.provide(layer))
         const records = yield* Records.get({ name, texts: ["url"] }).pipe(Effect.provide(layer))
 
         assert.strictEqual(plan.chainId, l2.base.chainId)
-        assert.strictEqual(state.owner, accounts.bob.address)
+        assert.strictEqual(state.owner, Accounts.bob.address)
         assert.strictEqual(records.texts["url"], "https://new")
       }),
     { meta: { cases: ["N23"] } }
@@ -132,7 +132,7 @@ DevnetTest.layer(L2, { isolate: true })("writes on Basenames and Linea names, on
     "creates a Linea subname with fuses under a locked parent, and refuses ENSv2 options",
     () =>
       Effect.gen(function*() {
-        const { l2, layer } = yield* signing(accounts.alice)
+        const { l2, layer } = yield* signing(Accounts.alice)
         const parent = yield* l2.linea.l2Fixtures.byId("namespaces.linea.locked")
         const name = `new.${parent.name}`
 
@@ -160,7 +160,7 @@ DevnetTest.layer(L2, { isolate: true })("writes on Basenames and Linea names, on
     "refuses a resolver change on a Linea name that burned cannotSetResolver before signing",
     () =>
       Effect.gen(function*() {
-        const { l2, layer } = yield* signing(accounts.alice)
+        const { l2, layer } = yield* signing(Accounts.alice)
         const fixture = yield* l2.linea.l2Fixtures.byId("namespaces.linea.locked")
 
         const error = yield* Effect.flip(Write.prepare(Resolver.set({ name: fixture.name, resolver: "default" })))
@@ -175,8 +175,8 @@ DevnetTest.layer(L2, { isolate: true })("writes on Basenames and Linea names, on
     "transfers a Basename, a Linea name and a Basenames subname on their L2",
     () =>
       Effect.gen(function*() {
-        const alice = yield* signing(accounts.alice)
-        const bob = yield* signing(accounts.bob)
+        const alice = yield* signing(Accounts.alice)
+        const bob = yield* signing(Accounts.bob)
         const [basename, linea] = yield* Effect.all([
           alice.l2.base.l2Fixtures.byId("namespaces.basenames.active"),
           alice.l2.linea.l2Fixtures.byId("namespaces.linea.active")
@@ -184,10 +184,10 @@ DevnetTest.layer(L2, { isolate: true })("writes on Basenames and Linea names, on
         const subname = yield* alice.l2.base.l2Fixtures.byId("namespaces.basenames.subname")
 
         const plans = yield* Effect.forEach([basename, linea], ({ name }) =>
-          Effect.tap(Write.prepare(Name.transfer({ name, to: accounts.bob.address })), (plan) =>
+          Effect.tap(Write.prepare(Name.transfer({ name, to: Accounts.bob.address })), (plan) =>
             Write.send(plan)))
           .pipe(Effect.provide(alice.layer))
-        yield* Write.send(Name.transfer({ name: subname.name, to: accounts.carol.address })).pipe(
+        yield* Write.send(Name.transfer({ name: subname.name, to: Accounts.carol.address })).pipe(
           Effect.provide(bob.layer)
         )
         const owners = yield* Effect.forEach(
@@ -205,8 +205,8 @@ DevnetTest.layer(L2, { isolate: true })("writes on Basenames and Linea names, on
         )
 
         assert.deepStrictEqual(plans.map((plan) => plan.chainId), [alice.l2.base.chainId, alice.l2.linea.chainId])
-        assert.deepStrictEqual(owners, [accounts.bob.address, accounts.bob.address, accounts.carol.address])
-        assert.strictEqual(manager, accounts.bob.address)
+        assert.deepStrictEqual(owners, [Accounts.bob.address, Accounts.bob.address, Accounts.carol.address])
+        assert.strictEqual(manager, Accounts.bob.address)
       })
   )
 
@@ -214,15 +214,15 @@ DevnetTest.layer(L2, { isolate: true })("writes on Basenames and Linea names, on
     "refuses a transfer of a Linea name by another account, and ENSv2 options",
     () =>
       Effect.gen(function*() {
-        const alice = yield* signing(accounts.alice)
-        const bob = yield* signing(accounts.bob)
+        const alice = yield* signing(Accounts.alice)
+        const bob = yield* signing(Accounts.bob)
         const { name } = yield* alice.l2.linea.l2Fixtures.byId("namespaces.linea.active")
 
-        const notOwner = yield* Effect.flip(Write.prepare(Name.transfer({ name, to: accounts.carol.address }))).pipe(
+        const notOwner = yield* Effect.flip(Write.prepare(Name.transfer({ name, to: Accounts.carol.address }))).pipe(
           Effect.provide(bob.layer)
         )
         const ensV2 = yield* Effect.flip(
-          Write.prepare(Name.transfer({ name, to: accounts.carol.address, delegates: "revoke" }))
+          Write.prepare(Name.transfer({ name, to: Accounts.carol.address, delegates: "revoke" }))
         ).pipe(Effect.provide(alice.layer))
 
         assert.strictEqual(notOwner.reason._tag, "NotOwner")
@@ -234,8 +234,8 @@ DevnetTest.layer(L2, { isolate: true })("writes on Basenames and Linea names, on
     "updates a Basenames subname as its parent and as its holder, and a Linea subname as its parent",
     () =>
       Effect.gen(function*() {
-        const alice = yield* signing(accounts.alice)
-        const bob = yield* signing(accounts.bob)
+        const alice = yield* signing(Accounts.alice)
+        const bob = yield* signing(Accounts.bob)
         const basenames = yield* alice.l2.base.l2Fixtures.byId("namespaces.basenames.subname")
         const linea = yield* alice.l2.linea.l2Fixtures.byId("namespaces.linea.subname")
         const legacy = factAddress(
@@ -244,10 +244,10 @@ DevnetTest.layer(L2, { isolate: true })("writes on Basenames and Linea names, on
         )
 
         yield* Write.send(Subname.update({ name: basenames.name, resolver: legacy })).pipe(Effect.provide(bob.layer))
-        const plan = yield* Write.prepare(Subname.update({ name: basenames.name, owner: accounts.carol.address }))
+        const plan = yield* Write.prepare(Subname.update({ name: basenames.name, owner: Accounts.carol.address }))
           .pipe(Effect.provide(alice.layer))
         yield* Write.send(plan).pipe(Effect.provide(alice.layer))
-        yield* Write.send(Subname.update({ name: linea.name, owner: accounts.carol.address })).pipe(
+        yield* Write.send(Subname.update({ name: linea.name, owner: Accounts.carol.address })).pipe(
           Effect.provide(alice.layer)
         )
         const [basenameState, lineaState] = yield* Effect.forEach(
@@ -256,11 +256,11 @@ DevnetTest.layer(L2, { isolate: true })("writes on Basenames and Linea names, on
         ).pipe(Effect.provide(alice.layer))
 
         assert.strictEqual(plan.chainId, alice.l2.base.chainId)
-        assert.strictEqual(basenameState?.owner, accounts.carol.address)
+        assert.strictEqual(basenameState?.owner, Accounts.carol.address)
         assert.isTrue(
           basenameState?.resolver !== null && isAddressEqual(basenameState?.resolver ?? zeroAddress, legacy)
         )
-        assert.strictEqual(lineaState?.owner, accounts.carol.address)
+        assert.strictEqual(lineaState?.owner, Accounts.carol.address)
       }),
     { meta: { cases: ["N23"] } }
   )
@@ -269,8 +269,8 @@ DevnetTest.layer(L2, { isolate: true })("writes on Basenames and Linea names, on
     "removes a Basenames subname as its parent and a Linea subname as its holder",
     () =>
       Effect.gen(function*() {
-        const alice = yield* signing(accounts.alice)
-        const bob = yield* signing(accounts.bob)
+        const alice = yield* signing(Accounts.alice)
+        const bob = yield* signing(Accounts.bob)
         const basenames = yield* alice.l2.base.l2Fixtures.byId("namespaces.basenames.subname")
         const linea = yield* alice.l2.linea.l2Fixtures.byId("namespaces.linea.subname")
 

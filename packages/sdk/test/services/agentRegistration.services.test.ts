@@ -1,12 +1,12 @@
 import { assert } from "@effect/vitest"
 import { AgentRegistration, Records, Write } from "@ensforge/sdk/effect"
+import { Accounts } from "@ensforge/testing"
+import { Indexed } from "@ensforge/testing/EnsDevnet"
 import { DevnetTest } from "devnet/vitest/effect"
 import * as Effect from "effect/Effect"
 
-import { accounts } from "../devnet/accounts.ts"
 import { indexedSigner } from "./bigname.test-utils.ts"
 import { Bigname } from "./Bigname.ts"
-import { Indexed } from "./devnet.ts"
 
 const registry = { chainId: 1, address: "0x8004A169FB4a3325136EB29fA0ceB6D2e539a432" } as const
 // A registry on Solana (ERC-7930 chain type 2): a valid key ensforge does not read.
@@ -19,7 +19,7 @@ DevnetTest.layer(Indexed)("AgentRegistration.get against bigname", (it) => {
       "lists the EVM agents a name attests, from the keys bigname indexed and the values on chain",
       () =>
         Effect.gen(function*() {
-          const { l1, layer, bigname } = yield* indexedSigner(accounts.bob)
+          const { l1, layer, bigname } = yield* indexedSigner(Accounts.bob)
           const { name } = yield* l1.fixtures.byId("records.v2")
 
           const registrations = yield* Effect.gen(function*() {

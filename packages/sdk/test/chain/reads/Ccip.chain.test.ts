@@ -1,15 +1,15 @@
 import { assert } from "@effect/vitest"
 import { Abis } from "@ensforge/contracts"
 import { PrimaryName, Records } from "@ensforge/sdk/effect"
+import { Accounts } from "@ensforge/testing"
+import { Mainnet } from "@ensforge/testing/EnsDevnet"
+import { factAddress } from "@ensforge/testing/Fixtures"
+import { offchainAddress, unavailableKey } from "@ensforge/testing/internal/modules/ensGateways/l2Answers"
 import { Snapshot } from "devnet/effect"
 import { DevnetTest } from "devnet/vitest/effect"
 import * as Effect from "effect/Effect"
 import * as Option from "effect/Option"
 
-import { accounts } from "../../devnet/accounts.ts"
-import { factAddress } from "../../devnet/fixtures/Fixture.ts"
-import { Mainnet } from "../../devnet/index.ts"
-import { offchainAddress, unavailableKey } from "../../devnet/modules/ensGateways/l2Answers.ts"
 import { mainnetClient } from "./reads.test-utils.ts"
 
 DevnetTest.layer(Mainnet)("CCIP-Read on the Mainnet devnet", (it) => {
@@ -25,7 +25,7 @@ DevnetTest.layer(Mainnet)("CCIP-Read on the Mainnet devnet", (it) => {
         )
 
         assert.deepStrictEqual(records.texts, { url: "https://ensforge.com/dns" })
-        assert.deepStrictEqual(records.addresses, { eth: accounts.alice.address })
+        assert.deepStrictEqual(records.addresses, { eth: Accounts.alice.address })
       }),
     { meta: { cases: ["M:B10"] } }
   )
@@ -164,7 +164,7 @@ DevnetTest.layer(Mainnet)("CCIP-Read on the Mainnet devnet", (it) => {
     () =>
       Effect.gen(function*() {
         const { l1, layer } = yield* mainnetClient
-        const read = PrimaryName.get({ address: accounts.alice.address, coin: { chainId: 10 }, strict: true }).pipe(
+        const read = PrimaryName.get({ address: Accounts.alice.address, coin: { chainId: 10 }, strict: true }).pipe(
           Effect.provide(layer)
         )
 

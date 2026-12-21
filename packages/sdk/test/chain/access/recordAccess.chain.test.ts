@@ -1,11 +1,11 @@
 import { assert } from "@effect/vitest"
 import { Name, Permission, Records, Write } from "@ensforge/sdk/effect"
+import { Accounts } from "@ensforge/testing"
+import { Mainnet } from "@ensforge/testing/EnsDevnet"
 import { DevnetTest } from "devnet/vitest/effect"
 import * as Effect from "effect/Effect"
 import { toFunctionSelector } from "viem"
 
-import { accounts } from "../../devnet/accounts.ts"
-import { Mainnet } from "../../devnet/index.ts"
 import { signerOn } from "../writes/writes.test-utils.ts"
 
 const selectorsOf = (
@@ -23,20 +23,20 @@ DevnetTest.layer(Mainnet, { isolate: true })("Permission.setRecordAccess on the 
     "grants one text key on the owner's PermissionedResolver, which the grantee then writes",
     () =>
       Effect.gen(function*() {
-        const owner = yield* signerOn(accounts.bob)
-        const grantee = yield* signerOn(accounts.carol)
+        const owner = yield* signerOn(Accounts.bob)
+        const grantee = yield* signerOn(Accounts.carol)
         const { name } = yield* owner.l1.fixtures.byId("records.v2")
 
-        const before = yield* Permission.check({ name, operation: avatar, account: accounts.carol.address }).pipe(
+        const before = yield* Permission.check({ name, operation: avatar, account: Accounts.carol.address }).pipe(
           Effect.provide(owner.layer)
         )
         const plan = yield* Write.prepare(
-          Permission.setRecordAccess({ name, grantee: accounts.carol.address, records: { texts: ["avatar"] } })
+          Permission.setRecordAccess({ name, grantee: Accounts.carol.address, records: { texts: ["avatar"] } })
         ).pipe(Effect.provide(owner.layer))
         yield* Write.send(plan).pipe(Effect.provide(owner.layer))
         const after = yield* Permission.get({
           name,
-          account: accounts.carol.address,
+          account: Accounts.carol.address,
           records: { texts: ["avatar", "description"] }
         }).pipe(Effect.provide(owner.layer))
         yield* Write.send(Records.set({ name, texts: { avatar: "https://carol.example/a.png" } })).pipe(
@@ -56,20 +56,20 @@ DevnetTest.layer(Mainnet, { isolate: true })("Permission.setRecordAccess on the 
     "refuses access to all records without allowScopeWidening, and grants every setter at the root with it",
     () =>
       Effect.gen(function*() {
-        const { l1, layer } = yield* signerOn(accounts.bob)
+        const { l1, layer } = yield* signerOn(Accounts.bob)
         const { name } = yield* l1.fixtures.byId("records.v2")
 
         const refused = yield* Effect.flip(
-          Write.prepare(Permission.setRecordAccess({ name, grantee: accounts.carol.address }))
+          Write.prepare(Permission.setRecordAccess({ name, grantee: Accounts.carol.address }))
         ).pipe(Effect.provide(layer))
         const plan = yield* Write.prepare(
-          Permission.setRecordAccess({ name, grantee: accounts.carol.address, allowScopeWidening: true })
+          Permission.setRecordAccess({ name, grantee: Accounts.carol.address, allowScopeWidening: true })
         ).pipe(Effect.provide(layer))
         yield* Write.send(plan).pipe(Effect.provide(layer))
         const after = yield* Permission.check({
           name,
           operation: { record: "data", key: "x" },
-          account: accounts.carol.address
+          account: Accounts.carol.address
         })
           .pipe(Effect.provide(layer))
 
@@ -84,29 +84,29 @@ DevnetTest.layer(Mainnet, { isolate: true })("Permission.setRecordAccess on the 
     "refuses a grant by a holder without the admin role, and revokes a resource role",
     () =>
       Effect.gen(function*() {
-        const owner = yield* signerOn(accounts.bob)
-        const holder = yield* signerOn(accounts.carol)
+        const owner = yield* signerOn(Accounts.bob)
+        const holder = yield* signerOn(Accounts.carol)
         const { name } = yield* owner.l1.fixtures.byId("records.v2.partial-roles")
         const url = { record: "text", key: "url" } as const
 
         const refused = yield* Effect.flip(
           Write.prepare(
-            Permission.setRecordAccess({ name, grantee: accounts.user.address, records: { texts: ["url"] } })
+            Permission.setRecordAccess({ name, grantee: Accounts.user.address, records: { texts: ["url"] } })
           )
         ).pipe(Effect.provide(holder.layer))
-        const before = yield* Permission.check({ name, operation: url, account: accounts.carol.address }).pipe(
+        const before = yield* Permission.check({ name, operation: url, account: Accounts.carol.address }).pipe(
           Effect.provide(owner.layer)
         )
         const plan = yield* Write.prepare(
           Permission.setRecordAccess({
             name,
-            grantee: accounts.carol.address,
+            grantee: Accounts.carol.address,
             records: { texts: ["url"] },
             revoke: true
           })
         ).pipe(Effect.provide(owner.layer))
         yield* Write.send(plan).pipe(Effect.provide(owner.layer))
-        const after = yield* Permission.check({ name, operation: url, account: accounts.carol.address }).pipe(
+        const after = yield* Permission.check({ name, operation: url, account: Accounts.carol.address }).pipe(
           Effect.provide(owner.layer)
         )
 
@@ -122,26 +122,26 @@ DevnetTest.layer(Mainnet, { isolate: true })("Permission.setRecordAccess on the 
     "approves a PublicResolver delegate, who writes records until the name changes hands",
     () =>
       Effect.gen(function*() {
-        const owner = yield* signerOn(accounts.alice)
-        const delegate = yield* signerOn(accounts.carol)
+        const owner = yield* signerOn(Accounts.alice)
+        const delegate = yield* signerOn(Accounts.carol)
         const { name } = yield* owner.l1.fixtures.byId("records.v1")
         const url = { record: "text", key: "url" } as const
 
         const narrow = yield* Effect.flip(
-          Write.prepare(Permission.setRecordAccess({ name, grantee: accounts.carol.address }))
+          Write.prepare(Permission.setRecordAccess({ name, grantee: Accounts.carol.address }))
         ).pipe(Effect.provide(owner.layer))
         yield* Write.send(
-          Permission.setRecordAccess({ name, grantee: accounts.carol.address, allowScopeWidening: true })
+          Permission.setRecordAccess({ name, grantee: Accounts.carol.address, allowScopeWidening: true })
         ).pipe(Effect.provide(owner.layer))
-        const granted = yield* Permission.check({ name, operation: url, account: accounts.carol.address }).pipe(
+        const granted = yield* Permission.check({ name, operation: url, account: Accounts.carol.address }).pipe(
           Effect.provide(owner.layer)
         )
         yield* Write.send(Records.set({ name, texts: { url: "https://carol.example" } })).pipe(
           Effect.provide(delegate.layer)
         )
         const written = yield* Records.get({ name, texts: ["url"] }).pipe(Effect.provide(owner.layer))
-        yield* Write.send(Name.setManager({ name, manager: accounts.bob.address })).pipe(Effect.provide(owner.layer))
-        const voided = yield* Permission.check({ name, operation: url, account: accounts.carol.address }).pipe(
+        yield* Write.send(Name.setManager({ name, manager: Accounts.bob.address })).pipe(Effect.provide(owner.layer))
+        const voided = yield* Permission.check({ name, operation: url, account: Accounts.carol.address }).pipe(
           Effect.provide(owner.layer)
         )
 
@@ -158,19 +158,19 @@ DevnetTest.layer(Mainnet, { isolate: true })("Permission.setRecordAccess on the 
     "refuses a delegate approved by anyone but the owner, and the owner delegating to itself",
     () =>
       Effect.gen(function*() {
-        const owner = yield* signerOn(accounts.alice)
-        const stranger = yield* signerOn(accounts.user)
+        const owner = yield* signerOn(Accounts.alice)
+        const stranger = yield* signerOn(Accounts.user)
         const { name } = yield* owner.l1.fixtures.byId("v1.wrapped")
         const options = { name, allowScopeWidening: true } as const
 
         const notOwner = yield* Effect.flip(
-          Write.prepare(Permission.setRecordAccess({ ...options, grantee: accounts.carol.address }))
+          Write.prepare(Permission.setRecordAccess({ ...options, grantee: Accounts.carol.address }))
         ).pipe(Effect.provide(stranger.layer))
         const self = yield* Effect.flip(
-          Write.prepare(Permission.setRecordAccess({ ...options, grantee: accounts.alice.address }))
+          Write.prepare(Permission.setRecordAccess({ ...options, grantee: Accounts.alice.address }))
         ).pipe(Effect.provide(owner.layer))
         const granted = yield* Write.prepare(
-          Permission.setRecordAccess({ ...options, grantee: accounts.carol.address })
+          Permission.setRecordAccess({ ...options, grantee: Accounts.carol.address })
         ).pipe(Effect.provide(owner.layer))
 
         assert.strictEqual(notOwner.reason._tag, "NotOwner")
@@ -184,12 +184,12 @@ DevnetTest.layer(Mainnet, { isolate: true })("Permission.setRecordAccess on the 
     "refuses record access on a resolver that takes no writes",
     () =>
       Effect.gen(function*() {
-        const { l1, layer } = yield* signerOn(accounts.alice)
+        const { l1, layer } = yield* signerOn(Accounts.alice)
         const { name } = yield* l1.fixtures.byId("resolver.frozen-2019")
 
         const refused = yield* Effect.flip(
           Write.prepare(
-            Permission.setRecordAccess({ name, grantee: accounts.carol.address, allowScopeWidening: true })
+            Permission.setRecordAccess({ name, grantee: Accounts.carol.address, allowScopeWidening: true })
           )
         ).pipe(Effect.provide(layer))
 

@@ -1,14 +1,12 @@
 import { assert } from "@effect/vitest"
 import { Plan } from "@ensforge/sdk"
 import { Ensforge, Wrapper, Write } from "@ensforge/sdk/effect"
+import { Accounts, DevnetClient } from "@ensforge/testing"
+import { V1Live } from "@ensforge/testing/EnsDevnet"
 import { Devnet } from "devnet/effect"
 import { DevnetTest } from "devnet/vitest/effect"
 import * as Effect from "effect/Effect"
 import { http } from "viem"
-
-import { accounts } from "../../devnet/accounts.ts"
-import { toDeployment } from "../../devnet/deployment.ts"
-import { V1Live } from "../../devnet/index.ts"
 
 // Before the ENSv2 launch an expired `.eth` name can be registered again, over its stale NameWrapper data.
 DevnetTest.layer(V1Live)("Wrapper.wrap before the ENSv2 launch", (it) => {
@@ -20,8 +18,8 @@ DevnetTest.layer(V1Live)("Wrapper.wrap before the ENSv2 launch", (it) => {
         const layer = Ensforge.layer({
           chain: l1.chain,
           transports: { [l1.chainId]: http(l1.rpcUrl) },
-          deployment: toDeployment(l1),
-          account: accounts.bob,
+          deployment: DevnetClient.deployment(l1),
+          account: Accounts.bob,
           storage: Plan.memoryStorage(),
           publicRpc: false
         })
@@ -30,7 +28,7 @@ DevnetTest.layer(V1Live)("Wrapper.wrap before the ENSv2 launch", (it) => {
         yield* Write.send(Wrapper.wrap({ name, fuses: ["cannotUnwrap"] })).pipe(Effect.provide(layer))
         const data = yield* Wrapper.getFuses({ name }).pipe(Effect.provide(layer))
 
-        assert.strictEqual(data?.owner, accounts.bob.address)
+        assert.strictEqual(data?.owner, Accounts.bob.address)
         assert.deepStrictEqual(data?.burned, ["cannotUnwrap", "parentCannotControl", "isDotEth"])
       }),
     { meta: { cases: ["W21"] } }

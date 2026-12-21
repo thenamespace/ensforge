@@ -1,15 +1,15 @@
 import { assert } from "@effect/vitest"
 import { Abis } from "@ensforge/contracts"
 import { Records, Resolver, Write } from "@ensforge/sdk/effect"
+import { Accounts } from "@ensforge/testing"
+import { Mainnet } from "@ensforge/testing/EnsDevnet"
+import { factAddress } from "@ensforge/testing/Fixtures"
+import { addresses } from "@ensforge/testing/internal/fixtures/values"
 import { DevnetTest } from "devnet/vitest/effect"
 import * as Effect from "effect/Effect"
 import * as Schema from "effect/Schema"
 import { encodeAbiParameters, encodeFunctionData, namehash, parseAbi, toFunctionSelector, zeroAddress } from "viem"
 
-import { accounts } from "../../devnet/accounts.ts"
-import { factAddress } from "../../devnet/fixtures/Fixture.ts"
-import { addresses } from "../../devnet/fixtures/values.ts"
-import { Mainnet } from "../../devnet/index.ts"
 import { resolve } from "../chain.test-utils.ts"
 import { signerOn } from "./writes.test-utils.ts"
 
@@ -22,8 +22,8 @@ const polygon = "2147483785"
 DevnetTest.layer(Mainnet, { isolate: true })("Records.set on the Mainnet devnet", (it) => {
   it.effect.each(
     [
-      ["an ENSv1 PublicResolver", "records.v1", accounts.alice],
-      ["a PermissionedResolver", "records.v2", accounts.bob]
+      ["an ENSv1 PublicResolver", "records.v1", Accounts.alice],
+      ["a PermissionedResolver", "records.v2", Accounts.bob]
     ] as const
   )(
     "writes every encoding to %s, then deletes with null",
@@ -44,14 +44,14 @@ DevnetTest.layer(Mainnet, { isolate: true })("Records.set on the Mainnet devnet"
             name,
             texts: { url: "https://lifecycle.example", unicode: "Ünïcødé 👋", [agentKey]: "agent-2" },
             addresses: {
-              eth: accounts.carol.address,
+              eth: Accounts.carol.address,
               btc: addresses.btcTaproot.text,
-              [base]: accounts.user.address,
+              [base]: Accounts.user.address,
               // The zero address is a value, not a deletion: it blocks the default EVM address.
               [polygon]: zeroAddress
             },
             contentHash: ipfs,
-            interfaces: { "0x01ffc9a7": accounts.carol.address }
+            interfaces: { "0x01ffc9a7": Accounts.carol.address }
           }))
           const written = yield* read
           const legacyAddr = yield* resolve(
@@ -71,15 +71,15 @@ DevnetTest.layer(Mainnet, { isolate: true })("Records.set on the Mainnet devnet"
           [agentKey]: "agent-2"
         })
         assert.deepStrictEqual(written.addresses, {
-          eth: accounts.carol.address,
+          eth: Accounts.carol.address,
           btc: addresses.btcTaproot.text,
-          [base]: accounts.user.address,
+          [base]: Accounts.user.address,
           [polygon]: null
         })
         assert.strictEqual(written.contentHash?.uri, ipfs)
-        assert.deepStrictEqual(written.interfaces, { "0x01ffc9a7": accounts.carol.address })
+        assert.deepStrictEqual(written.interfaces, { "0x01ffc9a7": Accounts.carol.address })
         // `setAddr(node, 60, …)` is what `addr(node)` answers.
-        assert.strictEqual(legacyAddr, encodeAbiParameters([{ type: "address" }], [accounts.carol.address]))
+        assert.strictEqual(legacyAddr, encodeAbiParameters([{ type: "address" }], [Accounts.carol.address]))
         assert.strictEqual(deleted.texts.url, null)
         assert.strictEqual(deleted.addresses.btc, null)
         assert.strictEqual(deleted.texts.unicode, "Ünïcødé 👋")
@@ -91,7 +91,7 @@ DevnetTest.layer(Mainnet, { isolate: true })("Records.set on the Mainnet devnet"
     "falls back to the default EVM address for a deleted ETH address, not for the zero address",
     () =>
       Effect.gen(function*() {
-        const { l1, layer } = yield* signerOn(accounts.bob)
+        const { l1, layer } = yield* signerOn(Accounts.bob)
         const { name } = yield* l1.fixtures.byId("records.v2")
 
         const { fallback, blocked } = yield* Effect.gen(function*() {
@@ -103,7 +103,7 @@ DevnetTest.layer(Mainnet, { isolate: true })("Records.set on the Mainnet devnet"
           return { fallback, blocked }
         }).pipe(Effect.provide(layer))
 
-        assert.strictEqual(fallback, accounts.carol.address)
+        assert.strictEqual(fallback, Accounts.carol.address)
         assert.isNull(blocked)
       }),
     { meta: { cases: ["K02"] } }
@@ -113,7 +113,7 @@ DevnetTest.layer(Mainnet, { isolate: true })("Records.set on the Mainnet devnet"
     "writes compressed, CBOR and URI ABI records, and deletes every content type at once",
     () =>
       Effect.gen(function*() {
-        const { l1, layer } = yield* signerOn(accounts.bob)
+        const { l1, layer } = yield* signerOn(Accounts.bob)
         const { name } = yield* l1.fixtures.byId("records.v2")
         const abi = parseAbi(["function ping() returns (bool)"])
         const abiOf = (contentTypes: bigint) =>
@@ -148,7 +148,7 @@ DevnetTest.layer(Mainnet, { isolate: true })("Records.set on the Mainnet devnet"
     "writes data records to a PermissionedResolver",
     () =>
       Effect.gen(function*() {
-        const { l1, layer } = yield* signerOn(accounts.bob)
+        const { l1, layer } = yield* signerOn(Accounts.bob)
         const { name } = yield* l1.fixtures.byId("records.v2")
 
         const records = yield* Write.send(Records.set({ name, data: { "eth.ens.example": "0x1234" } })).pipe(
@@ -165,7 +165,7 @@ DevnetTest.layer(Mainnet, { isolate: true })("Records.set on the Mainnet devnet"
     "clears every record of a name by bumping its record version",
     () =>
       Effect.gen(function*() {
-        const { l1, layer } = yield* signerOn(accounts.alice)
+        const { l1, layer } = yield* signerOn(Accounts.alice)
         const { name } = yield* l1.fixtures.byId("records.v1")
 
         const { before, after, records } = yield* Effect.gen(function*() {
@@ -200,7 +200,7 @@ DevnetTest.layer(Mainnet, { isolate: true })("Records.set on the Mainnet devnet"
     "clears a linked name onto a record set of its own, leaving the shared one",
     () =>
       Effect.gen(function*() {
-        const { l1, layer } = yield* signerOn(accounts.bob)
+        const { l1, layer } = yield* signerOn(Accounts.bob)
         const linked = yield* l1.fixtures.byId("records.v2.linked")
         const target = String(linked.facts["target"])
 
@@ -222,7 +222,7 @@ DevnetTest.layer(Mainnet, { isolate: true })("Records.set on the Mainnet devnet"
     "clears a name without revealing the PermissionedResolver's default record",
     () =>
       Effect.gen(function*() {
-        const { l1, layer } = yield* signerOn(accounts.carol)
+        const { l1, layer } = yield* signerOn(Accounts.carol)
         const { name } = yield* l1.fixtures.byId("records.v2.default")
         const url = Records.getText({ name, key: "url" })
 
@@ -245,7 +245,7 @@ DevnetTest.layer(Mainnet, { isolate: true })("Records.set on the Mainnet devnet"
     "writes records to PublicResolverV2 before pointing a migrated wrapped name at it",
     () =>
       Effect.gen(function*() {
-        const { l1, layer } = yield* signerOn(accounts.alice)
+        const { l1, layer } = yield* signerOn(Accounts.alice)
         const { name } = yield* l1.fixtures.byId("migration.wrapped-unlocked")
         const publicResolverV2 = l1.ensV2.publicResolver.address
         const write = Records.set({ name, resolver: publicResolverV2, texts: { url: "https://moved.example" } })
@@ -269,20 +269,20 @@ DevnetTest.layer(Mainnet, { isolate: true })("Records.set on the Mainnet devnet"
 
   it.effect("refuses before signing when the signer does not own the name", () =>
     Effect.gen(function*() {
-      const { l1, layer } = yield* signerOn(accounts.bob)
+      const { l1, layer } = yield* signerOn(Accounts.bob)
       const { name } = yield* l1.fixtures.byId("records.v1")
 
       const error = yield* Effect.flip(Write.prepare(Records.set({ name, texts: { url: "https://bob.example" } })))
         .pipe(Effect.provide(layer))
 
-      assert.deepInclude(error.reason, { _tag: "NotOwner", owner: accounts.alice.address })
+      assert.deepInclude(error.reason, { _tag: "NotOwner", owner: Accounts.alice.address })
     }))
 
   it.effect(
     "refuses a write to another's PermissionedResolver it switches to, naming that resolver",
     () =>
       Effect.gen(function*() {
-        const { l1, layer } = yield* signerOn(accounts.alice)
+        const { l1, layer } = yield* signerOn(Accounts.alice)
         const { name } = yield* l1.fixtures.byId("v2.registered")
         const records = yield* l1.fixtures.byId("records.v2")
         const resolver = factAddress(records.facts, "resolver")
@@ -299,7 +299,7 @@ DevnetTest.layer(Mainnet, { isolate: true })("Records.set on the Mainnet devnet"
 
   it.effect("refuses to switch the resolver of a wrapped name whose fuse forbids it", () =>
     Effect.gen(function*() {
-      const { l1, layer } = yield* signerOn(accounts.alice)
+      const { l1, layer } = yield* signerOn(Accounts.alice)
       const { name } = yield* l1.fixtures.byId("v1.wrapped.locked.cannot-set-resolver")
 
       const error = yield* Effect.flip(
@@ -313,8 +313,8 @@ DevnetTest.layer(Mainnet, { isolate: true })("Records.set on the Mainnet devnet"
 
   it.effect.each(
     [
-      ["an ENSv1 PublicResolver", "records.v1", accounts.alice],
-      ["a PermissionedResolver", "records.v2", accounts.bob]
+      ["an ENSv1 PublicResolver", "records.v1", Accounts.alice],
+      ["a PermissionedResolver", "records.v2", Accounts.bob]
     ] as const
   )(
     "writes an app's typed records to %s and reads them back decoded",
@@ -334,7 +334,7 @@ DevnetTest.layer(Mainnet, { isolate: true })("Records.set on the Mainnet devnet"
             schema: Profile,
             records: {
               texts: { "com.example.settings": { theme: "dark" } },
-              addresses: { [base]: accounts.user.address }
+              addresses: { [base]: Accounts.user.address }
             }
           }))
           const written = yield* read
@@ -349,7 +349,7 @@ DevnetTest.layer(Mainnet, { isolate: true })("Records.set on the Mainnet devnet"
         }).pipe(Effect.provide(layer))
 
         assert.deepStrictEqual(written.texts, { "com.example.settings": { theme: "dark" } })
-        assert.deepStrictEqual(written.addresses, { [base]: accounts.user.address })
+        assert.deepStrictEqual(written.addresses, { [base]: Accounts.user.address })
         assert.deepStrictEqual([invalid._tag, invalid.reason._tag], ["ResolverError", "RecordInvalid"])
         assert.isNull(deleted.texts["com.example.settings"])
       }),

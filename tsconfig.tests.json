@@ -45,13 +45,14 @@
       "@ensforge/sdk": ["./packages/sdk/src/index.ts"],
       "@ensforge/sdk/effect": ["./packages/sdk/src/effect/index.ts"],
       "@ensforge/sdk/*": ["./packages/sdk/src/*.ts"],
-      // The ENS devnet declarations, for chain tests outside the sdk.
-      "@ensforge/sdk/test/devnet": ["./packages/sdk/test/devnet/index.ts"],
-      "@ensforge/sdk/test/devnet/*": ["./packages/sdk/test/devnet/*.ts"],
-      // The services lane's devnet and bigname stack, for services tests outside the sdk.
+      // The services lane's bigname stack, for services tests outside the sdk.
       "@ensforge/sdk/test/services/*": ["./packages/sdk/test/services/*.ts"],
       "@ensforge/react": ["./packages/react/src/index.ts"],
-      "@ensforge/react/*": ["./packages/react/src/*.ts"]
+      "@ensforge/react/*": ["./packages/react/src/*.ts"],
+      "@ensforge/testing": ["./packages/testing/src/index.ts"],
+      // The devnet's committed contract artifacts, for tests that deploy one themselves.
+      "@ensforge/testing/artifacts/*": ["./packages/testing/artifacts/*"],
+      "@ensforge/testing/*": ["./packages/testing/src/*.ts"]
     },
     "plugins": [
       {

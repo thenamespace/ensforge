@@ -1,6 +1,9 @@
 import { assert } from "@effect/vitest"
 import { Abis } from "@ensforge/contracts"
 import { Dns } from "@ensforge/sdk/effect"
+import { Accounts } from "@ensforge/testing"
+import { Mainnet } from "@ensforge/testing/EnsDevnet"
+import { factAddress } from "@ensforge/testing/Fixtures"
 import { Snapshot } from "devnet/effect"
 import { DevnetTest } from "devnet/vitest/effect"
 import * as Effect from "effect/Effect"
@@ -8,9 +11,6 @@ import * as Option from "effect/Option"
 import { bytesToHex, concat, encodeFunctionData, keccak256, namehash, numberToHex, size, stringToHex } from "viem"
 import { packetToBytes } from "viem/ens"
 
-import { accounts } from "../../devnet/accounts.ts"
-import { factAddress } from "../../devnet/fixtures/Fixture.ts"
-import { Mainnet } from "../../devnet/index.ts"
 import { mainnetClient } from "./reads.test-utils.ts"
 
 // A port nothing listens on: a request to it fails at once.
@@ -28,7 +28,7 @@ DevnetTest.layer(Mainnet)("DNS reads on the Mainnet devnet", (it) => {
 
         assert.deepStrictEqual(offchain, {
           resolver: factAddress(fixture.facts, "resolver"),
-          context: `a[60]=${accounts.alice.address} t[url]=https://ensforge.com/dns`
+          context: `a[60]=${Accounts.alice.address} t[url]=https://ensforge.com/dns`
         })
       }),
     { meta: { cases: ["D04", "M:C5"] } }
@@ -123,7 +123,7 @@ DevnetTest.layer(Mainnet)("DNS reads on the Mainnet devnet", (it) => {
         const zonehash = keccak256(record)
         const write = (functionName: "setDNSRecords" | "setZonehash", value: `0x${string}`) =>
           l1.send({
-            account: accounts.alice,
+            account: Accounts.alice,
             to: resolver,
             data: encodeFunctionData({ abi: Abis.v1.publicResolver, functionName, args: [node, value] })
           })

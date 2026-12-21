@@ -1,5 +1,6 @@
 import type { Write as Writes } from "@ensforge/sdk"
 import { EnsforgeError, Write } from "@ensforge/sdk/effect"
+import { Mainnet } from "@ensforge/testing/EnsDevnet"
 import * as Cause from "effect/Cause"
 import * as Data from "effect/Data"
 import * as Effect from "effect/Effect"
@@ -8,7 +9,6 @@ import * as Result from "effect/Result"
 import * as Schema from "effect/Schema"
 
 import { passingWaits } from "../../chain/registration/registration.test-utils.ts"
-import { Mainnet } from "../../devnet/index.ts"
 import type { Model } from "./model.ts"
 import type { ActorName, World } from "./world.ts"
 

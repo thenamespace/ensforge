@@ -1,6 +1,8 @@
 import { Abis } from "@ensforge/contracts"
 import { Plan } from "@ensforge/sdk"
 import { Ensforge } from "@ensforge/sdk/effect"
+import { DevnetClient } from "@ensforge/testing"
+import { Mainnet } from "@ensforge/testing/EnsDevnet"
 import { Devnet } from "devnet/effect"
 import * as Effect from "effect/Effect"
 import {
@@ -18,9 +20,6 @@ import {
   zeroAddress
 } from "viem"
 import type { PrivateKeyAccount } from "viem/accounts"
-
-import { toDeployment } from "../../devnet/deployment.ts"
-import { Mainnet } from "../../devnet/index.ts"
 
 // The canonical Safe v1.4.1 deployment the devnet's `aa` module installs.
 const singleton: Address = "0x41675C099F32341bf84BFc5382aF534df5C7461a"
@@ -210,7 +209,7 @@ export const safeOn = Effect.fnUntraced(function*(options: {
   const layer = Ensforge.layer({
     chain: l1.chain,
     transports: { [l1.chainId]: http(l1.rpcUrl) },
-    deployment: toDeployment(l1),
+    deployment: DevnetClient.deployment(l1),
     wallet,
     storage: Plan.memoryStorage(),
     publicRpc: false,

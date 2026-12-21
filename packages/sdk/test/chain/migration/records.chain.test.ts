@@ -3,14 +3,14 @@ import { Abis, Roles } from "@ensforge/contracts"
 import type { Migration as Migrations, Plan } from "@ensforge/sdk"
 import { Migration, Name, Records, Resolver, Write } from "@ensforge/sdk/effect"
 import { migrationResolverSalt } from "@ensforge/sdk/internal/migration/resolverStep"
+import { Accounts } from "@ensforge/testing"
+import { Mainnet } from "@ensforge/testing/EnsDevnet"
+import { legacyContent } from "@ensforge/testing/internal/fixtures/migrationRecords"
+import { addresses } from "@ensforge/testing/internal/fixtures/values"
 import { DevnetTest } from "devnet/vitest/effect"
 import * as Effect from "effect/Effect"
 import type { Address } from "viem"
 
-import { accounts } from "../../devnet/accounts.ts"
-import { legacyContent } from "../../devnet/fixtures/migrationRecords.ts"
-import { addresses } from "../../devnet/fixtures/values.ts"
-import { Mainnet } from "../../devnet/index.ts"
 import { signerOn } from "../writes/writes.test-utils.ts"
 
 const ids = (plan: Plan.Plan) => plan.steps.map((step) => step.id)
@@ -38,7 +38,7 @@ DevnetTest.layer(Mainnet, { isolate: true })("Migration.migrate records on the M
     "copies records to a new resolver and keeps the ENSv1 manager",
     () =>
       Effect.gen(function*() {
-        const { l1, layer } = yield* signerOn(accounts.alice)
+        const { l1, layer } = yield* signerOn(Accounts.alice)
         const { name } = yield* l1.fixtures.byId("migration.records.public")
         const before = yield* profile(name).pipe(Effect.provide(layer))
 
@@ -54,19 +54,19 @@ DevnetTest.layer(Mainnet, { isolate: true })("Migration.migrate records on the M
               address: l1.ensV2.ethRegistry.address,
               abi: Abis.v2.permissionedRegistry,
               functionName: "hasRoles",
-              args: [migrated.tokenId ?? 0n, Roles.registry.setResolver, accounts.bob.address]
+              args: [migrated.tokenId ?? 0n, Roles.registry.setResolver, Accounts.bob.address]
             }),
             client.readContract({
               address: resolver,
               abi: Abis.v2.permissionedResolver,
               functionName: "hasRootRoles",
-              args: [Roles.resolver.setText, accounts.bob.address]
+              args: [Roles.resolver.setText, Accounts.bob.address]
             }),
             client.readContract({
               address: resolver,
               abi: Abis.v2.permissionedResolver,
               functionName: "hasRootRoles",
-              args: [Roles.resolver.setTextAdmin, accounts.bob.address]
+              args: [Roles.resolver.setTextAdmin, Accounts.bob.address]
             })
           ])
         )
@@ -85,7 +85,7 @@ DevnetTest.layer(Mainnet, { isolate: true })("Migration.migrate records on the M
     "fails closed without an indexer, and writes the records it is given instead",
     () =>
       Effect.gen(function*() {
-        const { l1, layer } = yield* signerOn(accounts.alice)
+        const { l1, layer } = yield* signerOn(Accounts.alice)
         const { name } = yield* l1.fixtures.byId("migration.records.public")
         const texts = { url: "https://given.example" }
 
@@ -104,7 +104,7 @@ DevnetTest.layer(Mainnet, { isolate: true })("Migration.migrate records on the M
     "copies a pre-ENSIP-7 resolver's content and ETH-only address, warning that it is custom",
     () =>
       Effect.gen(function*() {
-        const { l1, layer } = yield* signerOn(accounts.alice)
+        const { l1, layer } = yield* signerOn(Accounts.alice)
         const { name } = yield* l1.fixtures.byId("migration.records.legacy")
 
         const status = yield* Migration.get({ name }).pipe(Effect.provide(layer))
@@ -117,7 +117,7 @@ DevnetTest.layer(Mainnet, { isolate: true })("Migration.migrate records on the M
         assert.include(codes(result.plan), "RECORDS_FROM_CUSTOM_RESOLVER")
         assert.deepInclude(after, {
           texts: { url: "https://mrec-legacy.example", description: null },
-          addresses: { eth: accounts.alice.address, btc: null }
+          addresses: { eth: Accounts.alice.address, btc: null }
         })
         assert.strictEqual(after.contentHash?.uri, `bzz://${legacyContent.slice(2)}`)
       })
@@ -127,7 +127,7 @@ DevnetTest.layer(Mainnet, { isolate: true })("Migration.migrate records on the M
     "keeps an off-chain resolver without reading through its gateway",
     () =>
       Effect.gen(function*() {
-        const { l1, layer } = yield* signerOn(accounts.alice)
+        const { l1, layer } = yield* signerOn(Accounts.alice)
         const fixture = yield* l1.fixtures.byId("migration.records.offchain")
         const resolver = String(fixture.facts["resolver"])
 
@@ -146,12 +146,12 @@ DevnetTest.layer(Mainnet, { isolate: true })("Migration.migrate records on the M
     "copies a locked name's records to PublicResolverV2 after the transfer, or refuses to leave them behind",
     () =>
       Effect.gen(function*() {
-        const { l1, layer } = yield* signerOn(accounts.alice)
+        const { l1, layer } = yield* signerOn(Accounts.alice)
         const { name } = yield* l1.fixtures.byId("migration.records.locked-resolver")
-        const records = { texts: { url: "https://mrec-locked.example" }, addresses: { eth: accounts.alice.address } }
+        const records = { texts: { url: "https://mrec-locked.example" }, addresses: { eth: Accounts.alice.address } }
 
         const status = yield* Migration.get({ name }).pipe(Effect.provide(layer))
-        const replayable = yield* refusal({ names: { name, records }, owner: accounts.bob.address })
+        const replayable = yield* refusal({ names: { name, records }, owner: Accounts.bob.address })
           .pipe(Effect.provide(layer))
         const result = yield* Write.send(Migration.migrate({ names: { name, records } })).pipe(Effect.provide(layer))
         const migrated = yield* Name.get({ name }).pipe(Effect.provide(layer))
@@ -171,18 +171,18 @@ DevnetTest.layer(Mainnet, { isolate: true })("Migration.migrate records on the M
     "migrates a locked name to another owner with an empty PublicResolverV2 when allowed",
     () =>
       Effect.gen(function*() {
-        const { l1, layer } = yield* signerOn(accounts.alice)
+        const { l1, layer } = yield* signerOn(Accounts.alice)
         const { name } = yield* l1.fixtures.byId("migration.records.locked-resolver")
         const records = { texts: { url: "https://mrec-locked.example" } }
 
         const result = yield* Write.send(
-          Migration.migrate({ names: { name, records }, owner: accounts.bob.address, allowEmptyResolver: true })
+          Migration.migrate({ names: { name, records }, owner: Accounts.bob.address, allowEmptyResolver: true })
         ).pipe(Effect.provide(layer))
         const migrated = yield* Name.get({ name }).pipe(Effect.provide(layer))
 
         assert.deepStrictEqual(ids(result.plan), ["migrate"])
         assert.include(codes(result.plan), "RECORDS_NOT_COPIED")
-        assert.deepInclude(migrated, { owner: accounts.bob.address, resolver: l1.ensV2.publicResolver.address })
+        assert.deepInclude(migrated, { owner: Accounts.bob.address, resolver: l1.ensV2.publicResolver.address })
       }),
     { meta: { cases: ["M07"] } }
   )
@@ -191,7 +191,7 @@ DevnetTest.layer(Mainnet, { isolate: true })("Migration.migrate records on the M
     "resumes a locked name's PublicResolverV2 copy from given records",
     () =>
       Effect.gen(function*() {
-        const { l1, layer } = yield* signerOn(accounts.alice)
+        const { l1, layer } = yield* signerOn(Accounts.alice)
         const { name } = yield* l1.fixtures.byId("migration.records.locked-resolver")
         const records = { texts: { url: "https://mrec-locked.example" } }
         const plan = yield* Write.prepare(Migration.migrate({ names: { name, records } })).pipe(Effect.provide(layer))
@@ -213,13 +213,13 @@ DevnetTest.layer(Mainnet, { isolate: true })("Migration.migrate records on the M
     "re-checks a resolver an interrupted migration created before reusing it",
     () =>
       Effect.gen(function*() {
-        const { l1, layer } = yield* signerOn(accounts.alice)
+        const { l1, layer } = yield* signerOn(Accounts.alice)
         const conflicted = yield* l1.fixtures.byId("migration.records.public")
         const reused = yield* l1.fixtures.byId("migration.records.legacy")
         const records = { texts: { url: "https://reused.example" } }
         // The address the migration predicts for each name, taken by a resolver for bob, and by one for alice.
         yield* Write.send(
-          Resolver.deploy({ salt: migrationResolverSalt(conflicted.node), owner: accounts.bob.address })
+          Resolver.deploy({ salt: migrationResolverSalt(conflicted.node), owner: Accounts.bob.address })
         )
           .pipe(Effect.provide(layer))
         const deployed = yield* Write.send(Resolver.deploy({ salt: migrationResolverSalt(reused.node) }))

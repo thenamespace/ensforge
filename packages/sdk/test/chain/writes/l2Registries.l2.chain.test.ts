@@ -1,22 +1,22 @@
 import { assert } from "@effect/vitest"
 import { Plan, Write as PromiseWrite } from "@ensforge/sdk"
 import { Approval, Name, Records, Resolver, Subname, Write } from "@ensforge/sdk/effect"
+import { Accounts } from "@ensforge/testing"
+import { L2 } from "@ensforge/testing/EnsDevnet"
 import { DevnetTest } from "devnet/vitest/effect"
 import * as Arr from "effect/Array"
 import * as Effect from "effect/Effect"
 
-import { accounts } from "../../devnet/accounts.ts"
-import { L2 } from "../../devnet/index.ts"
 import { l2Client } from "../reads/reads.test-utils.ts"
 
-const signing = (account: typeof accounts.alice) => l2Client({ client: { account, storage: Plan.memoryStorage() } })
+const signing = (account: typeof Accounts.alice) => l2Client({ client: { account, storage: Plan.memoryStorage() } })
 
 DevnetTest.layer(L2, { isolate: true })("writes on Celonames, Durin and Namespace names, on their L2", (it) => {
   it.effect(
     "transfers a Namespace, a Durin and a Celonames name's registry token on their L2",
     () =>
       Effect.gen(function*() {
-        const { l2, layer } = yield* signing(accounts.alice)
+        const { l2, layer } = yield* signing(Accounts.alice)
         const names = yield* Effect.all([
           l2.base.l2Fixtures.byId("namespaces.namespace.base.active"),
           l2.base.l2Fixtures.byId("namespaces.durin.active"),
@@ -24,7 +24,7 @@ DevnetTest.layer(L2, { isolate: true })("writes on Celonames, Durin and Namespac
         ])
 
         const plans = yield* Effect.forEach(names, ({ name }) =>
-          Effect.tap(Write.prepare(Name.transfer({ name, to: accounts.bob.address })), (plan) =>
+          Effect.tap(Write.prepare(Name.transfer({ name, to: Accounts.bob.address })), (plan) =>
             Write.send(plan))).pipe(Effect.provide(layer))
         const owners = yield* Effect.forEach(names, ({ name }) =>
           Effect.map(Name.get({ name }), (state) => state.owner)).pipe(Effect.provide(layer))
@@ -35,7 +35,7 @@ DevnetTest.layer(L2, { isolate: true })("writes on Celonames, Durin and Namespac
           ),
           [l2.base.chainId, l2.base.chainId, l2.celo.chainId]
         )
-        assert.deepStrictEqual(owners, Arr.makeBy(3, () => accounts.bob.address))
+        assert.deepStrictEqual(owners, Arr.makeBy(3, () => Accounts.bob.address))
       }),
     { meta: { cases: ["N20"] } }
   )
@@ -44,17 +44,17 @@ DevnetTest.layer(L2, { isolate: true })("writes on Celonames, Durin and Namespac
     "approves a Namespace name's token on Base, and the approved address transfers it",
     () =>
       Effect.gen(function*() {
-        const alice = yield* signing(accounts.alice)
-        const bob = yield* signing(accounts.bob)
+        const alice = yield* signing(Accounts.alice)
+        const bob = yield* signing(Accounts.bob)
         const { name } = yield* alice.l2.base.l2Fixtures.byId("namespaces.namespace.base.active")
 
-        yield* Write.send(Approval.setToken({ name, to: accounts.bob.address })).pipe(Effect.provide(alice.layer))
+        yield* Write.send(Approval.setToken({ name, to: Accounts.bob.address })).pipe(Effect.provide(alice.layer))
         const approved = yield* Approval.getToken({ name }).pipe(Effect.provide(alice.layer))
-        yield* Write.send(Name.transfer({ name, to: accounts.carol.address })).pipe(Effect.provide(bob.layer))
+        yield* Write.send(Name.transfer({ name, to: Accounts.carol.address })).pipe(Effect.provide(bob.layer))
         const { owner } = yield* Name.get({ name }).pipe(Effect.provide(alice.layer))
 
-        assert.strictEqual(approved, accounts.bob.address)
-        assert.strictEqual(owner, accounts.carol.address)
+        assert.strictEqual(approved, Accounts.bob.address)
+        assert.strictEqual(owner, Accounts.carol.address)
       }),
     { meta: { cases: ["N20"] } }
   )
@@ -63,7 +63,7 @@ DevnetTest.layer(L2, { isolate: true })("writes on Celonames, Durin and Namespac
     "writes the records of a Namespace and a Durin name to their resolvers on Base",
     () =>
       Effect.gen(function*() {
-        const { l2, layer } = yield* signing(accounts.alice)
+        const { l2, layer } = yield* signing(Accounts.alice)
         const names = yield* Effect.all([
           l2.base.l2Fixtures.byId("namespaces.namespace.base.active"),
           l2.base.l2Fixtures.byId("namespaces.durin.active")
@@ -93,11 +93,11 @@ DevnetTest.layer(L2, { isolate: true })("writes on Celonames, Durin and Namespac
     "refuses a transfer by a stranger, of an expired name, and through a route, before signing",
     () =>
       Effect.gen(function*() {
-        const alice = yield* signing(accounts.alice)
-        const bob = yield* signing(accounts.bob)
+        const alice = yield* signing(Accounts.alice)
+        const bob = yield* signing(Accounts.bob)
         const { name } = yield* alice.l2.base.l2Fixtures.byId("namespaces.namespace.base.active")
         const expired = yield* alice.l2.base.l2Fixtures.byId("namespaces.namespace.base.expired")
-        const transfer = (name: string) => Name.transfer({ name, to: accounts.carol.address })
+        const transfer = (name: string) => Name.transfer({ name, to: Accounts.carol.address })
 
         const stranger = yield* Effect.flip(Write.prepare(transfer(name))).pipe(Effect.provide(bob.layer))
         const lapsed = yield* Effect.flip(Write.prepare(transfer(expired.name))).pipe(Effect.provide(alice.layer))
@@ -105,7 +105,7 @@ DevnetTest.layer(L2, { isolate: true })("writes on Celonames, Durin and Namespac
           Write.prepare(transfer(name), { via: PromiseWrite.via({ id: "relayer" }) })
         ).pipe(Effect.provide(alice.layer))
 
-        assert.deepInclude(stranger, { _tag: "AuthorizationError", account: accounts.bob.address })
+        assert.deepInclude(stranger, { _tag: "AuthorizationError", account: Accounts.bob.address })
         assert.strictEqual(stranger.reason._tag, "NotOwner")
         assert.strictEqual(lapsed.reason._tag, "NameExpired")
         assert.strictEqual(routed.reason._tag, "UnsupportedOnDeployment")
@@ -117,7 +117,7 @@ DevnetTest.layer(L2, { isolate: true })("writes on Celonames, Durin and Namespac
     "refuses subname, resolver and TTL changes on a Namespace and a Durin name, naming their L2",
     () =>
       Effect.gen(function*() {
-        const { l2, layer } = yield* signing(accounts.alice)
+        const { l2, layer } = yield* signing(Accounts.alice)
         const names = yield* Effect.all([
           l2.base.l2Fixtures.byId("namespaces.namespace.base.active"),
           l2.base.l2Fixtures.byId("namespaces.durin.active")
