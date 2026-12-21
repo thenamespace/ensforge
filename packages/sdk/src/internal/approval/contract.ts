@@ -10,7 +10,7 @@ import { requireAddress } from "../address.ts"
 import type { ContractKind } from "../errors/revertMap.ts"
 import type { Loaded } from "../name/load.ts"
 import { l2LocationOf } from "../name/location.ts"
-import { requireRegistered } from "../name/write.ts"
+import { requireHeld } from "../name/managerPlans.ts"
 import { on, type Reader } from "../rpc/reader.ts"
 import { l2Token } from "./token.ts"
 
@@ -80,7 +80,7 @@ export const nameOperatorTarget = Effect.fnUntraced(function*(
 
   const location = yield* l2LocationOf(reader, parts)
   if (location === null) {
-    yield* requireRegistered(reader, loaded)
+    yield* requireHeld(reader, loaded)
 
     return yield* new NameError.NameError({ reason: new NameError.NameNotRegistered({}), ...reader.context })
   }

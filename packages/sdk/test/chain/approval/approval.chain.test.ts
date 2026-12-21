@@ -161,4 +161,19 @@ DevnetTest.layer(Mainnet, { isolate: true })("Approval on the Mainnet devnet", (
         assert.strictEqual(token.reason._tag, "UnsupportedProtocol")
       })
   )
+
+  it.effect(
+    "approves the registrar token of an ENSv1 name ENSv2 no longer reaches, which its owner still holds",
+    () =>
+      Effect.gen(function*() {
+        const { l1, layer } = yield* signerOn(Accounts.alice)
+        const { name } = yield* l1.fixtures.byId("v1.unwrapped")
+
+        yield* Write.send(Approval.setToken({ name, to: Accounts.bob.address })).pipe(Effect.provide(layer))
+        const approved = yield* Approval.getToken({ name }).pipe(Effect.provide(layer))
+
+        assert.strictEqual(approved, Accounts.bob.address)
+      }),
+    { meta: { cases: ["O19"] } }
+  )
 })

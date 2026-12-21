@@ -10,7 +10,7 @@ import type * as Plan from "../../Plan.ts"
 import * as ResolverError from "../../ResolverError.ts"
 import type * as Write from "../../Write.ts"
 import { requireAddress, sameAddress } from "../address.ts"
-import { loadTarget } from "../name/managerPlans.ts"
+import { loadTarget, requireHeld } from "../name/managerPlans.ts"
 import { requireRegistered } from "../name/write.ts"
 import { authorize } from "../permission/check.ts"
 import { permissionExplainer } from "../permission/explainer.ts"
@@ -134,7 +134,7 @@ export const setToken = (options: Approval.setToken.Options): Write.Write<void, 
         }
       }
 
-      yield* requireRegistered(reader, loaded)
+      yield* requireHeld(reader, loaded)
       const token = yield* Effect.fromResult(ensToken(reader, loaded))
       const sender = yield* context.sender
       if (sender !== undefined) yield* authorize(reader, loaded, sender, ["approve"])
