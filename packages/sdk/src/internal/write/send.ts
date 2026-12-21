@@ -1,17 +1,14 @@
 import * as Arr from "effect/Array"
 import * as Clock from "effect/Clock"
 import * as Effect from "effect/Effect"
-import * as Option from "effect/Option"
 import { type Hex, isHash, type TransactionReceipt } from "viem"
 import { getTransaction } from "viem/actions"
 
 import * as ChainError from "../../ChainError.ts"
-import * as ConfigError from "../../ConfigError.ts"
 import type * as Ensforge from "../../Ensforge.ts"
 import type * as EnsforgeError from "../../EnsforgeError.ts"
 import type * as Plan from "../../Plan.ts"
 import * as PlanError from "../../PlanError.ts"
-import * as WalletError from "../../WalletError.ts"
 import type * as Write from "../../Write.ts"
 import { forgetLocations } from "../name/location.ts"
 import { checkPreconditions } from "../plan/precondition.ts"
@@ -20,10 +17,10 @@ import { group } from "./bundle.ts"
 import { sendOffchainWrite } from "./erc7884.ts"
 import { follow, type Route } from "./route.ts"
 import { type Proposal, safeOf } from "./safe.ts"
+import { checkSendable } from "./sendChecks.ts"
 import type { Signer } from "./signer.ts"
 import { simulatableSteps, simulatePlan, simulateStep, type Target } from "./simulate.ts"
 import {
-  capabilitiesOf,
   executionOf,
   followBundle,
   proposalBlock,
@@ -123,45 +120,8 @@ export const sendPlan = Effect.fnUntraced(
     const emit = (event: Omit<Write.Write.Event, "planId">) =>
       Effect.sync(() => options.onStep?.({ planId: plan.id, ...event }))
 
-    // Steps sent through a route are known only to that route; sending them from the wallet would run them twice.
-    if (route === undefined && resumed !== undefined && Object.keys(resumed.references).length > 0) {
-      return yield* new PlanError.PlanError({ reason: new PlanError.PlanRouteRequired({}), ...context })
-    }
-
-    if (options.paymaster !== undefined && (options.mode === "sequential" || route !== undefined)) {
-      return yield* new ConfigError.ConfigError({
-        reason: new ConfigError.InvalidOption({
-          option: "paymaster",
-          detail: "a paymaster pays for bundles, which `mode: \"sequential\"` and routes never send"
-        }),
-        ...context
-      })
-    }
-    const capabilities = route === undefined && options.mode !== "sequential"
-      ? yield* capabilitiesOf(transport)
-      : { atomic: false, paymaster: false }
-    if (options.paymaster !== undefined && !capabilities.paymaster) {
-      return yield* new ConfigError.ConfigError({
-        reason: new ConfigError.UnsupportedOnDeployment({
-          feature: "Paying through a paymaster (ERC-7677)",
-          detail: "the wallet does not report `paymasterService` on this chain"
-        }),
-        ...context
-      })
-    }
-    if (options.mode === "batch" && !capabilities.atomic) {
-      return yield* new WalletError.WalletError({ reason: new WalletError.WalletBatchUnsupported({}), ...context })
-    }
+    const capabilities = yield* checkSendable(transport, reader, signer, plan, options, resumed)
     const bundled = capabilities.atomic || options.paymaster !== undefined
-    const atomic = Arr.findFirst(plan.steps, (step) => step.atomic === true && step.calls.length > 1)
-    if (route === undefined && !capabilities.atomic && Option.isSome(atomic)) {
-      return yield* new WalletError.WalletError({
-        reason: new WalletError.WalletBatchUnsupported({
-          detail: `step "${atomic.value.id}" must land as one batch, and the wallet sends no atomic EIP-5792 bundles`
-        }),
-        ...context
-      })
-    }
     // A bundle of one call is a bundle only when asked for: otherwise a plain transaction is one prompt too.
     const asBundle = (calls: number) =>
       bundled && (calls > 1 || options.mode === "batch" || options.paymaster !== undefined)

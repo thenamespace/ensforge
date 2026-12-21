@@ -2,12 +2,13 @@ import * as Abis from "@ensforge/contracts/Abis"
 import * as Effect from "effect/Effect"
 import * as Predicate from "effect/Predicate"
 import { type Address, encodeFunctionData, type Hex, isAddress, isHex } from "viem"
-import { signTypedData } from "viem/actions"
+import { getCode, signTypedData } from "viem/actions"
 
 import type * as EnsforgeError from "../../EnsforgeError.ts"
 import type * as Plan from "../../Plan.ts"
 import * as PlanError from "../../PlanError.ts"
 import * as ResolverError from "../../ResolverError.ts"
+import * as WalletError from "../../WalletError.ts"
 import { fromViem } from "../errors/fromViem.ts"
 import { type Revert, revertOf } from "../errors/revert.ts"
 import { call } from "../rpc/readContract.ts"
@@ -90,6 +91,44 @@ export const operationHandler = (
       return Effect.succeed<OperationHandler>(handlerOfRevert(revert) ?? { _tag: "Unhandled" })
     })
   )
+
+/**
+ * Fails with `OffchainSignerUnsupported` when one of `steps` is off-chain and the signer is a contract account.
+ *
+ * **Details**
+ *
+ * ERC-7884 leaves verification to the gateway, and the gateways recover the signer with `ecrecover` (Blockful's
+ * `SignatureRecover`, and the devnet's), never asking the account through ERC-1271. A contract account's
+ * signature, such as a Safe's `SafeMessage` signatures, never recovers to it, so the send fails before any step is
+ * signed or sent. An EIP-7702 account has delegation code and still signs with its key.
+ *
+ * @internal
+ */
+export const checkOffchainSigner = Effect.fnUntraced(function*(
+  reader: Reader,
+  signer: Signer,
+  steps: ReadonlyArray<Plan.Step>,
+  context: EnsforgeError.Context
+): Effect.fn.Return<void, EnsforgeError.EnsforgeError> {
+  const step = steps.find((candidate) => candidate.offchain !== undefined)
+  if (step === undefined) return
+
+  const code = yield* Effect.tryPromise({
+    try: () => getCode(reader.client, { address: signer.address }),
+    catch: (error) => fromViem(error, context)
+  })
+  // An EIP-7702 delegation designator: `0xef0100` and the delegate's address.
+  if (code === undefined || code === "0x" || code.startsWith("0xef0100")) return
+
+  return yield* new WalletError.WalletError({
+    reason: new WalletError.OffchainSignerUnsupported({
+      detail:
+        `step "${step.description}" is signed for the resolver's gateway, and ${signer.address} is a contract account`
+    }),
+    ...context,
+    step: step.id
+  })
+})
 
 /**
  * Sends an off-chain step: asks the resolver for a fresh message, so it never expires before it is signed, has the

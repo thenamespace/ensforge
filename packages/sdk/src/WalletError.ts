@@ -197,6 +197,32 @@ export class WalletBatchUnsupported extends Data.TaggedError("WalletBatchUnsuppo
 }
 
 /**
+ * The signer is a contract account, such as a Safe, and an off-chain step (ERC-7884) needs a signature the
+ * resolver's gateway can recover.
+ *
+ * **Details**
+ *
+ * Code `OFFCHAIN_SIGNER_UNSUPPORTED`. ERC-7884 gateways recover the signer of the EIP-712 message with `ecrecover`
+ * and never ask the account (ERC-1271), so a contract account's signature never recovers to it. The send fails
+ * before anything is signed or sent. Retrying fails the same way.
+ *
+ * @stability stable
+ * @category errors
+ * @since 1.3.0
+ */
+export class OffchainSignerUnsupported extends Data.TaggedError("OffchainSignerUnsupported")<
+  EnsforgeError.ReasonFields
+> {
+  readonly code = "OFFCHAIN_SIGNER_UNSUPPORTED"
+  readonly isRetryable: boolean = false
+  readonly hint: string =
+    "Write these records from an account with a private key (an EOA) that the gateway knows as the name's owner, or point the name at an on-chain resolver."
+  override get message(): string {
+    return internal.withDetail("The resolver's gateway does not accept signatures from contract accounts", this.detail)
+  }
+}
+
+/**
  * The reason behind a `WalletError`.
  *
  * @stability stable
@@ -212,6 +238,7 @@ export type Reason =
   | InsufficientTokenBalance
   | InsufficientAllowance
   | WalletBatchUnsupported
+  | OffchainSignerUnsupported
 
 /**
  * The wallet could not sign or pay for the call. Connect a wallet, switch its chain, fund it, or ask the user again.

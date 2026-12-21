@@ -153,6 +153,16 @@
       "domains": [
         "plan"
       ]
+    },
+    {
+      "id": "A17",
+      "title": "A Safe (or another contract account) sends a plan with an ERC-7884 off-chain step",
+      "component": "OperationRouter (ERC-7884)",
+      "expected": "Typed error before anything is signed or sent: gateways recover the signer with `ecrecover`, not ERC-1271",
+      "domains": [
+        "record",
+        "plan"
+      ]
     }
   ]
 }

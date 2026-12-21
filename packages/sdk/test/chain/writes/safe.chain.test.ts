@@ -1,7 +1,7 @@
 import { assert } from "@effect/vitest"
 import { Abis } from "@ensforge/contracts"
 import type { Write as PromiseWrite } from "@ensforge/sdk"
-import { Write } from "@ensforge/sdk/effect"
+import { Records, Write } from "@ensforge/sdk/effect"
 import { Accounts } from "@ensforge/testing"
 import { Mainnet } from "@ensforge/testing/EnsDevnet"
 import { DevnetTest } from "devnet/vitest/effect"
@@ -182,4 +182,26 @@ DevnetTest.layer(Mainnet, { isolate: true })("Write.send from a Safe on the Main
 
       assert.deepInclude(error.reason, { _tag: "ReceiptTimeout", safeTxHash: proposals[0]?.safeTxHash })
     }))
+
+  it.effect(
+    "fails before signing an off-chain step from a Safe, since gateways only recover EOA signatures",
+    () =>
+      Effect.gen(function*() {
+        const { l1, layer, proposals, requests } = yield* safeOn({
+          owners: [Accounts.alice],
+          threshold: 1,
+          executeWith: [Accounts.alice]
+        })
+        const { name } = yield* l1.fixtures.byId("resolver.offchain-database")
+
+        const error = yield* Effect.flip(
+          Write.send([setName(l1.ensV1.reverseRegistrar.address), Records.set({ name, texts: { note: "safe" } })])
+        ).pipe(Effect.provide(layer))
+
+        assert.strictEqual(error.reason._tag, "OffchainSignerUnsupported")
+        assert.strictEqual(proposals.length, 0)
+        assert.notInclude(requests, "eth_signTypedData_v4")
+      }),
+    { meta: { cases: ["A17"] } }
+  )
 })

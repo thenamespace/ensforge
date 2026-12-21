@@ -434,6 +434,9 @@ export const isVia: (u: unknown) => u is Write.Via<unknown> = route.isVia
  *   owners sign, not a transaction. The step is reported as `awaiting-signatures`, and the send follows the Safe's
  *   `ExecutionSuccess` and `ExecutionFailure` logs (Safe v1.3 and later) to the transaction that executed it, for up
  *   to `safeTimeout`. An execution that failed rejects with `ChainError` `SafeExecutionFailed`.
+ * - Off-chain steps (ERC-7884) need a signer with a private key: gateways recover the EIP-712 signature with
+ *   `ecrecover` and do not check ERC-1271 signatures. A plan with an off-chain step sent from a Safe or another
+ *   contract account rejects with `WalletError` `OffchainSignerUnsupported` before anything is signed or sent.
  *
  * **Example** (Sending calls)
  *
