@@ -82,7 +82,7 @@ export class ChainMismatch extends Data.TaggedError("ChainMismatch")<
 }
 
 /**
- * The wallet is connected but exposes no account.
+ * The call needs an account, and neither the call, the client nor the wallet gives one.
  *
  * **Details**
  *
