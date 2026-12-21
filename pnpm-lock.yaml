@@ -503,6 +503,28 @@ importers:
         specifier: 'catalog:'
         version: 3.7.12(@tanstack/query-core@5.108.9)(@tanstack/react-query@5.108.9(@types/react@19.3.4)(react@19.3.1))(@types/react@19.3.4)(react@19.3.1)(typescript@7.1.2)(viem@2.58.14(typescript@7.1.2)(zod@4.6.6))
 
+  packages/testing:
+    dependencies:
+      '@ensforge/contracts':
+        specifier: workspace:^
+        version: link:../contracts
+    devDependencies:
+      '@ensforge/sdk':
+        specifier: workspace:^
+        version: link:../sdk
+      '@types/node':
+        specifier: 'catalog:'
+        version: 26.6.12
+      devnet:
+        specifier: 'catalog:'
+        version: 0.0.5(@effect/vitest@4.2.1(effect@4.2.1)(vitest@5.1.2(@types/node@26.6.12)(jsdom@31.3.0(@noble/hashes@1.8.0))(msw@3.0.11(@types/node@26.6.12)(supports-color@7.2.0)(typescript@7.1.2)(vite@8.4.4(@types/node@26.6.12)(jiti@2.7.0)(yaml@2.9.1)))(vite@8.4.4(@types/node@26.6.12)(jiti@2.7.0)(yaml@2.9.1))))(redis@6.4.0)(viem@2.58.14(typescript@7.1.2)(zod@4.6.6))(vitest@5.1.2(@types/node@26.6.12)(jsdom@31.3.0(@noble/hashes@1.8.0))(msw@3.0.11(@types/node@26.6.12)(supports-color@7.2.0)(typescript@7.1.2)(vite@8.4.4(@types/node@26.6.12)(jiti@2.7.0)(yaml@2.9.1)))(vite@8.4.4(@types/node@26.6.12)(jiti@2.7.0)(yaml@2.9.1)))
+      effect:
+        specifier: 'catalog:'
+        version: 4.2.1
+      viem:
+        specifier: 'catalog:'
+        version: 2.58.14(typescript@7.1.2)(zod@4.6.6)
+
   scratchpad:
     dependencies:
       effect:

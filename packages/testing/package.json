@@ -1,0 +1,81 @@
+{
+  "name": "@ensforge/testing",
+  "version": "0.0.0",
+  "description": "Test apps against ENS on a local devnet: ENSv1 and ENSv2 contracts, seeded name states, dev accounts and name arbitraries.",
+  "keywords": [
+    "devnet",
+    "ens",
+    "ensv2",
+    "ethereum-name-service",
+    "fixtures",
+    "integration-testing",
+    "property-testing",
+    "testing",
+    "vitest"
+  ],
+  "homepage": "https://ensforge.com/docs",
+  "bugs": {
+    "url": "https://github.com/thenamespace/ensforge/issues"
+  },
+  "license": "Apache-2.0",
+  "author": "Namespace Inc.",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/thenamespace/ensforge.git",
+    "directory": "packages/testing"
+  },
+  "files": [
+    "src/**/*.ts",
+    "dist/**/*.js",
+    "dist/**/*.js.map",
+    "dist/**/*.d.ts",
+    "dist/**/*.d.ts.map",
+    "artifacts/**/*.json",
+    "CHANGELOG.md"
+  ],
+  "type": "module",
+  "sideEffects": [],
+  "exports": {
+    "./package.json": "./package.json",
+    ".": "./src/index.ts",
+    "./*": "./src/*.ts",
+    "./internal/*": null,
+    "./index": null,
+    "./*/index": null
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true,
+    "exports": {
+      "./package.json": "./package.json",
+      ".": "./dist/index.js",
+      "./*": "./dist/*.js",
+      "./internal/*": null,
+      "./index": null,
+      "./*/index": null
+    }
+  },
+  "scripts": {
+    "build": "tsc -b tsconfig.json && babel dist --plugins annotate-pure-calls --out-dir dist --source-maps",
+    "codegen": "cd ../.. && node scripts/bin.ts codegen --dir packages/testing"
+  },
+  "dependencies": {
+    "@ensforge/contracts": "workspace:^"
+  },
+  "peerDependencies": {
+    "@ensforge/sdk": "workspace:^",
+    "devnet": ">=0.0.5 <0.1.0",
+    "effect": "^4.2.1",
+    "viem": "^2.57.0"
+  },
+  "devDependencies": {
+    "@ensforge/sdk": "workspace:^",
+    "@types/node": "catalog:",
+    "devnet": "catalog:",
+    "effect": "catalog:",
+    "viem": "catalog:"
+  },
+  "engines": {
+    "node": ">=22.19.0"
+  }
+}
