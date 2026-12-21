@@ -6,13 +6,18 @@ import { nonZero } from "../address.ts"
 import { type NameData, RegistryStatus, type V1Data, type V2Data } from "./read.ts"
 
 /**
- * A name's state as ENS's registries hold it: `Name.State` without where it is served from.
+ * A name's state as ENS's registries hold it: `Name.State` without where it is served from or its ancestors.
  *
  * @internal
  */
-export type RegistryState = Omit<Name.State, "inheritedResolver" | "chainId" | "location" | "protocol"> & {
-  readonly protocol: "v1" | "v2"
-}
+export type RegistryState =
+  & Omit<
+    Name.State,
+    "inheritedResolver" | "chainId" | "location" | "protocol" | "resolvesUntil"
+  >
+  & {
+    readonly protocol: "v1" | "v2"
+  }
 
 type Fields = Omit<RegistryState, "name" | "kind" | "reachable">
 

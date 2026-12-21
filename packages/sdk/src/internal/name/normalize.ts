@@ -1,3 +1,4 @@
+import { ens_beautify } from "@adraffy/ens-normalize"
 import * as Arr from "effect/Array"
 import * as Predicate from "effect/Predicate"
 import * as Result from "effect/Result"
@@ -34,9 +35,27 @@ export const invalidName = (
     ...context
   })
 
+// ENSIP-15 rejects `[`, so each run of labels between encoded labels goes through `transform` as one name.
+const eachRun = (name: string, transform: (run: string) => string): string => {
+  const parts: Array<string> = []
+  let run: Array<string> = []
+  for (const label of Str.split(".")(name)) {
+    if (!encodedLabel.test(label)) {
+      run.push(label)
+      continue
+    }
+
+    if (run.length > 0) parts.push(transform(Arr.join(run, ".")))
+    run = []
+    parts.push(label)
+  }
+  if (run.length > 0) parts.push(transform(Arr.join(run, ".")))
+
+  return Arr.join(parts, ".")
+}
+
 /**
- * ENSIP-15 normalization that keeps encoded labels: ENSIP-15 rejects `[`, so each run of labels between them is
- * normalized as one name. The root is `""`.
+ * ENSIP-15 normalization that keeps encoded labels. The root is `""`.
  *
  * @internal
  */
@@ -47,24 +66,22 @@ export const normalize = (
   if (name === "") return Result.succeed("")
 
   return Result.try({
-    try: () => {
-      const parts: Array<string> = []
-      let run: Array<string> = []
-      for (const label of Str.split(".")(name)) {
-        if (!encodedLabel.test(label)) {
-          run.push(label)
-          continue
-        }
-
-        if (run.length > 0) parts.push(viemNormalize(Arr.join(run, ".")))
-        run = []
-        parts.push(label)
-      }
-      if (run.length > 0) parts.push(viemNormalize(Arr.join(run, ".")))
-
-      return Arr.join(parts, ".")
-    },
+    try: () => eachRun(name, viemNormalize),
     catch: (cause) => invalidName(name, { cause }, context)
+  })
+}
+
+/**
+ * ENSIP-15's display form of a name, keeping encoded labels. The root is `""`.
+ *
+ * @internal
+ */
+export const beautify = (name: string): Result.Result<string, InputError.InputError> => {
+  if (name === "") return Result.succeed("")
+
+  return Result.try({
+    try: () => eachRun(name, ens_beautify),
+    catch: (cause) => invalidName(name, { cause })
   })
 }
 

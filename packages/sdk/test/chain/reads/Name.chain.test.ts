@@ -101,6 +101,37 @@ DevnetTest.layer(Mainnet)("Name reads on the Mainnet devnet", (it) => {
     }), { meta: { cases: ["M:A20"] } })
 
   it.effect(
+    "resolves a subname only until the earliest expiry among it and the ancestors it depends on",
+    () =>
+      Effect.gen(function*() {
+        const { l1, layer } = yield* mainnetClient
+        const fixtures = yield* Effect.forEach(
+          ["v2.subname.no-expiry", "v1.subname", "v2.registered", "dns.imported.subname"],
+          l1.fixtures.byId
+        )
+        const [v2Parent, v1Parent] = [fixtures[0]?.name ?? "", fixtures[1]?.name ?? ""].map((name) =>
+          name.split(".").slice(-2).join(".")
+        )
+
+        const [states, parents] = yield* Effect.all([
+          Effect.forEach(fixtures, (fixture) => Name.get({ name: fixture.name })),
+          Effect.forEach([v2Parent ?? "", v1Parent ?? ""], (name) => Name.get({ name }))
+        ]).pipe(Effect.provide(layer))
+
+        // An ENSv2 subname that never expires stops with its parent; an ENSv1 one with its `.eth` second-level name.
+        assert.deepStrictEqual(states.map((state) => [state.expiry, state.resolvesUntil]), [
+          [null, parents[0]?.expiry],
+          [null, parents[1]?.expiry],
+          [states[2]?.expiry, states[2]?.expiry],
+          [null, null]
+        ])
+        assert.isNotNull(parents[0]?.expiry ?? null)
+        assert.isNotNull(parents[1]?.expiry ?? null)
+      }),
+    { meta: { cases: ["H26"] } }
+  )
+
+  it.effect(
     "reads an ENSv1 name ENSv2 reserved as ENSv1's, reached through the ENSv1 bridge",
     () =>
       Effect.gen(function*() {

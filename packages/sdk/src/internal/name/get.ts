@@ -1,5 +1,6 @@
 import * as Abis from "@ensforge/contracts/Abis"
 import * as Effect from "effect/Effect"
+import type * as Result from "effect/Result"
 import { hexToBigInt, isHex } from "viem"
 
 import * as ConfigError from "../../ConfigError.ts"
@@ -9,28 +10,21 @@ import * as InputError from "../../InputError.ts"
 import type * as Name from "../../Name.ts"
 import { readContract } from "../rpc/readContract.ts"
 import * as Reader from "../rpc/reader.ts"
-import { findResolver } from "../rpc/universalResolver.ts"
-import { load } from "./load.ts"
+import { findResolver, type FoundResolver } from "../rpc/universalResolver.ts"
+import { load, type Loaded } from "./load.ts"
 import { l2Reader, servedLocation } from "./location.ts"
-import { parts as toParts } from "./parts.ts"
+import { type Parts, parts as toParts } from "./parts.ts"
+import { loadAncestors, resolvesUntil } from "./resolvesUntil.ts"
 import { inheritedResolver } from "./served.ts"
 import { toServedState } from "./state.ts"
 
-/** @internal */
-export const get = Effect.fn("Name.get")(function*(
-  ens: Ensforge.Ensforge,
-  options: Name.get.Parameters
-): Effect.fn.Return<Name.State, EnsforgeError.EnsforgeError> {
-  const context = { operation: "Name.get", ensName: options.name }
-  const parts = yield* Effect.fromResult(toParts(options.name, context))
-  const reader = yield* Effect.fromResult(Reader.make(ens, options, context))
-
-  // `findResolver` shares the first batched round with the registry reads. Only names without a resolver of their
-  // own need it, so only they fail when it does.
-  const { loaded: { kind, state }, found } = yield* Effect.all({
-    loaded: load(reader, parts),
-    found: Effect.result(findResolver(reader, parts))
-  }, { concurrency: "unbounded" })
+// Where a name is served from, and its state there.
+const locate = Effect.fnUntraced(function*(
+  reader: Reader.Reader,
+  parts: Parts,
+  { kind, state }: Loaded,
+  found: Result.Result<FoundResolver | null, EnsforgeError.EnsforgeError>
+): Effect.fn.Return<Omit<Name.State, "resolvesUntil">, EnsforgeError.EnsforgeError> {
   const inEns = { chainId: reader.chainId, location: null }
   if (state.resolver !== null) return { ...state, ...inEns, inheritedResolver: null }
 
@@ -63,6 +57,27 @@ export const get = Effect.fn("Name.get")(function*(
   const { fuses: _fuses, ...l2State } = yield* readL2State(l2, location, parts)
 
   return { ...external, ...l2State }
+})
+
+/** @internal */
+export const get = Effect.fn("Name.get")(function*(
+  ens: Ensforge.Ensforge,
+  options: Name.get.Parameters
+): Effect.fn.Return<Name.State, EnsforgeError.EnsforgeError> {
+  const context = { operation: "Name.get", ensName: options.name }
+  const parts = yield* Effect.fromResult(toParts(options.name, context))
+  const reader = yield* Effect.fromResult(Reader.make(ens, options, context))
+
+  // `findResolver` and the ancestors share the first batched round with the registry reads. Only names without a
+  // resolver of their own need `findResolver`, so only they fail when it does.
+  const { loaded, found, ancestors } = yield* Effect.all({
+    loaded: load(reader, parts),
+    found: Effect.result(findResolver(reader, parts)),
+    ancestors: loadAncestors(reader, parts)
+  }, { concurrency: "unbounded" })
+  const state = yield* locate(reader, parts, loaded, found)
+
+  return { ...state, resolvesUntil: resolvesUntil(state, ancestors) }
 })
 
 /** @internal */

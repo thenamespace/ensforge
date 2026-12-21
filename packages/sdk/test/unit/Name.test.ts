@@ -23,6 +23,7 @@ describe("Name", () => {
     assert.strictEqual(reason?._tag, "InvalidName")
     assert.strictEqual(reason?._tag === "InvalidName" ? reason.input : undefined, "a..b")
     assert.isFalse(Name.isValid("a..b"))
+    assert.strictEqual(reasonOf(Name.beautify("a..b"))?._tag, "InvalidName")
   })
 
   it("throws from the unsafe twin the error the Result twin fails with", () => {
@@ -49,8 +50,65 @@ describe("Name", () => {
       assert.strictEqual(Name.namehashUnsafe(name), Name.namehashUnsafe("nick.eth"))
       assert.strictEqual(Name.labelhashUnsafe(encoded), Name.labelhashUnsafe("nick"))
       assert.strictEqual(Name.dnsDecodeUnsafe(Name.dnsEncodeUnsafe(name)), name)
+      assert.strictEqual(Name.beautifyUnsafe(`${encoded}.ξ.eth`), `${encoded}.Ξ.eth`)
+      assert.deepStrictEqual(Name.split(name)[0], {
+        input: encoded,
+        offset: 0,
+        normalized: encoded,
+        script: null,
+        emoji: false,
+        error: null
+      })
     }
   )
+
+  it("reads each label with its string offset, and rejects a label of mixed scripts as a whole", () => {
+    const labels = Name.split("💩.Nick.раураl")
+
+    assert.deepStrictEqual(labels.map((label) => [label.input, label.offset, label.normalized, label.script]), [
+      ["💩", 0, "💩", "Emoji"],
+      ["Nick", 3, "nick", "ASCII"],
+      ["раураl", 8, null, null]
+    ])
+    assert.isTrue(labels[0]?.emoji)
+    assert.isNotNull(labels[2]?.error)
+    assert.deepStrictEqual(Name.split(""), [])
+  })
+
+  it.prop(
+    "tokenizes any text into tokens whose inputs spell it",
+    { text: Schema.String },
+    ({ text }) => Name.tokenize(text).map((token) => token.input).join("") === text
+  )
+
+  it("escapes invisible characters and a leading combining mark, and keeps emoji whole", () => {
+    assert.strictEqual(Name.escape("nick\u200b.eth"), "nick{200B}.eth")
+    assert.strictEqual(Name.escape("\u0301a"), "◌\u0301a")
+    assert.strictEqual(Name.escape("\u{1F468}\u200d\u{1F4BB}\u200d.eth"), "\u{1F468}\u200d\u{1F4BB}{200D}.eth")
+  })
+
+  it("flags labels that read like EVM, Bitcoin or Solana addresses", () => {
+    const vitalik = "0xd8da6bf26964af9d7eed9e03e53415d37aa96045"
+    const cases: Array<[string, boolean]> = [
+      [`${vitalik}.eth`, true],
+      [`${vitalik.slice(0, 10)}${vitalik.slice(-12)}.eth`, true],
+      ["0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045.eth", true],
+      [`pay.${vitalik}.eth`, true],
+      ["bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq.eth", true],
+      ["1LfdMrcyu1TfXrVTKoEAtYMRdgkySWFNSk.eth", true],
+      ["3j98t1wpez73cnmqviecrnyiwrnqrhwnly.eth", true],
+      ["9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM.eth", true],
+      ["bbvcvtbhgumnlmwlbymfesxdll73pdtrhhpxcyxrtyyo.eth", true],
+      ["vitalik.eth", false],
+      ["0xdeadbeef.eth", false],
+      ["thebestcoffeeshopinnewyorkcity2024.eth", false],
+      ["hello1world2hello3world4abc.eth", false],
+      ["bc1isthebestnameforbitcoinfansallaroundyou.eth", false],
+      ["👍👍👍.eth", false]
+    ]
+
+    assert.deepStrictEqual(cases.map(([name]): [string, boolean] => [name, Name.looksLikeAddress(name)]), cases)
+  })
 
   it("rejects composite and empty labels in labelhash", () => {
     assert.strictEqual(reasonOf(Name.labelhash("nick.eth"))?._tag, "InvalidName")
