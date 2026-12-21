@@ -3779,10 +3779,19 @@ import type * as HcaError from "./HcaError.ts";
 import type * as HcaExecutor from "./HcaExecutor.ts";
 import type * as HcaSession from "./HcaSession.ts";
 import type * as InputError from "./InputError.ts";
-import { type RunOptions } from "./internal/run.ts";
 import type * as Plan from "./Plan.ts";
 import type * as WalletError from "./WalletError.ts";
 import type * as Write from "./Write.ts";
+/**
+ * Aborts a Promise call: it rejects with `signal.reason` and stops its requests.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export interface SignalOption {
+    readonly signal?: AbortSignal | undefined;
+}
 /**
  * A check an existing HCA fails, which makes it unsafe to use.
  *
@@ -3909,7 +3918,7 @@ export declare namespace get {
  * @category reading
  * @since 1.3.0
  */
-export declare const get: (ens: Ensforge.Ensforge, options?: get.Parameters & RunOptions) => Promise<Account>;
+export declare const get: (ens: Ensforge.Ensforge, options?: get.Parameters & SignalOption) => Promise<Account>;
 /**
  * Reads an HCA like `Hca.get`, and fails with `HcaError` (`HcaNotVerified`) when its checks find a problem.
  *
@@ -3927,7 +3936,7 @@ export declare const get: (ens: Ensforge.Ensforge, options?: get.Parameters & Ru
  * @category reading
  * @since 1.3.0
  */
-export declare const verify: (ens: Ensforge.Ensforge, options?: get.Parameters & RunOptions) => Promise<Account>;
+export declare const verify: (ens: Ensforge.Ensforge, options?: get.Parameters & SignalOption) => Promise<Account>;
 /**
  * Types of `Hca.predictAddress`.
  *
@@ -3968,7 +3977,7 @@ export declare namespace predictAddress {
  * @category reading
  * @since 1.3.0
  */
-export declare const predictAddress: (ens: Ensforge.Ensforge, options?: predictAddress.Parameters & RunOptions) => Promise<Address>;
+export declare const predictAddress: (ens: Ensforge.Ensforge, options?: predictAddress.Parameters & SignalOption) => Promise<Address>;
 /**
  * The HCA's ERC-4337 deposit on the EntryPoint, in wei: what pays for its UserOperations when no paymaster does.
  *
@@ -3990,7 +3999,7 @@ export declare const predictAddress: (ens: Ensforge.Ensforge, options?: predictA
  * @category reading
  * @since 1.3.0
  */
-export declare const getDeposit: (ens: Ensforge.Ensforge, options?: get.Parameters & RunOptions) => Promise<bigint>;
+export declare const getDeposit: (ens: Ensforge.Ensforge, options?: get.Parameters & SignalOption) => Promise<bigint>;
 /**
  * Types of `Hca.getUpgrade`.
  *
@@ -4045,7 +4054,7 @@ export declare namespace getUpgrade {
  * @category reading
  * @since 1.3.0
  */
-export declare const getUpgrade: (ens: Ensforge.Ensforge, options: getUpgrade.Parameters & RunOptions) => Promise<getUpgrade.Value>;
+export declare const getUpgrade: (ens: Ensforge.Ensforge, options: getUpgrade.Parameters & SignalOption) => Promise<getUpgrade.Value>;
 /**
  * Types of `Hca.route`.
  *
@@ -5092,9 +5101,18 @@ import type * as ConfigError from "./ConfigError.ts";
 import type * as Ensforge from "./Ensforge.ts";
 import type * as HcaError from "./HcaError.ts";
 import type * as InputError from "./InputError.ts";
-import { type RunOptions } from "./internal/run.ts";
 import type * as WalletError from "./WalletError.ts";
 import type * as Write from "./Write.ts";
+/**
+ * Aborts a Promise call: it rejects with `signal.reason` and stops its requests.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export interface SignalOption {
+    readonly signal?: AbortSignal | undefined;
+}
 /**
  * A role of the HCA upgrade set: `approve` adds and removes upgrade targets, `canName` names contracts, and each
  * `…Admin` role grants and revokes its role.
@@ -5171,7 +5189,7 @@ export declare namespace get {
  * @category reading
  * @since 1.3.0
  */
-export declare const get: (ens: Ensforge.Ensforge, options?: get.Parameters & RunOptions) => Promise<get.Value>;
+export declare const get: (ens: Ensforge.Ensforge, options?: get.Parameters & SignalOption) => Promise<get.Value>;
 /**
  * What planning a governance write fails with.
  *
@@ -5425,10 +5443,19 @@ import type * as Ensforge from "./Ensforge.ts";
 import type * as HcaError from "./HcaError.ts";
 import type * as HcaExecutor from "./HcaExecutor.ts";
 import * as InputError from "./InputError.ts";
-import { type RunOptions } from "./internal/run.ts";
 import type * as Plan from "./Plan.ts";
 import type * as WalletError from "./WalletError.ts";
 import type * as Write from "./Write.ts";
+/**
+ * Aborts a Promise call: it rejects with `signal.reason` and stops its requests.
+ *
+ * @stability stable
+ * @category models
+ * @since 1.3.0
+ */
+export interface SignalOption {
+    readonly signal?: AbortSignal | undefined;
+}
 /**
  * The EIP-712 domain a session approval is signed under, by its deployment capability name.
  *
@@ -5630,7 +5657,7 @@ export declare namespace authorize {
  * @category signing
  * @since 1.3.0
  */
-export declare const authorize: (ens: Ensforge.Ensforge, options: authorize.Options & RunOptions) => Promise<Session>;
+export declare const authorize: (ens: Ensforge.Ensforge, options: authorize.Options & SignalOption) => Promise<Session>;
 /**
  * Types of `HcaSession.getStatus`.
  *
@@ -5701,7 +5728,7 @@ export declare namespace getStatus {
  * @category reading
  * @since 1.3.0
  */
-export declare const getStatus: (ens: Ensforge.Ensforge, options: getStatus.Parameters & RunOptions) => Promise<getStatus.Value>;
+export declare const getStatus: (ens: Ensforge.Ensforge, options: getStatus.Parameters & SignalOption) => Promise<getStatus.Value>;
 /**
  * Types of `HcaSession.checkCalls`.
  *
@@ -5746,7 +5773,7 @@ export declare namespace checkCalls {
  * @category reading
  * @since 1.3.0
  */
-export declare const checkCalls: (ens: Ensforge.Ensforge, options: checkCalls.Parameters & RunOptions) => Promise<void>;
+export declare const checkCalls: (ens: Ensforge.Ensforge, options: checkCalls.Parameters & SignalOption) => Promise<void>;
 /**
  * Types of `HcaSession.revokeAll`.
  *
