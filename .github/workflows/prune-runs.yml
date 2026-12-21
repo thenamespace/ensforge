@@ -1,0 +1,51 @@
+# Deletes the repository's workflow runs that didn't succeed (failed, cancelled, skipped, timed out, and the like)
+# once a week, or on demand, so the Actions tab lists what passed. Runs in progress and successful runs stay. A dry
+# run lists what it would delete.
+name: Prune workflow runs
+
+on:
+  schedule:
+    - cron: "0 3 * * 0"
+  workflow_dispatch:
+    inputs:
+      dry-run:
+        description: List the runs to delete without deleting them
+        type: boolean
+        default: false
+
+permissions: {}
+
+concurrency:
+  group: prune-runs
+  cancel-in-progress: false
+
+jobs:
+  prune:
+    name: Prune
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      actions: write # delete workflow runs
+    steps:
+      - name: Delete runs that didn't succeed
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          DRY_RUN: ${{ inputs.dry-run || false }}
+          CURRENT_RUN: ${{ github.run_id }}
+        run: |
+          deleted=0
+          for conclusion in failure cancelled skipped timed_out action_required startup_failure stale neutral; do
+            ids=$(gh api --paginate "repos/$REPO/actions/runs?status=$conclusion&per_page=100" --jq '.workflow_runs[].id')
+            for id in $ids; do
+              [ "$id" = "$CURRENT_RUN" ] && continue
+              if [ "$DRY_RUN" = true ]; then
+                echo "would delete $id ($conclusion)"
+              else
+                gh api -X DELETE "repos/$REPO/actions/runs/$id" --silent
+              fi
+              deleted=$((deleted + 1))
+            done
+          done
+          verb=$([ "$DRY_RUN" = true ] && echo "Would delete" || echo "Deleted")
+          echo "### $verb $deleted runs" >> "$GITHUB_STEP_SUMMARY"

@@ -1,0 +1,52 @@
+# Installs a published version of every package from npm into a fresh app, on the oldest Node the packages support
+# and on the repository's, imports every public entry, calls each package once and requires each version's provenance
+# from this repository's release.yml (`release smoke`). The release runs it after publishing; dispatch it to check a
+# version again. It never publishes.
+name: Release smoke
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        description: The published version (the packages are one fixed group)
+        type: string
+        required: true
+  workflow_dispatch:
+    inputs:
+      version:
+        description: The published version (the packages are one fixed group)
+        type: string
+        required: true
+
+permissions: {}
+
+jobs:
+  smoke:
+    name: Smoke (Node ${{ matrix.node || 'from .node-version' }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        # Empty uses .node-version; 22.19.0 is the oldest Node the packages support (`engines`).
+        node: ["", "22.19.0"]
+    steps:
+      - name: Validate the version
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]] ||
+            { echo "version must be a semver version, got $VERSION" >&2; exit 1; }
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          node-version: ${{ matrix.node }}
+          ignore-scripts: "true"
+      # npm serves a new version a little after the publish; the command retries until it does.
+      - env:
+          VERSION: ${{ inputs.version }}
+        run: pnpm release:smoke --from-npm "$VERSION" --provenance

@@ -1,0 +1,55 @@
+# Lists the packages a PR releases in the job summary, and fails a PR that changes a package's `src/` without adding
+# a changeset: every change a consumer can observe needs release notes. A change with nothing to note adds an empty
+# one (`pnpm changeset --empty`).
+name: Changeset status
+
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: read
+  pull-requests: read # the PR's changed files
+
+concurrency:
+  group: changeset-status-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  status:
+    name: Changeset status
+    # The version PR consumes the changesets, and Dependabot's PRs release nothing: nothing to check.
+    if: >-
+      github.event.pull_request.user.login != 'dependabot[bot]' &&
+      (github.event.pull_request.user.login != 'github-actions[bot]' ||
+      github.event.pull_request.head.repo.full_name != github.repository ||
+      github.head_ref != 'changeset-release/main')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # The base commit, with read-only credentials kept so the action can fetch the PR head into a temporary
+      # worktree. Nothing from the PR is installed or run.
+      - uses: actions/checkout@v7.0.1 # zizmor: ignore[artipacked]
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          fetch-depth: 0
+      - uses: changesets/action/pr-status@v2.2.0
+        id: status
+      - name: Write the job summary
+        env:
+          STATUS: ${{ steps.status.outputs.comment-body }}
+        run: printf '%s\n' "$STATUS" >> "$GITHUB_STEP_SUMMARY"
+      - name: Require a changeset for source changes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          files=$(gh api --paginate "repos/$REPO/pulls/$NUMBER/files" --jq '.[] | select(.status != "removed") | .filename')
+          sources=$(grep -E '^packages/[^/]+/src/' <<< "$files" || true)
+          changesets=$(grep -E '^\.changeset/[^/]+\.md$' <<< "$files" | grep -v '^\.changeset/README\.md$' || true)
+          if [ -n "$sources" ] && [ -z "$changesets" ]; then
+            echo "::error::This PR changes package sources but adds no changeset. Run \`pnpm changeset\` (or \`pnpm changeset --empty\` when consumers see no change)."
+            printf '%s\n' "$sources"
+            exit 1
+          fi

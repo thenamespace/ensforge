@@ -1,0 +1,252 @@
+# Releases from main. Each push to main, once CI's `Required` check passes on it, either opens (or updates) the
+# version PR from the pending changesets, or, once that PR is merged, verifies and publishes the exact packed tarballs
+# with npm trusted publishing (OIDC, no npm token) and provenance, tags them, creates GitHub releases and smoke-tests
+# the published versions. A dispatch is a dry run by default: it versions in the runner, builds, packs and checks, and
+# creates nothing. npm's trusted publishers name this file: keep it `release.yml`.
+name: Release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      dry-run:
+        description: Verify the release without opening the version PR or publishing
+        type: boolean
+        default: true
+
+permissions: {}
+
+# Serialized and never cancelled: a cancelled publish can leave a partial release.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    name: Plan
+    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      checks: read # CI's Required check on the release commit
+    outputs:
+      mode: ${{ steps.mode.outputs.mode }}
+      publish-plan-artifact-id: ${{ steps.mode.outputs.publish-plan-artifact-id }}
+    steps:
+      # CI runs every check of `pnpm check` on this commit (the push to main runs it too), so the release requires
+      # its `Required` check instead of running them again. On a push CI is still running: wait for it.
+      - name: Require CI to pass on this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          for _ in $(seq 1 80); do
+            latest=$(gh api "repos/$REPO/commits/$SHA/check-runs?check_name=Required" \
+              --jq '.check_runs | sort_by(.started_at) | last | if . == null then "none" else (.conclusion // .status) end')
+            case "$latest" in
+              success) echo "CI passed on $SHA"; exit 0 ;;
+              none | queued | in_progress | waiting | pending | requested) sleep 30 ;;
+              *) echo "::error::CI did not pass on $SHA (Required: $latest); fix main first"; exit 1 ;;
+            esac
+          done
+          echo "::error::CI did not finish on $SHA within 40 minutes"
+          exit 1
+      # Full history and tags: the publish plan skips versions that are already tagged.
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          ignore-scripts: "true"
+      - uses: changesets/action/select-mode@v2.2.0
+        id: mode
+      - name: Write the job summary
+        env:
+          MODE: ${{ steps.mode.outputs.mode }}
+          DRY_RUN: ${{ inputs.dry-run }}
+        run: |
+          {
+            echo "### Release plan"
+            echo "Mode: \`$MODE\` (version: open the version PR; publish: publish the versions on main; none: nothing to release)."
+            if [ "$DRY_RUN" = true ]; then echo "Dry run: verify only; nothing is pushed or published."; fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  version:
+    name: Version PR
+    needs: plan
+    if: ${{ !inputs.dry-run && needs.plan.outputs.mode == 'version' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      actions: write # dispatch CI on the version branch
+      contents: write # the version commit on changeset-release/main
+      pull-requests: write # the version PR
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          ignore-scripts: "true"
+      # Commits through the GitHub API with the workflow token (signed by GitHub).
+      - uses: changesets/action/version@v2.2.0
+        env:
+          GITHUB_TOKEN: ${{ github.token }} # @changesets/changelog-github links PRs and authors
+        with:
+          script: pnpm release:version
+          commit-message: "chore(release): version packages"
+          pr-title: "chore(release): version packages"
+      # GitHub runs no workflow for a push made with the workflow token, but it does run a dispatch: CI's Required
+      # check on the version PR comes from this run.
+      - name: Run CI on the version branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: gh workflow run ci.yml --repo "$REPO" --ref changeset-release/main
+
+  prepare:
+    name: Build, pack and check
+    needs: plan
+    if: ${{ inputs.dry-run || needs.plan.outputs.mode == 'publish' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    outputs:
+      pack-dir-artifact-id: ${{ steps.pack.outputs.pack-dir-artifact-id }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      # No dependency cache in the release: everything comes from the lockfile and the registry.
+      - uses: ./.github/actions/setup
+
+      - name: Version in the runner (dry run)
+        if: inputs.dry-run
+        env:
+          GITHUB_TOKEN: ${{ github.token }} # @changesets/changelog-github links PRs and authors
+        run: |
+          if [ -z "$(find .changeset -maxdepth 1 -name '*.md' ! -name README.md)" ]; then
+            {
+              echo '---'
+              for manifest in packages/*/package.json; do
+                jq -r 'select(.private != true) | "\"\(.name)\": patch"' "$manifest"
+              done
+              echo '---'
+              echo
+              echo 'Release dry run.'
+            } > .changeset/release-dry-run.md
+          fi
+          pnpm release:version
+          git diff --stat
+
+      # Effect's publish build: stripInternal on, pure-call annotations, built declarations re-checked.
+      - run: pnpm release:build
+
+      # Packs the publish plan from the plan job; a dry run packs the versions made above.
+      - uses: changesets/action/pack@v2.2.0
+        id: pack
+        with:
+          publish-plan-artifact-id: ${{ !inputs.dry-run && needs.plan.outputs.publish-plan-artifact-id || '' }}
+      # Verify the artifact exactly as uploaded. The run's artifact list can lag just behind an upload that finished,
+      # so the first lookup may not find it yet: wait and try once more.
+      - id: download
+        uses: actions/download-artifact@v8
+        continue-on-error: true
+        with:
+          artifact-ids: ${{ steps.pack.outputs.pack-dir-artifact-id }}
+          path: ${{ runner.temp }}/release-candidate
+      - name: Wait for the packed artifact to be listed
+        if: steps.download.outcome == 'failure'
+        run: sleep 15
+      - if: steps.download.outcome == 'failure'
+        uses: actions/download-artifact@v8
+        with:
+          artifact-ids: ${{ steps.pack.outputs.pack-dir-artifact-id }}
+          path: ${{ runner.temp }}/release-candidate
+
+      - name: Record the packed checksums
+        run: |
+          cd "$RUNNER_TEMP/release-candidate"
+          find . -type f -print0 | sort -z | xargs -0 sha256sum > "$RUNNER_TEMP/release-candidate.sha256"
+      - run: pnpm release:check --pack-dir "$RUNNER_TEMP/release-candidate"
+      - name: Require the report and unchanged archives
+        run: |
+          cd "$RUNNER_TEMP/release-candidate"
+          jq -e '.ok == true' verification.json > /dev/null
+          sha256sum --check --strict --quiet "$RUNNER_TEMP/release-candidate.sha256"
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: release-verification-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/release-candidate/verification.json
+          if-no-files-found: warn
+          retention-days: 30
+      - name: Write the job summary
+        env:
+          DRY_RUN: ${{ inputs.dry-run }}
+        run: |
+          {
+            echo "### Release candidate"
+            jq -r '.packages[] | "- \(.name)@\(.version)"' "$RUNNER_TEMP/release-candidate/verification.json"
+            if [ "$DRY_RUN" = true ]; then echo "Dry run: these versions exist only in this runner."; fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  # Only this job can mint an npm token, and it runs no build: it publishes the archives `prepare` verified.
+  publish:
+    name: Publish
+    needs: [plan, prepare]
+    if: ${{ !inputs.dry-run && needs.plan.outputs.mode == 'publish' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: npm
+    permissions:
+      contents: write # tags and GitHub releases
+      id-token: write # npm trusted publishing and provenance
+    outputs:
+      published: ${{ steps.publish.outputs.published }}
+      published-packages: ${{ steps.publish.outputs.published-packages }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          ignore-scripts: "true"
+      - uses: changesets/action/publish@v2.2.0
+        id: publish
+        with:
+          pack-dir-artifact-id: ${{ needs.prepare.outputs.pack-dir-artifact-id }}
+          create-github-releases: true
+          push-git-tags: true
+        env:
+          NPM_CONFIG_PROVENANCE: "true"
+          PNPM_CONFIG_PROVENANCE: "true"
+      - name: Write the job summary
+        if: always()
+        env:
+          PUBLISHED: ${{ steps.publish.outputs.published-packages }}
+        run: |
+          {
+            echo "### Published"
+            printf '%s\n' "${PUBLISHED:-[]}" | jq -r '.[] | "- \(.name)@\(.version)"'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  # The packages form one fixed group, so every published package has the same version.
+  smoke:
+    name: Smoke
+    needs: publish
+    if: needs.publish.outputs.published == 'true'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/release-smoke.yml
+    with:
+      version: ${{ fromJSON(needs.publish.outputs.published-packages)[0].version }}

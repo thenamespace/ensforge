@@ -77,6 +77,10 @@ React or an application runtime.
 | `pnpm type-cost`          | Type-check each `typeperf/` scenario against the build and check it (`--update`)    |
 | `pnpm network-watch`      | Compare the profiles with upstream and the chains, and run canary reads (weekly)    |
 | `pnpm release:build`      | The publish build: `stripInternal` on, clean build, then `check:dist`               |
+| `pnpm release:version`    | `changeset version`, then codegen, install and format (the version PR runs it)      |
+| `pnpm release:pack`       | `changeset pack` the publishable packages into `tmp/release`                        |
+| `pnpm release:check`      | Check a pack dir: plan, publint, attw, contents, consumer imports and types         |
+| `pnpm release:smoke`      | Install a pack dir or an npm version, import every entry, call each package once    |
 | `pnpm changeset`          | Record a change to a published package                                              |
 
 `pnpm typecheck:tsc` runs the official `tsc` and is for CI. Agents use `pnpm typecheck`.
@@ -94,6 +98,17 @@ finds drift. `.github/workflows/nightly.yml` runs the fuzz lane with a random se
 the docs, the AI docs or a package's `src/` change; prerendering crawls every internal link, so a broken one fails it.
 `.github/workflows/deploy-docs.yml` (manual, from `main`) builds `apps/docs/Dockerfile` and asks the infra repository
 to roll it out.
+
+`.github/workflows/release.yml` runs on every push to `main` once `Required` passed on the commit: it opens the version
+PR from pending changesets, or, after that PR merges, builds, packs and checks the tarballs (`release:check`), publishes
+them with npm trusted publishing and provenance from the `npm` environment, and runs `release-smoke.yml` on both Nodes.
+A dispatch is a dry run by default. `changeset-status.yml` fails a PR that changes a package's `src/` without a
+changeset. `ci-budget.yml` checks every Monday that CI's last 20 runs on `main` stay within p50 3.5 and p95 5 minutes
+(`node scripts/bin.ts ci-budget`). `prune-runs.yml` deletes runs that did not succeed every Sunday.
+
+Rehearse a release locally in a scratch worktree, since `changeset pack` packs only unpublished versions:
+`pnpm release:version`, then `pnpm release:build && pnpm release:pack && pnpm release:check --pack-dir tmp/release &&
+pnpm release:smoke --pack-dir tmp/release`.
 
 ## Validation
 
