@@ -1,6 +1,6 @@
 /**
- * Content-hash records (ENSIP-7): the IPFS, IPNS, Swarm, Arweave, Onion and Sia content a name points to, as URIs.
- * The same values as the Promise API.
+ * Content-hash records (ENSIP-7): the IPFS, IPNS, Swarm, Arweave, Onion, Sia, TON ADNL and TON Storage content a name
+ * points to, as URIs. The same values as the Promise API.
  *
  * @stability stable
  * @since 1.3.0
