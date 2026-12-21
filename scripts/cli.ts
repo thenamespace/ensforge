@@ -4,6 +4,7 @@ import { aiDocs, copyAiDocsCommand } from "./commands/aiDocs.ts"
 import { apiParity } from "./commands/apiParity.ts"
 import { apiSnapshot } from "./commands/apiSnapshot.ts"
 import { bundleSize } from "./commands/bundleSize.ts"
+import { ciBudget } from "./commands/ciBudget.ts"
 import { circular } from "./commands/circular.ts"
 import { clean } from "./commands/clean.ts"
 import { codegenCommand } from "./commands/codegen.ts"
@@ -30,6 +31,7 @@ export const cli = Command.make("scripts").pipe(
     apiParity,
     apiSnapshot,
     bundleSize,
+    ciBudget,
     circular,
     clean,
     codegenCommand,

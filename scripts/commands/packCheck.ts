@@ -3,14 +3,12 @@ import { Command } from "effect/cli"
 
 import { CheckFailed, SetupError } from "../errors.ts"
 import { publishablePackages } from "../publishable.ts"
+import { aiDocs } from "../release/contents.ts"
 import { Tools } from "../services/Tools.ts"
 
 const Packed = Schema.fromJsonString(
   Schema.Struct({ filename: Schema.String, files: Schema.Array(Schema.Struct({ path: Schema.String })) })
 )
-
-// The AI docs the build copies into every package (`copy-ai-docs`): the guide index and the guides it links to.
-const aiDocs = ["AGENTS.md", "CLAUDE.md", "ai-docs/README.md", "ai-docs/src/index.md"]
 
 /**
  * Packs every publishable package as npm would (publishConfig applied) and checks each tarball with
