@@ -18,7 +18,7 @@ import { type PrivateKeyAccount } from "viem/accounts";
  * ```
  *
  * @stability stable
- * @category accounts
+ * @category constants
  * @since 1.3.0
  */
 export declare const owner: PrivateKeyAccount;
@@ -34,7 +34,7 @@ export declare const owner: PrivateKeyAccount;
  * ```
  *
  * @stability stable
- * @category accounts
+ * @category constants
  * @since 1.3.0
  */
 export declare const user: PrivateKeyAccount;
@@ -50,7 +50,7 @@ export declare const user: PrivateKeyAccount;
  * ```
  *
  * @stability stable
- * @category accounts
+ * @category constants
  * @since 1.3.0
  */
 export declare const user2: PrivateKeyAccount;
@@ -66,7 +66,7 @@ export declare const user2: PrivateKeyAccount;
  * ```
  *
  * @stability stable
- * @category accounts
+ * @category constants
  * @since 1.3.0
  */
 export declare const nameOwner: PrivateKeyAccount;
@@ -82,7 +82,7 @@ export declare const nameOwner: PrivateKeyAccount;
  * ```
  *
  * @stability stable
- * @category accounts
+ * @category constants
  * @since 1.3.0
  */
 export declare const alice: PrivateKeyAccount;
@@ -98,7 +98,7 @@ export declare const alice: PrivateKeyAccount;
  * ```
  *
  * @stability stable
- * @category accounts
+ * @category constants
  * @since 1.3.0
  */
 export declare const bob: PrivateKeyAccount;
@@ -114,7 +114,7 @@ export declare const bob: PrivateKeyAccount;
  * ```
  *
  * @stability stable
- * @category accounts
+ * @category constants
  * @since 1.3.0
  */
 export declare const carol: PrivateKeyAccount;
@@ -130,7 +130,7 @@ export declare const carol: PrivateKeyAccount;
  * ```
  *
  * @stability stable
- * @category accounts
+ * @category constants
  * @since 1.3.0
  */
 export declare const operator: PrivateKeyAccount;
@@ -147,7 +147,7 @@ export declare const operator: PrivateKeyAccount;
  * ```
  *
  * @stability stable
- * @category accounts
+ * @category constants
  * @since 1.3.0
  */
 export declare const approved: PrivateKeyAccount;
@@ -164,7 +164,7 @@ export declare const approved: PrivateKeyAccount;
  * ```
  *
  * @stability stable
- * @category accounts
+ * @category constants
  * @since 1.3.0
  */
 export declare const gatewaySigner: PrivateKeyAccount;
@@ -282,7 +282,7 @@ export interface Options extends Partial<Ensforge.Ensforge.Options> {
  * ```
  *
  * @stability unstable
- * @category options
+ * @category constructors
  * @since 1.3.0
  */
 export declare const options: (l1: Chain, options?: Options) => Result.Result<Ensforge.Ensforge.Options, ConfigError.ConfigError>;
@@ -375,7 +375,7 @@ export declare const layer: (l1: Chain, client?: Options) => Layer.Layer<EffectE
  * ```
  *
  * @stability unstable
- * @category deployments
+ * @category getters
  * @since 1.3.0
  */
 export declare const namespaces: (l1: L1WithFamilies, l2: L2Chains) => Result.Result<Deployments.Namespaces, ConfigError.ConfigError>;
@@ -403,7 +403,7 @@ export declare const namespaces: (l1: L1WithFamilies, l2: L2Chains) => Result.Re
  * ```
  *
  * @stability unstable
- * @category deployments
+ * @category getters
  * @since 1.3.0
  */
 export declare const deployment: (chain: EnsChain, namespaces?: Deployments.Namespaces) => Deployments.Profile;
@@ -429,7 +429,7 @@ import type { L2Chain } from "./internal/l2Chains.ts";
  * the Universal Resolver and the DNS contracts.
  *
  * @stability unstable
- * @category contracts
+ * @category models
  * @since 1.3.0
  */
 export interface EnsV1 {
@@ -495,7 +495,7 @@ export interface EnsV1 {
  * resolvers, `.eth` registrar, migration controllers, HCA contracts, DNS resolvers and the Universal Resolver.
  *
  * @stability unstable
- * @category contracts
+ * @category models
  * @since 1.3.0
  */
 export interface EnsV2 {
@@ -560,7 +560,7 @@ export interface EnsV2 {
  * Celonames and Durin, and Namespace's hybrid resolvers.
  *
  * @stability unstable
- * @category contracts
+ * @category models
  * @since 1.3.0
  */
 export interface L2Families {
@@ -579,7 +579,7 @@ export interface L2Families {
  * family the chain runs. A family the chain does not run is `null`.
  *
  * @stability unstable
- * @category contracts
+ * @category models
  * @since 1.3.0
  */
 export interface L2Namespaces {
@@ -615,7 +615,7 @@ export interface L2Namespaces {
  * hostile), smart-contract wallets, an avatar token and misbehaving ERC-20 tokens.
  *
  * @stability unstable
- * @category contracts
+ * @category models
  * @since 1.3.0
  */
 export interface Mocks {
@@ -732,7 +732,7 @@ declare const Mainnet_base: Devnet.Devnet<"ens-mainnet", {
  * ```
  *
  * @stability unstable
- * @category declarations
+ * @category constants
  * @since 1.3.0
  */
 export declare class Mainnet extends Mainnet_base {
@@ -775,7 +775,7 @@ declare const Sepolia_base: Devnet.Devnet<"ens-sepolia", {
  * ```
  *
  * @stability unstable
- * @category declarations
+ * @category constants
  * @since 1.3.0
  */
 export declare class Sepolia extends Sepolia_base {
@@ -808,7 +808,7 @@ declare const V1Live_base: Devnet.Devnet<"ens-v1-live", {
  * ```
  *
  * @stability unstable
- * @category declarations
+ * @category constants
  * @since 1.3.0
  */
 export declare class V1Live extends V1Live_base {
@@ -856,7 +856,7 @@ declare const L2_base: Devnet.Devnet<"ens-l2", {
  * ```
  *
  * @stability unstable
- * @category declarations
+ * @category constants
  * @since 1.3.0
  */
 export declare class L2 extends L2_base {
@@ -899,7 +899,7 @@ declare const Indexed_base: Devnet.Devnet<"ens-indexed", {
  * ```
  *
  * @stability unstable
- * @category declarations
+ * @category constants
  * @since 1.3.0
  */
 export declare class Indexed extends Indexed_base {
@@ -1016,6 +1016,10 @@ export interface Selection {
 /**
  * The address fact `key` of a fixture, checksummed.
  *
+ * **Gotchas**
+ *
+ * Throws viem's `InvalidAddressError` when the fixture has no fact `key` or the fact is not an address.
+ *
  * **Example** (The registrant a fixture recorded)
  *
  * ```ts import.meta.vitest
@@ -1084,7 +1088,7 @@ import * as Arbitrary from "effect/Arbitrary";
  * ```
  *
  * @stability unstable
- * @category names
+ * @category testing
  * @since 1.3.0
  */
 export declare const label: Arbitrary.Arbitrary<string>;
@@ -1107,7 +1111,7 @@ export declare const label: Arbitrary.Arbitrary<string>;
  * ```
  *
  * @stability unstable
- * @category names
+ * @category testing
  * @since 1.3.0
  */
 export declare const name: Arbitrary.Arbitrary<string>;
@@ -1130,7 +1134,7 @@ export declare const name: Arbitrary.Arbitrary<string>;
  * ```
  *
  * @stability unstable
- * @category names
+ * @category testing
  * @since 1.3.0
  */
 export declare const normalizationPair: Arbitrary.Arbitrary<{
@@ -1154,7 +1158,7 @@ export declare const normalizationPair: Arbitrary.Arbitrary<{
  * ```
  *
  * @stability unstable
- * @category names
+ * @category testing
  * @since 1.3.0
  */
 export declare const encodedLabel: Arbitrary.Arbitrary<string>;
@@ -1177,7 +1181,7 @@ export declare const encodedLabel: Arbitrary.Arbitrary<string>;
  * ```
  *
  * @stability unstable
- * @category names
+ * @category testing
  * @since 1.3.0
  */
 export declare const edgeCaseLabel: Arbitrary.Arbitrary<string>;

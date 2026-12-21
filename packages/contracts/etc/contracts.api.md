@@ -1673,7 +1673,7 @@ export type AddressSetRole = keyof typeof addressSet;
  *
  * @see https://github.com/ensdomains/contracts-v2/blob/567be9ef11cb2820364ef9e07b11487d709e5962/contracts/src/resolver/PermissionedResolver.sol
  * @stability stable
- * @category utils
+ * @category encoding
  * @since 1.3.0
  */
 export declare const resolverResource: (record: {
@@ -1728,7 +1728,7 @@ import type { VerifiableFactory } from "./deployments/types.ts";
  *
  * @see https://github.com/ensdomains/contracts-v2/blob/567be9ef11cb2820364ef9e07b11487d709e5962/contracts/src/hca/libraries/HCAResolverPolicyLib.sol
  * @stability stable
- * @category constructors
+ * @category encoding
  * @since 1.3.0
  */
 export declare const predictAddress: (options: {
@@ -1743,7 +1743,7 @@ export declare const predictAddress: (options: {
  * `verifiableFactories.resolvers`, it gives the same resolver in the app and in ensforge.
  *
  * @stability stable
- * @category constructors
+ * @category encoding
  * @since 1.3.0
  */
 export declare const ownedResolverSalt: (owner: Address) => bigint;
@@ -1753,7 +1753,7 @@ export declare const ownedResolverSalt: (owner: Address) => bigint;
  * `verifiableFactories.userRegistries`.
  *
  * @stability stable
- * @category constructors
+ * @category encoding
  * @since 1.3.0
  */
 export declare const migrationUserRegistrySalt: (parentNode: Hex) => bigint;
@@ -1780,7 +1780,7 @@ export declare const migrationUserRegistrySalt: (parentNode: Hex) => bigint;
  *
  * @see https://github.com/ensdomains/contracts-v2/blob/567be9ef11cb2820364ef9e07b11487d709e5962/contracts/src/hca/StandaloneHCAFactory.sol
  * @stability stable
- * @category constructors
+ * @category encoding
  * @since 1.3.0
  */
 export declare const hcaDeploymentSalt: (options: {

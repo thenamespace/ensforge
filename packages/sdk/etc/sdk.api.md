@@ -1178,7 +1178,8 @@ declare const SafeExecutionFailed_base: new <A extends Record<string, any> = {}>
  * **Details**
  *
  * Code `SAFE_EXECUTION_FAILED`. `safeTxHash` is the Safe transaction the owners signed, and `hash` the transaction
- * that executed it. The Safe used its nonce, so the calls never run. Retrying sends them as a new Safe transaction.
+ * that executed it. The Safe used its nonce, so the calls never run. Retrying the same calls likely fails the same
+ * way: simulate them from the Safe first.
  *
  * @stability stable
  * @category errors
@@ -1713,7 +1714,8 @@ declare const UnsupportedOnDeployment_base: new <A extends Record<string, any> =
     readonly _tag: "UnsupportedOnDeployment";
 } & Readonly<A>;
 /**
- * The deployment, or this version of ensforge, does not offer a feature the call asked for.
+ * The deployment, this version of ensforge, or the wallet does not offer a feature the call asked for, such as a
+ * paymaster the wallet does not report.
  *
  * **Details**
  *
@@ -1735,7 +1737,8 @@ declare const InvalidOption_base: new <A extends Record<string, any> = {}>(args:
     readonly _tag: "InvalidOption";
 } & Readonly<A>;
 /**
- * A client or call option has a value ensforge cannot use, such as a negative batch size.
+ * A client or call option has a value ensforge cannot use, such as a viem client without a `chain`, or `paymaster` with
+ * `mode: "sequential"`.
  *
  * **Details**
  *
@@ -2606,7 +2609,7 @@ declare const ProofStale_base: new <A extends Record<string, any> = {}>(args: im
     readonly _tag: "ProofStale";
 } & Readonly<A>;
 /**
- * The oracle holds a newer proof for the record set.
+ * The DNS registrar already imported a proof signed later than this one.
  *
  * **Details**
  *
@@ -2763,7 +2766,7 @@ export interface Ensforge extends Pipeable.Pipeable, Inspectable.Inspectable {
     };
     /** The ENS contracts on that chain. */
     readonly deployment: Deployments.Profile;
-    /** The default signer's address, or `undefined` without a wallet or account. */
+    /** The default signer's address, or `undefined` without an account, or when the wallet is a getter. */
     readonly account: Address | undefined;
     /** The settings the client was made with, defaults filled in. */
     readonly config: Ensforge.Config;
@@ -4091,8 +4094,9 @@ export declare namespace route {
  * - Routes are never implicit: a write goes through the HCA only when `via` names this route.
  * - The first executor whose capabilities fit sends each execution. `HcaExecutor.owner()`, the default, has the owner
  *   send `executeByOwner` transactions. An undeployed HCA is deployed first.
- * - With `funding: "auto"`, a write that spends tokens from the HCA asks the owner for an ERC-2612 permit while it
- *   prepares, so the tokens move with the first execution.
+ * - With `funding: "auto"`, a write that spends tokens the HCA lacks moves the shortfall from the owner: an ERC-2612
+ *   permit the owner signs while the write prepares, spent by the first execution, when the executor sends; else a
+ *   `transfer` the owner sends first, as with `HcaExecutor.owner()`.
  * - The route's error type includes the errors of the executors passed.
  *
  * **Example** (Setting records as the HCA)
@@ -4138,8 +4142,8 @@ export declare namespace execute {
  *
  * **Details**
  *
- * Sent through `Hca.route()` unless the send passes another `via`. The HCA makes plain calls only: it never
- * delegatecalls.
+ * Without `via`, the owner sends the calls as one `executeByOwner` transaction, deploying the HCA first when needed.
+ * With `via: Hca.route(…)`, the route's executor runs them. The HCA makes plain calls only: it never delegatecalls.
  *
  * **Example** (Sending ETH from the HCA)
  *
@@ -4479,7 +4483,9 @@ declare const HcaExecutionFailed_base: new <A extends Record<string, any> = {}>(
     readonly _tag: "HcaExecutionFailed";
 } & Readonly<A>;
 /**
- * An execution through `executor` failed: it reverted, or a custom executor rejected with a foreign error.
+ * An executor could not run or follow an execution: a custom executor or the Rhinestone SDK rejected with a foreign
+ * error, or a resumed reference names no executor of the route. A reverted execution fails with `ChainError`
+ * (`TransactionReverted`) instead.
  *
  * **Details**
  *
@@ -4530,7 +4536,8 @@ declare const HcaUpgradeNotAllowed_base: new <A extends Record<string, any> = {}
  *
  * **Details**
  *
- * Code `HCA_UPGRADE_NOT_ALLOWED`. Retrying fails the same way. `Hca.getUpgrade` reads the same answer.
+ * Code `HCA_UPGRADE_NOT_ALLOWED`. Retrying fails the same way. `Hca.getUpgrade` reads the same answer. An undeployed
+ * HCA fails with `reason: "not-approved"`.
  *
  * @stability stable
  * @category errors
@@ -5435,6 +5442,7 @@ export declare const renounce: () => Write.Write<void, ErrorType>;
 ## HcaSession.d.ts
 
 ```ts
+import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import { type Address } from "viem";
 import type * as ChainError from "./ChainError.ts";
@@ -5558,7 +5566,7 @@ export declare class Session extends Session_base {
  * })
  *
  * const text = HcaSession.toJson(session)
- * const read = HcaSession.fromJson(text)
+ * const read = HcaSession.fromJsonUnsafe(text)
  *
  * read.terms.maxRefundAmount // => 100_000_000n
  * read instanceof HcaSession.Session // => true
@@ -5572,15 +5580,38 @@ export declare const toJson: (session: Session) => string;
 /**
  * Reads a session `HcaSession.toJson` wrote, checking its shape.
  *
- * **Details**
+ * **Gotchas**
  *
- * Throws `InputError` (`InvalidArgument`) when the text is not a session.
+ * - Fails with `InputError` (`InvalidArgument`) when the text is not a session.
  *
+ * **Example** (Rejecting text that is not a session)
+ *
+ * ```ts import.meta.vitest
+ * import { HcaSession } from "@ensforge/sdk"
+ * import { Result } from "effect"
+ *
+ * Result.isFailure(HcaSession.fromJson("{}")) // => true
+ * ```
+ *
+ * @see fromJsonUnsafe
  * @stability stable
- * @category encoding
+ * @category decoding
  * @since 1.3.0
  */
-export declare const fromJson: (text: string) => Session;
+export declare const fromJson: (text: string) => Result.Result<Session, InputError.InputError>;
+/**
+ * Reads a session `HcaSession.toJson` wrote, throwing when the text is not one.
+ *
+ * **Gotchas**
+ *
+ * - Throws `InputError` (`InvalidArgument`) when the text is not a session.
+ *
+ * @see fromJson
+ * @stability stable
+ * @category decoding
+ * @since 1.3.0
+ */
+export declare const fromJsonUnsafe: (text: string) => Session;
 /**
  * Types of `HcaSession.authorize`.
  *
@@ -5858,11 +5889,11 @@ declare const TypeId: "~@ensforge/sdk/Indexer";
  */
 export interface Indexer extends Pipeable.Pipeable, Inspectable.Inspectable {
     readonly [TypeId]: typeof TypeId;
-    /** The adapter's id, reported as `indexer` on every answer. */
+    /** The adapter's id, reported as `indexer` on its answers. A fallback's answers report the indexer that gave them. */
     readonly id: string;
     /**
-     * The adapter and where it reads from, such as `bigname:https://api.bigname.sh`. Two indexers with the same key
-     * answer alike, so caches can share their answers.
+     * The adapter and where it reads from, such as `bigname:default`, or `bigname:<url>` with a custom `url`. Two
+     * indexers with the same key answer alike, so caches can share their answers.
      */
     readonly key: string;
 }
@@ -6461,7 +6492,7 @@ export declare const isIndexer: (u: unknown) => u is Indexer;
  * - Queries arrive checked: names normalized, addresses checksummed, the namespace resolved.
  * - Answer `null` from reads of one resource (`getName`, `getRecords`, …) when it does not exist.
  * - Missing `Meta` fields get their defaults, and `indexer` is always the adapter's id. An answer that is not an
- *   object, or a page without `items`, fails with `IndexerError` (`IndexerResponseInvalid`).
+ *   object, or a page whose `items` is not an array, fails with `IndexerError` (`IndexerResponseInvalid`).
  * - Fail with an `IndexerError` to say how a failure counts, so `IndexerFallback` knows whether to move on.
  *
  * **Example** (An in-memory indexer)
@@ -7471,8 +7502,8 @@ import type * as Indexer from "./Indexer.ts";
  */
 export interface Options {
     /**
-     * The base URL of a server with the same API: self-hosted, or a proxy. `/v1` is added unless the URL ends with a
-     * version path.
+     * The base URL of a server with the same API: self-hosted, or a proxy. The API's version path (`/v1` for bigname,
+     * `/v2` for Goldsky) is added unless the URL ends with one.
      *
      * @default the public host of the client's chain
      */
@@ -7492,7 +7523,8 @@ export interface Options {
      */
     readonly timeout?: number | undefined;
     /**
-     * Retries of unavailable, rate-limited, stale and timed-out requests. `Retry-After` is honoured.
+     * Retries of requests that time out, fail on the network, are rate limited (`429`), answer `408`, `502`, `503`,
+     * `504`, or bigname's `stale`. `Retry-After` is honoured.
      *
      * @default 2
      */
@@ -9176,8 +9208,8 @@ export interface Status {
     readonly after: {
         /** The registry the name lands in. */
         readonly registry: Address | null;
-        /** `wrapper-registry` for locked names; `user-registry` when subnames are recreated. */
-        readonly subregistry: "wrapper-registry" | "user-registry" | null;
+        /** `wrapper-registry` for locked names, whose subnames the wrapper registry holds; else `null`. */
+        readonly subregistry: "wrapper-registry" | null;
         readonly expiry: bigint | null;
         /** Roles the owner gets on the name. */
         readonly roles: ReadonlyArray<Role.RegistryName>;
@@ -9215,7 +9247,7 @@ export type NameInput = string | {
     readonly name: string;
     /**
      * Records to write on the name's new resolver: its full profile. Without them the indexer's record inventory is
-     * copied, with values read on chain. Without an indexer, a name whose resolver holds records fails with
+     * copied, with values read on chain. Without an indexer, a name with a resolver whose records are copied fails with
      * `MigrationError` (`RecordsUnknown`), or copies the common keys with `allowIncompleteRecords`.
      */
     readonly records?: Records.Changes | undefined;
@@ -9343,7 +9375,11 @@ export declare namespace migrate {
      */
     interface Options {
         readonly names: NameInput | ReadonlyArray<NameInput>;
-        /** The resolver each name gets. `"new"` by default, `"keep"` for an off-chain resolver. */
+        /**
+         * The resolver each name gets. By default a name on a public resolver gets `"new"`, a name on any other resolver
+         * keeps it, and a name without one gets none. A locked `cannotSetResolver` name keeps its resolver, or moves from a
+         * public one to PublicResolverV2.
+         */
         readonly resolver?: ResolverChoice | undefined;
         /**
          * The ENSv2 owner of every name. By default each name's current holder, or the signer for a name in grace,
@@ -9459,7 +9495,8 @@ declare const NotEligible_base: new <A extends Record<string, any> = {}>(args: i
  * **Details**
  *
  * Code `NOT_ELIGIBLE`. Retrying fails the same way until each blocker is cleared, for example by renewing the name,
- * migrating its parent first or running `Wrapper.sync`. `Migration.get` reads the same blockers.
+ * migrating its parent first or running `Wrapper.sync`. `Migration.get` reads the blockers known before planning; the
+ * rest appear only when `Migration.migrate` plans.
  *
  * @stability stable
  * @category errors
@@ -11286,7 +11323,7 @@ declare const SubregistryExists_base: new <A extends Record<string, any> = {}>(a
     readonly _tag: "SubregistryExists";
 } & Readonly<A>;
 /**
- * Setting a subregistry would replace one that holds names.
+ * Setting a subregistry would replace the one the name has.
  *
  * **Details**
  *
@@ -11306,7 +11343,7 @@ declare const RegistryNotFound_base: new <A extends Record<string, any> = {}>(ar
     readonly _tag: "RegistryNotFound";
 } & Readonly<A>;
 /**
- * No ENSv2 registry holds the name or its parent.
+ * The name has no subregistry, or the given subregistry address has no code.
  *
  * **Details**
  *
@@ -11344,53 +11381,12 @@ export declare class UnsupportedProtocol extends UnsupportedProtocol_base<Ensfor
     readonly hint: string;
     get message(): string;
 }
-declare const NotEligible_base: new <A extends Record<string, any> = {}>(args: import("effect/Types").VoidIfEmpty<{ readonly [P in keyof A as P extends "_tag" ? never : P]: A[P]; }>) => import("effect/Cause").YieldableError & {
-    readonly _tag: "NotEligible";
-} & Readonly<A>;
-/**
- * The name cannot be migrated to ENSv2 yet.
- *
- * **Details**
- *
- * Code `NOT_ELIGIBLE`. Retrying fails the same way.
- *
- * @stability stable
- * @category errors
- * @since 1.3.0
- */
-export declare class NotEligible extends NotEligible_base<EnsforgeError.ReasonFields & {
-    readonly blockers: ReadonlyArray<string>;
-}> {
-    readonly code = "NOT_ELIGIBLE";
-    readonly isRetryable: boolean;
-    readonly hint: string;
-    get message(): string;
-}
-declare const AlreadyMigrated_base: new <A extends Record<string, any> = {}>(args: import("effect/Types").VoidIfEmpty<{ readonly [P in keyof A as P extends "_tag" ? never : P]: A[P]; }>) => import("effect/Cause").YieldableError & {
-    readonly _tag: "AlreadyMigrated";
-} & Readonly<A>;
-/**
- * The name was migrated before.
- *
- * **Details**
- *
- * Code `ALREADY_MIGRATED`. Retrying fails the same way.
- *
- * @stability stable
- * @category errors
- * @since 1.3.0
- */
-export declare class AlreadyMigrated extends AlreadyMigrated_base<EnsforgeError.ReasonFields> {
-    readonly code = "ALREADY_MIGRATED";
-    readonly isRetryable: boolean;
-    readonly hint: string;
-    get message(): string;
-}
 declare const NameNotLocked_base: new <A extends Record<string, any> = {}>(args: import("effect/Types").VoidIfEmpty<{ readonly [P in keyof A as P extends "_tag" ? never : P]: A[P]; }>) => import("effect/Cause").YieldableError & {
     readonly _tag: "NameNotLocked";
 } & Readonly<A>;
 /**
- * The locked migration route needs a locked wrapped name.
+ * The call needs a locked wrapped name (`cannotUnwrap` burned): the locked migration route, or emancipating a subname
+ * under it.
  *
  * **Details**
  *
@@ -11413,7 +11409,7 @@ export declare class NameNotLocked extends NameNotLocked_base<EnsforgeError.Reas
  * @category models
  * @since 1.3.0
  */
-export type Reason = NameNotAvailable | NameNotRegistered | NameExternal | NameReserved | NameExpired | NameNotRenewable | NameAlreadyRenewed | NameLocked | NameNotWrapped | NameWrapped | NameHasSubnames | NameUnreachable | NameRequiresMigration | ParentNotMigrated | RegistryNotEmancipated | SubregistryExists | RegistryNotFound | UnsupportedProtocol | NotEligible | AlreadyMigrated | NameNotLocked;
+export type Reason = NameNotAvailable | NameNotRegistered | NameExternal | NameReserved | NameExpired | NameNotRenewable | NameAlreadyRenewed | NameLocked | NameNotWrapped | NameWrapped | NameHasSubnames | NameUnreachable | NameRequiresMigration | ParentNotMigrated | RegistryNotEmancipated | SubregistryExists | RegistryNotFound | UnsupportedProtocol | NameNotLocked;
 declare const NameError_base: new <A extends Record<string, any> = {}>(args: import("effect/Types").VoidIfEmpty<{ readonly [P in keyof A as P extends "_tag" ? never : P]: A[P]; }>) => import("effect/Cause").YieldableError & {
     readonly _tag: "NameError";
 } & Readonly<A>;
@@ -12022,6 +12018,14 @@ export declare const setRecordAccess: (options: setRecordAccess.Options) => Writ
 ## Plan.d.ts
 
 ```ts
+/**
+ * Write plans: the transactions a write sends, step by step, as plain data you can inspect, merge, store and send
+ * later.
+ *
+ * @stability stable
+ * @since 1.3.0
+ */
+import * as Result from "effect/Result";
 import type { Address, Hex } from "viem";
 import type * as Approval from "./Approval.ts";
 import type * as ContentHash from "./ContentHash.ts";
@@ -12047,7 +12051,7 @@ import type * as Wrapper from "./Wrapper.ts";
 export interface Plan {
     /** A random id, under which `Plan.Storage` keeps the plan's progress. */
     readonly id: string;
-    /** The public function that prepared it, such as `"Record.set"`; merged plans join theirs with `+`. */
+    /** The public function that prepared it, such as `"Records.set"`; merged plans join theirs with `+`. */
     readonly operation: string;
     /** The chain its calls are sent on. */
     readonly chainId: number;
@@ -12208,7 +12212,8 @@ export interface Warning {
  * **Details**
  *
  * - `RECORDS_MAY_REMAIN`: the resolver cannot clear every record, so some may stay.
- * - `DEFAULT_PRIMARY_NAME_ETHEREUM_ONLY`: the default primary name applies on Ethereum only on this deployment.
+ * - `DEFAULT_PRIMARY_NAME_ETHEREUM_ONLY`: the name has only an Ethereum address, so it is the primary name on Ethereum
+ *   alone; set its default EVM address for other chains.
  * - `PRIMARY_NAME_ROUTED_TO_SIGNER`: a route cannot set this primary name, so the signer sends that step.
  * - `RESOLVER_ROLES_PARTIAL`: the account holds only some of the resolver's roles.
  * - `RESOLVER_SHARING_UNCHECKED`: ensforge could not check whether other names share the resolver.
@@ -12493,6 +12498,44 @@ export declare const isPlan: (u: unknown) => u is Plan;
  *
  * **Gotchas**
  *
+ * - Fails with `PlanError` (`PlanChainMismatch`) when the plans are for different chains.
+ * - Fails with `PlanError` (`PlanAccountMismatch`) when they are for different accounts.
+ *
+ * **Example** (Merging two plans)
+ *
+ * ```ts import.meta.vitest
+ * import { Plan } from "@ensforge/sdk"
+ * import { Result } from "effect"
+ *
+ * const plan = (operation: string): Plan.Plan => ({
+ *   id: operation,
+ *   operation,
+ *   chainId: 1,
+ *   steps: [{ id: "set", description: operation, calls: [] }],
+ *   calls: [],
+ *   requirements: [],
+ *   warnings: [],
+ *   deploys: []
+ * })
+ *
+ * const merged = Result.getOrThrow(Plan.merge([plan("Records.set"), plan("Name.transfer")]))
+ *
+ * merged.operation // => "Records.set+Name.transfer"
+ * merged.steps.map((step) => step.id) // => ["0.set", "1.set"]
+ * Result.isFailure(Plan.merge([plan("Records.set"), { ...plan("Name.transfer"), chainId: 10 }])) // => true
+ * ```
+ *
+ * @see mergeUnsafe
+ * @stability stable
+ * @category combinators
+ * @since 1.3.0
+ */
+export declare const merge: (plans: readonly [Plan, ...ReadonlyArray<Plan>]) => Result.Result<Plan, PlanError.PlanError>;
+/**
+ * Merges plans into one that sends them in order, throwing when they cannot be merged.
+ *
+ * **Gotchas**
+ *
  * - Throws `PlanError` (`PlanChainMismatch`) when the plans are for different chains.
  * - Throws `PlanError` (`PlanAccountMismatch`) when they are for different accounts.
  *
@@ -12512,33 +12555,15 @@ export declare const isPlan: (u: unknown) => u is Plan;
  *   deploys: []
  * })
  *
- * const merged = Plan.merge([plan("Record.set"), plan("Name.transfer")])
- *
- * merged.operation // => "Record.set+Name.transfer"
- * merged.steps.map((step) => step.id) // => ["0.set", "1.set"]
+ * Plan.mergeUnsafe([plan("Records.set"), plan("Name.transfer")]).operation // => "Records.set+Name.transfer"
  * ```
  *
+ * @see merge
  * @stability stable
  * @category combinators
  * @since 1.3.0
  */
-export declare function merge(plans: readonly [Plan, ...ReadonlyArray<Plan>]): Plan;
-/**
- * Types of `Plan.merge`.
- *
- * @stability stable
- * @since 1.3.0
- */
-export declare namespace merge {
-    /**
-     * What `Plan.merge` throws.
-     *
-     * @stability stable
-     * @category models
-     * @since 1.3.0
-     */
-    type ErrorType = PlanError.PlanError;
-}
+export declare const mergeUnsafe: (plans: readonly [Plan, ...ReadonlyArray<Plan>]) => Plan;
 /**
  * Writes a plan or its progress as JSON, bigints as decimal strings.
  *
@@ -12549,7 +12574,7 @@ export declare namespace merge {
  *
  * const plan: Plan.Plan = {
  *   id: "p1",
- *   operation: "Record.set",
+ *   operation: "Records.set",
  *   chainId: 1,
  *   steps: [],
  *   calls: [],
@@ -12558,7 +12583,7 @@ export declare namespace merge {
  *   deploys: []
  * }
  *
- * Plan.fromJson(Plan.toJson(plan)).requirements // => [{ kind: "balance", amount: 10n }]
+ * Plan.fromJsonUnsafe(Plan.toJson(plan)).requirements // => [{ kind: "balance", amount: 10n }]
  * ```
  *
  * @stability stable
@@ -12571,57 +12596,83 @@ export declare const toJson: (value: Plan | Progress) => string;
  *
  * **Gotchas**
  *
+ * - Fails with `PlanError` (`PlanInvalid`) when the text is not a plan.
+ *
+ * **Example** (Reading a stored plan)
+ *
+ * ```ts import.meta.vitest
+ * import { Plan } from "@ensforge/sdk"
+ * import { Result } from "effect"
+ *
+ * const plan: Plan.Plan = {
+ *   id: "p1",
+ *   operation: "Records.set",
+ *   chainId: 1,
+ *   steps: [],
+ *   calls: [],
+ *   requirements: [],
+ *   warnings: [],
+ *   deploys: []
+ * }
+ *
+ * Result.getOrThrow(Plan.fromJson(Plan.toJson(plan))).operation // => "Records.set"
+ * Result.isFailure(Plan.fromJson("{}")) // => true
+ * ```
+ *
+ * @see fromJsonUnsafe
+ * @stability stable
+ * @category decoding
+ * @since 1.3.0
+ */
+export declare const fromJson: (text: string) => Result.Result<Plan, PlanError.PlanError>;
+/**
+ * Reads a plan `Plan.toJson` wrote, throwing when the text is not one.
+ *
+ * **Gotchas**
+ *
  * - Throws `PlanError` (`PlanInvalid`) when the text is not a plan.
  *
+ * @see fromJson
  * @stability stable
- * @category encoding
+ * @category decoding
  * @since 1.3.0
  */
-export declare function fromJson(text: string): Plan;
-/**
- * Types of `Plan.fromJson`.
- *
- * @stability stable
- * @since 1.3.0
- */
-export declare namespace fromJson {
-    /**
-     * What `Plan.fromJson` throws.
-     *
-     * @stability stable
-     * @category models
-     * @since 1.3.0
-     */
-    type ErrorType = PlanError.PlanError;
-}
+export declare const fromJsonUnsafe: (text: string) => Plan;
 /**
  * Reads progress `Plan.toJson` wrote, checking its shape.
  *
  * **Gotchas**
  *
+ * - Fails with `PlanError` (`PlanInvalid`) when the text is not a plan's progress.
+ *
+ * **Example** (Rejecting text that is not progress)
+ *
+ * ```ts import.meta.vitest
+ * import { Plan } from "@ensforge/sdk"
+ * import { Result } from "effect"
+ *
+ * Result.isFailure(Plan.progressFromJson("{}")) // => true
+ * ```
+ *
+ * @see progressFromJsonUnsafe
+ * @stability stable
+ * @category decoding
+ * @since 1.3.0
+ */
+export declare const progressFromJson: (text: string) => Result.Result<Progress, PlanError.PlanError>;
+/**
+ * Reads progress `Plan.toJson` wrote, throwing when the text is not a plan's progress.
+ *
+ * **Gotchas**
+ *
  * - Throws `PlanError` (`PlanInvalid`) when the text is not a plan's progress.
  *
+ * @see progressFromJson
  * @stability stable
- * @category encoding
+ * @category decoding
  * @since 1.3.0
  */
-export declare function progressFromJson(text: string): Progress;
-/**
- * Types of `Plan.progressFromJson`.
- *
- * @stability stable
- * @since 1.3.0
- */
-export declare namespace progressFromJson {
-    /**
-     * What `Plan.progressFromJson` throws.
-     *
-     * @stability stable
-     * @category models
-     * @since 1.3.0
-     */
-    type ErrorType = PlanError.PlanError;
-}
+export declare const progressFromJsonUnsafe: (text: string) => Progress;
 /**
  * Keeps progress in memory, for one process: the default storage.
  *
@@ -12760,7 +12811,7 @@ declare const PlanChainMismatch_base: new <A extends Record<string, any> = {}>(a
     readonly _tag: "PlanChainMismatch";
 } & Readonly<A>;
 /**
- * The plan was prepared for another chain.
+ * Plans being merged are for different chains.
  *
  * **Details**
  *
@@ -12806,7 +12857,7 @@ declare const PlanInvalid_base: new <A extends Record<string, any> = {}>(args: i
     readonly _tag: "PlanInvalid";
 } & Readonly<A>;
 /**
- * Decoding a plan or its progress failed.
+ * The plan is malformed: its text does not decode as a plan or its progress, or it has nothing to send.
  *
  * **Details**
  *
@@ -12850,7 +12901,8 @@ declare const RouteFailed_base: new <A extends Record<string, any> = {}>(args: i
  *
  * **Details**
  *
- * Code `ROUTE_FAILED`. Whether retrying helps depends on the route; `cause` keeps what it failed with.
+ * Code `ROUTE_FAILED`. `isRetryable` is always `false`: `cause` keeps what the route failed with, and decides whether a
+ * retry makes sense.
  *
  * @stability stable
  * @category errors
@@ -12868,11 +12920,13 @@ declare const PlanNotFound_base: new <A extends Record<string, any> = {}>(args: 
     readonly _tag: "PlanNotFound";
 } & Readonly<A>;
 /**
- * No saved progress has the id.
+ * No saved progress has the id, or the client's plan storage failed.
  *
  * **Details**
  *
- * Code `PLAN_NOT_FOUND`. Retrying fails the same way.
+ * Code `PLAN_NOT_FOUND`. A missing plan fails the same way on retry. A storage failure has `detail` "the plan storage
+ * failed" and the storage's error in `cause`, and may succeed on retry. `Write.listProgress` fails this way with `id`
+ * `""`.
  *
  * @stability stable
  * @category errors
@@ -12886,26 +12940,6 @@ export declare class PlanNotFound extends PlanNotFound_base<EnsforgeError.Reason
     readonly hint: string;
     get message(): string;
 }
-declare const VerificationFailed_base: new <A extends Record<string, any> = {}>(args: import("effect/Types").VoidIfEmpty<{ readonly [P in keyof A as P extends "_tag" ? never : P]: A[P]; }>) => import("effect/Cause").YieldableError & {
-    readonly _tag: "VerificationFailed";
-} & Readonly<A>;
-/**
- * A check after sending found state the plan did not produce.
- *
- * **Details**
- *
- * Code `VERIFICATION_FAILED`. Retrying fails the same way.
- *
- * @stability stable
- * @category errors
- * @since 1.3.0
- */
-export declare class VerificationFailed extends VerificationFailed_base<EnsforgeError.ReasonFields> {
-    readonly code = "VERIFICATION_FAILED";
-    readonly isRetryable: boolean;
-    readonly hint: string;
-    get message(): string;
-}
 /**
  * The reason behind a `PlanError`.
  *
@@ -12913,7 +12947,7 @@ export declare class VerificationFailed extends VerificationFailed_base<Ensforge
  * @category models
  * @since 1.3.0
  */
-export type Reason = PlanStale | PlanChainMismatch | PlanAccountMismatch | PlanInvalid | PlanRouteRequired | RouteFailed | PlanNotFound | VerificationFailed;
+export type Reason = PlanStale | PlanChainMismatch | PlanAccountMismatch | PlanInvalid | PlanRouteRequired | RouteFailed | PlanNotFound;
 declare const PlanError_base: new <A extends Record<string, any> = {}>(args: import("effect/Types").VoidIfEmpty<{ readonly [P in keyof A as P extends "_tag" ? never : P]: A[P]; }>) => import("effect/Cause").YieldableError & {
     readonly _tag: "PlanError";
 } & Readonly<A>;
@@ -13614,9 +13648,9 @@ export type ReadParameters = Ensforge.Ensforge.ReadOptions & {
     readonly name: string;
     /**
      * Fail instead of answering `null`: with `ResolverError` when the name has no resolver, its resolver supports none
-     * of the records or the record is not set, with `GatewayError` (`GatewayRequestFailed`, status 404) when the name's
-     * gateway does not know it, and with `ConfigError` (`ChainNotConfigured`) when the name lives on an L2 the client
-     * does not reach.
+     * of the records, or, in the one-record reads (`getText`, `getAddress`, …), the record is not set; with
+     * `GatewayError` (`GatewayRequestFailed`, status 404) when the name's gateway does not know it; and with
+     * `ConfigError` (`ChainNotConfigured`) when the name lives on an L2 the client does not reach.
      */
     readonly strict?: boolean | undefined;
 };
@@ -13805,7 +13839,7 @@ export declare namespace getAvatar {
      * @since 1.3.0
      */
     type Parameters = ReadParameters & {
-        /** The IPFS, Arweave and Swarm gateways for the image URL, instead of the client's. */
+        /** The IPFS, Arweave and Swarm gateways for the image URL; each one left out keeps the client's. */
         readonly gateways?: Ensforge.Ensforge.Gateways | undefined;
         /**
          * How long to wait for NFT metadata, in milliseconds.
@@ -13824,7 +13858,8 @@ export declare namespace getAvatar {
  * - An NFT avatar (`eip155:<chain>/erc721:<contract>/<id>`) counts only when the name's ETH address holds the token.
  *   Its metadata is fetched and its image returned. The token is read on its own chain when the client reaches it.
  * - It returns `null` when the record is not set or the avatar does not load. With `strict` it fails instead: with
- *   `ResolverError` (`RecordNotFound`) or `GatewayError`.
+ *   `ResolverError` (`RecordNotFound`) for no record, `ResolverError` (`RecordInvalid`) for a record that resolves
+ *   to no image, such as an NFT the name's address does not hold, or `GatewayError` for metadata that does not load.
  *
  * **Example** (Showing an avatar)
  *
@@ -13867,8 +13902,8 @@ export declare namespace getHeader {
  *
  * The record has the avatar's format (ENSIP-12) and resolves as `Records.getAvatar` does: URLs pass through, storage
  * URIs go through the gateways, and an NFT counts only when the name's ETH address holds it. It returns `null` when
- * the record is not set or the image does not load. With `strict` it fails instead: with `ResolverError`
- * (`RecordNotFound`) or `GatewayError`.
+ * the record is not set or the image does not load. With `strict` it fails instead, as `Records.getAvatar` does: with
+ * `ResolverError` (`RecordNotFound` or `RecordInvalid`) or `GatewayError`.
  *
  * **Example** (Showing a header)
  *
@@ -13999,7 +14034,10 @@ export declare namespace set {
          * @default true when `resolver` switches to one that already holds records for the name
          */
         readonly clear?: boolean | undefined;
-        /** Write to this resolver and point the name at it. `"default"` is ENSv1's public resolver. */
+        /**
+         * Write to this resolver and point the name at it. `"default"` is the deployment's public resolver (ENSv1 names) or
+         * the namespace's current resolver (Basenames and Linea names).
+         */
         readonly resolver?: Address | "default" | undefined;
     }
     /**
@@ -15182,7 +15220,8 @@ declare const DurationTooShort_base: new <A extends Record<string, any> = {}>(ar
     readonly _tag: "DurationTooShort";
 } & Readonly<A>;
 /**
- * The registration or renewal duration is below the registrar's minimum.
+ * The registration or renewal duration is below the registrar's minimum, or a renewal is too short to leave a name in
+ * its grace period registered for a day.
  *
  * **Details**
  *
@@ -15488,8 +15527,8 @@ export declare namespace deploy {
             readonly roles: ReadonlyArray<Role.RegistryName> | bigint;
         }> | undefined;
         /**
-         * Leaves the owner without the roles that take subnames back (`Role.registryBitmaps.unemancipated`), so subnames
-         * are safe from it. `false` by default.
+         * Leaves the owner without the roles that take subnames back (`canTransferAdmin`, `setSubregistry`, `setResolver`,
+         * `unregister` and their admin roles), so subnames are safe from it. `false` by default.
          */
         readonly emancipated?: boolean | undefined;
         /** An ENSv2 name to make the new registry the subregistry of, in the same plan. */
@@ -15527,14 +15566,14 @@ export declare namespace deploy {
  * - The registry's address is known before sending: it is in `plan.deploys`, and the result's `value.registry`.
  * - `owner` gets every root role but `wasReserved`; with `emancipated`, none of the roles that take subnames back.
  * - With `attachTo`, the plan also makes the registry the name's subregistry and records its parent (`setParent`).
- *   When the deploying account is not the owner, it also gets the root `setParent` role for that call.
+ *   When the deploying account is not the owner, it also gets the root `setParent` role, and keeps it.
  * - A name that already has a subregistry fails with `NameError` (`SubregistryExists`) unless `replace`.
  * - Fails with `ConfigError` (`UnsupportedOnDeployment`) on a deployment without ENSv2.
  *
  * **Gotchas**
  *
- * - `SubregistryExists` is checked when the plan is made, and checked again right before the step is sent when the
- *   name's label is known.
+ * - `SubregistryExists` is checked when the plan is made. When the name's label is known, a subregistry set or changed
+ *   before the step is sent fails it with `PlanError` (`PlanStale`).
  * - The address depends on the deploying account and `salt`: send the plan from the account it was prepared for. A
  *   `salt` that account already used fails with `InputError` (`SaltTaken`).
  *
@@ -15860,6 +15899,7 @@ import type { Address, Hex } from "viem";
 import type * as AuthorizationError from "./AuthorizationError.ts";
 import type * as ConfigError from "./ConfigError.ts";
 import type * as Ensforge from "./Ensforge.ts";
+import type * as IndexerError from "./IndexerError.ts";
 import type * as InputError from "./InputError.ts";
 import type * as NameError from "./NameError.ts";
 import type * as Records from "./Records.ts";
@@ -16244,7 +16284,7 @@ export declare namespace set {
      * @category models
      * @since 1.3.0
      */
-    type ErrorType = InputError.InputError | NameError.NameError | ResolverError.ResolverError | AuthorizationError.AuthorizationError | ConfigError.ConfigError;
+    type ErrorType = InputError.InputError | NameError.NameError | ResolverError.ResolverError | AuthorizationError.AuthorizationError | ConfigError.ConfigError | IndexerError.IndexerError;
 }
 /**
  * Points a name at a resolver, or removes its resolver, keeping, copying or clearing its records.
@@ -16254,7 +16294,8 @@ export declare namespace set {
  * - `"default"` is ENSv1's public resolver. An ENSv2 name fails with `NameError` (`UnsupportedProtocol`): give it a
  *   resolver of its own, such as one from `Resolver.deploy`.
  * - An address without code fails with `ResolverError` (`ResolverNotDeployed`) unless `allowNonContract` is set: a
- *   name pointed at it resolves nothing.
+ *   name pointed at it resolves nothing. `allowNonContract` applies only with `records: "keep"`: a copy or a clear
+ *   needs a deployed resolver.
  * - An account that may not change the name's resolver fails with `AuthorizationError` before anything is signed.
  * - The name must be registered: an expired, reserved or unregistered name fails with `NameError`.
  * - A Basenames or Linea name is pointed at a resolver on its L2, so the plan's `chainId` is the L2's and the client
@@ -16431,7 +16472,8 @@ export declare namespace deploy {
  *
  * **Gotchas**
  *
- * - Through `via`, the route's account deploys the resolver; it and the signer both get every role.
+ * - Through `via`, the route's account deploys the resolver. When `owner` is the signer, the route's account gets every
+ *   role too; otherwise only `owner` does.
  * - The address depends on the deploying account and `salt`: send the plan from the account it was prepared for. A
  *   `salt` that account already used fails with `InputError` (`SaltTaken`), whose `address` is the existing resolver.
  *
@@ -16594,12 +16636,13 @@ declare const RecordInvalid_base: new <A extends Record<string, any> = {}>(args:
     readonly _tag: "RecordInvalid";
 } & Readonly<A>;
 /**
- * A record holds a value its schema does not decode (`Records.getTyped`, `Records.decodeTyped`).
+ * A record holds a value that does not decode: one its schema rejects (`Records.getTyped`, `Records.decodeTyped`),
+ * or, with `strict`, an avatar or header that resolves to no image (`Records.getAvatar`, `Records.getHeader`).
  *
  * **Details**
  *
- * Code `RECORD_INVALID`. Retrying fails the same way. `record` names the record, such as `text com.example`, and
- * `cause` is the `SchemaError`.
+ * Code `RECORD_INVALID`. Retrying fails the same way. `record` names the record, such as `text com.example` or
+ * `avatar`. For a schema, `cause` is the `SchemaError`.
  *
  * @stability stable
  * @category errors
@@ -17552,10 +17595,10 @@ export type Config = Parameters<typeof getPublicClient>[0];
  * **Details**
  *
  * - Needs wagmi 3. With wagmi 2, pass its viem clients to `Ensforge.fromViem`.
- * - The ENS chain is `chainId`, else mainnet when the config has it, else the first configured chain ensforge ships a
- *   deployment for. Every chain of the config is read through wagmi's client for it; `transports` adds or overrides.
+ * - The ENS chain is `chainId`, else the chain of `deployment`, else mainnet when the config has it, else the first
+ *   configured chain ensforge ships a deployment for. Every chain of the config is read through wagmi's client for it; `transports` adds or overrides.
  * - The wallet is looked up on every write, so account and connector changes are followed. With no wallet connected,
- *   writes fail with `WalletError` (`WalletNotConfigured`).
+ *   writes fail with `WalletError`: `AccountNotFound` when the write needs an account, else `WalletNotConfigured`.
  * - `Ensforge.cacheKey` reads the connected account on each call, so caches keyed by it, such as `@ensforge/react`'s,
  *   follow account switches.
  * - A wallet on another chain is asked to switch through wagmi first. Writes on a chain the config does not have
@@ -17599,7 +17642,8 @@ export declare namespace fromConfig {
         /**
          * The ENS chain.
          *
-         * @default mainnet when configured, else the first configured chain with a built-in deployment
+         * @default the chain of `deployment`, else mainnet when configured, else the first configured chain with a built-in
+         *   deployment
          */
         readonly chainId?: number | undefined;
     }
@@ -17688,7 +17732,7 @@ declare const AccountNotFound_base: new <A extends Record<string, any> = {}>(arg
     readonly _tag: "AccountNotFound";
 } & Readonly<A>;
 /**
- * The wallet is connected but exposes no account.
+ * The call needs an account, and neither the call, the client nor the wallet gives one.
  *
  * **Details**
  *
@@ -18044,7 +18088,8 @@ export interface Data {
     readonly unknownFuses: number;
     /**
      * When the NameWrapper expires the name, in seconds since the epoch: a `.eth` second-level name's registrar expiry
-     * plus its 90-day grace period, a subname's own, at most its parent's. `null` when it has none.
+     * plus its 90-day grace period, a subname's own, at most its parent's. `null` when it has none. It is what the
+     * NameWrapper last recorded: after a renewal that skipped the NameWrapper it lags until `Wrapper.sync`.
      */
     readonly expiry: bigint | null;
     /** The chain whose NameWrapper holds the name: the client's ENS chain, or Linea for a Linea name. */
@@ -18352,7 +18397,8 @@ export declare namespace sync {
  *   hides the owner and fuses a migration is planned from until the sync lands.
  * - A renewal through `Registration.renew` syncs the name as well. Syncing a name already in sync changes nothing.
  * - Any account may send it, for any number of names in one call.
- * - Each name must be a wrapped `.eth` second-level name not past its grace period, else `NameError`.
+ * - Each name must be a wrapped `.eth` second-level name not past its grace period: another kind of name fails with
+ *   `InputError` (`InvalidName`), and an unwrapped or expired one with `NameError`.
  * - It needs a deployment with ENSv2: `ConfigError` (`UnsupportedOnDeployment`) otherwise.
  *
  * **Example** (Syncing a NameWrapper expiry)
@@ -18406,7 +18452,7 @@ export interface Write<out A = void, out E = never> extends Pipeable.Pipeable, I
         readonly _A: Types.Covariant<A>;
         readonly _E: Types.Covariant<E>;
     };
-    /** The public function that made it, such as `"Record.set"`. */
+    /** The public function that made it, such as `"Records.set"`. */
     readonly operation: string;
 }
 /**
@@ -18929,7 +18975,7 @@ export declare function resume(ens: Ensforge.Ensforge, target: {
  *
  * **Gotchas**
  *
- * - Rejects with `PlanError` `PlanNotFound` when the client's storage has no plan with the id.
+ * - Rejects with `PlanError` `PlanNotFound` when the client's storage has no plan with the id, or the storage fails.
  *
  * @stability stable
  * @category progress
@@ -18958,6 +19004,10 @@ export declare namespace getProgress {
 }
 /**
  * The saved progress of every plan in the client's storage, most recently changed first.
+ *
+ * **Gotchas**
+ *
+ * - Rejects with `PlanError` `PlanNotFound` (`id` `""`) when the client's storage fails.
  *
  * **Example** (Plans left pending)
  *
@@ -19003,7 +19053,7 @@ export declare namespace listProgress {
  *
  * - Rejects with `InputError` `InvalidArgument` for a hash that is not 32 bytes, a step the plan does not have, or a
  *   transaction that is neither from the plan's account nor to one of the step's contracts.
- * - Rejects with `PlanError` `PlanNotFound` when the client's storage has no plan with the id.
+ * - Rejects with `PlanError` `PlanNotFound` when the client's storage has no plan with the id, or the storage fails.
  *
  * @stability stable
  * @category progress
@@ -19417,8 +19467,8 @@ export * from "../ConfigError.ts";
 
 ```ts
 /**
- * Content-hash records (ENSIP-7): the IPFS, IPNS, Swarm, Arweave, Onion and Sia content a name points to, as URIs.
- * The same values as the Promise API.
+ * Content-hash records (ENSIP-7): the IPFS, IPNS, Swarm, Arweave, Onion, Sia, TON ADNL and TON Storage content a name
+ * points to, as URIs. The same values as the Promise API.
  *
  * @stability stable
  * @since 1.3.0
@@ -20319,6 +20369,7 @@ export declare const renounce: typeof Root.renounce;
  * @since 1.3.0
  */
 import * as Effect from "effect/Effect";
+import type * as Result from "effect/Result";
 import type * as EnsforgeError from "../EnsforgeError.ts";
 import * as Root from "../HcaSession.ts";
 import type * as InputError from "../InputError.ts";
@@ -20375,10 +20426,18 @@ export declare const toJson: (session: Root.Session) => string;
  * Reads a session `HcaSession.toJson` wrote, failing with `InputError` (`InvalidArgument`) when the text is not one.
  *
  * @stability stable
- * @category encoding
+ * @category decoding
  * @since 1.3.0
  */
-export declare const fromJson: (text: string) => Effect.Effect<Root.Session, InputError.InputError>;
+export declare const fromJson: (text: string) => Result.Result<Root.Session, InputError.InputError>;
+/**
+ * Reads a session `HcaSession.toJson` wrote, throwing when the text is not one.
+ *
+ * @stability stable
+ * @category decoding
+ * @since 1.3.0
+ */
+export declare const fromJsonUnsafe: (text: string) => Root.Session;
 /**
  * The owner approves a session key for their HCA; see `HcaSession.authorize` in the Promise API.
  *
@@ -21410,8 +21469,8 @@ export declare namespace watch {
  */
 export declare const watch: <const S extends Records.Selection = {}>(options: watch.Options<S>) => Stream.Stream<Change<S>, EnsforgeError.EnsforgeError, Ensforge>;
 /**
- * Transfers a name to another account, on ENSv1 or ENSv2; see `Name.transfer` in the Promise API. The same write as
- * there: send it with `Write.send`.
+ * Transfers a name to another account, on ENSv1, ENSv2, or the L2 of a name in an L2 namespace; see `Name.transfer` in
+ * the Promise API. The same write as there: send it with `Write.send`.
  *
  * @stability stable
  * @category writing
@@ -21617,13 +21676,14 @@ export declare const setRecordAccess: typeof Root.setRecordAccess;
 
 ```ts
 /**
- * Write plans: the transactions a write sends, step by step, as plain data. The same types as the Promise API, with
- * failures in the error channel.
+ * Write plans: the transactions a write sends, step by step, as plain data. The same types and pure helpers as the
+ * Promise API, with the failures of reads in the error channel.
  *
  * @stability stable
  * @since 1.3.0
  */
 import * as Effect from "effect/Effect";
+import type * as Result from "effect/Result";
 import type * as EnsforgeError from "../EnsforgeError.ts";
 import * as Plan_ from "../Plan.ts";
 import type * as PlanError from "../PlanError.ts";
@@ -21819,24 +21879,48 @@ export declare const localStorage: (key?: string) => Plan_.Storage;
  * @category combinators
  * @since 1.3.0
  */
-export declare const merge: (plans: readonly [Plan_.Plan, ...ReadonlyArray<Plan_.Plan>]) => Effect.Effect<Plan_.Plan, PlanError.PlanError>;
+export declare const merge: (plans: readonly [Plan_.Plan, ...ReadonlyArray<Plan_.Plan>]) => Result.Result<Plan_.Plan, PlanError.PlanError>;
+/**
+ * Merges plans into one that sends them in order, throwing when they cannot be merged.
+ *
+ * @stability stable
+ * @category combinators
+ * @since 1.3.0
+ */
+export declare const mergeUnsafe: (plans: readonly [Plan_.Plan, ...ReadonlyArray<Plan_.Plan>]) => Plan_.Plan;
 /**
  * Reads a plan `Plan.toJson` wrote, failing with `PlanError` (`PlanInvalid`) when the text is not a plan.
  *
  * @stability stable
- * @category encoding
+ * @category decoding
  * @since 1.3.0
  */
-export declare const fromJson: (text: string) => Effect.Effect<Plan_.Plan, PlanError.PlanError>;
+export declare const fromJson: (text: string) => Result.Result<Plan_.Plan, PlanError.PlanError>;
+/**
+ * Reads a plan `Plan.toJson` wrote, throwing when the text is not one.
+ *
+ * @stability stable
+ * @category decoding
+ * @since 1.3.0
+ */
+export declare const fromJsonUnsafe: (text: string) => Plan_.Plan;
 /**
  * Reads progress `Plan.toJson` wrote, failing with `PlanError` (`PlanInvalid`) when the text is not a plan's
  * progress.
  *
  * @stability stable
- * @category encoding
+ * @category decoding
  * @since 1.3.0
  */
-export declare const progressFromJson: (text: string) => Effect.Effect<Plan_.Progress, PlanError.PlanError>;
+export declare const progressFromJson: (text: string) => Result.Result<Plan_.Progress, PlanError.PlanError>;
+/**
+ * Reads progress `Plan.toJson` wrote, throwing when the text is not a plan's progress.
+ *
+ * @stability stable
+ * @category decoding
+ * @since 1.3.0
+ */
+export declare const progressFromJsonUnsafe: (text: string) => Plan_.Progress;
 /**
  * Shows what sending a plan would change, before anyone signs it; see `Plan.preview` in the Promise API.
  *
@@ -23182,7 +23266,8 @@ export interface ViaOptions<E> {
 }
 /**
  * Makes a custom route whose members are Effects; see `Write.via` in the Promise API for the rules routes follow.
- * Passing it as `via` adds its error type, `E`, to the send's errors.
+ * Passing it as `via` adds its error type, `E`, to the send's errors: they pass through as they are, and none becomes
+ * `PlanError` (`RouteFailed`).
  *
  * **Example** (A route that tags its plans)
  *
