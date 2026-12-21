@@ -1,0 +1,7 @@
+{
+  "title": "Contracts",
+  "description": "ENS ABIs, addresses and constants",
+  "icon": "package-contracts",
+  "root": true,
+  "pages": ["index", "[history][Changelog](/docs/contracts/changelog)"]
+}

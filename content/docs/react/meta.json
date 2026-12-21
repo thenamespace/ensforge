@@ -1,0 +1,7 @@
+{
+  "title": "React",
+  "description": "React hooks for ENS",
+  "icon": "package-react",
+  "root": true,
+  "pages": ["index", "[history][Changelog](/docs/react/changelog)"]
+}

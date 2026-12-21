@@ -27,6 +27,11 @@
     "legacy/**",
     "research/**",
     "packages/*/etc",
+    "**/.output",
+    "**/.tanstack",
+    "**/.generated",
+    "**/.source",
+    "apps/docs/src/routeTree.gen.ts",
     ".zed/**"
   ],
   "plugins": [

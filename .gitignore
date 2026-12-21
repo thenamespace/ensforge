@@ -23,8 +23,10 @@ lib-cov/
 next-env.d.ts
 
 # ── Repository tooling output ─────────────────────────────────────────────────
-# jsdocs model, bundle-size reports, local release packs, scratchpad probes.
+# jsdocs model, generated API reference, bundle-size reports, local release packs, scratchpad probes.
 .data/
+apps/docs/.generated/
+ai-docs/reference/
 stats.txt
 tmp/
 scratchpad/*
@@ -307,3 +309,8 @@ $RECYCLE.BIN/
 
 # devnet: slot logs, failure reports and cached module state (`devnet/vitest/plugin`).
 .devnet/
+
+# AI docs each package's build copies from ai-docs/ (`node scripts/bin.ts copy-ai-docs`).
+packages/*/AGENTS.md
+packages/*/CLAUDE.md
+packages/*/ai-docs/

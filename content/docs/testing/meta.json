@@ -1,0 +1,7 @@
+{
+  "title": "Testing",
+  "description": "An ENS devnet for app tests (unstable)",
+  "icon": "package-testing",
+  "root": true,
+  "pages": ["index", "[history][Changelog](/docs/testing/changelog)"]
+}

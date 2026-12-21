@@ -1,5 +1,7 @@
 packages:
   - packages/*
+  - apps/*
+  - ai-docs
   - scratchpad
   - scripts
 
@@ -23,37 +25,64 @@ catalog:
   "@effect/tsgo": "0.79.0"
   "@effect/vitest": "4.2.1"
   "@ensdomains/address-encoder": "3.0.0"
+  "@fontsource-variable/inter": "5.3.2"
+  "@fontsource-variable/jetbrains-mono": "5.3.1"
+  "@fumadocs/changelog": "0.1.0"
+  "@hugeicons/core-free-icons": "4.5.0"
+  "@hugeicons/react": "1.1.11"
   "@interfere/landmines": "0.4.0"
   "@oxlint/plugins": "1.98.0"
+  "@pierre/highlights": "0.7.0"
+  "@posthog/rollup-plugin": "2.0.0"
+  "@shikijs/themes": "4.6.1"
+  "@tailwindcss/vite": "4.3.5"
+  "@tanstack/react-router": "1.171.0"
+  "@tanstack/react-start": "1.170.1"
   "@types/madge": "5.0.3"
+  "@types/mdx": "2.0.14"
   "@types/node": "26.6.12"
   "@types/react": "19.3.4"
   "@types/react-dom": "19.3.0"
+  "@vitejs/plugin-react": "6.3.1"
   babel-plugin-annotate-pure-calls: "0.5.0"
   cborg: "6.2.1"
+  cn: "0.5.2"
   devnet: "0.0.5"
   dprint: "0.67.1"
   effect: "4.2.1"
+  fumadocs-core: "17.0.2"
+  fumadocs-mdx: "16.1.6"
+  fumadocs-typescript: "6.0.1"
+  fumadocs-ui: "17.0.2"
   glob: "15.0.8"
   jsdom: "31.3.0"
   lefthook: "2.3.3"
+  lucide-react: "1.94.0"
   madge: "8.0.0"
+  mermaid: "13.0.0"
   msw: "3.0.11"
+  nitro: "3.0.261211-rc"
   oxlint: "1.98.0"
+  posthog-js: "1.467.2"
+  posthog-node: "6.13.1"
   publint: "0.3.25"
   react: "19.3.1"
   react-dom: "19.3.1"
   rolldown: "1.5.1"
   scheduler: "0.28.0"
+  shiki: "4.6.1"
   # The devnet artifacts compile with the exact compilers of the ENS builds, so their bytecode matches.
   solc-0.8.25: "npm:solc@0.8.25"
   solc-0.8.27: "npm:solc@0.8.27"
+  tailwindcss: "4.3.5"
+  takumi-js: "2.23.2"
   tstyche: "8.0.0"
   typescript: "7.1.2"
   viem: "2.58.14"
   vite: "8.4.4"
   vitest: "5.1.2"
   wagmi: "3.7.12"
+  zod: "4.6.7"
 
 engineStrict: true
 # Exact versions when adding dependencies; published packages write their ranges by hand.
@@ -74,6 +103,7 @@ minimumReleaseAgeExclude:
 
 # Dependency install scripts are denied unless listed as true.
 allowBuilds:
+  core-js: false
   dprint: false
   esbuild: false
   lefthook: true

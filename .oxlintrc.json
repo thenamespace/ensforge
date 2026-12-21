@@ -20,7 +20,12 @@
     "legacy/**",
     "research/**",
     "**/CHANGELOG.md",
-    "scripts/test/oxlint/fixtures/**"
+    "scripts/test/oxlint/fixtures/**",
+    "packages/*/ai-docs/**",
+    "**/.output",
+    "**/.tanstack",
+    "**/.generated",
+    "apps/docs/src/routeTree.gen.ts"
   ],
   "rules": {
     "effect/no-import-from-barrel-package": [
@@ -49,7 +54,8 @@
       "files": [
         "**/{test,typetest,benchmark,typeperf,bundle,scripts,scratchpad}/**",
         "**/vitest.*.ts",
-        "commitlint.config.ts"
+        "commitlint.config.ts",
+        "ai-docs/**"
       ],
       "rules": {
         "effect/no-bigint-literals": "off",
@@ -110,7 +116,8 @@
     },
     {
       "files": [
-        "packages/react/**"
+        "packages/react/**",
+        "apps/docs/**"
       ],
       "plugins": [
         "typescript",
