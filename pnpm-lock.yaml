@@ -183,6 +183,9 @@ settings:
 
 catalogs:
   default:
+    '@adraffy/ens-normalize':
+      specifier: 1.11.1
+      version: 1.11.1
     '@arethetypeswrong/cli':
       specifier: 0.18.6
       version: 0.18.6
@@ -462,6 +465,9 @@ importers:
 
   packages/sdk:
     dependencies:
+      '@adraffy/ens-normalize':
+        specifier: 'catalog:'
+        version: 1.11.1
       '@ensdomains/address-encoder':
         specifier: 'catalog:'
         version: 3.0.0

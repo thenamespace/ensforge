@@ -64,6 +64,7 @@
     "codegen": "cd ../.. && node scripts/bin.ts codegen --dir packages/sdk"
   },
   "dependencies": {
+    "@adraffy/ens-normalize": "catalog:",
     "@ensdomains/address-encoder": "catalog:",
     "@ensforge/contracts": "workspace:^"
   },

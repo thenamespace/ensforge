@@ -6,6 +6,7 @@ packages:
 # Every external dependency, pinned exactly and referenced as `catalog:`. Published packages write their peer
 # ranges by hand.
 catalog:
+  "@adraffy/ens-normalize": "1.11.1"
   "@arethetypeswrong/cli": "0.18.6"
   "@babel/cli": "8.1.8"
   "@babel/core": "8.1.8"
