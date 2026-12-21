@@ -198,7 +198,7 @@ export type NameInput = string | {
   readonly name: string
   /**
    * Records to write on the name's new resolver: its full profile. Without them the indexer's record inventory is
-   * copied, with values read on chain. Without an indexer, a name whose resolver holds records fails with
+   * copied, with values read on chain. Without an indexer, a name with a resolver whose records are copied fails with
    * `MigrationError` (`RecordsUnknown`), or copies the common keys with `allowIncompleteRecords`.
    */
   readonly records?: Records.Changes | undefined
@@ -332,7 +332,11 @@ export declare namespace migrate {
    */
   export interface Options {
     readonly names: NameInput | ReadonlyArray<NameInput>
-    /** The resolver each name gets. `"new"` by default, `"keep"` for an off-chain resolver. */
+    /**
+     * The resolver each name gets. By default a name on a public resolver gets `"new"`, a name on any other resolver
+     * keeps it, and a name without one gets none. A locked `cannotSetResolver` name keeps its resolver, or moves from a
+     * public one to PublicResolverV2.
+     */
     readonly resolver?: ResolverChoice | undefined
     /**
      * The ENSv2 owner of every name. By default each name's current holder, or the signer for a name in grace,
