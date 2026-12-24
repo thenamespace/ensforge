@@ -10,6 +10,7 @@ import type * as EnsforgeError from "../../EnsforgeError.ts"
 import * as InputError from "../../InputError.ts"
 import * as NameError from "../../NameError.ts"
 import type * as Plan from "../../Plan.ts"
+import * as PlanError from "../../PlanError.ts"
 import type * as Registry from "../../Registry.ts"
 import * as WalletError from "../../WalletError.ts"
 import type * as Write from "../../Write.ts"
@@ -83,6 +84,16 @@ export const replace = (
             detail: "the name has no subregistry to replace; `Registry.deploy({ attachTo })` creates one"
           }),
           ...reader.context
+        })
+      }
+      // The copy holds the subnames the chain has now: one an earlier write of the same send adds would be left behind.
+      if (Arr.some(context.earlier, (plan) => Arr.some(plan.calls, (call) => isAddressEqual(call.to, old)))) {
+        return yield* new PlanError.PlanError({
+          reason: new PlanError.PlanStale({
+            detail: `an earlier write of the same send changes ${old}, which the replacement copies; send it first`
+          }),
+          ...reader.context,
+          contract: old
         })
       }
       const info = yield* inspect(reader, old, undefined)

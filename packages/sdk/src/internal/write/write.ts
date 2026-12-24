@@ -31,6 +31,11 @@ export interface PlanContext {
   readonly sender: Effect.Effect<Address | undefined, EnsforgeError.EnsforgeError>
   /** Whether a route sends the plan's steps: steps the signer must send itself need `from: "signer"`. */
   readonly routed: boolean
+  /**
+   * The plans of the writes before this one in the same send, in order. They land first, so what they change is what
+   * this write runs against, though `reader` does not see it yet.
+   */
+  readonly earlier: ReadonlyArray<Plan.Plan>
   /** Reads on the ENS chain at its latest block, with the write's operation as context. `on(reader, id)` for others. */
   readonly reader: Reader
 }

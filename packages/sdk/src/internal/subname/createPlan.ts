@@ -213,7 +213,8 @@ export const create = (options: Subname.create.Options): Write.Write<void, Ensfo
             ? Effect.succeed(Roles.registryBitmaps.registration)
             : Effect.fromResult(roleBitmapOf(options.roles, "registry", reader.context))),
           expiry: options.expiry ?? maxUint64,
-          emancipate: options.emancipate === true
+          emancipate: options.emancipate === true,
+          earlier: context.earlier
         })
 
         return makePlan({ operation, chainId: reader.chainId, account: signer, ...created, touches })

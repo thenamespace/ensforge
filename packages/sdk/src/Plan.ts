@@ -537,6 +537,9 @@ export const isPlan: (u: unknown) => u is Plan = schema.isPlan
  *
  * - Fails with `PlanError` (`PlanChainMismatch`) when the plans are for different chains.
  * - Fails with `PlanError` (`PlanAccountMismatch`) when they are for different accounts.
+ * - Fails with `PlanError` (`PlanStale`) when two plans set the same name's subregistry, as two `Subname.create` plans
+ *   do under an ENSv2 parent without one: the second would undo the first. `Write.prepare` with both writes in one
+ *   array plans them together.
  *
  * **Example** (Merging two plans)
  *

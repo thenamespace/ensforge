@@ -1,6 +1,6 @@
 import { assert } from "@effect/vitest"
 import { Abis, Fuses } from "@ensforge/contracts"
-import { Name, Records, Subname, Write } from "@ensforge/sdk/effect"
+import { Name, Permission, Plan, Records, Registry, Resolver, Subname, Write } from "@ensforge/sdk/effect"
 import { Accounts } from "@ensforge/testing"
 import { Mainnet } from "@ensforge/testing/EnsDevnet"
 import { DevnetTest } from "devnet/vitest/effect"
@@ -202,6 +202,117 @@ DevnetTest.layer(Mainnet, { isolate: true })("Subname.create on the Mainnet devn
       }),
     { meta: { cases: ["M:A18", "H24", "G05"] } }
   )
+
+  for (
+    const { atomic, sends } of [
+      { atomic: true, sends: ["wallet_sendCalls"] },
+      { atomic: false, sends: Array.from({ length: 8 }, () => "eth_sendTransaction") }
+    ]
+  ) {
+    it.effect(
+      `creates subnames sent together in the one registry the first deploys, on a wallet ${
+        atomic ? "with" : "without"
+      } atomic bundles`,
+      () =>
+        Effect.gen(function*() {
+          const { l1, layer, wallet } = yield* subnameSigner(Accounts.alice, { atomic })
+          const { name: parent } = yield* l1.fixtures.byId("v2.registered")
+          const { value: { resolver } } = yield* Write.send(Resolver.deploy()).pipe(Effect.provide(layer))
+          yield* Write.send(Resolver.set({ name: parent, resolver })).pipe(Effect.provide(layer))
+          const before = wallet.requests.length
+
+          const { plan } = yield* Write.send([
+            Subname.create({
+              name: `pay.${parent}`,
+              resolver: "parent",
+              records: { addresses: { eth: Accounts.user.address } }
+            }),
+            Subname.create({ name: `bob.${parent}`, owner: Accounts.bob.address }),
+            Permission.setRecordAccess({
+              name: parent,
+              grantee: Accounts.carol.address,
+              records: { addresses: ["btc"] }
+            })
+          ]).pipe(Effect.provide(layer))
+          const { pay, bob, address, holder } = yield* Effect.all({
+            pay: Name.get({ name: `pay.${parent}` }),
+            bob: Name.get({ name: `bob.${parent}` }),
+            address: Records.getAddress({ name: `pay.${parent}` }),
+            holder: Name.get({ name: parent })
+          }).pipe(Effect.provide(layer))
+
+          assert.deepStrictEqual(plan.deploys.map((deploy) => deploy.contract), ["registry", "resolver"])
+          assert.deepStrictEqual(
+            wallet.requests.slice(before).filter((method) =>
+              method === "eth_sendTransaction" || method === "wallet_sendCalls"
+            ),
+            sends
+          )
+          assert.strictEqual(holder.subregistry, plan.deploys[0]?.address)
+          assert.deepInclude(pay, { owner: Accounts.alice.address, registry: holder.subregistry })
+          assert.deepInclude(bob, { owner: Accounts.bob.address, registry: holder.subregistry })
+          assert.strictEqual(address, Accounts.user.address)
+        })
+    )
+  }
+
+  it.effect("creates emancipated subnames together, and refuses to emancipate a registry deployed without it", () =>
+    Effect.gen(function*() {
+      const { l1, layer } = yield* subnameSigner(Accounts.alice)
+      const { name: parent } = yield* l1.fixtures.byId("v2.registered")
+      const create = (label: string, emancipate?: boolean) =>
+        Subname.create({ name: `${label}.${parent}`, resolver: null, emancipate })
+
+      const refused = yield* Effect.flip(Write.prepare([create("a"), create("b", true)])).pipe(Effect.provide(layer))
+      yield* Write.send([create("a", true), create("b", true)]).pipe(Effect.provide(layer))
+      const states = yield* Effect.forEach(["a", "b"], (label) => Name.get({ name: `${label}.${parent}` })).pipe(
+        Effect.provide(layer)
+      )
+
+      assert.strictEqual(refused.reason._tag, "InvalidArgument")
+      assert.deepStrictEqual(states.map((state) => state.owner), [Accounts.alice.address, Accounts.alice.address])
+      assert.strictEqual(states[0]?.registry, states[1]?.registry)
+    }))
+
+  it.effect("creates a subname in the registry an earlier write of the same send attaches", () =>
+    Effect.gen(function*() {
+      const { l1, layer } = yield* subnameSigner(Accounts.alice)
+      const { name: parent } = yield* l1.fixtures.byId("v2.registered")
+      const { value: { registry } } = yield* Write.send(Registry.deploy()).pipe(Effect.provide(layer))
+
+      yield* Write.send([
+        Registry.attach({ name: parent, registry }),
+        Subname.create({ name: `a.${parent}`, resolver: null })
+      ]).pipe(Effect.provide(layer))
+      const state = yield* Name.get({ name: `a.${parent}` }).pipe(Effect.provide(layer))
+
+      assert.deepInclude(state, { owner: Accounts.alice.address, registry })
+    }))
+
+  it.effect("refuses to merge plans prepared apart that would each attach a registry to the parent", () =>
+    Effect.gen(function*() {
+      const { l1, layer } = yield* subnameSigner(Accounts.alice)
+      const { name: parent } = yield* l1.fixtures.byId("v2.registered")
+      const prepare = (label: string) => Write.prepare(Subname.create({ name: `${label}.${parent}`, resolver: null }))
+
+      const plans = yield* Effect.all([prepare("a"), prepare("b")]).pipe(Effect.provide(layer))
+      const error = yield* Effect.flip(Effect.fromResult(Plan.merge(plans)))
+
+      assert.strictEqual(error.reason._tag, "PlanStale")
+    }))
+
+  it.effect("refuses to replace a registry an earlier write of the same send adds a subname to", () =>
+    Effect.gen(function*() {
+      const { l1, layer } = yield* subnameSigner(Accounts.alice)
+      const { name: parent } = yield* l1.fixtures.byId("v2.registered")
+      yield* Write.send(Subname.create({ name: `a.${parent}`, resolver: null })).pipe(Effect.provide(layer))
+
+      const error = yield* Effect.flip(
+        Write.prepare([Subname.create({ name: `b.${parent}`, resolver: null }), Registry.replace({ name: parent })])
+      ).pipe(Effect.provide(layer))
+
+      assert.strictEqual(error.reason._tag, "PlanStale")
+    }))
 
   it.effect(
     "refuses an ENSv2 upsert that changes the owner",
