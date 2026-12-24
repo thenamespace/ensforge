@@ -98,6 +98,27 @@ DevnetTest.layer(Mainnet, { isolate: true })("Subname.update on the Mainnet devn
     { meta: { cases: ["W03", "M:A10", "A08"] } }
   )
 
+  it.effect("lets the account approved for the parent's token extend a subname, and change nothing else", () =>
+    Effect.gen(function*() {
+      const alice = yield* subnameSigner(Accounts.alice)
+      const approved = yield* subnameSigner(Accounts.approved)
+      const { name: parent } = yield* alice.l1.fixtures.byId("v1.wrapped.approved")
+      const name = `kid.${parent}`
+      const longest = (yield* v1Record(parent)).wrapper.expiry
+      yield* Write.send(
+        Subname.create({ name, owner: Accounts.bob.address, resolver: null, expiry: longest - 86_400n })
+      ).pipe(Effect.provide(alice.layer))
+
+      const refused = yield* Effect.flip(
+        Write.prepare(Subname.update({ name, resolver: resolverOf(alice.l1), expiry: longest }))
+      ).pipe(Effect.provide(approved.layer))
+      yield* Write.send(Subname.update({ name, expiry: longest })).pipe(Effect.provide(approved.layer))
+      const after = yield* v1Record(name)
+
+      assert.strictEqual(refused._tag, "AuthorizationError")
+      assert.strictEqual(after.wrapper.expiry, longest)
+    }))
+
   it.effect(
     "extends a subname as its holder only with canExtendExpiry",
     () =>

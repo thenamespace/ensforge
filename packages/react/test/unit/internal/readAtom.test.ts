@@ -13,6 +13,8 @@ import * as AsyncResult from "effect/reactivity/AsyncResult"
 import * as AtomRegistry from "effect/reactivity/AtomRegistry"
 import { mainnet } from "viem/chains"
 
+import { switchingClient } from "../switchingClient.test-utils.ts"
+
 const alice = "0x00000000000000000000000000000000000a11ce"
 const bob = "0x0000000000000000000000000000000000000b0b"
 
@@ -77,6 +79,30 @@ describe("readAtom", () => {
 
       assert.strictEqual(yield* AtomRegistry.getResult(registry, aliceRead), alice)
       assert.strictEqual(yield* AtomRegistry.getResult(registry, bobRead), bob)
+    }))
+
+  it.effect("reads for the account it is cached under only while the wallet has that account", () =>
+    Effect.gen(function*() {
+      const { client: ens, switchTo } = switchingClient(alice)
+      const account = Read.make({
+        key: "test.switchedAccount",
+        run: (_: { name: string }) => Effect.map(EnsforgeService.Ensforge, (ens) => ens.account)
+      })
+      const registry = AtomRegistry.make()
+      const aliceRead = readAtom(ens, account, { name: "a.eth" }, {})
+      registry.mount(aliceRead)
+      yield* AtomRegistry.getResult(registry, aliceRead)
+
+      switchTo(bob)
+      const bobRead = readAtom(ens, account, { name: "a.eth" }, {})
+      registry.mount(bobRead)
+      invalidate(registry, ens, { names: ["a.eth"], addresses: [], chainId: mainnet.id, indexer: false })
+      const asBob = yield* AtomRegistry.getResult(registry, bobRead, { suspendOnWaiting: true })
+      switchTo(alice)
+      const asAlice = yield* AtomRegistry.getResult(registry, aliceRead, { suspendOnWaiting: true })
+
+      assert.strictEqual(asBob, bob)
+      assert.strictEqual(asAlice, alice)
     }))
 
   // Regression: a `Duration` serialized through its `toJSON`, so the read kept no freshness; later, field order and

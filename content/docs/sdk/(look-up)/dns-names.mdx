@@ -31,7 +31,7 @@ record's DNSSEC proof on-chain. `action` is the next step:
 | `unsupported`    | ENS imports no names under the name's parent.                                                    |
 
 `Dns.claim` imports the name. It is a write: send it with `Write.send`, as [Send a write](/docs/sdk/send-a-write)
-shows. See [Dns.claim](/docs/reference/sdk/Dns#claim).
+shows. Claiming a name the sender already owns keeps its resolver, unless `resolver` is given. See [Dns.claim](/docs/reference/sdk/Dns#claim).
 
 ## Read a gasless name
 

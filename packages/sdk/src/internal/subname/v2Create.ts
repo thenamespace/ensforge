@@ -2,6 +2,7 @@ import * as Abis from "@ensforge/contracts/Abis"
 import * as Roles from "@ensforge/contracts/Roles"
 import * as Arr from "effect/Array"
 import * as Effect from "effect/Effect"
+import * as Option from "effect/Option"
 import { type Address, isAddressEqual, zeroAddress } from "viem"
 
 import * as AuthorizationError from "../../AuthorizationError.ts"
@@ -13,6 +14,7 @@ import type * as Records from "../../Records.ts"
 import { authorize } from "../permission/check.ts"
 import { subregistryUnchanged } from "../plan/precondition.ts"
 import { attachCalls, deployUserRegistry, parentLabel } from "../registry/deploy.ts"
+import { plannedRootGrants } from "../registry/planned.ts"
 import { randomSalt } from "../resolver/deploy.ts"
 import { readContract } from "../rpc/readContract.ts"
 import type { Reader } from "../rpc/reader.ts"
@@ -34,7 +36,8 @@ export interface V2Create {
 /**
  * The steps that register an ENSv2 subname in its parent's subregistry. A parent without one gets a new UserRegistry
  * first, deployed by the sender for itself and the parent's owner and attached in the step that registers the subname,
- * which fails `PlanStale` if another subregistry is attached in between.
+ * which fails `PlanStale` if another subregistry is attached in between. A parent an earlier write of the same send
+ * gives a subregistry uses that one.
  *
  * @internal
  */
@@ -59,6 +62,9 @@ export const v2CreateSteps = Effect.fnUntraced(function*(reader: Reader, { child
   // A registered ENSv2 name has a registry and a token.
   const parentRegistry = parent.state.registry as Address
   const current = parent.state.subregistry
+  const plannedGrants = current === null
+    ? Option.none()
+    : plannedRootGrants(reader, v2, { registry: current, deployer: sender })
   const deploys: Array<Plan.Deployment> = []
   const deployCalls: Array<Plan.Call> = resolver.deploy === undefined ? [] : [resolver.deploy]
   let registry: Address
@@ -87,7 +93,12 @@ export const v2CreateSteps = Effect.fnUntraced(function*(reader: Reader, { child
     preconditions = named.label === undefined ? [] : [subregistryUnchanged(parentRegistry, named.label, null)]
     warnings = named.warnings
   } else {
-    if (input.emancipate) {
+    // Writes sent together may each ask to emancipate the one registry the first of them deploys.
+    const emancipated = Option.exists(
+      plannedGrants,
+      Arr.every((grant) => (grant.roleBitmap & Roles.registryBitmaps.unemancipated) === BigInt(0))
+    )
+    if (input.emancipate && !emancipated) {
       return yield* new InputError.InputError({
         reason: new InputError.InvalidArgument({
           argument: "emancipate",
@@ -98,13 +109,19 @@ export const v2CreateSteps = Effect.fnUntraced(function*(reader: Reader, { child
     }
 
     registry = current
-    const roles = yield* readContract(reader, {
-      address: registry,
-      abi: Abis.v2.permissionedRegistry,
-      functionName: "roles",
-      args: [BigInt(0), sender],
-      contractKind: "registry"
-    })
+    const roles = Option.isSome(plannedGrants)
+      ? Arr.reduce(
+        Arr.filter(plannedGrants.value, (grant) => isAddressEqual(grant.account, sender)),
+        BigInt(0),
+        (bitmap, grant) => bitmap | grant.roleBitmap
+      )
+      : yield* readContract(reader, {
+        address: registry,
+        abi: Abis.v2.permissionedRegistry,
+        functionName: "roles",
+        args: [BigInt(0), sender],
+        contractKind: "registry"
+      })
     if ((roles & Roles.registry.registrar) === BigInt(0)) {
       return yield* new AuthorizationError.AuthorizationError({
         reason: new AuthorizationError.MissingRoles({ roles: Roles.registry.registrar, roleNames: ["registrar"] }),

@@ -1,14 +1,16 @@
 import { assert } from "@effect/vitest"
 import { Abis } from "@ensforge/contracts"
 import { Plan } from "@ensforge/sdk"
-import { Ensforge, Write } from "@ensforge/sdk/effect"
+import { Ensforge, Subname, Write } from "@ensforge/sdk/effect"
 import { Accounts, DevnetClient } from "@ensforge/testing"
 import { Mainnet } from "@ensforge/testing/EnsDevnet"
 import { Devnet } from "devnet/effect"
 import { DevnetTest } from "devnet/vitest/effect"
 import * as Effect from "effect/Effect"
-import { encodeFunctionData, http, zeroAddress } from "viem"
+import { encodeFunctionData, http, namehash, zeroAddress } from "viem"
 import type { PrivateKeyAccount } from "viem/accounts"
+
+import { interceptedRpc } from "../writes/writes.test-utils.ts"
 
 // An ensforge client on the devnet's L1 that signs as `account`, with a plan storage of its own per test.
 const ensforgeOn = Effect.fnUntraced(function*(account: PrivateKeyAccount = Accounts.alice) {
@@ -87,5 +89,40 @@ DevnetTest.layer(Mainnet, { isolate: true })("Write on the Mainnet devnet", (it)
 
       assert.deepStrictEqual(resumed.hashes, sent.hashes)
       assert.strictEqual(after, nonce)
+    }))
+
+  it.effect("does not refuse a call that needs the one before it when the RPC lacks eth_simulateV1", () =>
+    Effect.gen(function*() {
+      const l1 = yield* Devnet.chain(Mainnet, "l1")
+      const layer = Ensforge.layer({
+        chain: l1.chain,
+        transports: {
+          [l1.chainId]: interceptedRpc(l1.rpcUrl, (method) => {
+            if (method === "eth_simulateV1") throw Object.assign(new Error("Method not found"), { code: -32601 })
+          })
+        },
+        deployment: DevnetClient.deployment(l1),
+        account: Accounts.alice
+      })
+      // Removing this subname wraps it, then deletes the wrapped one.
+      const { name } = yield* l1.fixtures.byId("v1.unwrapped.sub.wrapped-parent")
+      const failing = Write.fromCalls({
+        calls: [{
+          to: l1.ensV1.registry.address,
+          data: encodeFunctionData({
+            abi: Abis.v1.ensRegistry,
+            functionName: "setOwner",
+            args: [namehash("eth"), Accounts.alice.address]
+          })
+        }]
+      })
+
+      const { dependent, refused } = yield* Effect.all({
+        dependent: Write.simulate(Subname.remove({ name })),
+        refused: Write.simulate(failing)
+      }).pipe(Effect.provide(layer))
+
+      assert.isTrue(dependent.ok)
+      assert.isFalse(refused.ok)
     }))
 })

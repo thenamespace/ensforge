@@ -399,7 +399,8 @@ export interface EnsforgeProviderProps {
  *
  * - Hooks below read and write with `client`. A hook's `client` config overrides it.
  * - Each provider has its own cache unless `registry` is `false`. A new `client` keeps the cache: reads are keyed by
- *   `Ensforge.cacheKey`, so a client for the same chain, account and indexer reuses them.
+ *   `Ensforge.cacheKey`, so a client for the same chain, deployment, account, indexer and block tag
+ *   reuses them.
  *
  * **Example** (Providing a client)
  *
@@ -1875,10 +1876,10 @@ export declare const make: <Options, A, E>(options: {
  *
  * **Details**
  *
- * - `<client>` is `Ensforge.cacheKey(client)`: the chain, the signer's account and the indexer, so clients that
- *   answer alike share answers and two accounts never do.
+ * - `<client>` is `Ensforge.cacheKey(client)`: the chain and its deployment, the signer's account, the indexer and the
+ *   block tag, so clients that answer alike share answers and two accounts never do.
  * - `<options>` is canonical: fields sorted; `undefined` fields, callbacks and `signal` dropped; the top-level `name`,
- *   `names` and `parent` normalized; top-level addresses lowercased; bigints as `123n`. Nested fields are kept as
+ *   `names` and `parent` normalized; top-level addresses but `key` lowercased; bigints as `123n`. Nested fields are kept as
  *   given.
  *
  * **Example** (The key of a text record read)
@@ -2897,6 +2898,8 @@ export declare const useWrite: (config?: WriteConfig | undefined) => WriteResult
  *
  * - A read: cached by the writes' `Write.key`, so an equal write made again on each render is planned once.
  * - `undefined` plans nothing.
+ * - Writes that touch a name or account of these writes, or a name's parent, plan them again, whether planning succeeded
+ *   or failed: creating a subname plans the records waiting for it.
  *
  * **Example** (Reviewing a records update)
  *

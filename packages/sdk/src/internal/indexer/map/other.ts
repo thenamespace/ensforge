@@ -139,6 +139,7 @@ export const lookupResult = (wire: Of<typeof Wire.LookupResult>): IndexerModel.L
     status: answerStatus(wire.status),
     name: record,
     names,
+    hasMore: wire.page?.has_more ?? undefined,
     reason: wire.failure_reason ?? wire.unsupported_reason ?? null
   }
 }

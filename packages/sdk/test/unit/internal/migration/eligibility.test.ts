@@ -31,7 +31,8 @@ const inspection = (
     loaded: {
       data: { parts, now: 0n, v1: undefined, v2: undefined, reachesV1: undefined },
       kind: "v1-wrapped",
-      state: undefined as never
+      state: undefined as never,
+      planned: {}
     },
     parts,
     node: parts.node,

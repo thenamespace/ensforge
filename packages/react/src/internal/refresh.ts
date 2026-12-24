@@ -1,16 +1,13 @@
 import * as EnsforgeService from "@ensforge/sdk/effect/Ensforge"
 import * as Indexer from "@ensforge/sdk/effect/Indexer"
 import type * as Ensforge from "@ensforge/sdk/Ensforge"
-import * as Name from "@ensforge/sdk/Name"
 import type * as Plan from "@ensforge/sdk/Plan"
-import * as Arr from "effect/Array"
 import * as Effect from "effect/Effect"
 import type * as AtomRegistry from "effect/reactivity/AtomRegistry"
-import * as Result from "effect/Result"
 import type { TransactionReceipt } from "viem"
 import { getBlockNumber } from "viem/actions"
 
-import { invalidate } from "./subjects.ts"
+import { invalidate, parentsOf } from "./subjects.ts"
 
 /**
  * Refreshes the reads a sent plan changed: chain reads at once, and indexer reads once the indexer reports the block
@@ -34,13 +31,8 @@ export const refreshAfterWrite = (
   receipts: ReadonlyArray<TransactionReceipt>
 ): Effect.Effect<void> => {
   const touched = plan.touches?.names ?? []
-  const parents = Arr.flatMap(touched, (name) =>
-    Result.match(Name.parse(name), {
-      onFailure: () => [],
-      onSuccess: ({ parent }) => parent === null ? [] : [parent]
-    }))
   const subjects = {
-    names: [...touched, ...parents],
+    names: [...touched, ...parentsOf(touched)],
     addresses: [...plan.touches?.addresses ?? [], ...plan.account === undefined ? [] : [plan.account]],
     // Reads are keyed by the client's ENS chain, even of names that live on an L2.
     chainId: client.chain.id

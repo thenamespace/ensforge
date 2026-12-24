@@ -10,8 +10,10 @@ import type * as Plan from "../../Plan.ts"
 import type * as Records from "../../Records.ts"
 import * as ResolverError from "../../ResolverError.ts"
 import type * as Wrapper from "../../Wrapper.ts"
-import { requireAddress } from "../address.ts"
+import { nonZero, requireAddress } from "../address.ts"
+import { plannedOf } from "../name/load.ts"
 import { type Parts, parts as toParts } from "../name/parts.ts"
+import { requireSameOwner } from "../name/planned.ts"
 import * as V1Calls from "../name/v1Calls.ts"
 import { recordCalls, resolverCall } from "../records/write/calls.ts"
 import type { Reader } from "../rpc/reader.ts"
@@ -98,8 +100,18 @@ export const createSubnamePlan = Effect.fnUntraced(function*(
     : yield* recordCalls(parts, options.records, { keying: "node" }, l2.context)
 
   const { readL2State } = yield* Effect.promise(() => import("./l2State.ts"))
-  const child = yield* readL2State(l2, target.location, parts)
+  const { child, planned } = yield* Effect.all({
+    child: readL2State(l2, target.location, parts),
+    planned: plannedOf(l2, parts)
+  }, { concurrency: "unbounded" })
   const exists = child.owner !== null
+  if (!exists && nonZero(planned.owner) !== null) {
+    return yield* new NameError.NameError({
+      reason: new NameError.NameNotAvailable({ detail: "an earlier write of the same send creates it" }),
+      ...l2.context
+    })
+  }
+  if (exists && owner === undefined) yield* requireSameOwner(l2, parts.name, planned)
   if (exists && options.upsert !== true) {
     return yield* new NameError.NameError({
       reason: new NameError.NameNotAvailable({ detail: "the subname exists; pass `upsert: true` to update it" }),
@@ -315,6 +327,9 @@ export const updateSubnamePlan = Effect.fnUntraced(function*(
     })
   }
 
+  if (changes.owner === undefined && rewrites) {
+    yield* requireSameOwner(l2, parts.name, yield* plannedOf(l2, parts))
+  }
   const owner = changes.owner ?? holder ?? signer
   const resolver = changes.resolver ?? state.resolver ?? zeroAddress
   const ttl = state.ttl ?? BigInt(0)

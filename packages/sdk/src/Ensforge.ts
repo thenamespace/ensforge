@@ -352,7 +352,8 @@ export declare namespace make {
  *
  * **Details**
  *
- * The client's chain selects the deployment. Other chains are reached as `Ensforge.make` reaches them.
+ * The client's chain selects the deployment. Other chains are reached as `Ensforge.make` reaches them. A client with
+ * `ccipRead: false` keeps off-chain resolution off, unless `ccipRead` is set here.
  *
  * **Gotchas**
  *
@@ -462,8 +463,8 @@ export declare namespace viemClient {
 }
 
 /**
- * A key that changes when what a read's answer depends on changes: the ENS chain, the signer's account and the
- * indexer. Two clients with equal keys answer reads alike.
+ * A key that changes when what a read's answer depends on changes: the ENS chain and its deployment, the signer's
+ * account, the indexer and the block tag.
  *
  * **When to use**
  *
@@ -473,9 +474,16 @@ export declare namespace viemClient {
  * **Details**
  *
  * - The key is `<chainId>:<account>:<indexer>`: the account lowercase, and the indexer's `key`. Each is empty when the
- *   client has none.
+ *   client has none. A deployment other than the chain's built-in one adds `:<name>@<hash of its addresses>`, and a
+ *   `blockTag` other than `latest` adds `:<blockTag>`.
  * - It reads the account on each call. With a wallet getter, the account is the one of the wallet the getter returned
  *   last, so it follows a wallet that switches accounts from the next write on.
+ *
+ * **Gotchas**
+ *
+ * - `transports`, `ccipRead` and `gateways` are not part of the key: clients of one chain id that reach different chains,
+ *   such as mainnet and a local fork of it, share a key unless their deployments differ. Keep their caches apart.
+ * - An indexer's `key` holds its whole `url`. Pass API keys in `headers`, not in the URL.
  *
  * **Example** (A key per account)
  *

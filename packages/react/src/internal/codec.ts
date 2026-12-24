@@ -11,6 +11,8 @@ import type * as Read from "../Read.ts"
 // ensforge values hold bigints and bytes, which JSON lacks: they travel as tagged objects.
 const bigintTag = "~bigint"
 const bytesTag = "~bytes"
+// An object with a field named like a tag, such as a text record someone called `~bigint`, travels as its entries.
+const objectTag = "~object"
 
 const toJson = (value: unknown): Schema.Json => {
   if (Predicate.isBigInt(value)) return { [bigintTag]: `${value}` }
@@ -19,8 +21,11 @@ const toJson = (value: unknown): Schema.Json => {
   if (Arr.isArray(value)) return Arr.map(value, toJson)
   if (Predicate.isObject(value)) {
     const fields = Arr.filter(Rec.toEntries(value), ([, field]) => field !== undefined)
+    const entries = Arr.map(fields, ([field, item]) => [field, toJson(item)] as const)
 
-    return Rec.fromEntries(Arr.map(fields, ([field, item]) => [field, toJson(item)] as const))
+    return Arr.some(fields, ([field]) => field === bigintTag || field === bytesTag || field === objectTag)
+      ? { [objectTag]: entries }
+      : Rec.fromEntries(entries)
   }
 
   // Other primitives pass through; encoding checks them against `Schema.Json`.
@@ -31,6 +36,12 @@ const fromJson = (value: unknown): unknown => {
   if (Arr.isArray(value)) return Arr.map(value, fromJson)
   if (!Predicate.isObject(value)) return value
 
+  const entries = value[objectTag]
+  if (Arr.isArray(entries)) {
+    return Rec.fromEntries(
+      Arr.map(entries as ReadonlyArray<readonly [string, unknown]>, ([field, item]) => [field, fromJson(item)])
+    )
+  }
   const bigint = value[bigintTag]
   if (Predicate.isString(bigint)) return BigInt(bigint)
   const bytes = value[bytesTag]

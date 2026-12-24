@@ -1,6 +1,7 @@
 import * as Arr from "effect/Array"
 import * as Option from "effect/Option"
 import * as Predicate from "effect/Predicate"
+import * as Rec from "effect/Record"
 import * as Str from "effect/String"
 
 import type * as IndexerModel from "../../../IndexerModel.ts"
@@ -44,7 +45,7 @@ const authorities: Readonly<Record<string, IndexerModel.Authority>> = {
 
 /** @internal */
 export const authority = (value: string | null | undefined): IndexerModel.Authority | null =>
-  (value === null || value === undefined ? undefined : authorities[value]) ?? null
+  value === null || value === undefined ? null : Option.getOrNull(Rec.get(authorities, value))
 
 /** @internal */
 export const answerStatus = (value: string): IndexerModel.AnswerStatus =>

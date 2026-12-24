@@ -1,8 +1,17 @@
 import * as Abis from "@ensforge/contracts/Abis"
 import * as Arr from "effect/Array"
 import * as Effect from "effect/Effect"
-import { type Address, encodeFunctionData, isAddressEqual, parseSignature } from "viem"
-import { signTypedData } from "viem/actions"
+import {
+  type Address,
+  encodeFunctionData,
+  type Hex,
+  isAddressEqual,
+  maxUint256,
+  numberToHex,
+  parseSignature,
+  size
+} from "viem"
+import { call, signTypedData } from "viem/actions"
 
 import type * as Ensforge from "../../Ensforge.ts"
 import type * as EnsforgeError from "../../EnsforgeError.ts"
@@ -13,6 +22,7 @@ import type * as Plan from "../../Plan.ts"
 import * as WalletError from "../../WalletError.ts"
 import type * as Write from "../../Write.ts"
 import { fromViem } from "../errors/fromViem.ts"
+import { revertOf } from "../errors/revert.ts"
 import { blockTimestamp, readContract, readContractOrUndefined } from "../rpc/readContract.ts"
 import * as Reader from "../rpc/reader.ts"
 import { resolveSigner } from "../write/signer.ts"
@@ -77,11 +87,41 @@ export const spending = (
   )
 }
 
+// Whether `token` has EIP-2612's `permit`. DAI has `nonces` too, but a `permit` of its own that takes other arguments.
+// A token without the function reverts with no data, while one that has it says why it refuses a made-up signature.
+const hasPermit = Effect.fnUntraced(function*(
+  reader: Reader.Reader,
+  token: Address,
+  owner: Address,
+  spender: Address
+): Effect.fn.Return<boolean, EnsforgeError.EnsforgeError> {
+  const word: Hex = numberToHex(1, { size: 32 })
+  const failure = yield* Effect.tryPromise({
+    try: () =>
+      call(reader.client, {
+        to: token,
+        data: encodeFunctionData({
+          abi: Abis.shared.erc2612,
+          functionName: "permit",
+          args: [owner, spender, BigInt(0), maxUint256, 27, word, word]
+        })
+      }),
+    catch: (cause) => fromViem(cause, { ...reader.context, contract: token, functionName: "permit" })
+  }).pipe(Effect.flip, Effect.orElseSucceed(() => undefined))
+  if (failure === undefined) return false
+
+  const revert = revertOf(failure)
+  if (revert === undefined) return yield* Effect.fail(failure)
+
+  return revert.errorName !== undefined || (revert.data !== undefined && size(revert.data) > 0)
+})
+
 // The owner's EIP-2612 signature letting the HCA pull `value`, as a permit and a `transferFrom`; `undefined` when the
 // token has no permit.
 const permitPull = Effect.fnUntraced(function*(
   ens: Ensforge.Ensforge,
   reader: Reader.Reader,
+  context: Write.Write.Via.Context,
   options: {
     readonly token: Address
     readonly owner: Address
@@ -93,7 +133,7 @@ const permitPull = Effect.fnUntraced(function*(
   const { token, owner, hca, value } = options
   const permitToken = { address: token, abi: Abis.shared.erc2612 } as const
   const nonce = yield* readContractOrUndefined(reader, { ...permitToken, functionName: "nonces", args: [owner] })
-  if (nonce === undefined) return undefined
+  if (nonce === undefined || !(yield* hasPermit(reader, token, owner, hca))) return undefined
 
   // ERC-5267 names the domain; older tokens answer `name()` and `version()` (USDC: "2").
   const reported = yield* readContractOrUndefined(reader, { ...permitToken, functionName: "eip712Domain" })
@@ -103,8 +143,8 @@ const permitPull = Effect.fnUntraced(function*(
     (yield* readContractOrUndefined(reader, { ...permitToken, functionName: "version" })) ?? "1"
   const deadline = (yield* blockTimestamp(reader)) + BigInt(options.deadline)
 
-  // The client's signer is the owner: a route sends as the signer's HCA.
-  const signer = yield* resolveSigner(ens, reader.chainId, undefined)
+  // The write's signer is the owner: a route sends as the signer's HCA.
+  const signer = yield* resolveSigner(ens, reader.chainId, context.walletClient?.account ?? owner)
   const signature = yield* Effect.tryPromise({
     try: () =>
       signTypedData(signer.wallet, {
@@ -212,7 +252,7 @@ export const planFunding = Effect.fnUntraced(function*(input: {
     const deadline = typeof input.funding === "object" ? input.funding.deadline ?? defaultDeadline : defaultDeadline
     const pull = members.send === undefined
       ? undefined
-      : yield* permitPull(ens, reader, { token, owner, hca, value: shortfall, deadline })
+      : yield* permitPull(ens, reader, context, { token, owner, hca, value: shortfall, deadline })
     if (session !== undefined && (pull === undefined || !isAddressEqual(token, session.terms.refundToken))) {
       return yield* new HcaError.HcaError({
         reason: new HcaError.HcaActionNotAllowed({

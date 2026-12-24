@@ -1,7 +1,7 @@
 import * as Abis from "@ensforge/contracts/Abis"
 import * as Arr from "effect/Array"
 import * as Effect from "effect/Effect"
-import { type Address, encodeFunctionData, isAddressEqual, maxUint64, namehash, zeroAddress } from "viem"
+import { type Address, encodeFunctionData, isAddressEqual, namehash, zeroAddress } from "viem"
 
 import * as AuthorizationError from "../../AuthorizationError.ts"
 import * as ConfigError from "../../ConfigError.ts"
@@ -19,6 +19,7 @@ import { wrapperHolds } from "../permission/evaluate.ts"
 import { permissionExplainer } from "../permission/explainer.ts"
 import { make as makePlan } from "../plan/plan.ts"
 import { make as makeWrite, type PlanContext } from "../write/write.ts"
+import { requireExpiry } from "./expiry.ts"
 import { burnableMask, requireLockedParent, table } from "./fuses.ts"
 
 const nameError = ({ reader }: Target, reason: NameError.Reason) =>
@@ -156,12 +157,7 @@ export const setChildFuses = (
           ...reader.context
         })
       }
-      if (options.expiry !== undefined && (options.expiry < BigInt(0) || options.expiry > maxUint64)) {
-        return yield* new InputError.InputError({
-          reason: new InputError.InvalidExpiry({ detail: "an expiry is a number of seconds from 0 to 2^64 - 1" }),
-          ...reader.context
-        })
-      }
+      if (options.expiry !== undefined) yield* Effect.fromResult(requireExpiry(options.expiry, reader.context))
       const contracts = yield* requireV1(target, operation, "ENSv2 names have no NameWrapper")
       if (parts.isEth2ld) {
         return yield* nameError(

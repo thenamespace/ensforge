@@ -1,4 +1,5 @@
 import * as Arr from "effect/Array"
+import * as Option from "effect/Option"
 import * as Result from "effect/Result"
 import { isAddressEqual } from "viem"
 
@@ -60,6 +61,32 @@ export const merge = (
   )
   if (otherAccount !== undefined) {
     return fail(new PlanError.PlanAccountMismatch({ expected: first.account, actual: otherAccount.account }))
+  }
+
+  // A step's precondition is what it changes, as read when it was planned. Two plans with the same one were each made
+  // without the other, and the later would undo the earlier: two subnames that each attach a registry to their parent.
+  const changes = Arr.map(plans, (plan) => Arr.flatMap(plan.steps, (step) => step.preconditions ?? []))
+  const conflict = Arr.findFirst(
+    Arr.flatMap(
+      changes,
+      (later, index) =>
+        Arr.filter(
+          later,
+          (precondition) =>
+            Arr.some(Arr.flatten(Arr.take(changes, index)), (earlier) =>
+              isAddressEqual(earlier.to, precondition.to) && earlier.data === precondition.data)
+        )
+    ),
+    () => true
+  )
+  if (Option.isSome(conflict)) {
+    return fail(
+      new PlanError.PlanStale({
+        detail:
+          `two of the plans change the same state, so the later would undo the earlier (it reads ${conflict.value.to}); `
+          + "prepare the writes together as one array, or send them one after the other"
+      })
+    )
   }
 
   return Result.succeed(make({

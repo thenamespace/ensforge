@@ -390,6 +390,8 @@ export declare namespace migrate {
  *   parent and its locked children can go in one plan. `migrateParents` adds missing parents.
  * - Before signing it refuses a name that cannot migrate with `MigrationError` (`NotEligible`), naming its blockers,
  *   and a name on ENSv2 already with `AlreadyMigrated`, unless `resume`.
+ * - An empty `names`, or an `owner` or `resolver` that is not an address, fails with `InputError`, and a resolver
+ *   without code with `ResolverError` (`ResolverNotDeployed`).
  * - A name in grace needs `renew`: its renewal goes first in the plan.
  * - Records are copied to the new resolver, and fail closed: a key that cannot be read fails with `RecordsUnknown`
  *   unless `allowIncompleteRecords`.

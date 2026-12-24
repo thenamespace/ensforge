@@ -396,10 +396,15 @@ export interface LookupResult {
   readonly input: string
   readonly kind: "name" | "address"
   readonly status: AnswerStatus
-  /** The name of a name input, or an address's primary name. */
+  /** The name of a name input, or an address's primary name when `names` has it. */
   readonly name: (IndexedNameDetail & { readonly isPrimary: boolean | null }) | null
-  /** The names of an address input. */
+  /** The names of an address input: the first page the indexer lists, 50 names by default on bigname. */
   readonly names: ReadonlyArray<IndexedNameDetail & { readonly isPrimary: boolean | null }>
+  /**
+   * Whether the address has more names than `names`. List them all with `Indexer.getNamesForAddress`. Unset when the
+   * indexer does not say.
+   */
+  readonly hasMore?: boolean | undefined
   readonly reason: string | null
 }
 

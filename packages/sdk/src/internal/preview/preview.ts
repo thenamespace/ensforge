@@ -10,6 +10,7 @@ import { clientOf, withReadClient } from "../ensforge/ensforge.ts"
 import { knownContracts } from "../event/classify.ts"
 import { decodeLogs } from "../event/decode.ts"
 import { get as getName } from "../name/get.ts"
+import { latestClient } from "../plan/latestClient.ts"
 import { get as getRecords } from "../records/get.ts"
 import { get as getPrimaryName } from "../reverse/get.ts"
 import { namesOf } from "../role/table.ts"
@@ -83,8 +84,10 @@ export const preview = Effect.fn("Plan.preview")(function*(
   const footprint = footprintOf(events)
   const approvedTokens = approvedTokensOf(simulated.logs)
   const delegates = delegatesOf(events)
-  const before = withReadClient(ens, plan.chainId, forkClient(client, now))
-  const after = withReadClient(ens, plan.chainId, forkClient(client, simulated))
+  // The two states are the latest block's: a client's own `blockTag` would read the chain past both.
+  const latest = latestClient(ens)
+  const before = withReadClient(latest, plan.chainId, forkClient(client, now))
+  const after = withReadClient(latest, plan.chainId, forkClient(client, simulated))
   const names = Arr.dedupe([...plan.touches?.names ?? [], ...footprint.names])
   const addresses = Arr.dedupeWith([...plan.touches?.addresses ?? [], ...footprint.addresses], isAddressEqual)
 

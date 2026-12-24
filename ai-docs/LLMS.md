@@ -144,13 +144,15 @@ made with: `Ensforge.make({ chain, indexer })`.
 - `Indexer.make` (Effect functions) and `Indexer.fromPromise` (Promise functions) wrap your own API. Implement only
   the methods you serve.
 
-Other chains need `url`. Pass `headers` for an API key, and `cache: true` to revalidate repeated bigname reads with
-ETags. [Choosing an indexer](./ai-docs/src/13_production/20_indexers.ts) makes a client with a fallback of both.
+Other chains need `url`. Pass `headers` for an API key, never the URL, which `Ensforge.cacheKey` holds. `cache: true`
+revalidates repeated bigname reads with ETags. [Choosing an indexer](./ai-docs/src/13_production/20_indexers.ts) makes
+a client with a fallback of both.
 
 Without an indexer, `Indexer` reads fail with `ConfigError` (`IndexerNotConfigured`).
 
 Lists answer a page: `items`, `cursor`, `hasMore` and `totalCount`. Pass the `cursor` back for the next page, or let
-`Indexer.paginate` follow it.
+`Indexer.paginate` follow it. `Indexer.lookup` answers the first page of each address's names: `hasMore` on a result
+says when `Indexer.getNamesForAddress` has others.
 
 `Indexer.getName`, `Indexer.getRecords`, `Indexer.getPrimaryName`, `Indexer.getRegistry` and `Indexer.getResolver`
 answer `null` when the indexer does not know the resource. With `strict: true` they fail with `IndexerError`
@@ -230,7 +232,8 @@ Every change to a name is a write: a value you send with `Write.send(ens, write)
 send together with other writes as one plan. Making a write reads nothing and never fails. When it is prepared or
 sent, ensforge reads the name, picks the contracts for wherever it lives (ENSv1, the NameWrapper, ENSv2 or an L2
 namespace), and refuses before the wallet prompt when the signer may not make the change, with the
-`AuthorizationError` the contract would revert with. Each topic below has its own guide.
+`AuthorizationError` the contract would revert with. Writes sent together are planned in order, each as if the ones
+before it had landed. Each topic below has its own guide.
 
 - **[Writing records](./ai-docs/src/05_managing/01_records/LLMS.md)**: Records.set for texts, addresses and content hashes, checking a form, typed records with a schema, and clearing.
 - **[Changing resolvers](./ai-docs/src/05_managing/02_resolvers/LLMS.md)**: Pointing a name at a resolver with its records, deploying a PermissionedResolver, sharing records, and upgrading.
@@ -576,13 +579,15 @@ export const program = async (ens: Ensforge.Ensforge, name: string) => {
   does not serve the read.
 - Caching: the sdk keeps no record cache. A client remembers where a name lives for a minute and forgets it after a
   write that touched the name. Cache answers in the application under `Ensforge.cacheKey(ens)`, and drop the names
-  in `result.plan.touches` after `Write.send`. `IndexerBigname.make({ cache: true })` revalidates indexer reads with
+  in `result.plan.touches` after `Write.send`. The key has the chain and its deployment, the signer's account, the
+  indexer and the block tag, but not `transports`, `ccipRead` or `gateways`. It holds the indexer's whole `url`, so pass
+  API keys in `headers`. `IndexerBigname.make({ cache: true })` revalidates indexer reads with
   ETags.
 - Cancelling: Promise functions that make requests take `signal`. An aborted call rejects with `signal.reason` and stops its
   requests. In the Effect API, interrupt the fiber instead.
 - Blocks: reads take `blockNumber` or `blockTag` (`"latest"`, `"safe"`, `"finalized"`, …). The client's `blockTag`
   sets the default. A block applies to the ENS chain: a name on an L2 is read at the L2's latest block, except with
-  `blockNumber`, which keeps the read on the ENS chain.
+  `blockNumber`, which keeps the read on the ENS chain. Writes are always planned at the latest block.
 - Testing: run the app's tests on the ENS devnet of `@ensforge/testing`, with `DevnetClient.make(l1)` as the client.
 
 - **[Configuring RPC for production](./ai-docs/src/13_production/10_rpc.ts)**:
@@ -622,8 +627,8 @@ with Effect.
   `Effect.retry({ while: (error) => error.isRetryable })`.
 - Cancel by interrupting the fiber. The Effect functions take no `signal`.
 - Watching is a `Stream`: `Name.watch` and `Event.watch`. `Indexer.paginate` pages through an indexer list.
-- Writes are values. `Write.send(write)` and `Write.prepare(write)` take one write, a tuple of writes merged into one
-  plan, or (`send`) a prepared plan.
+- Writes are values. `Write.send(write)` and `Write.prepare(write)` take one write, a tuple of writes planned in order
+  as one plan, or (`send`) a prepared plan.
 - In tests, provide `DevnetClient.layer(l1)` from `@ensforge/testing` and run with `it.effect` from `@effect/vitest`.
 
 - **[Providing the client with a layer](./ai-docs/src/14_effect-api/10_providing-the-client.ts)**:

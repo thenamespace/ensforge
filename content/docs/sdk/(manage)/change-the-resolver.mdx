@@ -14,8 +14,9 @@ what a resolver is, see [Resolvers and records](/docs/sdk/resolvers-and-records)
 <Example file="05_managing/02_resolvers/01_previewing-a-move.ts" />
 
 The copy reads the keys an indexer lists, and each value from the resolver itself, never through a CCIP-Read
-gateway. Without an indexer it reads the common keys only, and `complete` is `false`. Keys it cannot carry over, such
-as a public key, are in `notCopied`.
+gateway. Without an indexer it reads the common keys only, and `complete` is `false`. Records it cannot carry over, such
+as a public key or a value it cannot write back, are in `notCopied`. EVM chains that only answer with the default EVM
+address are left out: the copy carries the default.
 
 ## Move a name and its records
 

@@ -30,7 +30,7 @@ const canonical = (value: unknown): unknown => {
 
 /**
  * A stable string for a read's options: fields sorted; `undefined` fields, callbacks and `signal` dropped; the
- * top-level `name`, `names` and `parent` normalized; top-level addresses lowercased; bigints written as `123n`. Nested
+ * top-level `name`, `names` and `parent` normalized; top-level addresses but `key` lowercased; bigints written as `123n`. Nested
  * fields are data (a text record called `name`), kept as given.
  *
  * @internal
@@ -39,11 +39,13 @@ export const optionsKey = (options: unknown): string => {
   if (!isPlainObject(options)) return JSON.stringify(canonical(options ?? {}))
 
   const { name, names, parent } = options
-  // A checksummed and a lowercase address share one read.
+  // A checksummed and a lowercase address share one read. `key` names a text record, whose case matters.
   const addresses = Arr.flatMap(
     Rec.toEntries(options),
     ([field, value]) =>
-      Predicate.isString(value) && isAddress(value, { strict: false }) ? [[field, Str.toLowerCase(value)] as const] : []
+      field !== "key" && Predicate.isString(value) && isAddress(value, { strict: false })
+        ? [[field, Str.toLowerCase(value)] as const]
+        : []
   )
 
   return JSON.stringify(canonical({

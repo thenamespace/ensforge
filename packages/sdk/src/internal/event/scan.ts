@@ -6,7 +6,7 @@ import { type Address, formatLog, type Hex, type Log, numberToHex } from "viem"
 
 import * as ChainError from "../../ChainError.ts"
 import type * as EnsforgeError from "../../EnsforgeError.ts"
-import { causes, field } from "../errors/foreign.ts"
+import { causes, field, isForeign } from "../errors/foreign.ts"
 import { fromViem } from "../errors/fromViem.ts"
 import { ReadFailure } from "../rpc/batch.ts"
 import type { Reader } from "../rpc/reader.ts"
@@ -53,22 +53,31 @@ export const makeScanner = (reader: Reader, maxRequests: number): Scanner => ({
 })
 
 // Providers reject wide ranges with messages such as "block range", "query returned more than 10000 results" or "up
-// to a 10 block range": each means "split and retry". Rate limits also say "limit", and are not range errors.
-const rangeError = /range|limit|too many|more than|exceed|max.*block|block.*max|10000|-32005/i
-const rateLimit = /rate.?limit|too many requests|429/i
+// to a 10 block range": each means "split and retry".
+const rangeError = /range|limit|too many|more than|exceed|max.*block|block.*max|10000/i
+// Rate limits also say "limit" or "exceeded", and are not range errors.
+const rateLimit = /rate.?limit|too many requests|per.second/i
+// -32005 (limit exceeded) is a rate limit unless the message names what was too large.
+const limitExceeded = -32005
+const sizeLimit = /range|block|result|log/i
 
 const isRangeError = (error: unknown): boolean => {
-  const messages = Arr.join(
-    Arr.flatMap([...causes(error)], (cause) =>
-      [
-        field(cause, "shortMessage", Predicate.isString),
-        field(cause, "details", Predicate.isString),
-        field(cause, "message", Predicate.isString)
-      ].filter(Predicate.isNotUndefined)),
+  const chain = [...causes(error)]
+  const codes = Arr.flatMap(chain, (cause) => [
+    field(cause, "code", Predicate.isNumber),
+    field(cause, "status", Predicate.isNumber)
+  ])
+  // What the provider said. viem keeps it in `details`: its `message` also holds the URL and the request body, whose
+  // hex can spell any number.
+  const said = Arr.join(
+    Arr.map(chain, (cause) =>
+      field(cause, "details", Predicate.isString)
+        ?? (isForeign(cause) ? "" : field(cause, "message", Predicate.isString) ?? "")),
     " "
   )
+  if (codes.includes(429) || rateLimit.test(said)) return false
 
-  return rangeError.test(messages) && !rateLimit.test(messages)
+  return codes.includes(limitExceeded) ? sizeLimit.test(said) : rangeError.test(said)
 }
 
 const tooLarge = (scanner: Scanner, detail: string, cause?: unknown) =>

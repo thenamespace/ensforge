@@ -15,6 +15,30 @@ order, as one plan. `Write.send` returns each write's value in a tuple, in the s
 const { value: [first, second] } = await Write.send(ens, [writeA, writeB])
 ```
 
+Each write is planned as if the ones before it had landed:
+
+- `Records.set` after a `Resolver.set` for the same name writes to the new resolver.
+- Subnames created under an ENSv2 name without a subregistry share one new registry.
+- Two registrations deploy the signer's shared resolver once, and each returns its own names and price.
+- Balances and allowances count what the earlier writes spend.
+
+<Example file="06_writes/02_plans/15_writes-that-build-on-each-other.ts" />
+
+## Writes that cannot go together
+
+Some writes have to read what an earlier one changes. They fail with [`PlanError`](/docs/reference/sdk/PlanError)
+(`PlanStale`) before anything is signed, and the message says what to send first. Send the earlier write on its own,
+then the other one. The cases are:
+
+- Copying or migrating a name's records after a write that changes them or their resolver.
+- `Name.transfer` with `records: "handover"` of a resolver another name starts to use.
+- `Name.transfer` after a role grant on the name.
+- A write on a subname whose parent gets another registry.
+- A `Subname.update` that would undo an earlier owner change.
+- A write to a resolver or registry that an earlier write deploys.
+
+Creating the same subname twice fails with [`NameError`](/docs/reference/sdk/NameError) (`NameNotAvailable`).
+
 ## Merge plans prepared separately
 
 `Plan.mergeUnsafe` merges plans prepared before, such as on different screens of a flow. `Plan.merge` returns its
@@ -27,6 +51,9 @@ failure in a `Result` instead of throwing.
 - The merged plan has a new id.
 - Plans for different chains throw [`PlanError`](/docs/reference/sdk/PlanError) (`PlanChainMismatch`). Plans for
   different accounts throw `PlanError` (`PlanAccountMismatch`).
+- Plans are merged as they are. Each was made for the chain's state when it was prepared, and does not see what the
+  others change. Pass writes that depend on each other in one array instead.
+- Two plans that set the same name's subregistry throw `PlanError` (`PlanStale`): the second would undo the first.
 
 ## One bundle with a batching wallet
 

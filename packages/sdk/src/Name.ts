@@ -1081,6 +1081,8 @@ export declare namespace Change {
  *
  * - Only the ENS chain is watched. Records an off-chain gateway or an L2 serves, and records inherited from an
  *   ancestor's resolver, change without an event here, so they are read again only with other changes.
+ * - It follows only the registry that holds the name. When an ancestor expires, or detaches the registry the name is
+ *   in, the watch does not notice until the name's own events or a new `Name.get`.
  *
  * **Example** (Showing a name's owner and URL as they change)
  *
@@ -1336,6 +1338,7 @@ export declare namespace setManager {
  * - ENSv2 names have no manager, and the NameWrapper manages wrapped names: both fail with `NameError`
  *   (`UnsupportedProtocol`).
  * - An account that may do neither fails with `AuthorizationError` before anything is signed.
+ * - The zero address fails with `InputError` (`InvalidAddress`) for a subname: its manager is its owner.
  *
  * **Example** (Planning a manager change)
  *

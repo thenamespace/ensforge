@@ -16,6 +16,7 @@ import * as Arr from "effect/Array"
 
 import { useWriteAtom } from "./internal/useWriteAtom.ts"
 import { writeSender } from "./internal/writeAtom.ts"
+import { writeSubjects } from "./internal/writeSubjects.ts"
 import * as Read from "./Read.ts"
 import { type ReadConfig, type ReadResult, useRead } from "./ReadHooks.ts"
 
@@ -123,6 +124,9 @@ const prepare = Read.make({
   // `input` is a getter, so the cache key is the writes' `Write.key`s and never the write values.
   run: (options: {
     readonly writes: ReadonlyArray<string>
+    /** What the writes are about, so a change to it plans them again, after a failure too. */
+    readonly names: ReadonlyArray<string>
+    readonly addresses: ReadonlyArray<string>
     readonly input: () => Write.Write.Any | ReadonlyArray<Write.Write.Any>
   }) => {
     const input = options.input()
@@ -145,6 +149,8 @@ const prepare = Read.make({
  *
  * - A read: cached by the writes' `Write.key`, so an equal write made again on each render is planned once.
  * - `undefined` plans nothing.
+ * - Writes that touch a name or account of these writes, or a name's parent, plan them again, whether planning succeeded
+ *   or failed: creating a subname plans the records waiting for it.
  *
  * **Example** (Reviewing a records update)
  *
@@ -163,12 +169,14 @@ const prepare = Read.make({
 export const usePrepare = (
   write: Write.Write.Any | ReadonlyArray<Write.Write.Any> | undefined,
   config?: ReadConfig | undefined
-): ReadResult<Plan.Plan, EnsforgeError.EnsforgeError> =>
-  useRead(
+): ReadResult<Plan.Plan, EnsforgeError.EnsforgeError> => {
+  const writes = write === undefined ? [] : Write.isWrite(write) ? [write] : write
+
+  return useRead(
     prepare,
-    write === undefined ? undefined : {
-      writes: Write.isWrite(write) ? [Write.key(write)] : Arr.map(write, Write.key),
-      input: () => write
-    },
+    write === undefined
+      ? undefined
+      : { writes: Arr.map(writes, Write.key), ...writeSubjects(writes), input: () => write },
     config
   )
+}

@@ -5,7 +5,7 @@ import type * as EnsforgeError from "../../EnsforgeError.ts"
 import type * as Plan from "../../Plan.ts"
 import { checkLoaded } from "../permission/check.ts"
 import { recordCalls, resolverCall } from "../records/write/calls.ts"
-import { readWriteTarget } from "../records/write/profiles.ts"
+import { defaultRecordWarnings, readWriteTarget } from "../records/write/profiles.ts"
 import type { Reader } from "../rpc/reader.ts"
 import type { Loaded } from "./load.ts"
 
@@ -46,5 +46,8 @@ export const ethAddressCall = Effect.fnUntraced(function*(
 
   const calls = yield* recordCalls(parts, { addresses: { "60": to } }, { keying: target.keying }, reader.context)
 
-  return { calls: [resolverCall(resolver, calls)], warnings: [] }
+  return {
+    calls: [resolverCall(resolver, calls)],
+    warnings: yield* defaultRecordWarnings(reader, resolver, parts, target)
+  }
 })

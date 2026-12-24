@@ -1,6 +1,7 @@
 import * as Arr from "effect/Array"
 import * as Effect from "effect/Effect"
 import * as Option from "effect/Option"
+import * as Result from "effect/Result"
 import type { Address, Hex } from "viem"
 import { call, estimateGas, getBlock, simulateBlocks, simulateCalls } from "viem/actions"
 
@@ -79,7 +80,8 @@ const simulateSequence = (target: Target, calls: ReadonlyArray<Plan.Call>) =>
       Effect.map(({ results }) => results.map((result, index) => outcomeOf(result, target, calls[index]?.to ?? "0x")))
     )
 
-// RPCs without `eth_simulateV1`: each call alone against current state.
+// RPCs without `eth_simulateV1`: each call alone against current state. A failure after the first call may only mean
+// that a call before it has not run, so the outcomes stop there: what follows is unknown, not failing.
 const simulateEach = (target: Target, calls: ReadonlyArray<Plan.Call>) =>
   Effect.forEach(
     calls,
@@ -101,7 +103,11 @@ const simulateEach = (target: Target, calls: ReadonlyArray<Plan.Call>) =>
             onSuccess: (): Outcome => ({ error: undefined, gas: undefined })
           })
         )
-  )
+  ).pipe(Effect.map((outcomes) => {
+    const dependent = outcomes.findIndex((outcome, index) => index > 0 && outcome.error !== undefined)
+
+    return dependent === -1 ? outcomes : outcomes.slice(0, dependent)
+  }))
 
 const simulateInOrder = (target: Target, calls: ReadonlyArray<Plan.Call>) =>
   simulateSequence(target, calls).pipe(Effect.catch(() => simulateEach(target, calls)))
@@ -144,15 +150,17 @@ const simulateAcrossWaits = Effect.fnUntraced(function*(target: Target, steps: R
     })))
 })
 
+// The steps whose every call has an outcome, or that failed before one was missing.
 const stepResults = (steps: ReadonlyArray<Plan.Step>, outcomes: ReadonlyArray<Outcome>): Plan.Simulation["steps"] => {
   let offset = 0
 
-  return steps.map((step) => {
-    const error = outcomes.slice(offset, offset + step.calls.length).find((outcome) => outcome.error !== undefined)
-      ?.error
+  return Arr.takeWhileFilter(steps, (step): Result.Result<Plan.Simulation["steps"][number], void> => {
+    const known = outcomes.slice(offset, offset + step.calls.length)
+    const error = known.find((outcome) => outcome.error !== undefined)?.error
     offset += step.calls.length
+    if (error !== undefined) return Result.succeed({ id: step.id, ok: false, error })
 
-    return error === undefined ? { id: step.id, ok: true } : { id: step.id, ok: false, error }
+    return known.length === step.calls.length ? Result.succeed({ id: step.id, ok: true }) : Result.failVoid
   })
 }
 
@@ -168,7 +176,8 @@ export const simulateStep = (target: Target, step: Plan.Step): Effect.Effect<Ens
 
 /**
  * Simulates the plan's steps in order, each seeing the effects of the ones before. Nodes that cannot time simulated
- * blocks see only the steps before the first wait.
+ * blocks see only the steps before the first wait, and nodes without `eth_simulateV1` only those before a call that
+ * may need an earlier one.
  *
  * @internal
  */

@@ -72,6 +72,7 @@ const setups: Readonly<Record<string, Setup>> = {
   "05_managing/07_transfers/20_hand-over-a-name.ts": { requires: "indexer" },
   // Bob is `records.v1`'s default EVM address, which every L2 without an address of its own falls back to.
   "05_managing/08_primary-names/30_sign-a-claim.ts": { signer: Accounts.bob },
+  "06_writes/02_plans/15_writes-that-build-on-each-other.ts": { fixture: "resolver.2020" },
   "07_hca/01_accounts/01_reading.ts": { fixture: "account.hca" },
   "07_hca/01_accounts/10_routing.ts": { fixture: "account.hca" },
   "07_hca/01_accounts/20_upgrades.ts": { fixture: "account.hca" },

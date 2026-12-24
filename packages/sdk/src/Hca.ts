@@ -428,6 +428,8 @@ export declare namespace execute {
  * Without `via`, the owner sends the calls as one `executeByOwner` transaction, deploying the HCA first when needed.
  * With `via: Hca.route(…)`, the route's executor runs them. The HCA makes plain calls only: it never delegatecalls.
  *
+ * The HCA's own ETH pays the calls' value. When the owner's wallet sends the calls, it adds what the HCA lacks.
+ *
  * **Example** (Sending ETH from the HCA)
  *
  * ```ts import.meta.vitest

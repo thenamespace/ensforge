@@ -1,3 +1,4 @@
+import * as Arr from "effect/Array"
 import * as Effect from "effect/Effect"
 import * as Result from "effect/Result"
 import { type Account, type Address, isAddressEqual } from "viem"
@@ -11,9 +12,10 @@ import type * as Write from "../../Write.ts"
 import { clientOf } from "../ensforge/ensforge.ts"
 import { addressOf } from "../ensforge/wallet.ts"
 import { fromViem } from "../errors/fromViem.ts"
+import { latestClient } from "../plan/latestClient.ts"
 import { make as makeReader, on } from "../rpc/reader.ts"
 import { explain } from "./explain.ts"
-import { getProgress } from "./progress.ts"
+import { getProgress, newestProgress } from "./progress.ts"
 import { context as routeContext, routeOf } from "./route.ts"
 import { sendPlan } from "./send.ts"
 import { resolveSigner } from "./signer.ts"
@@ -46,7 +48,7 @@ export interface SendOptions extends PlanOptions {
   readonly paymaster?: Write.Write.Paymaster | undefined
 }
 
-const accountOf = (ens: Ensforge.Ensforge, options: PlanOptions) => addressOf(options.account) ?? ens.account
+const signerOf = (ens: Ensforge.Ensforge, options: PlanOptions) => options.account ?? ens.account
 
 const targetOf = (ens: Ensforge.Ensforge, plan: Plan.Plan, account: Address | undefined) =>
   Effect.fromResult(
@@ -72,7 +74,7 @@ export const prepare = (
   input: Input,
   options: PlanOptions
 ): Effect.Effect<Plan.Plan, EnsforgeError.EnsforgeError> =>
-  Effect.map(planInput(ens, input, accountOf(ens, options), options.via), ({ plan }) => plan)
+  Effect.map(planInput(ens, input, signerOf(ens, options), options.via), ({ plan }) => plan)
 
 /**
  * Simulates a write or a plan without sending it. A failing step's error is explained as a send's would be.
@@ -84,8 +86,9 @@ export const simulate = Effect.fnUntraced(function*(
   input: Input,
   options: PlanOptions
 ): Effect.fn.Return<Plan.Simulation, EnsforgeError.EnsforgeError> {
-  const account = accountOf(ens, options)
-  const { explanation, plan } = yield* planInput(ens, input, account, options.via)
+  const signer = signerOf(ens, options)
+  const account = addressOf(signer)
+  const { explanation, plan } = yield* planInput(ens, input, signer, options.via)
   const { reader, target } = yield* targetOf(ens, plan, account ?? plan.account)
   const simulation = yield* simulatePlan(target, plan)
   const steps = yield* Effect.forEach(simulation.steps, (step) =>
@@ -106,8 +109,9 @@ export const estimateGas = Effect.fnUntraced(function*(
   input: Input,
   options: PlanOptions
 ): Effect.fn.Return<Plan.Estimate, EnsforgeError.EnsforgeError> {
-  const account = accountOf(ens, options)
-  const { explanation, plan } = yield* planInput(ens, input, account, options.via)
+  const signer = signerOf(ens, options)
+  const account = addressOf(signer)
+  const { explanation, plan } = yield* planInput(ens, input, signer, options.via)
   const { reader, target } = yield* targetOf(ens, plan, account ?? plan.account)
 
   return yield* estimatePlan(target, plan).pipe(
@@ -135,11 +139,15 @@ const sendPrepared = Effect.fnUntraced(function*(
   }
 
   const signer = yield* resolveSigner(ens, plan.chainId, options.account)
+  const latest = latestClient(ens)
   // A route that acts as another account (`sender`, such as the signer's HCA) prepares plans for that account.
   const sender = options.via === undefined ? undefined : routeOf(options.via).sender
   const routedAs = plan.account === undefined || sender === undefined || isAddressEqual(plan.account, signer.address)
     ? undefined
-    : yield* Effect.flatMap(routeContext(ens, plan.chainId, signer.address), (viaContext) => sender(viaContext, ens))
+    : yield* Effect.flatMap(
+      routeContext(latest, plan.chainId, signer.account),
+      (viaContext) => sender(viaContext, latest)
+    )
   if (
     plan.account !== undefined && !isAddressEqual(plan.account, signer.address) &&
     (routedAs === undefined || !isAddressEqual(plan.account, routedAs))
@@ -154,7 +162,8 @@ const sendPrepared = Effect.fnUntraced(function*(
   const send = options.via === undefined ? undefined : routeOf(options.via).send
   const route = options.via === undefined || send === undefined ? undefined : {
     via: options.via,
-    context: yield* routeContext(ens, plan.chainId, signer.address),
+    context: yield* routeContext(latest, plan.chainId, signer.account),
+    ens: latest,
     send
   }
   const sent = yield* sendPlan(ens, target, reader, signer, plan, {
@@ -180,7 +189,7 @@ const sendPrepared = Effect.fnUntraced(function*(
 
       return known === undefined
         ? Effect.tryPromise({
-          try: () => waitForTransactionReceipt(target.client, { hash }),
+          try: (signal) => waitForTransactionReceipt(target.client, { hash, signal }),
           catch: (cause) => fromViem(cause, { ...context, functionName: "eth_getTransactionReceipt" })
         })
         : Effect.succeed(known)
@@ -193,7 +202,8 @@ const sendPrepared = Effect.fnUntraced(function*(
     plan,
     // An off-chain step has no transaction; a plan of only those has no hash.
     hash: sent.hashes.at(-1) ?? "0x",
-    hashes: sent.hashes,
+    // Steps of one bundle share its transactions.
+    hashes: Arr.dedupe(sent.hashes),
     receipts: sent.receipts,
     bundleId: sent.bundleId
   }
@@ -210,7 +220,7 @@ export const send = (
   options: SendOptions
 ): Effect.Effect<Write.Write.Result<unknown>, EnsforgeError.EnsforgeError> =>
   Effect.flatMap(
-    planInput(ens, input, accountOf(ens, options), options.via),
+    planInput(ens, input, signerOf(ens, options), options.via),
     (prepared) => sendPrepared(ens, prepared, options)
   )
 
@@ -225,7 +235,9 @@ export const resume = Effect.fnUntraced(function*(
   target: { readonly id: string } | Plan.Progress,
   options: SendOptions
 ): Effect.fn.Return<Write.Write.Result<void>, EnsforgeError.EnsforgeError> {
-  const progress = "plan" in target ? target : yield* getProgress(ens, target.id, "Write.resume")
+  const progress = "plan" in target
+    ? yield* newestProgress(ens, target)
+    : yield* getProgress(ens, target.id, "Write.resume")
   const result = yield* sendPrepared(
     ens,
     { plan: progress.plan, value: undefined, explanation: { explainers: [], contractKind: undefined } },

@@ -91,6 +91,8 @@ export declare namespace watch {
  *   `Event.get` does, so a resolver or registry change while watching is followed from the next block. Polls never
  *   overlap.
  * - The watch starts at the latest block when the stream starts: earlier events are not emitted.
+ * - Each block is read once. Events in a block that replaces one already read, when the chain reorganizes, are not
+ *   emitted, and the events of the replaced block are not taken back. Watch the name's state with `Name.watch`.
  * - The first failed poll fails the stream. Retry it with `Stream.retry`, or group events with
  *   `Stream.groupedWithin`.
  *

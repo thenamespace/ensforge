@@ -19,6 +19,7 @@ import { hasCode } from "../reverse/calls.ts"
 import { implementationOf } from "../rpc/implementation.ts"
 import { readContractOrUndefined } from "../rpc/readContract.ts"
 import { has } from "../wrapper/fuses.ts"
+import { managerOf } from "./manager.ts"
 import type { Context, Contribution, Inspection, Part } from "./model.ts"
 import { chunkByBytes, recordsToCopy, recordWrites } from "./recordCopy.ts"
 import { delegateCall, isDelegated, publicResolverCopy } from "./routedSteps.ts"
@@ -169,7 +170,9 @@ export const planResolver = Effect.fnUntraced(function*(
 
   // `new`: the records the deployment's `initialize` takes, and the rest in `records` steps.
   const writers = writersOf(sender, owner, signer)
-  const manager = (config?.preserveManager ?? options.preserveManager) === true ? status.manager : null
+  const manager = (config?.preserveManager ?? options.preserveManager) === true
+    ? managerOf(inspection, signer)
+    : null
   const [initial = [], ...later] = chunkByBytes(setters)
   const deployment = deployPermissionedResolver(v2, {
     deployer: sender,

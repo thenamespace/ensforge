@@ -76,4 +76,5 @@ A replacement:
   (`IndexerNotConfigured`). A subname the indexer has not indexed yet is not copied.
 
 ERC-1155 approvals and the metadata URI are not copied. An interrupted replacement continues with `Write.resume`, or
-by passing the registry the first send deployed as `registry`.
+by passing the registry the first send deployed as `registry`. A registry that still gives a role revoked since then is
+refused with `InputError` (`InvalidArgument`): start over without `registry`.

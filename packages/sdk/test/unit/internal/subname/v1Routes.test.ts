@@ -29,6 +29,7 @@ interface Overrides {
   readonly parentWrapped?: boolean
   readonly held?: V1Facts["held"]
   readonly parent?: Check
+  readonly extendsChildren?: boolean
   readonly holder?: Check
   readonly reach?: V1Facts["reach"]
   readonly label?: string | undefined
@@ -49,6 +50,7 @@ const factsOf = (overrides: Overrides): V1Facts => {
     labelhash: labelhash("sub"),
     label: "label" in overrides ? overrides.label : "sub",
     parentWrapped: overrides.parentWrapped ?? false,
+    parentExpiry: BigInt(1000),
     held,
     current: {
       registryOwner: held === "U" ? other : nameWrapper,
@@ -59,6 +61,8 @@ const factsOf = (overrides: Overrides): V1Facts => {
       fuses: overrides.fuses ?? 0
     },
     parent: overrides.parent ?? notOwner,
+    extendsChildren: overrides.extendsChildren
+      ?? (overrides.parentWrapped === true && overrides.parent?._tag === "Allowed"),
     reach: overrides.reach ?? Option.none(),
     holder: { clearRecord: holder, setResolver: holder, transfer: holder, renew: holder }
   }

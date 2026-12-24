@@ -3,7 +3,7 @@ import { ContentHash } from "@ensforge/sdk"
 import * as Result from "effect/Result"
 import * as Schema from "effect/Schema"
 import * as Str from "effect/String"
-import { bytesToHex, type Hex, stringToHex } from "viem"
+import { bytesToHex, type Hex, stringToHex, toHex } from "viem"
 
 // ENSIP-7's IPFS example; the CIDv1 form is the same multihash.
 const ipfsV0 = "QmRAQB6YaCyidP37UdDnjFY5vQuiBrcqdyoW1CuDgwxkD4"
@@ -169,6 +169,19 @@ describe("ContentHash", () => {
     for (const data of cases) {
       assert.strictEqual(tagOf(ContentHash.decode(data)), "InvalidContentHash", data)
     }
+  })
+
+  // Base36 is quadratic: 100 KB of digest took 19 seconds.
+  it("rejects an IPNS key longer than any real one", () => {
+    const record = (length: number): Hex => {
+      // A two-byte varint, for lengths of 128 to 16383.
+      return `0xe501017200${toHex((length & 0x7f) | 0x80).slice(2)}${toHex(length >> 7, { size: 1 }).slice(2)}${
+        "ab".repeat(length)
+      }`
+    }
+
+    assert.strictEqual(ContentHash.decodeUnsafe(record(300))?.protocol, "ipns")
+    assert.strictEqual(tagOf(ContentHash.decode(record(10_000))), "InvalidContentHash")
   })
 
   it.prop(

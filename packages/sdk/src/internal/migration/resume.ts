@@ -9,30 +9,8 @@ import { load } from "../name/load.ts"
 import { partsOf } from "../name/parts.ts"
 import { discoverSubnames } from "./discover.ts"
 import type { Context, Contribution, Inspection } from "./model.ts"
-import { planRecreation } from "./subnames.ts"
+import { listedSubnames, planRecreation } from "./subnames.ts"
 import { isCertifiedWrapperRegistry } from "./wrapperRegistry.ts"
-
-/**
- * The subnames of `name` still to register after an interrupted migration: those whose direct subname of `name` is
- * still on ENSv1, with everything below it. A direct subname already on ENSv2 was registered with its own subnames
- * before the transfer.
- *
- * @internal
- */
-export const remainingSubnames = (
-  name: string,
-  subnames: ReadonlyArray<string>,
-  onEnsV1: (direct: string) => boolean
-): ReadonlyArray<string> => {
-  const suffix = `.${name}`
-  const full = Arr.map(subnames, (input) => {
-    const lowered = Str.toLowerCase(input)
-
-    return Str.endsWith(suffix)(lowered) ? lowered : `${lowered}${suffix}`
-  })
-
-  return Arr.filter(full, (subname) => onEnsV1(directOf(name, subname)))
-}
 
 // The direct subname of `name` that `subname` is below, or is.
 const directOf = (name: string, subname: string): string => {
@@ -70,17 +48,18 @@ export const planResumed = Effect.fnUntraced(function*(
   if (!(yield* isCertifiedWrapperRegistry(context.reader, state.name, subregistry))) return nothing
 
   const listed = typeof input === "string" ? undefined : input.subnames
-  const subnames = listed ?? (yield* discoverSubnames(context.reader, state.name)) ?? []
-  const direct = Arr.dedupe(
-    Arr.map(remainingSubnames(state.name, subnames, () => true), (subname) => directOf(state.name, subname))
-  )
+  const subnames = listed === undefined
+    ? (yield* discoverSubnames(context.reader, state.name)) ?? []
+    : yield* Effect.fromResult(listedSubnames(state.name, listed, context.reader.context))
+  const direct = Arr.dedupe(Arr.map(subnames, (subname) => directOf(state.name, subname)))
   const loaded = yield* Effect.forEach(direct, (name) => load(context.reader, partsOf(name)), {
     concurrency: "unbounded"
   })
   const onEnsV1 = new Set(
     Arr.filter(direct, (_, index) => loaded[index]?.kind === "v1-wrapped" || loaded[index]?.kind === "v1-unwrapped")
   )
-  const remaining = remainingSubnames(state.name, subnames, (name) => onEnsV1.has(name))
+  // A direct subname already on ENSv2 was registered with its own subnames before the transfer.
+  const remaining = Arr.filter(subnames, (subname) => onEnsV1.has(directOf(state.name, subname)))
   if (remaining.length === 0) return nothing
 
   // After the transfer the NameWrapper token sits in the Graveyard and its fuses no longer read as locked; the certified

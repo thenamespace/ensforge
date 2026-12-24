@@ -3,11 +3,15 @@ import {
   EnsforgeProvider,
   Read,
   ReadErrorResetBoundary,
+  type ReadResult,
+  useAddress,
   useInvalidate,
   useRead,
   useReadErrorReset,
   useReads,
-  useSuspenseRead
+  useRecords,
+  useSuspenseRead,
+  useText
 } from "@ensforge/react"
 import { Ensforge } from "@ensforge/sdk"
 import { Ensforge as EnsforgeService } from "@ensforge/sdk/effect"
@@ -22,6 +26,7 @@ import { mainnet } from "viem/chains"
 
 import { renderHook } from "../hook.test-utils.tsx"
 import { actUntil, render } from "../render.test-utils.ts"
+import { switchingClient } from "./switchingClient.test-utils.ts"
 
 const alice = "0x00000000000000000000000000000000000a11ce"
 const bob = "0x0000000000000000000000000000000000000b0b"
@@ -117,6 +122,41 @@ describe("useRead", () => {
       const result = yield* hook.until((result) => result.status === "success")
 
       assert.strictEqual(result.data, alice)
+    }))
+})
+
+describe("a wallet that switches accounts", () => {
+  it.effect("renders its hooks again, with the new account's answer", () =>
+    Effect.gen(function*() {
+      const { client: ens, switchTo } = switchingClient(alice)
+      const hook = yield* renderHook(() => useRead(accountRead, { name: "a.eth" }), undefined, provided(ens))
+      const before = yield* hook.until((result) => result.status === "success")
+
+      yield* actUntil(Effect.sync(() => switchTo(bob)))
+
+      assert.strictEqual(before.data, alice)
+      assert.strictEqual(hook.current().data, bob)
+    }))
+})
+
+describe("named read hooks", () => {
+  // An invalid name fails without a request. A failure is read again only when the hook mounts again, and each read
+  // fails with an error of its own.
+  it.effect.each(
+    [
+      ["useAddress", () => useAddress({ name: "a..eth" })],
+      ["useRecords", () => useRecords({ name: "a..eth", texts: ["url"] })],
+      ["useText", () => useText({ name: "a..eth", key: "url" })]
+    ] as const
+  )("%s does not read a failure again when it renders again", ([, use]) =>
+    Effect.gen(function*() {
+      const hook = yield* renderHook((): ReadResult<unknown, unknown> => use(), undefined, provided(client()))
+      const failed = yield* hook.until((result) => result.status === "error")
+
+      yield* hook.rerender(undefined)
+
+      assert.strictEqual(hook.current().error, failed.error)
+      assert.isFalse(hook.current().isRefreshing)
     }))
 })
 

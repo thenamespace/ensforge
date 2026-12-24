@@ -216,7 +216,8 @@ export declare namespace claim {
     /**
      * The resolver the name gets, or `null` for none. Only the DNS owner may set one.
      *
-     * @default the deployment's ENSv1 PublicResolver when the sender is the DNS owner, otherwise none
+     * @default when the sender is the DNS owner, the resolver the name it already owns has, else the deployment's ENSv1
+     * PublicResolver; otherwise none
      */
     readonly resolver?: string | null | undefined
     /** The ETH address the name resolves to, written on its resolver after the claim. Only the DNS owner may set one. */
@@ -248,7 +249,7 @@ export declare namespace claim {
  * - The DNS registrar gives the name to the address in the TXT record, whoever sends the claim, so anyone may import
  *   a name, or import it again to follow a changed record.
  * - Sent by the DNS owner, the name also gets a resolver (the ENSv1 PublicResolver unless `resolver` says otherwise)
- *   and, with `address`, its ETH address.
+ *   and, with `address`, its ETH address. Claiming a name it already owns again keeps the name's resolver.
  * - Before planning it checks the name as `Dns.getStatus` does, and fails with `DnsError`: `DnsRecordMissing` without
  *   the TXT record, `DnssecProofFailed` or `ProofStale` for a proof the registrar refuses, `TldNotPublic` or
  *   `TldNotManaged` for a name it cannot import. A `resolver` or `address` from another sender than the DNS owner fails

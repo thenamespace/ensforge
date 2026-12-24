@@ -33,7 +33,8 @@ export const topics = (...names: ReadonlyArray<string>): Array<Hex> =>
     (item) => toEventSelector(item)
   )
 
-const nodeKeyedRecordEvents = topics(
+const nodeKeyedResolverEvents = topics(
+  "Approved",
   "AddrChanged",
   "AddressChanged",
   "TextChanged",
@@ -68,8 +69,32 @@ const canonical = (id: bigint): bigint => id ^ (id & BigInt(0xffffffff))
 const set = (addresses: ReadonlyArray<Address | null | undefined>): Array<Address> =>
   Arr.filter(Arr.map(addresses, nonZero), Predicate.isNotNull)
 
+// Transfers index no token id, so a range this short is scanned for all of a contract's transfers, a longer one only for
+// those to or from the current holder.
+const everyTransferSpan = BigInt(5_000)
+
+const transferQueries = (contract: Address, holder: Address | null, range: BlockRange): Array<LogQuery> => {
+  if (range.toBlock - range.fromBlock <= everyTransferSpan) {
+    return [{ address: [contract], topics: [transferTopics] }]
+  }
+  if (holder === null) return []
+
+  const account = pad(holder, { size: 32 })
+
+  return [
+    { address: [contract], topics: [transferTopics, null, account] },
+    { address: [contract], topics: [transferTopics, null, null, account] }
+  ]
+}
+
+// Whether a transfer moves a token `isOurs` accepts; any other log passes. TransferSingle data is (id, value);
+// TransferBatch data holds dynamic arrays, so every word is checked.
+const movesOnly = (isOurs: (id: bigint) => boolean) => (log: Log): boolean =>
+  !transferTopics.includes(log.topics[0] ?? "0x")
+  || Arr.some(log.data.slice(2).match(/.{64}/g) ?? [], (part) => isOurs(BigInt(`0x${part}`)))
+
 // ENSv1: the registry, the `.eth` registrar, its controllers and ENSv2's renewer, the NameWrapper and the DNS registrar.
-const v1Queries = (scanner: Scanner, loaded: Loaded): Array<LogQuery> => {
+const v1Queries = (scanner: Scanner, loaded: Loaded, range: BlockRange): Array<LogQuery> => {
   const v1 = scanner.reader.ens.deployment.v1?.contracts
   if (v1 === undefined) return []
 
@@ -102,6 +127,7 @@ const v1Queries = (scanner: Scanner, loaded: Loaded): Array<LogQuery> => {
       address: [v1.nameWrapper],
       topics: [topics("NameWrapped", "NameUnwrapped", "FusesSet", "ExpiryExtended"), parts.node]
     },
+    ...transferQueries(v1.nameWrapper, nonZero(loaded.data.v1?.wrapper.owner), range),
     { address: [v1.dnsRegistrar], topics: [topics("Claim"), parts.node] },
     ...registrars
   ]
@@ -120,7 +146,12 @@ const v1Logs = Effect.fnUntraced(function*(
   if (v1 === undefined) return []
 
   const { parts } = loaded.data
-  const logs = yield* scanLogs(scanner, v1Queries(scanner, loaded), range)
+  // The NameWrapper's token id is the node.
+  const wrapperId = BigInt(parts.node)
+  const logs = Arr.filter(
+    yield* scanLogs(scanner, v1Queries(scanner, loaded, range), range),
+    movesOnly((id) => id === wrapperId)
+  )
 
   const changed = Arr.flatMap(
     logs,
@@ -133,7 +164,11 @@ const v1Logs = Effect.fnUntraced(function*(
     set([...changed, loaded.data.v1?.resolver, loaded.state.resolver]),
     (a, b) => isAddressEqual(a, b)
   )
-  const records = yield* scanLogs(scanner, [{ address: resolvers, topics: [nodeKeyedRecordEvents, parts.node] }], range)
+  const records = yield* scanLogs(
+    scanner,
+    [{ address: resolvers, topics: [nodeKeyedResolverEvents, parts.node] }],
+    range
+  )
 
   return [...logs, ...records]
 })
@@ -157,7 +192,7 @@ const v2Logs = Effect.fnUntraced(function*(
   const first = yield* scan([
     { address: [registry], topics: [topics("LabelRegistered", "LabelReserved"), null, parts.labelhash] },
     { address: resolver, topics: [topics("Linked"), null, parts.node] },
-    { address: resolver, topics: [nodeKeyedRecordEvents, parts.node] },
+    { address: resolver, topics: [nodeKeyedResolverEvents, parts.node] },
     { address: set([state.subregistry]), topics: [topics("ParentUpdated", "RegistryCreated", "Upgraded")] }
   ])
 
@@ -198,18 +233,11 @@ const v2Logs = Effect.fnUntraced(function*(
   if (current !== undefined && current !== BigInt(0)) recordIds.add(word(current))
 
   const idTopics = Arr.map([...ids], word)
-  // Transfers index no token id. The `.eth` and root registries are busy: past a short range only the transfers to or
-  // from the current owner are scanned.
+  // The `.eth` and root registries are busy. Any other registry holds few names, so all its transfers are scanned.
   const busy = isAddressEqual(registry, v2.contracts.ethRegistry) || isAddressEqual(registry, v2.contracts.rootRegistry)
-  const owner = state.owner === null ? undefined : pad(state.owner, { size: 32 })
-  const transfers: Array<LogQuery> = !busy || range.toBlock - range.fromBlock <= BigInt(5_000)
-    ? [{ address: [registry], topics: [transferTopics] }]
-    : owner === undefined
-    ? []
-    : [
-      { address: [registry], topics: [transferTopics, null, owner] },
-      { address: [registry], topics: [transferTopics, null, null, owner] }
-    ]
+  const transfers = busy
+    ? transferQueries(registry, state.owner, range)
+    : [{ address: [registry], topics: [transferTopics] }]
   const second = yield* scan([
     {
       address: [registry],
@@ -228,14 +256,9 @@ const v2Logs = Effect.fnUntraced(function*(
     ...transfers
   ])
 
-  // Unfiltered transfer scans keep only this name's tokens. TransferSingle data is (id, value); TransferBatch data
-  // holds dynamic arrays, so every word is checked.
   const canonicalIds = new Set(Arr.map([...ids], canonical))
-  const ours = (log: Log) =>
-    !transferTopics.includes(log.topics[0] ?? "0x")
-    || Arr.some(log.data.slice(2).match(/.{64}/g) ?? [], (part) => canonicalIds.has(canonical(BigInt(`0x${part}`))))
 
-  return [...first, ...regenerated, ...Arr.filter(second, ours)]
+  return [...first, ...regenerated, ...Arr.filter(second, movesOnly((id) => canonicalIds.has(canonical(id))))]
 })
 
 /**

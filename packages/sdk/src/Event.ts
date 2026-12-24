@@ -118,6 +118,9 @@ export interface Event {
  *   both protocols, and from ENSv2's renewer of ENSv1 names, whose event carries the payment. Controllers ENSv1
  *   retired (mainnet's before 2023) are not read: the `.eth` registrar's events still show those registrations, without
  *   their cost.
+ * - NameWrapper and ENSv2 tokens are not indexed by name in their transfer events. Over more than 5,000 blocks, only the
+ *   transfers to or from the name's holder at `toBlock` are read for wrapped names, `.eth` second-level names and
+ *   top-level names.
  * - A name's whole history, or an address's, needs an indexer: public RPCs limit log ranges.
  *
  * **Example** (Reading a name's recent events)
@@ -194,6 +197,8 @@ export declare namespace get {
  * - It polls the latest block every `pollingInterval` and reads the blocks after the last poll as `Event.get` does,
  *   so a resolver or registry change while watching is followed from the next block. Polls never overlap.
  * - The watch starts at the latest block when it is called: earlier events are not reported.
+ * - Each block is read once. Events in a block that replaces one already read, when the chain reorganizes, are not
+ *   reported, and the events of the replaced block are not taken back. Watch the name's state with `Name.watch`.
  * - A failed poll goes to `onError`, and the same blocks are read again at the next poll. An invalid name, or an
  *   error `onEvents` throws, stops the watch and goes to `onError`.
  *

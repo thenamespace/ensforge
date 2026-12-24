@@ -1,10 +1,13 @@
 import * as Abis from "@ensforge/contracts/Abis"
+import * as Roles from "@ensforge/contracts/Roles"
 import * as Arr from "effect/Array"
 import * as Effect from "effect/Effect"
+import * as Option from "effect/Option"
 import { type Address, isAddressEqual, zeroAddress } from "viem"
 
 import type * as EnsforgeError from "../../EnsforgeError.ts"
 import * as InputError from "../../InputError.ts"
+import type { Grant } from "../grants.ts"
 import { readContract } from "../rpc/readContract.ts"
 import type { Reader } from "../rpc/reader.ts"
 import { inspect } from "./inspect.ts"
@@ -23,6 +26,8 @@ export interface Held {
   readonly resolver: Address
   readonly subregistry: Address
   readonly roles: ReadonlyArray<bigint>
+  /** How many accounts hold each role on it, in the role's own nybble. */
+  readonly counts: bigint
 }
 
 /**
@@ -38,6 +43,28 @@ export interface Target {
   readonly held: ReadonlyArray<Held | undefined>
 }
 
+// How many accounts hold each role on `resource`, in the role's own nybble.
+const assigneeCounts = (reader: Reader, registry: Address, resource: bigint) =>
+  Effect.map(
+    readContract(reader, {
+      address: registry,
+      abi: Abis.v2.permissionedRegistry,
+      contractKind: "registry",
+      functionName: "getAssigneeCount",
+      args: [resource, Roles.enhancedAccessControl.allRoles]
+    }),
+    ([counts]) => counts
+  )
+
+// Whether the new registry gives only roles `grants` give too: a role revoked on the old one since an earlier run
+// copied it, or an account the old one never listed, would come back with the switch.
+const givesOnly = (counts: bigint, roles: ReadonlyArray<bigint>, grants: ReadonlyArray<Grant>): boolean =>
+  counts === Arr.reduce(
+    grants,
+    BigInt(0),
+    (total, grant, index) => total + (grant.roleBitmap & (roles[index] ?? BigInt(0)))
+  )
+
 // What `registry` holds of `subname`, or `undefined` when it holds neither a registration nor a reservation of it.
 const heldOf = Effect.fnUntraced(function*(
   reader: Reader,
@@ -50,10 +77,11 @@ const heldOf = Effect.fnUntraced(function*(
   if (state.status !== registryStatus.registered && state.status !== registryStatus.reserved) return undefined
 
   const registered = state.status === registryStatus.registered
-  const { resolver, subregistry, roles } = yield* Effect.all({
+  const { resolver, subregistry, roles, counts } = yield* Effect.all({
     resolver: readContract(reader, { ...contract, functionName: "getResolver", args: [subname.label] }),
     subregistry: readContract(reader, { ...contract, functionName: "getSubregistry", args: [subname.label] }),
-    roles: rolesOf(reader, registry, subname.labelId, Arr.map(subname.grants, (grant) => grant.account))
+    roles: rolesOf(reader, registry, subname.labelId, Arr.map(subname.grants, (grant) => grant.account)),
+    counts: assigneeCounts(reader, registry, subname.labelId)
   }, { concurrency: "unbounded" })
 
   return {
@@ -62,7 +90,8 @@ const heldOf = Effect.fnUntraced(function*(
     expiry: state.expiry,
     resolver,
     subregistry,
-    roles
+    roles,
+    counts
   }
 })
 
@@ -74,7 +103,8 @@ const heldOf = Effect.fnUntraced(function*(
  *
  * The registry must be a user registry other than `old`, without a parent or with the name's, and give every account
  * but the sender the root roles `old` gives it, as the replacement's deploy does. A subname it holds with another
- * owner or status than `old`'s fails: the copy cannot tell which one is right. Otherwise `InvalidArgument`.
+ * owner or status than `old`'s fails: the copy cannot tell which one is right. So do roles it gives that `old` no
+ * longer does. Otherwise `InvalidArgument`.
  *
  * @internal
  */
@@ -112,8 +142,9 @@ export const readTarget = Effect.fnUntraced(function*(
 
   const others = Arr.filter(source.rootGrants, (grant) => !isAddressEqual(grant.account, sender))
   const contract = { address: registry, abi: Abis.v2.permissionedRegistry, contractKind: "registry" } as const
-  const { rootRoles, senderRoles, held } = yield* Effect.all({
+  const { rootRoles, rootCounts, senderRoles, held } = yield* Effect.all({
     rootRoles: rolesOf(reader, registry, BigInt(0), Arr.map(others, (grant) => grant.account)),
+    rootCounts: assigneeCounts(reader, registry, BigInt(0)),
     senderRoles: readContract(reader, { ...contract, functionName: "roles", args: [BigInt(0), sender] }),
     held: Effect.forEach(source.subnames, (subname) => heldOf(reader, registry, subname), { concurrency: "unbounded" })
   }, { concurrency: "unbounded" })
@@ -133,6 +164,25 @@ export const readTarget = Effect.fnUntraced(function*(
   })
   if (conflict !== undefined) {
     return yield* invalid(`it holds ${conflict.label}.${options.name} with another owner or status than the old one`)
+  }
+
+  const revived = !givesOnly(rootCounts, [...rootRoles, senderRoles], [
+      ...others,
+      { account: sender, roleBitmap: senderRoles }
+    ])
+    ? "at its root"
+    : Option.getOrUndefined(Option.map(
+      Arr.findFirst(source.subnames, (subname, index) => {
+        const current = held[index]
+
+        return current !== undefined && !givesOnly(current.counts, current.roles, subname.grants)
+      }),
+      ({ label }) => `on ${label}.${options.name}`
+    ))
+  if (revived !== undefined) {
+    return yield* invalid(
+      `it gives roles ${revived} that the old registry no longer does; replace again without \`registry\``
+    )
   }
 
   return { address: registry, parentSet: parent !== null, senderRoles, held }

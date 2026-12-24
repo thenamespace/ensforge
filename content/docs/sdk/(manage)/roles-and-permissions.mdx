@@ -21,6 +21,8 @@ model behind them, see [Registries and roles](/docs/sdk/registries-and-roles).
 | `allowed: false` without an `error` | The change cannot happen for another reason, given in `detail`.                         |
 | `allowed: null`                    | The resolver's permission model cannot be read, such as a custom resolver's.             |
 
+A wrapped `.eth` name that was renewed without the NameWrapper cannot be changed until `Wrapper.sync`: `detail` says so.
+
 `account` defaults to the client's signer. Without one, pass it, or the call fails with
 [`WalletError`](/docs/reference/sdk/WalletError) (`WalletNotConfigured`). The answer holds for the block read: a
 write still simulates at send time.
@@ -72,6 +74,10 @@ Registry and resolver roles share bit positions, so each helper takes the target
 Revoking an admin role on a name's token cannot be undone. Revoking `canTransferAdmin` from the holder freezes the name
 until it expires, so it fails with `InvalidRoles` unless `allowIrreversible: true`.
 
+An operator acts with the owner's roles, and revoking roles from it does not take those away. At the root of a migrated
+locked name's registry it holds nothing else, so the revoke fails with `InvalidRoles`. Revoke the
+[approval](/docs/sdk/approvals) instead.
+
 ## Give access to records
 
 [`Permission.setRecordAccess`](/docs/reference/sdk/Permission#setrecordaccess) gives an account access to some of a
@@ -83,6 +89,7 @@ name's records, or takes it away with `revoke: true`. It works on both kinds of 
   hash, the name record and `abi: true`.
 - On a PublicResolver it approves the account as the name's delegate, which writes every record of the name. Only the
   owner the resolver checks may approve one.
+- A call that names no record is refused with `InputError` (`InvalidArgument`).
 - Access that reaches beyond the records named needs `allowScopeWidening: true`: otherwise `InputError`
   (`InvalidArgument`).
 

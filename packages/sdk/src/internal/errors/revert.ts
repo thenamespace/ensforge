@@ -1,5 +1,7 @@
 import * as Abis from "@ensforge/contracts/Abis"
+import * as Option from "effect/Option"
 import * as Predicate from "effect/Predicate"
+import * as Rec from "effect/Record"
 import * as Result from "effect/Result"
 import * as Str from "effect/String"
 import { type Abi, type Address, decodeErrorResult, type Hex, isHex } from "viem"
@@ -128,11 +130,12 @@ const translate = (
       return fromRevert({ data: wrapped }, where, context, depth + 1)
     }
 
-    const required = requireMap[inner]
+    // The message is the contract's own, so it may spell a key every object inherits, such as "constructor".
+    const required = Option.getOrUndefined(Rec.get(requireMap, inner))
     if (required !== undefined) return required(args, where)(context)
   }
 
-  const mapper = errorName === undefined ? undefined : revertMap[errorName]
+  const mapper = errorName === undefined ? undefined : Option.getOrUndefined(Rec.get(revertMap, errorName))
   if (mapper === undefined) {
     return new ChainError.ChainError({
       reason: new ChainError.ContractReverted({ errorName, args, data, cause: where.cause }),

@@ -19,13 +19,21 @@ import { authorize } from "../permission/check.ts"
 import type { Operation } from "../permission/evaluate.ts"
 import { permissionExplainer } from "../permission/explainer.ts"
 import type { RecordOperation } from "../permission/records.ts"
+import { staleBy } from "../plan/earlier.ts"
 import { make as makePlan } from "../plan/plan.ts"
+import { writesRecords } from "../resolver/plannedRecords.ts"
 import { on, type Reader } from "../rpc/reader.ts"
 import { operationHandler } from "../write/erc7884.ts"
 import type { ExplainInput } from "../write/explain.ts"
 import type { PlanContext } from "../write/write.ts"
 import { coinTypesOf, recordCalls, resolverCall } from "./write/calls.ts"
-import { holdsRecords, readWriteTarget, storedAbiContentTypes, unsupportedRecords } from "./write/profiles.ts"
+import {
+  defaultRecordWarnings,
+  holdsRecords,
+  readWriteTarget,
+  storedAbiContentTypes,
+  unsupportedRecords
+} from "./write/profiles.ts"
 
 /**
  * How another write plans through `Records.set`: the operation its errors and plan name, and the records it copies from
@@ -38,7 +46,8 @@ export interface PlanExtension {
   readonly copy?:
     | ((
       reader: Reader,
-      from: Address
+      from: Address,
+      to: Address
     ) => Effect.Effect<
       { readonly records: Records.Changes; readonly warnings: ReadonlyArray<Plan.Warning> },
       EnsforgeError.EnsforgeError
@@ -158,7 +167,15 @@ export const plan = Effect.fnUntraced(function*(
   const warnings: Array<Plan.Warning> = []
   // A copy is read off the resolver the name leaves, before anything is written.
   if (extension.copy !== undefined && switching && current !== null) {
-    const copied = yield* extension.copy(target, current)
+    if (writesRecords(target, current, parts)) {
+      return yield* staleBy(
+        target,
+        `an earlier write of the same send changes the records of ${parts.name} on ${current}, which this one copies; `
+          + "send that one first, or write them with this one: `Records.set({ name, resolver, ... })`",
+        current
+      )
+    }
+    const copied = yield* extension.copy(target, current, resolver)
     options = { ...options, ...copied.records }
     changes = changesOf(options)
     warnings.push(...copied.warnings)
@@ -212,6 +229,19 @@ export const plan = Effect.fnUntraced(function*(
   if (handler._tag === "Onchain") {
     if (handler.chainId !== BigInt(target.chainId)) {
       target = yield* Effect.fromResult(on(target, Number(handler.chainId)))
+      // A plan runs on one chain, and the name's registry is not on the handler's.
+      if (resolverChange !== undefined) {
+        return yield* new InputError.InputError({
+          reason: new InputError.InvalidArgument({
+            argument: "resolver",
+            input: options.resolver,
+            detail:
+              `${resolver} takes record writes on chain ${handler.chainId}, so the records and the switch are two `
+              + "writes; point the name at it with `Resolver.set` alone first, then write the records"
+          }),
+          ...context
+        })
+      }
     }
     resolver = handler.contract
   }
@@ -249,6 +279,10 @@ export const plan = Effect.fnUntraced(function*(
       operations,
       switching ? { address: resolver, description: writeTarget.description } : undefined
     )
+  }
+
+  if (records !== undefined && resolverChange === undefined && !clear && handler._tag === "Unhandled") {
+    warnings.push(...yield* defaultRecordWarnings(target, resolver, parts, writeTarget))
   }
 
   // Records go to the new resolver before the name points at it, so a failed or rejected write never leaves the

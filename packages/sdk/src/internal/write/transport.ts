@@ -1,6 +1,8 @@
 import * as Duration from "effect/Duration"
 import * as Effect from "effect/Effect"
+import * as Fiber from "effect/Fiber"
 import * as Option from "effect/Option"
+import * as Predicate from "effect/Predicate"
 import type { Hex, ReplacementReason, TransactionReceipt } from "viem"
 import {
   estimateGas,
@@ -17,6 +19,7 @@ import type * as Ensforge from "../../Ensforge.ts"
 import type * as EnsforgeError from "../../EnsforgeError.ts"
 import type * as Plan from "../../Plan.ts"
 import type * as Write from "../../Write.ts"
+import { field, findCause, isNamed } from "../errors/foreign.ts"
 import { fromViem } from "../errors/fromViem.ts"
 import type { Proposal, Safe } from "./safe.ts"
 import type { Execution } from "./safeExecution.ts"
@@ -39,8 +42,24 @@ export interface Transport {
   readonly safe?: { readonly account: Safe; readonly timeout: number } | undefined
 }
 
-const tryRpc = <A>(transport: Transport, f: () => Promise<A>, extra?: EnsforgeError.Context) =>
-  Effect.tryPromise({ try: f, catch: (error) => fromViem(error, { ...transport.context, ...extra }) })
+// `f` gets a signal that aborts when the send is interrupted: viem's own pollers stop only on it.
+const tryRpc = <A>(
+  transport: Pick<Transport, "context">,
+  f: (signal: AbortSignal) => Promise<A>,
+  extra?: EnsforgeError.Context
+) => Effect.tryPromise({ try: f, catch: (error) => fromViem(error, { ...transport.context, ...extra }) })
+
+/**
+ * Asks the wallet, and records its answer even when the send is interrupted while the prompt is open: nothing closes
+ * the prompt, so the user may still approve it, and an unrecorded transaction would be sent again on resume.
+ *
+ * @internal
+ */
+export const prompt = <A, E>(
+  request: Effect.Effect<A, E>,
+  record: (answer: A) => Effect.Effect<void>
+): Effect.Effect<A, E> =>
+  Effect.flatMap(Effect.forkDetach(Effect.tap(request, record), { startImmediately: true }), Fiber.join)
 
 /**
  * What the wallet does with EIP-5792 bundles on the chain: send them atomically without asking to upgrade the
@@ -75,16 +94,17 @@ export const capabilitiesOf = (
  * @internal
  */
 export const receiptsOf = Effect.fnUntraced(function*(
-  transport: Transport,
+  transport: Pick<Transport, "client" | "context" | "timeout">,
   hashes: ReadonlyArray<Hex>,
   confirmations: number
 ): Effect.fn.Return<ReadonlyArray<TransactionReceipt>, EnsforgeError.EnsforgeError> {
   const receipts: Array<TransactionReceipt> = []
   for (const hash of hashes) {
     let replacedBy: ReplacementReason | undefined
-    const receipt = yield* tryRpc(transport, () =>
+    const receipt = yield* tryRpc(transport, (signal) =>
       waitForTransactionReceipt(transport.client, {
         hash,
+        signal,
         confirmations: Math.max(1, confirmations),
         onReplaced: (replacement) => {
           replacedBy = replacement.reason
@@ -135,8 +155,11 @@ export const sendSequential = Effect.fnUntraced(function*(
     if (last !== undefined) {
       const confirmed = yield* receiptsOf(transport, [last], 1)
       receipts.push(...confirmed)
-      // A speed-up landed under another hash: `onSent` saves that one, the hash the node still knows.
-      hashes.splice(-1, 1, ...confirmed.map((receipt) => receipt.transactionHash))
+      const landed = confirmed.map((receipt) => receipt.transactionHash)
+      hashes.splice(-1, 1, ...landed)
+      // A speed-up landed under another hash, the one the node still knows. Saved before the next prompt, which the
+      // user may reject.
+      if (landed[0] !== last) yield* onSent([...hashes])
     }
 
     // A Safe's wallet sets the gas of the transaction that executes the call, whoever sends it: a limit means nothing.
@@ -147,7 +170,7 @@ export const sendSequential = Effect.fnUntraced(function*(
     )
     // A Safe may execute before the wallet answers (a 1-of-1 Safe), so its logs are read from before the prompt.
     const fromBlock = yield* proposalBlock(transport)
-    const sent = yield* tryRpc(
+    const request = tryRpc(
       transport,
       () =>
         sendTransaction(signer.wallet, {
@@ -161,13 +184,12 @@ export const sendSequential = Effect.fnUntraced(function*(
       { contract: to }
     )
     if (fromBlock === undefined) {
-      hashes.push(sent)
+      hashes.push(yield* prompt(request, (hash) => onSent([...hashes, hash])))
     } else {
-      const proposal = { safeTxHash: sent, fromBlock }
-      yield* onProposed(proposal)
-      hashes.push(yield* executionOf(transport, proposal))
+      const safeTxHash = yield* prompt(request, (hash) => onProposed({ safeTxHash: hash, fromBlock }))
+      hashes.push(yield* executionOf(transport, { safeTxHash, fromBlock }))
+      yield* onSent([...hashes])
     }
-    yield* onSent([...hashes])
   }
 
   return { hashes, receipts }
@@ -254,9 +276,17 @@ export const sendBundle = (
       })
     })).pipe(Effect.map(({ id }) => id))
 
+// EIP-5792's "Unknown bundle id".
+const isUnknownBundle = (error: unknown): boolean =>
+  findCause(
+    error,
+    (cause) => isNamed(cause, ["UnknownBundleIdError"]) || field(cause, "code", Predicate.isNumber) === 5730
+  ) !== undefined
+
 /**
  * Follows a bundle until the wallet reports it final: its transactions, or `undefined` when it failed without any
- * (rejected, or unknown to the wallet: it can be sent again). One the wallet reports partly landed (EIP-5792 status
+ * (rejected, or unknown to the wallet: it can be sent again). A status read that fails otherwise says nothing about the
+ * bundle, and is asked again. One the wallet reports partly landed (EIP-5792 status
  * 600) fails as `BundlePartiallyLanded` with the transactions that succeeded. Another that failed with transactions
  * fails as `TransactionReverted`, since a reverted ERC-4337 operation can land in a successful transaction. Polls every
  * polling interval, up to `timeout` (five minutes by default, since a bundle has no hash to check later):
@@ -287,12 +317,13 @@ export const followBundle = (
         }
       }
 
-      const status = yield* Effect.tryPromise(() => getCallsStatus(transport.signer.wallet, { id })).pipe(
-        Effect.orElseSucceed(() => undefined)
-      )
+      const status = yield* Effect.tryPromise({
+        try: () => getCallsStatus(transport.signer.wallet, { id }),
+        catch: isUnknownBundle
+      }).pipe(Effect.catch((unknown) => Effect.succeed(unknown ? "unknown" as const : undefined)))
       // A Safe's wallet may not know the bundle once its owners take over: its execution logs still tell.
-      if (status === undefined && tracked === undefined) return undefined
-      if (status === undefined) {
+      if (status === "unknown" && tracked === undefined) return undefined
+      if (status === undefined || status === "unknown") {
         yield* Effect.sleep(Duration.millis(transport.client.pollingInterval))
         continue
       }

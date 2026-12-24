@@ -424,12 +424,16 @@ export const isVia: (u: unknown) => u is Write.Via<unknown> = route.isVia
  * - Steps are sent in order. With a wallet that sends atomic EIP-5792 bundles, consecutive steps go as one bundle
  *   of up to `maxBundleCalls` calls (`mode: "auto"`); otherwise one transaction per call, each after the previous
  *   one's receipt. A step that waits for chain time starts a new bundle.
+ * - Writes in one array are planned together, as `Write.prepare` does.
  * - A plan on another chain than the wallet's asks the wallet to switch first.
  * - Progress is saved to `ens.config.storage` after every submission, so `Write.resume` continues a send that was
  *   interrupted.
  * - A failing simulation stops the send before the wallet prompt, with the revert explained: a plan prepared before
  *   its name changed fails with `PlanError` `PlanStale`.
  * - `onStep` is called synchronously with each step's progress.
+ * - Aborting rejects at once, but cannot close a wallet prompt. When the user still approves it, its transaction or
+ *   bundle is saved to the plan's progress, so `Write.resume` confirms it instead of sending it again.
+ *   A step a `via` route was sending is not saved: check what landed before resuming it.
  * - From a Safe (a contract account with `getThreshold` and `VERSION`), the wallet answers with a `safeTxHash` the
  *   owners sign, not a transaction. The step is reported as `awaiting-signatures`, and the send follows the Safe's
  *   `ExecutionSuccess` and `ExecutionFailure` logs (Safe v1.3 and later) to the transaction that executed it, for up
@@ -506,7 +510,8 @@ export declare namespace send {
      */
     readonly mode?: Write.Mode | undefined
     /**
-     * The most calls one EIP-5792 bundle holds.
+     * The most calls one EIP-5792 bundle of several steps holds. The calls of one step are never split, so a step with
+     * more goes as a larger bundle of its own: use `mode: "sequential"` for a wallet that refuses it.
      *
      * @default 10
      */
@@ -532,6 +537,13 @@ export declare namespace send {
 
 /**
  * Plans a write, or writes merged in order, against current state, without sending it.
+ *
+ * **Details**
+ *
+ * - Each write of an array is planned as if the ones before it had landed: `Records.set` after a `Resolver.set` for the
+ *   same name writes to the new resolver, and a subname goes in the registry an earlier write attaches.
+ * - A write that has to read what an earlier one changes, such as records to copy or a resolver not deployed yet, fails
+ *   with `PlanError` (`PlanStale`). Send the earlier one first.
  *
  * @stability stable
  * @category sending
@@ -575,7 +587,8 @@ export declare namespace prepare {
  * **Details**
  *
  * Steps after a wait are simulated in later blocks, timed after the wait, when the node supports it; otherwise only
- * the steps before the first wait. A failing step's error is explained as a send's would be.
+ * the steps before the first wait. A node without `eth_simulateV1` runs each call alone, so the steps from the first call
+ * that fails and may need an earlier one are left out. A failing step's error is explained as a send's would be.
  *
  * @stability stable
  * @category sending
@@ -614,11 +627,14 @@ export function estimateGas(
  *   confirms the step instead of sending it again.
  * - A Safe transaction the owners had not executed yet is saved with its `safeTxHash`, so resuming waits for its
  *   execution instead of proposing it again.
+ * - Given a `Plan.Progress`, the storage's progress of the same plan is used when it is newer.
  *
  * **Gotchas**
  *
  * - A transaction sped up while no send was waiting for it is unknown under its saved hash, and its step is sent
  *   again: record the replacement with `Write.reconcile` first.
+ * - Nothing locks a plan: resuming it while another send or resume of it still runs, such as in another tab, can send a
+ *   step twice.
  * - A plan a route sent resumes only with the same route: without `via` it fails with `PlanError`
  *   `PlanRouteRequired`.
  *
@@ -723,6 +739,12 @@ export declare namespace listProgress {
 /**
  * Records a transaction sent outside ensforge for a step, such as when a wallet lost the response, so `Write.resume`
  * confirms it instead of sending the step again.
+ *
+ * **Details**
+ *
+ * For a step of several calls, the hash joins those already saved: it replaces the first one the chain no longer knows,
+ * such as a transaction that was sped up, and otherwise stands for the next call. A batch transaction stands for every
+ * call of the step it carries.
  *
  * **Gotchas**
  *

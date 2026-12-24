@@ -5,9 +5,10 @@ import { Name, Records, Resolver, Subname, Wrapper, Write } from "@ensforge/sdk/
 import { Accounts } from "@ensforge/testing"
 import { L2 } from "@ensforge/testing/EnsDevnet"
 import { factAddress } from "@ensforge/testing/Fixtures"
+import { ChainClock } from "devnet/effect"
 import { DevnetTest } from "devnet/vitest/effect"
 import * as Effect from "effect/Effect"
-import { hexToBigInt, isAddressEqual, namehash, zeroAddress } from "viem"
+import { encodeFunctionData, hexToBigInt, isAddressEqual, namehash, zeroAddress } from "viem"
 
 import { l2Client } from "../reads/reads.test-utils.ts"
 
@@ -231,6 +232,55 @@ DevnetTest.layer(L2, { isolate: true })("writes on Basenames and Linea names, on
   )
 
   it.effect(
+    "writes a Linea subname whose wrapper expiry passed while its parent still controls it",
+    () =>
+      Effect.gen(function*() {
+        const { l2, layer } = yield* signing(Accounts.bob)
+        const { name } = yield* l2.linea.l2Fixtures.byId("namespaces.linea.subname")
+        const parent = yield* Name.get({ name: "subparent.linea.eth" }).pipe(Effect.provide(layer))
+        const { timestamp } = yield* l2.linea.use((client) => client.getBlock())
+        const nameWrapper = yield* l2.linea.use((client) =>
+          client.readContract({
+            address: parent.registry ?? zeroAddress,
+            abi: Abis.v1.ensRegistry,
+            functionName: "owner",
+            args: [namehash("subparent.linea.eth")]
+          })
+        )
+        yield* l2.linea.send({
+          account: Accounts.alice,
+          to: nameWrapper,
+          data: encodeFunctionData({
+            abi: Abis.v1.nameWrapper,
+            functionName: "setSubnodeOwner",
+            args: [namehash("subparent.linea.eth"), "sub", Accounts.bob.address, 0, timestamp + 3600n]
+          })
+        })
+        yield* ChainClock.advance(L2, "2 hours")
+
+        yield* Write.send(Records.set({ name, texts: { url: "https://still.mine" } })).pipe(Effect.provide(layer))
+        const state = yield* Name.get({ name }).pipe(Effect.provide(layer))
+        const url = yield* l2.linea.use((client) =>
+          client.readContract({
+            address: state.resolver ?? zeroAddress,
+            abi: Abis.v1.publicResolver,
+            functionName: "text",
+            args: [namehash(name), "url"]
+          })
+        )
+
+        assert.deepInclude(state, {
+          status: "registered",
+          available: false,
+          owner: Accounts.bob.address,
+          expiry: timestamp + 3600n
+        })
+        assert.strictEqual(url, "https://still.mine")
+      }),
+    { meta: { cases: ["N08"] } }
+  )
+
+  it.effect(
     "updates a Basenames subname as its parent and as its holder, and a Linea subname as its parent",
     () =>
       Effect.gen(function*() {
@@ -264,6 +314,57 @@ DevnetTest.layer(L2, { isolate: true })("writes on Basenames and Linea names, on
       }),
     { meta: { cases: ["N23"] } }
   )
+
+  it.effect("writes records on the resolver an earlier write of the same send gives a Basename", () =>
+    Effect.gen(function*() {
+      const { l2, layer } = yield* signing(Accounts.alice)
+      const { name } = yield* l2.base.l2Fixtures.byId("namespaces.basenames.active")
+      const legacy = factAddress((yield* l2.base.l2Fixtures.byId("namespaces.basenames.legacy")).facts, "resolver")
+
+      const removed = yield* Effect.flip(
+        Write.send([Resolver.set({ name, resolver: null }), Records.set({ name, texts: { com_ens: "lost" } })])
+      ).pipe(Effect.provide(layer))
+      yield* Write.send([Resolver.set({ name, resolver: legacy }), Records.set({ name, texts: { com_ens: "moved" } })])
+        .pipe(Effect.provide(layer))
+      const text = yield* Records.getText({ name, key: "com_ens" }).pipe(Effect.provide(layer))
+
+      assert.strictEqual(removed.reason._tag, "ResolverNotFound")
+      assert.strictEqual(text, "moved")
+    }))
+
+  it.effect("keeps every change to a Basenames and a Linea subname sent together, or refuses to undo one", () =>
+    Effect.gen(function*() {
+      const { l2, layer } = yield* signing(Accounts.alice)
+      const names = yield* Effect.all([
+        l2.base.l2Fixtures.byId("namespaces.basenames.subname"),
+        l2.linea.l2Fixtures.byId("namespaces.linea.subname")
+      ])
+
+      const outcomes = yield* Effect.forEach(names, ({ name }) =>
+        Effect.gen(function*() {
+          const twin = `twin.${name.slice(name.indexOf(".") + 1)}`
+          const undone = yield* Effect.flip(Write.send([
+            Subname.update({ name, owner: Accounts.carol.address }),
+            Subname.update({ name, resolver: null })
+          ]))
+          const twice = yield* Effect.flip(Write.send([
+            Subname.create({ name: twin, owner: Accounts.bob.address, resolver: null }),
+            Subname.create({ name: twin, owner: Accounts.carol.address, resolver: null })
+          ]))
+          yield* Write.send([
+            Subname.update({ name, resolver: null }),
+            Subname.update({ name, owner: Accounts.carol.address })
+          ])
+          const { owner, resolver } = yield* Name.get({ name })
+
+          return [undone.reason._tag, twice.reason._tag, owner, resolver]
+        })).pipe(Effect.provide(layer))
+
+      assert.deepStrictEqual(outcomes, [
+        ["PlanStale", "NameNotAvailable", Accounts.carol.address, null],
+        ["PlanStale", "NameNotAvailable", Accounts.carol.address, null]
+      ])
+    }))
 
   it.effect(
     "removes a Basenames subname as its parent and a Linea subname as its holder",

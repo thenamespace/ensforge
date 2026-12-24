@@ -35,7 +35,7 @@ export const lazyRoute = (options?: Hca.route.Options): Write.Write.Via<HcaError
     sender: (context, ens) => Effect.flatMap(load, (route) => member(route, "sender")(context, ens)),
     prepare: (plan, context, ens) => Effect.flatMap(load, (route) => member(route, "prepare")(plan, context, ens)),
     send: (step, context, ens) => Effect.flatMap(load, (route) => member(route, "send")(step, context, ens)),
-    status: (reference, context, ens) =>
-      Effect.flatMap(load, (route) => member(route, "status")(reference, context, ens))
+    status: (reference, context, ens, timeout) =>
+      Effect.flatMap(load, (route) => member(route, "status")(reference, context, ens, timeout))
   }) as Write.Write.Via<HcaError.HcaError>
 }

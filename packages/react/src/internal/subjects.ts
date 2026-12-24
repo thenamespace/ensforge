@@ -8,6 +8,7 @@ import * as AsyncResult from "effect/reactivity/AsyncResult"
 import * as Atom from "effect/reactivity/Atom"
 import type * as AtomRegistry from "effect/reactivity/AtomRegistry"
 import * as Reactivity from "effect/reactivity/Reactivity"
+import * as Result from "effect/Result"
 import * as Str from "effect/String"
 
 import type * as Read from "../Read.ts"
@@ -50,12 +51,21 @@ const strings = (value: unknown): ReadonlyArray<string> => {
   return []
 }
 
-// An account field may hold a viem account, named by its `address`.
-const fieldSubjects = (value: unknown): Pick<Subjects, "names" | "addresses"> => {
+// A name field may hold names with options of their own, as `Migration.migrate` takes them.
+const namesIn = (value: unknown): ReadonlyArray<string> =>
+  strings(Arr.map(Arr.ensure(value), (item) => Predicate.hasProperty(item, "name") ? item.name : item))
+
+/**
+ * The names and accounts in the fields of a read's options, a write's options or an answer. An account field may hold
+ * a viem account, named by its `address`.
+ *
+ * @internal
+ */
+export const fieldSubjects = (value: unknown): Pick<Subjects, "names" | "addresses"> => {
   const fields: Readonly<Record<string, unknown>> = Predicate.isObject(value) ? value : {}
 
   return {
-    names: Arr.flatMap(nameFields, (field) => strings(fields[field])),
+    names: Arr.flatMap(nameFields, (field) => namesIn(fields[field])),
     addresses: Arr.flatMap(addressFields, (field) => {
       const account = fields[field]
 
@@ -64,8 +74,20 @@ const fieldSubjects = (value: unknown): Pick<Subjects, "names" | "addresses"> =>
   }
 }
 
+/**
+ * The parent of each name that has one.
+ *
+ * @internal
+ */
+export const parentsOf = (names: ReadonlyArray<string>): ReadonlyArray<string> =>
+  Arr.flatMap(names, (name) =>
+    Result.match(Name.parse(name), {
+      onFailure: () => [],
+      onSuccess: ({ parent }) => parent === null ? [] : [parent]
+    }))
+
 // Names and accounts a value mentions: a name it returns (a primary name), and the names and accounts of its fields and
-// list items (a name's owner, an account's names).
+// list items (a name's owner, an account's names), and what a plan touches.
 const valueSubjects = (value: unknown): Pick<Subjects, "names" | "addresses"> => {
   if (Predicate.isString(value)) return { names: [value], addresses: [] }
   if (Arr.isArray(value)) {
@@ -77,8 +99,12 @@ const valueSubjects = (value: unknown): Pick<Subjects, "names" | "addresses"> =>
 
   const fields = fieldSubjects(value)
   const items = valueSubjects(Predicate.hasProperty(value, "items") && Arr.isArray(value.items) ? value.items : [])
+  const touches = fieldSubjects(Predicate.hasProperty(value, "touches") ? value.touches : undefined)
 
-  return { names: [...fields.names, ...items.names], addresses: [...fields.addresses, ...items.addresses] }
+  return {
+    names: [...fields.names, ...items.names, ...touches.names],
+    addresses: [...fields.addresses, ...items.addresses, ...touches.addresses]
+  }
 }
 
 // Invalid names are left out: a read fails on them anyway, and no write can touch them.

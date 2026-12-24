@@ -15,6 +15,6 @@ with Effect.
   `Effect.retry({ while: (error) => error.isRetryable })`.
 - Cancel by interrupting the fiber. The Effect functions take no `signal`.
 - Watching is a `Stream`: `Name.watch` and `Event.watch`. `Indexer.paginate` pages through an indexer list.
-- Writes are values. `Write.send(write)` and `Write.prepare(write)` take one write, a tuple of writes merged into one
-  plan, or (`send`) a prepared plan.
+- Writes are values. `Write.send(write)` and `Write.prepare(write)` take one write, a tuple of writes planned in order
+  as one plan, or (`send`) a prepared plan.
 - In tests, provide `DevnetClient.layer(l1)` from `@ensforge/testing` and run with `it.effect` from `@effect/vitest`.

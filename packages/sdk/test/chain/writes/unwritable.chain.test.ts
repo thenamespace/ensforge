@@ -1,10 +1,10 @@
 import { assert } from "@effect/vitest"
-import { Records, Write } from "@ensforge/sdk/effect"
-import { Accounts } from "@ensforge/testing"
+import { Ensforge, Records, Resolver, Write } from "@ensforge/sdk/effect"
+import { Accounts, DevnetClient } from "@ensforge/testing"
 import { Mainnet } from "@ensforge/testing/EnsDevnet"
 import { DevnetTest } from "devnet/vitest/effect"
 import * as Effect from "effect/Effect"
-import { encodeFunctionData, parseAbi } from "viem"
+import { encodeFunctionData, http, parseAbi } from "viem"
 
 import { signerOn } from "./writes.test-utils.ts"
 
@@ -29,7 +29,13 @@ const offchainWriter = Effect.fnUntraced(function*(refusal: number) {
     data: encodeFunctionData({ abi: parseAbi(["function setMode(uint8)"]), functionName: "setMode", args: [refusal] })
   })
 
-  return { layer, resolver, write: Records.set({ name, resolver, texts: { url: "https://offchain.example" } }) }
+  return {
+    l1,
+    layer,
+    name,
+    resolver,
+    write: Records.set({ name, resolver, texts: { url: "https://offchain.example" } })
+  }
 })
 
 DevnetTest.layer(Mainnet, { isolate: true })("Record writes a resolver cannot take, on the Mainnet devnet", (it) => {
@@ -109,5 +115,32 @@ DevnetTest.layer(Mainnet, { isolate: true })("Record writes a resolver cannot ta
       const error = yield* Effect.flip(Write.prepare(write)).pipe(Effect.provide(layer))
 
       assert.deepInclude(error.reason, { _tag: "ChainNotConfigured", chainId: 8453 })
+    }))
+
+  it.effect("plans records on an ERC-7884 handler's chain, and refuses to switch resolvers in the same write", () =>
+    Effect.gen(function*() {
+      const { l1, name, resolver, write } = yield* offchainWriter(mode.handledOnchain)
+      const layer = Ensforge.layer({
+        chain: l1.chain,
+        // The plan reads nothing on Base: its RPC only has to be configured.
+        transports: { [l1.chainId]: http(l1.rpcUrl), 8453: http(l1.rpcUrl) },
+        deployment: DevnetClient.deployment(l1),
+        account: Accounts.alice,
+        publicRpc: false
+      })
+
+      const { error, plan } = yield* Effect.gen(function*() {
+        const error = yield* Effect.flip(Write.prepare(write))
+        yield* Write.send(Resolver.set({ name, resolver }))
+
+        return {
+          error,
+          plan: yield* Write.prepare(Records.set({ name, texts: { url: "https://offchain.example" } }))
+        }
+      }).pipe(Effect.provide(layer))
+
+      assert.deepInclude(error.reason, { _tag: "InvalidArgument", argument: "resolver" })
+      assert.strictEqual(plan.chainId, 8453)
+      assert.strictEqual(plan.calls.length, 1)
     }))
 })

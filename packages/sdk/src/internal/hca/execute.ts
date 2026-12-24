@@ -1,3 +1,4 @@
+import * as Arr from "effect/Array"
 import * as Effect from "effect/Effect"
 
 import type * as EnsforgeError from "../../EnsforgeError.ts"
@@ -8,8 +9,8 @@ import * as WalletError from "../../WalletError.ts"
 import type * as Write from "../../Write.ts"
 import { make as makePlan } from "../plan/plan.ts"
 import { make, type PlanContext } from "../write/write.ts"
-import { readAccount } from "./account.ts"
-import { deployCall, executeByOwnerCall } from "./calls.ts"
+import { readAccount, readBalance } from "./account.ts"
+import { balanceAfter, deployCall, executeByOwnerCall, valueOf } from "./calls.ts"
 import { requireHca } from "./deployment.ts"
 
 const operation = "Hca.execute"
@@ -48,6 +49,12 @@ const plan = Effect.fnUntraced(function*(
 
   const contracts = yield* Effect.fromResult(requireHca(ens, chainId))
   const hca = yield* readAccount(ens, chainId, { owner: account })
+  // Writes before this one in the same send spend the balance first.
+  const balance = valueOf(calls) === BigInt(0) ? BigInt(0) : balanceAfter(
+    hca.address,
+    Arr.flatMap(context.reader.earlier, (plan) => plan.calls),
+    yield* readBalance(ens, chainId, hca.address)
+  )
 
   return makePlan({
     operation,
@@ -58,7 +65,7 @@ const plan = Effect.fnUntraced(function*(
       ...(hca.deployed
         ? []
         : [{ id: "deploy", description: "Deploy your HCA", calls: [deployCall(contracts, account)] }]),
-      { id: "execute", description: "Run calls as your HCA", calls: [executeByOwnerCall(hca.address, calls)] }
+      { id: "execute", description: "Run calls as your HCA", calls: [executeByOwnerCall(hca.address, calls, balance)] }
     ]
   })
 })

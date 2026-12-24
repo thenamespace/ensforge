@@ -209,7 +209,7 @@ export const plan = Effect.fnUntraced(function*(
 export const confirmed = (
   { plan: own, reader, receipts }: Confirmed<Registration.register.Output>
 ): Effect.Effect<Registration.register.Output, EnsforgeError.EnsforgeError> =>
-  Effect.map(registeredNames(reader, receipts), (registered) => ({
+  Effect.map(registeredNames(reader, own, receipts), (registered) => ({
     secret: secrets.get(own)?.secret ?? "0x",
     commitments: secrets.get(own)?.commitments ?? [],
     ...registered

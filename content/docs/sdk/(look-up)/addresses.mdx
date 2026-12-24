@@ -23,7 +23,9 @@ chains return an `Address`. Other coins return a string in that coin's format, s
 ## Read an address for each chain
 
 An EVM chain without an address of its own falls back to the name's default EVM address (ENSIP-19). A chain whose
-address is set to the zero address reads as `null`, and the default does not apply.
+address is set to the zero address reads as `null`, and the default does not apply. When a gateway fails to look up the
+chain's own address, `Records.getAddress` fails with its [`GatewayError`](/docs/reference/sdk/GatewayError) and never
+answers with the default.
 
 <Example file="02_reading/01_records/50_multichain-addresses.ts" />
 

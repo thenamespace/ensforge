@@ -5,6 +5,7 @@ import type { Address } from "viem"
 
 import type * as EnsforgeError from "../../EnsforgeError.ts"
 import { nonZero, sameAddress } from "../address.ts"
+import { isWrapperOutOfSync } from "../migration/blockers.ts"
 import type { Loaded } from "../name/load.ts"
 import type { RegistryState } from "../name/state.ts"
 import { rootOnlyRenewal } from "../registry/renewal.ts"
@@ -52,6 +53,11 @@ export interface Facts {
   readonly state: RegistryState
   /** The NameWrapper fuses burned on the name; `0` when it is not wrapped. */
   readonly fuses: number
+  /**
+   * The name was renewed without the NameWrapper, which counts it as expired from its own expiry minus the grace
+   * period, and lets nobody change it until `Wrapper.sync`.
+   */
+  readonly wrapperOutOfSync: boolean
   readonly nameWrapper: Address | null
   readonly baseRegistrar: Address | null
   /**
@@ -308,6 +314,7 @@ export const readFacts = Effect.fnUntraced(function*(
     account,
     state,
     fuses: state.wrapped ? data.v1?.wrapper.fuses ?? 0 : 0,
+    wrapperOutOfSync: state.wrapped && nameWrapper !== null && isWrapperOutOfSync(data, nameWrapper),
     nameWrapper,
     baseRegistrar: reader.ens.deployment.v1?.contracts.baseRegistrar ?? null,
     operator: operator || v2Operator,

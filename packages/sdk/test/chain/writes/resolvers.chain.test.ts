@@ -8,7 +8,7 @@ import { texts } from "@ensforge/testing/internal/fixtures/values"
 import { Devnet } from "devnet/effect"
 import { DevnetTest } from "devnet/vitest/effect"
 import * as Effect from "effect/Effect"
-import { getAddress, http, namehash, sliceHex, zeroAddress } from "viem"
+import { encodeFunctionData, getAddress, http, namehash, sliceHex, zeroAddress } from "viem"
 import type { PrivateKeyAccount } from "viem/accounts"
 
 import permissionedResolverImpl from "@ensforge/testing/artifacts/v2/PermissionedResolverImpl.json" with {
@@ -268,6 +268,70 @@ DevnetTest.layer(Mainnet, { isolate: true })("Resolver writes on the Mainnet dev
       }),
     { meta: { cases: ["R37"] } }
   )
+
+  it.effect("copies the default EVM address alone, so chains without an address keep following it", () =>
+    Effect.gen(function*() {
+      const { l1, layer } = yield* ensforgeOn(Accounts.alice)
+      const { name } = yield* l1.fixtures.byId("records.v1")
+      const [alice, bob] = [Accounts.alice.address, Accounts.bob.address]
+      const defaultCoin = "2147483648"
+
+      const { copy, moved } = yield* Effect.gen(function*() {
+        // Base's own address equals the default; Polygon is kept off it.
+        yield* Write.send(Records.set({
+          name,
+          clear: true,
+          addresses: { [defaultCoin]: alice, base: alice, "2147483785": zeroAddress }
+        }))
+        const copy = yield* Resolver.getRecordCopy({ name })
+        const { value } = yield* Write.send(Resolver.deploy())
+        yield* Write.send(
+          Resolver.set({ name, resolver: value.resolver, records: "copy", allowIncompleteRecords: true })
+        )
+        yield* Write.send(Records.set({ name, addresses: { [defaultCoin]: bob } }))
+        const moved = yield* Records.get({ name, addresses: ["eth", "op", "base", 0x8000_0089n] })
+
+        return { copy, moved }
+      }).pipe(Effect.provide(layer))
+
+      assert.deepStrictEqual(copy.records.addresses, {
+        [defaultCoin]: alice,
+        "2147492101": alice,
+        "2147483785": zeroAddress
+      })
+      assert.deepStrictEqual(moved.addresses, { eth: bob, op: bob, base: alice, "2147483785": null })
+    }))
+
+  it.effect("leaves behind a content hash that reads as a URI no write takes, and copies the rest", () =>
+    Effect.gen(function*() {
+      const { l1, layer } = yield* ensforgeOn(Accounts.alice)
+      const { name } = yield* l1.fixtures.byId("records.v1")
+      // An IPNS record that inlines a DNSLink domain, as old records do.
+      yield* l1.send({
+        account: Accounts.alice,
+        to: l1.ensV1.publicResolver.address,
+        data: encodeFunctionData({
+          abi: Abis.v1.publicResolver,
+          functionName: "setContenthash",
+          args: [namehash(name), "0xe5010172000f6170702e756e69737761702e6f7267"]
+        })
+      })
+
+      const { copy, plan } = yield* Effect.gen(function*() {
+        const { value } = yield* Write.send(Resolver.deploy())
+
+        return {
+          copy: yield* Resolver.getRecordCopy({ name }),
+          plan: yield* Write.prepare(
+            Resolver.set({ name, resolver: value.resolver, records: "copy", allowIncompleteRecords: true })
+          )
+        }
+      }).pipe(Effect.provide(layer))
+
+      assert.include(copy.notCopied, "contenthash")
+      assert.strictEqual(copy.records.texts?.["url"], texts.url)
+      assert.include(plan.warnings.map((warning) => warning.code), "RECORDS_NOT_COPIED")
+    }))
 
   it.effect("refuses to copy an ENSv2 name's records to PublicResolverV2, which cannot hold them", () =>
     Effect.gen(function*() {

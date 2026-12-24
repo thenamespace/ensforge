@@ -47,6 +47,9 @@ const ethCoinType = BigInt(60)
 const abiContentTypes: ReadonlyArray<bigint> = [BigInt(1), BigInt(2), BigInt(4), BigInt(8)]
 const decimal = /^\d+$/u
 
+// viem encodes odd-length hex as other bytes than the caller wrote.
+const isBytes = (value: string): value is Hex => isHex(value) && value.length % 2 === 0
+
 const invalidValue = (context: EnsforgeError.Context, record: string, input: unknown, detail: string) =>
   new InputError.InputError({ reason: new InputError.InvalidRecordValue({ input, record, detail }), ...context })
 
@@ -65,15 +68,22 @@ export const coinTypesOf = Effect.fnUntraced(function*(
     ? yield* Effect.promise(() => import("../../coinType/registry.ts"))
     : undefined
 
-  return yield* Effect.forEach(entries, ([key, value]) =>
-    Effect.fromResult(
-      Result.map(
-        decimal.test(key)
-          ? Result.succeed(BigInt(key))
-          : registry?.fromInput(key, context) ?? CoinType.invalidCoinType(key, context),
-        (coinType) => [coinType, value] as const
-      )
-    ))
+  const coins = new Map<bigint, string | null>()
+  for (const [key, value] of entries) {
+    const input = decimal.test(key) ? BigInt(key) : key
+    // Without a registry every key is an EVM coin type.
+    const coinType = registry === undefined
+      ? BigInt(key)
+      : yield* Effect.fromResult(registry.fromInput(input, context))
+    // `eth` and `60` are one record: which value wins would depend on the order of the object's keys.
+    if (coins.has(coinType) && coins.get(coinType) !== value) {
+      return yield* invalidValue(context, "addresses", key, `coin type ${coinType} is given twice, with two values`)
+    }
+
+    coins.set(coinType, value)
+  }
+
+  return [...coins]
 })
 
 // An ENSIP-4 ABI record's bytes: JSON (1), zlib-compressed JSON (2), CBOR (4), a URI (8), or hex as given.
@@ -82,9 +92,18 @@ const abiBytes = (
   value: Abi | string,
   context: EnsforgeError.Context
 ): Effect.Effect<Hex, InputError.InputError> => {
-  if (Predicate.isString(value)) return Effect.succeed(isHex(value) ? value : stringToHex(value))
+  if (Predicate.isString(value)) {
+    return !isHex(value)
+      ? Effect.succeed(stringToHex(value))
+      : isBytes(value)
+      ? Effect.succeed(value)
+      : Effect.fail(invalidValue(context, "abi", value, "hex is whole bytes"))
+  }
 
-  const json = JSON.stringify(value)
+  const encoded = Result.try(() => JSON.stringify(value))
+  if (Result.isFailure(encoded)) return Effect.fail(invalidValue(context, "abi", value, "the ABI is not JSON"))
+
+  const json = encoded.success
   switch (contentType) {
     case BigInt(2):
       // zlib is deflate with a header: the platform's `CompressionStream` writes it, so no zlib library ships.
@@ -212,7 +231,9 @@ export const encodeChanges = Effect.fnUntraced(function*(
 
   const data: Array<readonly [string, Hex | null]> = []
   for (const [key, value] of Object.entries(changes.data ?? {})) {
-    if (value !== null && !isHex(value)) return yield* invalidValue(context, `data ${key}`, value, "data is hex bytes")
+    if (value !== null && !isBytes(value)) {
+      return yield* invalidValue(context, `data ${key}`, value, "data is whole bytes of hex")
+    }
 
     data.push([key, value])
   }

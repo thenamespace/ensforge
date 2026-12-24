@@ -19,6 +19,7 @@ const expected: Expectation = {
 const observed: Observed = {
   kind: "v2-migrated",
   owner: alice,
+  registry,
   resolver,
   subregistry: registry,
   subnames: [{ name: "sub.name.eth", protocol: "v2", owner: alice }],
@@ -35,10 +36,36 @@ describe("migration verification", () => {
     assert.deepStrictEqual(differencesOf(expected, observed), [])
   })
 
+  it("finds no difference in empty records read back as none, or a CIDv0 read back as its CIDv1", () => {
+    const uri = "ipfs://bafybeibj6lixxzqtsb45ysdjnupvqkufgdvzqbnvmhw2kf7cfkesy7r7d4"
+
+    const differences = differencesOf(
+      {
+        ...expected,
+        records: {
+          texts: { avatar: "" },
+          data: { proof: "0x" },
+          contentHash: "ipfs://QmRAQB6YaCyidP37UdDnjFY5vQuiBrcqdyoW1CuDgwxkD4"
+        }
+      },
+      {
+        ...observed,
+        records: {
+          texts: { avatar: null },
+          data: { proof: null },
+          contentHash: { protocol: "ipfs", value: uri.slice("ipfs://".length), uri }
+        }
+      }
+    )
+
+    assert.deepStrictEqual(differences, [])
+  })
+
   it("reports every differing field", () => {
     const differences = differencesOf(expected, {
       kind: "v1-wrapped",
       owner: bob,
+      registry,
       resolver: null,
       subregistry: registry,
       subnames: [{ name: "sub.name.eth", protocol: "v1", owner: alice }],

@@ -20,7 +20,7 @@ import { ethNames } from "./names.ts"
 import { paymentCalls, paymentTokenAddress } from "./payment.ts"
 import { renewedNames } from "./receipts.ts"
 import { referrerOf } from "./referrer.ts"
-import { quoteRenewals, type RenewalLength, type RenewalQuote } from "./renewal.ts"
+import { quoteRenewals, renewalLength, type RenewalQuote } from "./renewal.ts"
 
 const operation = "Registration.renew"
 
@@ -149,9 +149,7 @@ export const plan = Effect.fnUntraced(function*(
   const { sender: payer, signer } = yield* accountsOf(context, reader.context)
   const { names, warnings } = yield* Effect.fromResult(ethNames(options.names, reader.context))
   const referrer = yield* Effect.fromResult(referrerOf(options.referrer, reader.context))
-  const length: RenewalLength = options.until === undefined
-    ? { duration: yield* Effect.fromResult(requireDuration(options.duration, "duration", reader.context)) }
-    : { until: options.until }
+  const length = yield* Effect.fromResult(renewalLength(options, reader.context))
   const contracts = yield* requireRegistrationContracts(reader)
   const token = yield* Effect.fromResult(paymentTokenAddress(contracts, options.paymentToken, reader.context))
   const now = yield* blockTimestamp(reader)
@@ -201,5 +199,5 @@ export const plan = Effect.fnUntraced(function*(
  * @internal
  */
 export const confirmed = (
-  { reader, receipts }: Confirmed<Registration.renew.Output>
-): Effect.Effect<Registration.renew.Output, EnsforgeError.EnsforgeError> => renewedNames(reader, receipts)
+  { plan: own, reader, receipts }: Confirmed<Registration.renew.Output>
+): Effect.Effect<Registration.renew.Output, EnsforgeError.EnsforgeError> => renewedNames(reader, own, receipts)

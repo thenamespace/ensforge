@@ -11,7 +11,17 @@ import * as Deferred from "effect/Deferred"
 import * as Effect from "effect/Effect"
 import * as Exit from "effect/Exit"
 import * as Fiber from "effect/Fiber"
-import { encodeFunctionData, type Hex, hexToBigInt, hexToNumber, http, namehash } from "viem"
+import {
+  createWalletClient,
+  custom,
+  encodeFunctionData,
+  type Hex,
+  hexToBigInt,
+  hexToNumber,
+  http,
+  namehash
+} from "viem"
+import { optimism } from "viem/chains"
 
 // An ensforge client on the devnet's L1 that signs as alice through an injected wallet with the given options; the
 // calls the tests send: alice's reverse name, and a registry write the registry refuses, since alice does not own
@@ -235,6 +245,34 @@ DevnetTest.layer(Mainnet, { isolate: true })("Write modes on the Mainnet devnet"
     { meta: { cases: ["A10"] } }
   )
 
+  it.effect.each(
+    [
+      ["made for another chain, in one bundle", { chain: optimism, atomic: true }],
+      ["made for another chain, one transaction at a time", { chain: optimism, atomic: false }],
+      ["made without a chain, in one bundle", { chain: undefined, atomic: true }]
+    ] as const
+  )(
+    "sends on the plan's chain through a wallet on it whose client was %s",
+    ([, { atomic, chain }]) =>
+      Effect.gen(function*() {
+        const { l1, wallet, writes } = yield* withWallet({ atomic })
+        const layer = Ensforge.layer({
+          chain: l1.chain,
+          transports: { [l1.chainId]: http(l1.rpcUrl) },
+          deployment: DevnetClient.deployment(l1),
+          wallet: createWalletClient({
+            account: Accounts.alice.address,
+            chain,
+            transport: custom({ request: wallet.client.request })
+          })
+        })
+
+        const result = yield* Write.send(writes).pipe(Effect.provide(layer))
+
+        assert.strictEqual(result.receipts.at(-1)?.status, "success")
+      })
+  )
+
   // viem follows a replaced transaction to its replacement's receipt, which a cancellation gives a success status.
   it.effect("fails a step whose transaction the wallet cancelled, though the cancellation landed", () =>
     Effect.gen(function*() {
@@ -292,5 +330,49 @@ DevnetTest.layer(Mainnet, { isolate: true })("Write modes on the Mainnet devnet"
       }).pipe(Effect.ensuring(Effect.ignore(l1.use((client) => client.setAutomine(true)))))
 
       assert.deepInclude(error.reason, { _tag: "TransactionReplaced", replacedBy: "cancelled" })
+    }))
+
+  it.effect("stops polling for the receipt when the send is interrupted", () =>
+    Effect.gen(function*() {
+      const l1 = yield* Devnet.chain(Mainnet, "l1")
+      let requests = 0
+      const layer = Ensforge.layer({
+        chain: l1.chain,
+        transports: { [l1.chainId]: http(l1.rpcUrl, { onFetchRequest: () => void requests++ }) },
+        deployment: DevnetClient.deployment(l1),
+        account: Accounts.alice,
+        storage: Plan.memoryStorage(),
+        publicRpc: false,
+        pollingInterval: 20
+      })
+      // Another client that waits as the send does, and gives up: it outlasts several of the send's polls.
+      const outlast = (hash: Hex) =>
+        Effect.flip(
+          l1.use((client) => client.waitForTransactionReceipt({ hash, pollingInterval: 20, timeout: 200 }))
+        )
+      const submitted = yield* Deferred.make<Hex>()
+
+      const polls = yield* Effect.gen(function*() {
+        yield* l1.use((client) => client.setAutomine(false))
+        const fiber = yield* Effect.forkChild(
+          Write.send(Write.fromCalls({ calls: [{ to: Accounts.bob.address, data: "0x", value: 1n }] }), {
+            onStep: ({ status, hashes }) => {
+              if (status === "submitted") Deferred.doneUnsafe(submitted, Exit.succeed(hashes![0]!))
+            }
+          }).pipe(Effect.provide(layer))
+        )
+        const hash = yield* Deferred.await(submitted)
+        const start = requests
+        yield* outlast(hash)
+        const waiting = requests - start
+        yield* Fiber.interrupt(fiber)
+        const interrupted = requests
+        yield* outlast(hash)
+
+        return { waiting, interrupted: requests - interrupted }
+      }).pipe(Effect.ensuring(Effect.ignore(l1.use((client) => client.setAutomine(true)))))
+
+      assert.isAbove(polls.waiting, 0)
+      assert.strictEqual(polls.interrupted, 0)
     }))
 })

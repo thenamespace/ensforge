@@ -8,6 +8,7 @@ import type * as ContentHash from "../../ContentHash.ts"
 import type * as Ensforge from "../../Ensforge.ts"
 import * as InputError from "../../InputError.ts"
 import {
+  type Cid,
   decodeCid,
   decodeVarint,
   encodeVarint,
@@ -51,6 +52,18 @@ const fail = (input: string, detail: string) => Result.fail(new InputError.Inval
 // An IPNS name must be a key: a short identity multihash inlines a string, such as a DNSLink domain, and an ED25519
 // key, the shortest key, is 36 bytes inlined (ens-app#849).
 const isKey = (multihash: Multihash): boolean => multihash.code !== 0 || multihash.digest.length >= 36
+
+// Base36 takes time quadratic in the length, and a resolver may answer with any length: 100 KB would block the thread
+// for seconds. The longest keys, inlined RSA ones, are a few hundred bytes.
+const base36Cid = (cid: Cid): Result.Result<string, InputError.InvalidContentHash> =>
+  cid.bytes.length > 1024
+    ? Result.fail(
+      new InputError.InvalidContentHash({
+        input: `${bytesToHex(cid.bytes.subarray(0, 32))}…`,
+        detail: "an IPNS key is at most 1 KB"
+      })
+    )
+    : Result.succeed(`k${base36.encode(cid.bytes)}`)
 
 const encodeValue = (
   protocol: ContentHash.Protocol,
@@ -98,17 +111,19 @@ const decodeValue = (
 ): Result.Result<string, InputError.InvalidContentHash> => {
   switch (protocol) {
     case "ipfs":
-      return Result.map(decodeCid(bytes), (decoded) => {
+      return Result.flatMap(decodeCid(bytes), (decoded) => {
         const cid = toV1(decoded)
 
-        return cid.code === libp2pKey ? `k${base36.encode(cid.bytes)}` : `b${base32.encode(cid.bytes)}`
+        return cid.code === libp2pKey ? base36Cid(cid) : Result.succeed(`b${base32.encode(cid.bytes)}`)
       })
     case "ipns":
-      return Result.map(decodeCid(bytes), (decoded) => {
+      return Result.flatMap(decodeCid(bytes), (decoded) => {
         const cid = toV1(decoded)
 
         // A record that inlines a name instead of a key, as old records do, reads as that name.
-        return isKey(cid.multihash) ? `k${base36.encode(cid.bytes)}` : String.fromCodePoint(...cid.multihash.digest)
+        return isKey(cid.multihash)
+          ? base36Cid(cid)
+          : Result.succeed(String.fromCodePoint(...cid.multihash.digest))
       })
     case "bzz":
       return Result.map(decodeCid(bytes), (cid) => bytesToHex(cid.multihash.digest).slice(2))

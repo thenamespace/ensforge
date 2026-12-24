@@ -330,7 +330,7 @@ export interface RecordCopy {
   readonly records: Records.Changes
   /**
    * Keys the copy leaves behind, in the indexer's spelling (`text:url`, `addr:60`, `contenthash`, `pubkey`): records
-   * the resolver serves only off-chain, values no codec decodes, public keys and keys of unknown kinds.
+   * the resolver serves only off-chain, values no codec decodes or writes back, public keys and keys of unknown kinds.
    */
   readonly notCopied: ReadonlyArray<string>
   /**
@@ -367,6 +367,8 @@ export declare namespace getRecordCopy {
  *   CCIP-Read gateway. Without an indexer it reads the common keys only, and `complete` is `false`.
  * - A key that cannot be carried over is in `notCopied`, such as a public key. A resolver that may answer from a
  *   gateway makes the copy incomplete: its off-chain records cannot be read.
+ * - EVM chains that only answer with the default EVM address (ENSIP-19) are left out: the copy carries the default. A
+ *   resolver without that fallback gets their addresses written out by `Resolver.set`.
  * - A name without a resolver of its own has nothing to copy: `resolver` is `null`.
  *
  * **Example** (Previewing a copy)

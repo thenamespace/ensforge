@@ -1,6 +1,6 @@
 import { assert } from "@effect/vitest"
 import { Abis } from "@ensforge/contracts"
-import { Records, Resolver, Write } from "@ensforge/sdk/effect"
+import { PrimaryName, Records, Resolver, Write } from "@ensforge/sdk/effect"
 import { Accounts } from "@ensforge/testing"
 import { Mainnet } from "@ensforge/testing/EnsDevnet"
 import { factAddress } from "@ensforge/testing/Fixtures"
@@ -219,22 +219,30 @@ DevnetTest.layer(Mainnet, { isolate: true })("Records.set on the Mainnet devnet"
   )
 
   it.effect(
-    "clears a name without revealing the PermissionedResolver's default record",
+    "warns when a write hides the PermissionedResolver's default record, which a clear does not reveal",
     () =>
       Effect.gen(function*() {
         const { l1, layer } = yield* signerOn(Accounts.carol)
         const { name } = yield* l1.fixtures.byId("records.v2.default")
         const url = Records.getText({ name, key: "url" })
 
-        const { own, cleared } = yield* Effect.gen(function*() {
-          yield* Write.send(Records.set({ name, texts: { url: "https://own.example" } }))
+        const { own, cleared, first, forward, second } = yield* Effect.gen(function*() {
+          const write = Records.set({ name, texts: { url: "https://own.example" } })
+          // Only the write that takes the name off the default record warns.
+          const first = yield* Write.prepare(write)
+          const forward = yield* Write.prepare(PrimaryName.set({ name, ensureForward: true }))
+          yield* Write.send(write)
+          const second = yield* Write.prepare(write)
           const own = yield* url
           yield* Write.send(Records.set({ name, clear: true }))
           const cleared = yield* url
 
-          return { own, cleared }
+          return { own, cleared, first, forward, second }
         }).pipe(Effect.provide(layer))
 
+        assert.deepStrictEqual(first.warnings.map((warning) => warning.code), ["RECORDS_NOT_COPIED"])
+        assert.deepStrictEqual(forward.warnings.map((warning) => warning.code), ["RECORDS_NOT_COPIED"])
+        assert.deepStrictEqual(second.warnings, [])
         assert.strictEqual(own, "https://own.example")
         assert.isNull(cleared)
       }),

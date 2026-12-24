@@ -20,6 +20,7 @@ import type { Reader } from "../rpc/reader.ts"
 import { make as makeWrite, type PlanContext } from "../write/write.ts"
 import { attachCalls, parentLabel, requireNoSubregistry } from "./deploy.ts"
 import { inspect } from "./inspect.ts"
+import { plannedRenderer } from "./planned.ts"
 import { requireRegistryRoles } from "./roles.ts"
 import { requireRegistry } from "./target.ts"
 
@@ -167,7 +168,9 @@ export const setUri = (options: Registry.setUri.Options): Write.Write<void, Ensf
 
       // The current renderer stays unless another is given.
       const renderer = options.renderer === undefined
-        ? nonZero((yield* readContractOrUndefined(reader, { ...contract, functionName: "getURI" }))?.[1]) ?? zeroAddress
+        ? plannedRenderer(reader, registry)
+          ?? nonZero((yield* readContractOrUndefined(reader, { ...contract, functionName: "getURI" }))?.[1])
+          ?? zeroAddress
         : options.renderer === null
         ? zeroAddress
         : yield* Effect.fromResult(requireAddress(options.renderer, "renderer", reader.context))

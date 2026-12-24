@@ -123,9 +123,13 @@ export const isHcaExecutor: (u: unknown) => u is HcaExecutor<unknown> = internal
  *
  * **Details**
  *
- * - The owner pays gas, and sends the calls' value with them.
+ * - The owner pays gas. The HCA's ETH pays the calls' value, and the owner sends what it lacks with them.
  * - An undeployed HCA is deployed by a factory call in the route's setup step.
  * - No sessions and no sponsorship.
+ *
+ * **Gotchas**
+ *
+ * - A Safe cannot own the HCA here: the route waits for a transaction, not for a Safe's owners to sign one.
  *
  * **Example** (Explicitly)
  *

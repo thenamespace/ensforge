@@ -14,7 +14,6 @@ import type * as PromiseRecords from "@ensforge/sdk/Records"
 import * as Result from "effect/Result"
 import * as React from "react"
 
-import * as Read from "./Read.ts"
 import { type ReadConfig, type ReadResult, useRead } from "./ReadHooks.ts"
 import * as RecordsReads from "./RecordsReads.ts"
 
@@ -48,7 +47,11 @@ export const useAddress = <const C extends CoinType.Input | undefined = undefine
   options: PromiseRecords.getAddress.Parameters<C> | undefined,
   config?: ReadConfig | undefined
 ): ReadResult<PromiseRecords.getAddress.Value<C> | null, EnsforgeError.EnsforgeError> =>
-  useRead(Read.make({ key: RecordsReads.getAddress.key, run: Records.getAddress<C> }), options, config)
+  // The read's value type is every coin's; `C` names the one asked for.
+  useRead(RecordsReads.getAddress, options, config) as ReadResult<
+    PromiseRecords.getAddress.Value<C> | null,
+    EnsforgeError.EnsforgeError
+  >
 
 /**
  * Reads a name's avatar as an image URL a browser loads, with NFT avatars resolved: `null` when it is not set.
@@ -104,7 +107,8 @@ export const useRecords = <const O extends Records.ReadParameters & Records.Sele
   options: O | undefined,
   config?: ReadConfig | undefined
 ): ReadResult<Records.Records<O>, EnsforgeError.EnsforgeError> =>
-  useRead(Read.make({ key: RecordsReads.get.key, run: Records.get<O> }), options, config)
+  // The answer has exactly the fields `O` selects, which the shared read's type leaves optional.
+  useRead(RecordsReads.get, options, config) as ReadResult<Records.Records<O>, EnsforgeError.EnsforgeError>
 
 /**
  * Reads the records a `Records.Schema` declares, decoded into its types: each record with its type, or `null` when

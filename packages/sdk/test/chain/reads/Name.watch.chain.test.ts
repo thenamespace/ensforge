@@ -123,6 +123,28 @@ DevnetTest.layer(Mainnet, { isolate: true })("Name.watch on the Mainnet devnet",
       assert.deepStrictEqual([transferred.state.owner, transferred.primaryName], [Accounts.bob.address, false])
     }))
 
+  it.effect("follows a wrapped name to its new holder", () =>
+    Effect.gen(function*() {
+      const l1Fixture = yield* Devnet.chain(Mainnet, "l1")
+      const { name } = yield* l1Fixture.fixtures.byId("v1.wrapped.sub.unwrapped-parent")
+      const { l1, changes, first } = yield* watching({ name, pollingInterval: "50 millis" })
+
+      yield* l1.send({
+        account: Accounts.bob,
+        to: l1.ensV1.nameWrapper.address,
+        data: encodeFunctionData({
+          abi: Abis.v1.nameWrapper,
+          functionName: "safeTransferFrom",
+          args: [Accounts.bob.address, Accounts.carol.address, BigInt(namehash(name)), 1n, "0x"]
+        })
+      })
+      const change = yield* Queue.take(changes)
+
+      assert.strictEqual(first.state.owner, Accounts.bob.address)
+      assert.strictEqual(change.state.owner, Accounts.carol.address)
+      assert.deepStrictEqual(change.events.map((event) => event.event), ["TransferSingle"])
+    }))
+
   it.effect("follows the record events of a resolver set while watching", () =>
     Effect.gen(function*() {
       const l1Fixture = yield* Devnet.chain(Mainnet, "l1")

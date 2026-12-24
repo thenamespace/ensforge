@@ -4,9 +4,11 @@ import * as Result from "effect/Result"
 import type { Address } from "viem"
 
 import * as AuthorizationError from "../../AuthorizationError.ts"
+import * as InputError from "../../InputError.ts"
 import * as NameError from "../../NameError.ts"
 import * as V1Calls from "../name/v1Calls.ts"
 import type { Check } from "../permission/evaluate.ts"
+import * as Fuses from "../wrapper/fuses.ts"
 import type { V1Facts } from "./load.ts"
 import { deny, fuseBurned, labelUnknown, type Refusal as RemoveRefusal, type Route } from "./v1Remove.ts"
 
@@ -39,7 +41,7 @@ export type UpdateRouteId = "U1" | "U2" | "U3" | "U4" | "U7" | "U8"
 
 /**
  * Why an update is refused: also an expired emancipated child (U6), a parent-only change to an unwrapped child of a
- * wrapped parent (U5'), or an expiry for a child that has none.
+ * wrapped parent (U5'), or an expiry for a child that has none or a later one.
  *
  * @internal
  */
@@ -74,6 +76,17 @@ export const updateRoute = (facts: V1Facts, changes: Changes): Result.Result<Rou
     ))
   }
 
+  if (expiry !== undefined && held === "W" && expiry < current.expiry) {
+    return Result.fail(
+      new InputError.InputError({
+        reason: new InputError.InvalidExpiry({
+          detail: `the subname expires at ${current.expiry}, and an expiry is never reduced`
+        }),
+        ...facts.context
+      })
+    )
+  }
+
   const registryRecord = (newOwner: Address) =>
     V1Calls.registrySetSubnodeRecord(facts.registry, child, {
       owner: newOwner,
@@ -90,30 +103,32 @@ export const updateRoute = (facts: V1Facts, changes: Changes): Result.Result<Rou
   ) {
     return Result.succeed({ id: "U2", calls: [registryRecord(current.registryOwner)], warnings: [] })
   }
-  if (asParent && parentWrapped && held === "W") {
-    // The parent always extends its child's expiry; only rewriting it needs the NameWrapper to reach the child.
-    if (!rewrites && expiry !== undefined) {
-      return Result.succeed({
-        id: "U4",
-        calls: [V1Calls.extendExpiry(facts.nameWrapper, child, expiry)],
-        warnings: []
-      })
-    }
-    if (reaches && facts.label !== undefined) {
-      return Result.succeed({
-        id: "U4",
-        calls: [
-          V1Calls.wrapperSetSubnodeRecord(facts.nameWrapper, child, {
-            owner: owner ?? current.wrapperOwner,
-            resolver: resolver ?? current.resolver,
-            ttl: current.ttl,
-            fuses: fuses ?? 0,
-            expiry: expiry ?? current.expiry
-          })
-        ],
-        warnings: []
-      })
-    }
+  // The parent's side always extends its child's expiry; only rewriting it needs the NameWrapper to reach the child.
+  if (facts.extendsChildren && held === "W" && !rewrites && expiry !== undefined) {
+    return Result.succeed({
+      id: "U4",
+      calls: [V1Calls.extendExpiry(facts.nameWrapper, child, expiry)],
+      warnings: []
+    })
+  }
+  if (asParent && parentWrapped && held === "W" && reaches && facts.label !== undefined) {
+    // Emancipating with the child's own expiry could leave it expired, which clears its fuses: the parent's is the
+    // longest the NameWrapper allows.
+    const kept = Fuses.has(fuses ?? 0, "parentCannotControl") ? facts.parentExpiry : current.expiry
+
+    return Result.succeed({
+      id: "U4",
+      calls: [
+        V1Calls.wrapperSetSubnodeRecord(facts.nameWrapper, child, {
+          owner: owner ?? current.wrapperOwner,
+          resolver: resolver ?? current.resolver,
+          ttl: current.ttl,
+          fuses: fuses ?? 0,
+          expiry: expiry ?? kept
+        })
+      ],
+      warnings: []
+    })
   }
 
   const holderChecks: ReadonlyArray<Check> = [

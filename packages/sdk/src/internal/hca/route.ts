@@ -2,8 +2,7 @@ import * as Abis from "@ensforge/contracts/Abis"
 import * as Arr from "effect/Array"
 import * as Effect from "effect/Effect"
 import * as Result from "effect/Result"
-import { type Address, isAddressEqual, isHex, TransactionReceiptNotFoundError } from "viem"
-import { getTransactionReceipt } from "viem/actions"
+import { type Address, isAddressEqual, isHex } from "viem"
 
 import type * as Ensforge from "../../Ensforge.ts"
 import type * as EnsforgeError from "../../EnsforgeError.ts"
@@ -13,16 +12,15 @@ import type * as HcaExecutor from "../../HcaExecutor.ts"
 import type * as Plan from "../../Plan.ts"
 import * as WalletError from "../../WalletError.ts"
 import type * as Write from "../../Write.ts"
-import { fromViem } from "../errors/fromViem.ts"
 import { readContract } from "../rpc/readContract.ts"
 import { make as makeReader } from "../rpc/reader.ts"
 import { make as makeVia } from "../write/route.ts"
 import { resolveSigner } from "../write/signer.ts"
-import { sendSequential } from "../write/transport.ts"
-import { predictAddress, readAccount } from "./account.ts"
+import { receiptsOf, sendSequential } from "../write/transport.ts"
+import { predictAddress, readAccount, readBalance } from "./account.ts"
 import { revokeHelperOperator, tokenApprovals } from "./approvals.ts"
 import { executions } from "./batching.ts"
-import { deployCall, executeByOwnerCall, innerCalls } from "./calls.ts"
+import { balanceAfter, deployCall, executeByOwnerCall, innerCalls, valueOf } from "./calls.ts"
 import { requireHca } from "./deployment.ts"
 import { membersOf } from "./executors/make.ts"
 import { owner as ownerExecutor } from "./executors/owner.ts"
@@ -72,8 +70,6 @@ export const chooseExecutor = (
     : Result.succeed(executor)
 }
 
-const sum = (calls: ReadonlyArray<Plan.Call>) => calls.reduce((total, call) => total + call.value, BigInt(0))
-
 /**
  * `Hca.route`: sends a write's calls as the signer's HCA, through the first executor that can carry it.
  *
@@ -83,10 +79,11 @@ const sum = (calls: ReadonlyArray<Plan.Call>) => calls.reduce((total, call) => t
  * - `prepare` groups the HCA's steps into `executeByOwner` executions (`batching.ts`) and puts what the owner must
  *   send first in one `hca-setup` step: the HCA's deployment when the executor does not deploy it, the token
  *   approvals its calls need, and funding transfers. MigrationHelper's NameWrapper approval it added is revoked in a
- *   last `hca-cleanup` step. The plan's account becomes the HCA.
+ *   last `hca-cleanup` step. The plan's account becomes the HCA. The first execution of an undeployed HCA whose
+ *   executor deploys it opens with the factory's `deploy`, so simulation runs against the account and not empty code.
  * - `send` sends one execution: the owner's wallet sends it for an executor without `send` (`HcaExecutor.owner()`),
- *   otherwise the executor runs its inner calls. References are `<executor id>:<reference>`, so `status` and a
- *   resume find the executor again.
+ *   otherwise the executor runs its inner calls, and deploys the HCA its own way. References are
+ *   `<executor id>:<reference>`, so `status` and a resume find the executor again.
  *
  * @internal
  */
@@ -168,6 +165,11 @@ export const makeRoute = (options: Hca.route.Options = {}): Write.Write.Via<HcaE
       : undefined
 
     const steps: Array<Plan.Step> = []
+    // An executor's executions carry no value: the HCA pays. The owner's wallet sends what the HCA lacks.
+    let balance = relayed || valueOf(requests.flatMap((request) => request.calls)) === BigInt(0)
+      ? BigInt(0)
+      : yield* readBalance(ens, chainId, account.address)
+    const deploysItself = !account.deployed && executor.capabilities.deploys
     let index = 0
     for (const batch of batches) {
       if (batch.kind === "signer") {
@@ -180,13 +182,14 @@ export const makeRoute = (options: Hca.route.Options = {}): Write.Write.Via<HcaE
       index += 1
       if (session !== undefined) yield* Effect.fromResult(checkSessionCalls(ens, session, calls))
 
+      const execution = executeByOwnerCall(account.address, calls, relayed ? valueOf(calls) : balance)
+      balance = balanceAfter(account.address, [execution], balance)
       const [lead] = batch.steps
       const preconditions = batch.steps.flatMap((step) => step.preconditions ?? [])
       steps.push({
         id: batch.steps.map((step) => step.id).join("+"),
         description: batch.steps.map((step) => step.description).join(", "),
-        // The owner's wallet sends the calls' value with its executions; executors spend the HCA's balance.
-        calls: [{ ...executeByOwnerCall(account.address, calls), value: relayed ? BigInt(0) : sum(calls) }],
+        calls: [...(first && deploysItself ? [deployCall(contracts, owner)] : []), execution],
         gas: batch.gas,
         ...(lead?.waitFor === undefined ? {} : { waitFor: lead.waitFor }),
         ...(preconditions.length === 0 ? {} : { preconditions })
@@ -265,8 +268,10 @@ export const makeRoute = (options: Hca.route.Options = {}): Write.Write.Via<HcaE
     ens: Ensforge.Ensforge
   ): Effect.fn.Return<string, EnsforgeError.EnsforgeError> {
     const executor = yield* executorFor(context, ens)
-    const [call] = step.calls
-    const calls = call === undefined || step.calls.length > 1 ? undefined : Result.getSuccess(innerCalls(call))
+    const contracts = yield* Effect.fromResult(requireHca(ens, context.chainId))
+    const executionCalls = step.calls.filter(({ to }) => !isAddressEqual(to, contracts.factory))
+    const [call] = executionCalls
+    const calls = call === undefined || executionCalls.length > 1 ? undefined : Result.getSuccess(innerCalls(call))
     if (call === undefined || calls === undefined || calls._tag === "None") {
       return yield* new HcaError.HcaError({
         reason: new HcaError.HcaExecutionFailed({
@@ -279,11 +284,7 @@ export const makeRoute = (options: Hca.route.Options = {}): Write.Write.Via<HcaE
 
     const members = membersOf(executor)
     if (members.send === undefined) {
-      // The context knows the signer's address only: the client's own account signs locally when it is that one.
-      const own = yield* resolveSigner(ens, context.chainId, undefined)
-      const signer = context.account === undefined || isAddressEqual(own.address, context.account)
-        ? own
-        : yield* resolveSigner(ens, context.chainId, context.account)
+      const signer = yield* resolveSigner(ens, context.chainId, context.walletClient?.account ?? context.account)
       const sent = yield* sendSequential(
         {
           client: context.publicClient,
@@ -321,7 +322,8 @@ export const makeRoute = (options: Hca.route.Options = {}): Write.Write.Via<HcaE
   const status = Effect.fnUntraced(function*(
     reference: string,
     context: Write.Write.Via.Context,
-    ens: Ensforge.Ensforge
+    ens: Ensforge.Ensforge,
+    timeout?: number
   ): Effect.fn.Return<Write.Write.Via.Status, EnsforgeError.EnsforgeError> {
     const separator = reference.indexOf(":")
     const id = reference.slice(0, separator)
@@ -344,19 +346,18 @@ export const makeRoute = (options: Hca.route.Options = {}): Write.Write.Via<HcaE
 
     if (!isHex(own)) return { status: "failed", reason: `${own} is not a transaction hash` }
 
-    // A receipt the node does not know yet is a pending transaction.
-    const receipt = yield* Effect.tryPromise({
-      try: () =>
-        getTransactionReceipt(context.publicClient, { hash: own }).catch((cause) =>
-          cause instanceof TransactionReceiptNotFoundError ? undefined : Promise.reject(cause)
-        ),
-      catch: (cause) => fromViem(cause, { operation: "Hca.route", chainId: context.chainId })
-    })
-    if (receipt === undefined) return { status: "pending" }
+    // Waits as a send without a route does: a speed-up in the wallet stands in for the execution, a cancellation fails.
+    const receipts = yield* receiptsOf(
+      {
+        client: context.publicClient,
+        context: { operation: "Hca.route", chainId: context.chainId, account: context.account },
+        timeout
+      },
+      [own],
+      1
+    )
 
-    return receipt.status === "success"
-      ? { status: "success", hashes: [own] }
-      : { status: "failed", reason: "the execution reverted", hashes: [own] }
+    return { status: "success", hashes: receipts.map((receipt) => receipt.transactionHash) }
   })
 
   // Its own failures are `HcaError`s; the others (`WalletError`, `ChainError`, an executor's) are among every routed

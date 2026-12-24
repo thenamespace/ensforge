@@ -1,7 +1,7 @@
 import * as Abis from "@ensforge/contracts/Abis"
 import * as Effect from "effect/Effect"
 import * as Predicate from "effect/Predicate"
-import { type Address, encodeFunctionData, type Hex, isAddress, isHex } from "viem"
+import { type Address, encodeFunctionData, type Hex, isAddress, isAddressEqual, isHex } from "viem"
 import { getCode, signTypedData } from "viem/actions"
 
 import type * as EnsforgeError from "../../EnsforgeError.ts"
@@ -66,31 +66,54 @@ export const handlerOfRevert = (revert: Revert): OperationHandler | undefined =>
  * Asks `resolver` where it takes resolver call `data` (`getOperationHandler`), with CCIP-Read off so the answer is
  * the revert itself. A resolver without ERC-7884 (`FunctionNotSupported`, or any other revert) handles it itself.
  *
+ * **Details**
+ *
+ * The signature is over what the resolver answers, and whoever controls the resolver writes the answer. So a gateway
+ * write must be for the resolver and the call that were asked about: otherwise the resolver of one name could have the
+ * signer sign a change to another name on another resolver. It fails with `ResolverOffchain`.
+ *
  * @internal
  */
 export const operationHandler = (
   reader: Reader,
   resolver: Address,
   data: Hex
-): Effect.Effect<OperationHandler, EnsforgeError.EnsforgeError> =>
-  call(reader, {
-    to: resolver,
-    data: encodeFunctionData({
-      abi: Abis.shared.operationRouter,
-      functionName: "getOperationHandler",
-      args: [data]
-    }),
-    ccipRead: false
-  }).pipe(
+): Effect.Effect<OperationHandler, EnsforgeError.EnsforgeError> => {
+  const request = encodeFunctionData({
+    abi: Abis.shared.operationRouter,
+    functionName: "getOperationHandler",
+    args: [data]
+  })
+  // A resolver that answers from its fallback names its own calldata, the request, which still carries the call.
+  const isAskedFor = ({ domain, message }: Plan.OffchainWrite) =>
+    isAddressEqual(domain.verifyingContract, resolver)
+    && [data, request].some((asked) => asked.toLowerCase() === message.data.toLowerCase())
+
+  return call(reader, { to: resolver, data: request, ccipRead: false }).pipe(
     Effect.as<OperationHandler>({ _tag: "Unhandled" }),
     Effect.catch((failure) => {
       const error = fromViem(failure.cause, { ...reader.context, contract: resolver })
       const revert = revertOf(error)
       if (revert === undefined) return Effect.fail(error)
 
-      return Effect.succeed<OperationHandler>(handlerOfRevert(revert) ?? { _tag: "Unhandled" })
+      const handler = handlerOfRevert(revert) ?? { _tag: "Unhandled" as const }
+      if (handler._tag === "Offchain" && !isAskedFor(handler.write)) {
+        return Effect.fail(
+          new ResolverError.ResolverError({
+            reason: new ResolverError.ResolverOffchain({
+              storage: "gateway",
+              detail: "it asked to sign a write for another contract or another call than this one"
+            }),
+            ...reader.context,
+            contract: resolver
+          })
+        )
+      }
+
+      return Effect.succeed<OperationHandler>(handler)
     })
   )
+}
 
 /**
  * Fails with `OffchainSignerUnsupported` when one of `steps` is off-chain and the signer is a contract account.

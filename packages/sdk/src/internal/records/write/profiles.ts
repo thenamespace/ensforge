@@ -1,10 +1,11 @@
 import * as Abis from "@ensforge/contracts/Abis"
 import * as InterfaceIds from "@ensforge/contracts/InterfaceIds"
 import * as Effect from "effect/Effect"
-import { type Address, decodeFunctionResult, encodeFunctionData, type Hex } from "viem"
+import { type Address, decodeFunctionResult, encodeFunctionData, type Hex, zeroHash } from "viem"
 import { getCode } from "viem/actions"
 
 import type * as EnsforgeError from "../../../EnsforgeError.ts"
+import type * as Plan from "../../../Plan.ts"
 import type * as Records from "../../../Records.ts"
 import type * as Resolver from "../../../Resolver.ts"
 import { fromViem } from "../../errors/fromViem.ts"
@@ -114,16 +115,45 @@ export const holdsRecords = (
   resolver: Address,
   parts: Parts,
   target: WriteTarget
-): Effect.Effect<boolean | undefined, EnsforgeError.EnsforgeError> => {
-  if (target.keying === "node") return Effect.succeed(target.description.version === null ? undefined : true)
+): Effect.Effect<boolean | undefined, EnsforgeError.EnsforgeError> =>
+  target.keying === "node"
+    ? Effect.succeed(target.description.version === null ? undefined : true)
+    : hasRecordSet(reader, resolver, parts.node)
 
-  return readContractOrUndefined(reader, {
+/**
+ * The warning when the name's first record on the resolver hides records it reads now: a PermissionedResolver answers a
+ * name without a record set from its default one, the root name's, and any setter gives the name a set of its own.
+ *
+ * @internal
+ */
+export const defaultRecordWarnings = (
+  reader: Reader,
+  resolver: Address,
+  parts: Parts,
+  target: WriteTarget
+): Effect.Effect<ReadonlyArray<Plan.Warning>, EnsforgeError.EnsforgeError> =>
+  target.description.kind !== "permissioned-resolver"
+    ? Effect.succeed([])
+    : Effect.all(
+      [hasRecordSet(reader, resolver, parts.node), hasRecordSet(reader, resolver, zeroHash)],
+      { concurrency: "unbounded" }
+    ).pipe(Effect.map(([own, byDefault]) =>
+      own || !byDefault ? [] : [{
+        code: "RECORDS_NOT_COPIED",
+        message:
+          `${parts.name} has no records of its own and reads the resolver's default record. This write gives it its own, `
+          + "so the default's other records no longer show; write the ones to keep in the same call."
+      }]
+    ))
+
+// Record ID 0: the node has no record set.
+const hasRecordSet = (reader: Reader, resolver: Address, node: Hex) =>
+  readContractOrUndefined(reader, {
     address: resolver,
     abi: Abis.v2.permissionedResolver,
     functionName: "getRecordId",
-    args: [parts.node]
+    args: [node]
   }).pipe(Effect.map((recordId) => recordId !== undefined && recordId !== BigInt(0)))
-}
 
 // ENSIP-4's content types, as the mask an ABI read accepts.
 const allAbiContentTypes = BigInt(1 | 2 | 4 | 8)

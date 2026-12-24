@@ -44,9 +44,14 @@ export const ownResolver = Effect.fnUntraced(function*(
  * `profileCopy`, which also knows whether `resolver` may serve records no read sees: an ENSIP-10 or DNS resolver
  * answers through `resolve`, often from a gateway, so its keys are not all on chain. Such a copy is never complete.
  */
-const copyOf = Effect.fnUntraced(function*(reader: Reader.Reader, resolver: Address, parts: Parts) {
+const copyOf = Effect.fnUntraced(function*(
+  reader: Reader.Reader,
+  resolver: Address,
+  parts: Parts,
+  to?: Address
+) {
   const { copy, description } = yield* Effect.all({
-    copy: profileCopy(reader, resolver, parts),
+    copy: profileCopy(reader, resolver, parts, to),
     description: describe(reader, resolver, parts.node)
   }, { concurrency: "unbounded" })
   const offchain = description.kind === "extended" || description.kind === "dns"
@@ -80,14 +85,14 @@ export const getRecordCopy = Effect.fn("Resolver.getRecordCopy")(function*(
  */
 export const recordsToCopy = Effect.fnUntraced(function*(
   reader: Reader.Reader,
-  from: Address,
+  { from, to }: { readonly from: Address; readonly to: Address },
   parts: Parts,
   allowIncompleteRecords: boolean
 ): Effect.fn.Return<
   { readonly records: Records.Changes; readonly warnings: ReadonlyArray<Plan.Warning> },
   EnsforgeError.EnsforgeError
 > {
-  const copy = yield* copyOf(reader, from, parts)
+  const copy = yield* copyOf(reader, from, parts, to)
   const left = copy.notCopied
   if (!allowIncompleteRecords && (left.length > 0 || !copy.complete)) {
     return yield* new InputError.InputError({

@@ -6,7 +6,9 @@ import { type Address, encodeFunctionData, isAddressEqual } from "viem"
 import type * as EnsforgeError from "../../EnsforgeError.ts"
 import * as InputError from "../../InputError.ts"
 import type * as Plan from "../../Plan.ts"
+import { deployedEarlier, requireLanded, staleBy } from "../plan/earlier.ts"
 import { describe } from "../resolver/describe.ts"
+import { sharesResolver } from "../resolver/plannedRecords.ts"
 import { resolverSharing } from "../resolver/sharing.ts"
 import { readContract } from "../rpc/readContract.ts"
 import type { Reader } from "../rpc/reader.ts"
@@ -33,6 +35,12 @@ const refused = (reader: Reader, detail: string, hint?: string) =>
     ...reader.context
   })
 
+const retained = (resolver: Address, name: string): Plan.Warning => ({
+  code: "RECORD_CONTROL_RETAINED",
+  message:
+    `The sender keeps its roles on ${resolver} and can still change the records of ${name}; pass \`records: "handover"\` to move them.`
+})
+
 /**
  * What `records` does to a transferred ENSv2 name's PermissionedResolver. Its roles belong to accounts, not to the
  * registry's token holder, so the sender keeps them after the transfer.
@@ -40,7 +48,8 @@ const refused = (reader: Reader, detail: string, hint?: string) =>
  * - `"keep"`: nothing moves; `RECORD_CONTROL_RETAINED` when the sender holds roles there.
  * - `"handover"`: grants the recipient the sender's root roles before the transfer and revokes the sender's after it,
  *   only for a resolver that provably serves the name alone (`resolverSharing`). Refused with `InputError`
- *   (`InvalidArgument`) when there is nothing to hand over or the resolver serves other names.
+ *   (`InvalidArgument`) when there is nothing to hand over or the resolver serves other names. An operator that
+ *   transfers a name to itself holds the roles already, so nothing moves.
  *
  * @internal
  */
@@ -51,6 +60,12 @@ export const recordControl = Effect.fnUntraced(function*(
 ): Effect.fn.Return<RecordControl, EnsforgeError.EnsforgeError> {
   const { sender, to } = options
   const resolver = state.resolver
+  if (resolver !== null && deployedEarlier(reader, resolver)) {
+    if (options.records === "handover") yield* requireLanded(reader, resolver)
+
+    return { before: [], after: [], warnings: [retained(resolver, parts.name)] }
+  }
+
   const permissioned = state.protocol === "v2" && resolver !== null && sender !== undefined
     && (yield* describe(reader, resolver, parts.node)).kind === "permissioned-resolver"
   const roles = permissioned && resolver !== null && sender !== undefined
@@ -72,12 +87,20 @@ export const recordControl = Effect.fnUntraced(function*(
     return {
       before: [],
       after: [],
-      warnings: [{
-        code: "RECORD_CONTROL_RETAINED",
-        message:
-          `The sender keeps its roles on ${resolver} and can still change the records of ${parts.name}; pass \`records: "handover"\` to move them.`
-      }]
+      warnings: [retained(resolver, parts.name)]
     }
+  }
+  // Granting the roles and revoking them from the same account would leave it none.
+  if (isAddressEqual(sender, to)) return { before: [], after: [], warnings: [] }
+
+  // The checks below read the resolver as it is now, and an earlier write may give it another name.
+  if (sharesResolver(reader, resolver, parts)) {
+    return yield* staleBy(
+      reader,
+      `an earlier write of the same send makes ${resolver} serve another name, whose records \`records: "handover"\` `
+        + "would hand over too; give that name a resolver of its own, or transfer without it",
+      resolver
+    )
   }
 
   const sharing = yield* resolverSharing(reader, {

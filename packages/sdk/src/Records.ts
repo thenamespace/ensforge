@@ -191,7 +191,8 @@ export type ReadParameters = Ensforge.Ensforge.ReadOptions & {
   /**
    * Fail instead of answering `null`: with `ResolverError` when the name has no resolver, its resolver supports none
    * of the records, or, in the one-record reads (`getText`, `getAddress`, …), the record is not set; with
-   * `GatewayError` (`GatewayRequestFailed`, status 404) when the name's gateway does not know it; and with
+   * `GatewayError` when the lookup of any selected record failed, a gateway that does not know the name
+   * (`GatewayRequestFailed`, status 404) included; and with
    * `ConfigError` (`ChainNotConfigured`) when the name lives on an L2 the client does not reach.
    */
   readonly strict?: boolean | undefined
@@ -217,6 +218,8 @@ export interface SignalOption {
  * - A name in an L2 namespace is read from its resolver on its L2 when the client reaches that chain.
  * - Records that are not set are `null`. Without `strict`, a name without a resolver, or whose gateway answers HTTP
  *   404, reads as all `null`. Other gateway failures fail the read.
+ * - When a gateway answers some of the records and fails on others, the ones it failed on are `null`; with `strict`
+ *   the read fails with its error. The one-record reads always fail with it.
  * - Several records of an off-chain name go to its gateway in one request.
  * - Fails with `InputError` (`InvalidName`, `InvalidCoinType`) for invalid input.
  *
@@ -281,7 +284,8 @@ export declare namespace getAddress {
  * **Details**
  *
  * - EVM coins return a checksummed `Address`, other coins their own format.
- * - EVM chains without an address of their own fall back to the default EVM address (ENSIP-19).
+ * - EVM chains without an address of their own fall back to the default EVM address (ENSIP-19). A lookup that fails
+ *   says nothing about the chain's own address, so it fails the read instead of falling back.
  * - It returns `null` when the record is not set, and fails with `ResolverError` (`RecordNotFound`) instead with
  *   `strict`.
  *
@@ -579,6 +583,11 @@ export interface Changes {
  * - Switching to a resolver that already holds records for the name starts it on a fresh record set, as
  *   `clear: true` would; `clear: false` keeps them. A resolver that cannot clear keeps them, with the warning
  *   `RECORDS_MAY_REMAIN`.
+ * - A name without records of its own on a PermissionedResolver reads the resolver's default record. The first write
+ *   gives the name its own, so the default's other records no longer show. The plan warns with `RECORDS_NOT_COPIED`;
+ *   write the ones to keep in the same call.
+ * - An ERC-7884 resolver that takes writes on another chain cannot take them in the write that switches to it: that
+ *   fails with `InputError` (`InvalidArgument`). Switch with `Resolver.set` first, then write the records.
  * - A resolver that keeps its records off-chain through EIP-3668 or ERC-5559 takes no writes: sending fails with
  *   `ResolverError` `ResolverOffchain`.
  *

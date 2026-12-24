@@ -134,8 +134,8 @@ export declare namespace getToken {
  *
  * **Gotchas**
  *
- * - On a wrapped name the approved address may only extend the expiry of a child that burned `canExtendExpiry`; it
- *   cannot transfer the name or change its records.
+ * - On a wrapped name the approved address may only extend the expiry of the name's subnames, with `Subname.update`;
+ *   it cannot transfer the name or change its records.
  *
  * **Example** (Reading a token approval)
  *

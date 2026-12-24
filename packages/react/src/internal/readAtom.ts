@@ -8,6 +8,7 @@ import * as Atom from "effect/reactivity/Atom"
 
 import type * as Freshness from "../Freshness.ts"
 import * as Read from "../Read.ts"
+import { whileAccount } from "./account.ts"
 import { resultSchema } from "./codec.ts"
 import { type Settings, settingsOf, withFreshness } from "./freshness.ts"
 import { runtimeFor } from "./runtime.ts"
@@ -92,7 +93,7 @@ const followValue = <A, E>(
 // and are kept on mount instead of being read again (`skipInitialRun`). The views below keep it alive.
 const base = Atom.family((input: ReadInput) => {
   const subjects = subjectsOf(input.client, input.read, input.options)
-  const atom = runtimeFor(input.client).atom(input.read.run(input.options)).pipe(
+  const atom = runtimeFor(input.client).atom(whileAccount(input.client)(input.read.run(input.options))).pipe(
     Atom.withReactivity(reactivityKeys(subjects)),
     followValue(input, subjects),
     Atom.setIdleTTL(0)
@@ -117,6 +118,7 @@ const view = Atom.family((input: ReadInput) => {
  * - Every freshness gets its own atom over one shared read: one request, one cached value. Refreshing any of them
  *   refreshes the read.
  * - A write that touches a name or account in the read's options, or in its latest value, refreshes it (`invalidate`).
+ * - A read of a client whose wallet switches accounts runs only while the account it is cached under is connected.
  * - A failed read is read again when it mounts again, unless `retryFailures` is `false` (Suspense reads, which wait
  *   for an error reset). A hydrated value revalidates on mount once older than 30 s, unless the freshness sets
  *   `staleTime`.

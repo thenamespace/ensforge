@@ -151,11 +151,18 @@ DevnetTest.layer(Mainnet, { isolate: true })("Write plans on the Mainnet devnet"
       const unsent = { ...progress, status: "pending" as const, submitted: {} }
       const refused = yield* Effect.flip(Write.resume(unsent).pipe(Effect.provide(layer)))
       const resumed = yield* Write.resume(unsent, { via: relay }).pipe(Effect.provide(layer))
+      // The transaction the route first named was replaced, and the node forgot it.
+      const latest = yield* Write.getProgress({ id: sent.plan.id }).pipe(Effect.provide(layer))
+      const replaced = yield* Write.resume(
+        { ...latest, submitted: { calls: [`0x${"ab".repeat(32)}`] } },
+        { via: relay }
+      ).pipe(Effect.provide(layer))
 
       assert.deepStrictEqual(events, [`submitted:${sent.hash}`, "confirmed:"])
       assert.deepStrictEqual(progress.references, { calls: sent.hash })
       assert.strictEqual(refused.reason._tag, "PlanRouteRequired")
       assert.deepStrictEqual(resumed.hashes, sent.hashes)
+      assert.deepStrictEqual(replaced.hashes, sent.hashes)
       assert.strictEqual(sends, 1)
     }))
 

@@ -13,7 +13,8 @@ A primary name is the name an address chose to be shown as (ENSIP-19). Read it t
 `PrimaryName.get` checks that the name resolves back to the address: the name's address record for the chain must be
 the address. Otherwise anyone could claim another account's name. A name that fails the check reads as `null`, as
 does a stored name that is not normalized or has an encoded label. `verify: false` skips the check and returns the
-stored name; never show such a name as the account's identity.
+stored name; never show such a name as the account's identity. When a gateway fails during the check, the read fails
+with its `GatewayError`.
 
 ## Read the primary names of a list
 

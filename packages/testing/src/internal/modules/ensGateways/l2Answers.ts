@@ -85,7 +85,10 @@ export const l2Answers = {
  */
 export const offchainAddress: Address = "0x0000000000000000000000000000000000C0FFEE"
 
-/** One resolver call answered from Namespace's off-chain database: every name is `offchainAddress`. */
+// ENSIP-19's default EVM coin type.
+const defaultEvmCoinType = BigInt(0x8000_0000)
+
+/** One resolver call answered from Namespace's off-chain database: every name is `offchainAddress` on EVM chains. */
 const offchainRecord = (data: Hex): Hex => {
   const call = decodeFunctionData({ abi: Abis.v1.publicResolver, data })
   switch (call.functionName) {
@@ -101,7 +104,7 @@ const offchainRecord = (data: Hex): Hex => {
         : encodeFunctionResult({
           abi: Abis.shared.addressResolver,
           functionName: "addr",
-          result: call.args[1] === BigInt("60") ? offchainAddress : "0x"
+          result: call.args[1] === BigInt("60") || call.args[1] === defaultEvmCoinType ? offchainAddress : "0x"
         })
     case "text":
       return encodeFunctionResult({
@@ -121,17 +124,32 @@ const offchainRecord = (data: Hex): Hex => {
 export const unavailableKey = "unavailable"
 
 /**
- * Namespace's off-chain database (resolution type 9999, route 1): every name is `offchainAddress`, and the text record
- * `unavailableKey` fails.
+ * The chain whose address record Namespace's off-chain database cannot serve, as `unavailableKey` is for texts.
+ */
+export const unavailableChainId = 5000
+
+// A batch with an unavailable record fails whole, so the Universal Resolver looks its records up one by one.
+const isUnavailable = (data: Hex): boolean => {
+  const call = decodeFunctionData({ abi: Abis.v1.publicResolver, data })
+
+  return call.functionName === "multicall"
+    ? Arr.some(call.args[0], isUnavailable)
+    : call.functionName === "text"
+    ? call.args[1] === unavailableKey
+    : call.functionName === "addr" && call.args[1] === defaultEvmCoinType + BigInt(unavailableChainId)
+}
+
+/**
+ * Namespace's off-chain database (resolution type 9999, route 1): every name is `offchainAddress` on Ethereum and, as
+ * its default EVM address, on other EVM chains. The text record `unavailableKey` and the address on
+ * `unavailableChainId` fail.
  */
 export const offchainAnswer = (lookup: Lookup): Effect.Effect<Hex, GatewayError> => {
   const { data } = resolveCall(lookup.data)
-  const call = decodeFunctionData({ abi: Abis.v1.publicResolver, data })
-  if (call.functionName === "text" && call.args[1] === unavailableKey) {
-    return Effect.fail(
-      new GatewayError({ route: "namespace.offchain", message: `${unavailableKey} is unavailable`, status: 503 })
-    )
-  }
 
-  return Effect.sync(() => offchainRecord(data))
+  return isUnavailable(data)
+    ? Effect.fail(
+      new GatewayError({ route: "namespace.offchain", message: "the record is unavailable", status: 503 })
+    )
+    : Effect.sync(() => offchainRecord(data))
 }

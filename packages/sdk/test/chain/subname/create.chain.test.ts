@@ -1,6 +1,6 @@
 import { assert } from "@effect/vitest"
 import { Abis, Fuses } from "@ensforge/contracts"
-import { Name, Records, Subname, Write } from "@ensforge/sdk/effect"
+import { Hca, Name, Permission, Plan, Records, Registry, Resolver, Subname, Write } from "@ensforge/sdk/effect"
 import { Accounts } from "@ensforge/testing"
 import { Mainnet } from "@ensforge/testing/EnsDevnet"
 import { DevnetTest } from "devnet/vitest/effect"
@@ -80,10 +80,20 @@ DevnetTest.layer(Mainnet, { isolate: true })("Subname.create on the Mainnet devn
           fuses: ["parentCannotControl"]
         })
         const withoutPcc = yield* refusal({ name: `cu.${locked}`, resolver: null, fuses: ["cannotUnwrap"] })
+        const withoutCu = yield* refusal({
+          name: `ct.${locked}`,
+          resolver: null,
+          fuses: ["parentCannotControl", "cannotTransfer"]
+        })
         const created = yield* Write.send(Subname.create({ name: `plain.${unlocked}`, resolver: null }))
           .pipe(Effect.provide(layer), Effect.as("created"))
 
-        assert.deepStrictEqual([unlockedParent, withoutPcc, created], ["NameNotLocked", "InvalidFuses", "created"])
+        assert.deepStrictEqual([unlockedParent, withoutPcc, withoutCu, created], [
+          "NameNotLocked",
+          "InvalidFuses",
+          "InvalidFuses",
+          "created"
+        ])
       }),
     { meta: { cases: ["W02", "M:A7"] } }
   )
@@ -121,25 +131,6 @@ DevnetTest.layer(Mainnet, { isolate: true })("Subname.create on the Mainnet devn
   )
 
   it.effect(
-    "upserts an existing ENSv1 subname keeping its owner, and refuses a create over it",
-    () =>
-      Effect.gen(function*() {
-        const { l1, layer } = yield* subnameSigner(Accounts.alice)
-        const { name } = yield* l1.fixtures.byId("v1.wrapped.sub")
-
-        const taken = yield* Effect.flip(Write.prepare(Subname.create({ name, resolver: null })))
-          .pipe(Effect.provide(layer))
-        yield* Write.send(Subname.create({ name, resolver: null, upsert: true })).pipe(Effect.provide(layer))
-        const record = yield* v1Record(name)
-
-        assert.strictEqual(taken.reason._tag, "NameNotAvailable")
-        assert.strictEqual(record.wrapper.owner, Accounts.bob.address)
-        assert.strictEqual(record.resolver, zeroAddress)
-      }),
-    { meta: { cases: ["M:A9"] } }
-  )
-
-  it.effect(
     "refuses recreating an emancipated subname its holder unwrapped until its expiry, with the date",
     () =>
       Effect.gen(function*() {
@@ -173,6 +164,29 @@ DevnetTest.layer(Mainnet, { isolate: true })("Subname.create on the Mainnet devn
     { meta: { cases: ["W05", "W04"] } }
   )
 
+  it.effect("refuses records on an existing resolver when an HCA creates the wrapped subname, which it cannot hold", () =>
+    Effect.gen(function*() {
+      const { l1, layer } = yield* subnameSigner(Accounts.alice)
+      const { name: parent } = yield* l1.fixtures.byId("v1.wrapped")
+      const hca = yield* Hca.predictAddress().pipe(Effect.provide(layer))
+      yield* l1.send({
+        account: Accounts.alice,
+        to: l1.ensV1.nameWrapper.address,
+        data: encodeFunctionData({ abi: Abis.v1.nameWrapper, functionName: "setApprovalForAll", args: [hca, true] })
+      })
+      const name = `routed.${parent}`
+      const resolver = l1.ensV1.publicResolver.address
+
+      const refused = yield* Effect.flip(
+        Write.prepare(Subname.create({ name, resolver, records: url }), { via: Hca.route() })
+      ).pipe(Effect.provide(layer))
+      yield* Write.send(Subname.create({ name, resolver }), { via: Hca.route() }).pipe(Effect.provide(layer))
+      const record = yield* v1Record(name)
+
+      assert.deepInclude(refused.reason, { _tag: "InvalidArgument", argument: "records" })
+      assert.strictEqual(record.wrapper.owner, Accounts.alice.address)
+    }))
+
   it.effect(
     "deploys, attaches and fills a subregistry for an ENSv2 parent without one, at depth 2 and 3",
     () =>
@@ -203,21 +217,116 @@ DevnetTest.layer(Mainnet, { isolate: true })("Subname.create on the Mainnet devn
     { meta: { cases: ["M:A18", "H24", "G05"] } }
   )
 
-  it.effect(
-    "refuses an ENSv2 upsert that changes the owner",
-    () =>
-      Effect.gen(function*() {
-        const { l1, layer } = yield* subnameSigner(Accounts.alice)
-        const { name } = yield* l1.fixtures.byId("v2.subnames")
+  for (
+    const { atomic, sends } of [
+      { atomic: true, sends: ["wallet_sendCalls"] },
+      { atomic: false, sends: Array.from({ length: 8 }, () => "eth_sendTransaction") }
+    ]
+  ) {
+    it.effect(
+      `creates subnames sent together in the one registry the first deploys, on a wallet ${
+        atomic ? "with" : "without"
+      } atomic bundles`,
+      () =>
+        Effect.gen(function*() {
+          const { l1, layer, wallet } = yield* subnameSigner(Accounts.alice, { atomic })
+          const { name: parent } = yield* l1.fixtures.byId("v2.registered")
+          const { value: { resolver } } = yield* Write.send(Resolver.deploy()).pipe(Effect.provide(layer))
+          yield* Write.send(Resolver.set({ name: parent, resolver })).pipe(Effect.provide(layer))
+          const before = wallet.requests.length
 
-        const refused = yield* Effect.flip(
-          Write.prepare(Subname.create({ name, owner: Accounts.carol.address, upsert: true }))
-        ).pipe(Effect.provide(layer))
+          const { plan } = yield* Write.send([
+            Subname.create({
+              name: `pay.${parent}`,
+              resolver: "parent",
+              records: { addresses: { eth: Accounts.user.address } }
+            }),
+            Subname.create({ name: `bob.${parent}`, owner: Accounts.bob.address }),
+            Permission.setRecordAccess({
+              name: parent,
+              grantee: Accounts.carol.address,
+              records: { addresses: ["btc"] }
+            })
+          ]).pipe(Effect.provide(layer))
+          const { pay, bob, address, holder } = yield* Effect.all({
+            pay: Name.get({ name: `pay.${parent}` }),
+            bob: Name.get({ name: `bob.${parent}` }),
+            address: Records.getAddress({ name: `pay.${parent}` }),
+            holder: Name.get({ name: parent })
+          }).pipe(Effect.provide(layer))
 
-        assert.strictEqual(refused.reason._tag, "UnsupportedProtocol")
-      }),
-    { meta: { cases: ["M:A18"] } }
-  )
+          assert.deepStrictEqual(plan.deploys.map((deploy) => deploy.contract), ["registry", "resolver"])
+          assert.deepStrictEqual(
+            wallet.requests.slice(before).filter((method) =>
+              method === "eth_sendTransaction" || method === "wallet_sendCalls"
+            ),
+            sends
+          )
+          assert.strictEqual(holder.subregistry, plan.deploys[0]?.address)
+          assert.deepInclude(pay, { owner: Accounts.alice.address, registry: holder.subregistry })
+          assert.deepInclude(bob, { owner: Accounts.bob.address, registry: holder.subregistry })
+          assert.strictEqual(address, Accounts.user.address)
+        })
+    )
+  }
+
+  it.effect("creates emancipated subnames together, and refuses to emancipate a registry deployed without it", () =>
+    Effect.gen(function*() {
+      const { l1, layer } = yield* subnameSigner(Accounts.alice)
+      const { name: parent } = yield* l1.fixtures.byId("v2.registered")
+      const create = (label: string, emancipate?: boolean) =>
+        Subname.create({ name: `${label}.${parent}`, resolver: null, emancipate })
+
+      const refused = yield* Effect.flip(Write.prepare([create("a"), create("b", true)])).pipe(Effect.provide(layer))
+      yield* Write.send([create("a", true), create("b", true)]).pipe(Effect.provide(layer))
+      const states = yield* Effect.forEach(["a", "b"], (label) => Name.get({ name: `${label}.${parent}` })).pipe(
+        Effect.provide(layer)
+      )
+
+      assert.strictEqual(refused.reason._tag, "InvalidArgument")
+      assert.deepStrictEqual(states.map((state) => state.owner), [Accounts.alice.address, Accounts.alice.address])
+      assert.strictEqual(states[0]?.registry, states[1]?.registry)
+    }))
+
+  it.effect("creates a subname in the registry an earlier write of the same send attaches", () =>
+    Effect.gen(function*() {
+      const { l1, layer } = yield* subnameSigner(Accounts.alice)
+      const { name: parent } = yield* l1.fixtures.byId("v2.registered")
+      const { value: { registry } } = yield* Write.send(Registry.deploy()).pipe(Effect.provide(layer))
+
+      yield* Write.send([
+        Registry.attach({ name: parent, registry }),
+        Subname.create({ name: `a.${parent}`, resolver: null })
+      ]).pipe(Effect.provide(layer))
+      const state = yield* Name.get({ name: `a.${parent}` }).pipe(Effect.provide(layer))
+
+      assert.deepInclude(state, { owner: Accounts.alice.address, registry })
+    }))
+
+  it.effect("refuses to merge plans prepared apart that would each attach a registry to the parent", () =>
+    Effect.gen(function*() {
+      const { l1, layer } = yield* subnameSigner(Accounts.alice)
+      const { name: parent } = yield* l1.fixtures.byId("v2.registered")
+      const prepare = (label: string) => Write.prepare(Subname.create({ name: `${label}.${parent}`, resolver: null }))
+
+      const plans = yield* Effect.all([prepare("a"), prepare("b")]).pipe(Effect.provide(layer))
+      const error = yield* Effect.flip(Effect.fromResult(Plan.merge(plans)))
+
+      assert.strictEqual(error.reason._tag, "PlanStale")
+    }))
+
+  it.effect("refuses to replace a registry an earlier write of the same send adds a subname to", () =>
+    Effect.gen(function*() {
+      const { l1, layer } = yield* subnameSigner(Accounts.alice)
+      const { name: parent } = yield* l1.fixtures.byId("v2.registered")
+      yield* Write.send(Subname.create({ name: `a.${parent}`, resolver: null })).pipe(Effect.provide(layer))
+
+      const error = yield* Effect.flip(
+        Write.prepare([Subname.create({ name: `b.${parent}`, resolver: null }), Registry.replace({ name: parent })])
+      ).pipe(Effect.provide(layer))
+
+      assert.strictEqual(error.reason._tag, "PlanStale")
+    }))
 
   it.effect(
     "refuses a subname known only by its hash, and a label too long for the NameWrapper",

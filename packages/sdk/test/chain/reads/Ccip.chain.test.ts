@@ -1,10 +1,14 @@
 import { assert } from "@effect/vitest"
 import { Abis } from "@ensforge/contracts"
-import { PrimaryName, Records } from "@ensforge/sdk/effect"
+import { CoinType, PrimaryName, Records } from "@ensforge/sdk/effect"
 import { Accounts } from "@ensforge/testing"
 import { Mainnet } from "@ensforge/testing/EnsDevnet"
 import { factAddress } from "@ensforge/testing/Fixtures"
-import { offchainAddress, unavailableKey } from "@ensforge/testing/internal/modules/ensGateways/l2Answers"
+import {
+  offchainAddress,
+  unavailableChainId,
+  unavailableKey
+} from "@ensforge/testing/internal/modules/ensGateways/l2Answers"
 import { Snapshot } from "devnet/effect"
 import { DevnetTest } from "devnet/vitest/effect"
 import * as Effect from "effect/Effect"
@@ -138,6 +142,38 @@ DevnetTest.layer(Mainnet)("CCIP-Read on the Mainnet devnet", (it) => {
         assert.deepStrictEqual(records.addresses, { eth: offchainAddress })
       }),
     { meta: { cases: ["X10"] } }
+  )
+
+  it.effect(
+    "never answers a chain's failed address lookup with the default EVM address",
+    () =>
+      Effect.gen(function*() {
+        const { l1, layer } = yield* mainnetClient
+        const { name } = yield* l1.fixtures.byId("primary.offchain-forward")
+        // The gateway answers Optimism's address as unset, and fails the unavailable chain's.
+        const unavailable = CoinType.fromChainIdUnsafe(unavailableChainId)
+        const optimism = CoinType.fromChainIdUnsafe(10)
+
+        const { batch, one, errors } = yield* Effect.all({
+          batch: Records.get({ name, addresses: ["eth", optimism, unavailable] }),
+          one: Records.getAddress({ name, coin: optimism }),
+          errors: Effect.all([
+            Effect.flip(Records.getAddress({ name, coin: unavailable })),
+            Effect.flip(Records.getAddress({ name, coin: unavailable, strict: true })),
+            Effect.flip(Records.get({ name, addresses: ["eth", unavailable], strict: true }))
+          ])
+        }).pipe(Effect.provide(layer))
+
+        assert.deepStrictEqual(batch.addresses, {
+          eth: offchainAddress,
+          [String(optimism)]: offchainAddress,
+          [String(unavailable)]: null
+        })
+        assert.strictEqual(one, offchainAddress)
+        for (const error of errors) {
+          assert.deepStrictEqual([error._tag, error.reason._tag], ["GatewayError", "GatewayRequestFailed"])
+        }
+      })
   )
 
   it.effect(

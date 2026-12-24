@@ -239,6 +239,41 @@ DevnetTest.layer(Mainnet, { isolate: true })("Name.transfer on ENSv2 on the Main
       assert.strictEqual(eth, Accounts.carol.address)
     }))
 
+  it.effect("keeps an operator's record roles when it hands a name over to itself", () =>
+    Effect.gen(function*() {
+      const { l1, layer } = yield* signerOn(Accounts.alice)
+      const operator = yield* signerOn(Accounts.bob)
+      const { name } = yield* l1.fixtures.byId("v2.registered")
+      const { value } = yield* Write.send(Resolver.deploy({ name })).pipe(Effect.provide(layer))
+      yield* l1.send({
+        account: Accounts.alice,
+        to: value.resolver,
+        data: encodeFunctionData({
+          abi: Abis.v2.permissionedResolver,
+          functionName: "grantRootRoles",
+          args: [Role.all, Accounts.bob.address]
+        })
+      })
+      yield* l1.send({
+        account: Accounts.alice,
+        to: l1.ensV2.ethRegistry.address,
+        data: encodeFunctionData({
+          abi: Abis.v2.permissionedRegistry,
+          functionName: "setApprovalForAll",
+          args: [Accounts.bob.address, true]
+        })
+      })
+
+      const [owner, url] = yield* Effect.gen(function*() {
+        yield* Write.send(Name.transfer({ name, to: Accounts.bob.address, records: "handover" }))
+        yield* Write.send(Records.set({ name, texts: { url: "https://bob.example" } }))
+
+        return [(yield* Name.get({ name })).owner, yield* Records.getText({ name, key: "url" })]
+      }).pipe(Effect.provide(operator.layer))
+
+      assert.deepStrictEqual([owner, url], [Accounts.bob.address, "https://bob.example"])
+    }))
+
   it.effect(
     "takes a name or a padded address as the recipient, and refuses zero and the current holder",
     () =>

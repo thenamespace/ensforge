@@ -47,7 +47,7 @@ of writing, so bigname first and Goldsky second covers both.
 | Option       | Default                     | What it does                                                                     |
 | ------------ | --------------------------- | -------------------------------------------------------------------------------- |
 | `url`        | the chain's public host     | The base URL of a server with the same API. `/v1` (bigname) or `/v2` (Goldsky) is added unless the URL ends with a version path. |
-| `headers`    | none                        | Headers sent with every request, such as an API key.                             |
+| `headers`    | none                        | Headers sent with every request, such as an API key. Keep keys out of `url`: `Ensforge.cacheKey` holds it. |
 | `fetch`      | `globalThis.fetch`          | The `fetch` requests are sent with.                                              |
 | `timeout`    | 15,000                      | Milliseconds per request before it is retried or fails.                          |
 | `retryCount` | 2                           | Retries of unavailable, rate-limited, stale and timed-out requests. `Retry-After` is honoured. |

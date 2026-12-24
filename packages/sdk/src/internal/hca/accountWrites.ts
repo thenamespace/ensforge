@@ -167,7 +167,7 @@ export const withdrawDeposit = (
           args: [to, options.amount]
         }),
         value: BigInt(0)
-      }])
+      }], BigInt(0))
 
       return makePlan({
         operation: "Hca.withdrawDeposit",

@@ -21,6 +21,8 @@ import {
 } from "viem"
 import type { PrivateKeyAccount } from "viem/accounts"
 
+import { interceptedRpc } from "./writes.test-utils.ts"
+
 // The canonical Safe v1.4.1 deployment the devnet's `aa` module installs.
 const singleton: Address = "0x41675C099F32341bf84BFc5382aF534df5C7461a"
 const proxyFactory: Address = "0x4e1DCf7AD4e460CfD30791CCC4F9c8a4f820ec67"
@@ -64,6 +66,8 @@ export const safeOn = Effect.fnUntraced(function*(options: {
   readonly executeWith?: ReadonlyArray<PrivateKeyAccount> | undefined
   readonly safeTxGas?: bigint | undefined
   readonly bundles?: boolean | undefined
+  /** Sees each RPC request of the client first, and fails it by throwing. */
+  readonly beforeRpc?: ((method: string) => unknown) | undefined
 }) {
   const l1 = yield* Devnet.chain(Mainnet, "l1")
   const [deployer] = options.owners
@@ -208,7 +212,7 @@ export const safeOn = Effect.fnUntraced(function*(options: {
   const wallet = createWalletClient({ account: safe, chain: l1.chain, transport: custom(provider) })
   const layer = Ensforge.layer({
     chain: l1.chain,
-    transports: { [l1.chainId]: http(l1.rpcUrl) },
+    transports: { [l1.chainId]: interceptedRpc(l1.rpcUrl, options.beforeRpc ?? (() => undefined)) },
     deployment: DevnetClient.deployment(l1),
     wallet,
     storage: Plan.memoryStorage(),

@@ -26,6 +26,8 @@ They are often the same account. A wrapped name has neither: the NameWrapper hol
 - A `.eth` second-level name's registrant reclaims it for the new manager on the registrar.
 - A manager that is not the registrant hands the registry record on directly.
 - A wrapped name fails with `NameError` (`UnsupportedProtocol`): unwrap it first.
+- The zero address is refused for a subname, which it would leave without an owner. Use
+  [`Subname.remove`](/docs/sdk/subnames#remove-a-subname).
 - An account that may do neither fails with [`AuthorizationError`](/docs/reference/sdk/AuthorizationError) before
   anything is signed.
 

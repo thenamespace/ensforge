@@ -8,7 +8,7 @@ PermissionedResolver.
   `"clear"` deletes the new resolver's records for the name first. Copy and clear go in the same step as the switch.
 - A copy reads the keys an indexer lists, or only the common keys without one. When it cannot see every record it
   fails with `InputError` (`RecordsUnknown`) unless `allowIncompleteRecords`. `Resolver.getRecordCopy` shows what it
-  would copy.
+  would copy, and lists what it cannot write back in `notCopied`.
 - `Resolver.deploy` deploys a PermissionedResolver. With `name`, it writes `records` while the resolver initializes
   and points the name at it. The signer, or `owner`, gets every role; `grants` add accounts. The address is in
   `plan.deploys` before sending.

@@ -16,8 +16,10 @@ import { sameAddress } from "../address.ts"
 import { authorize } from "../permission/check.ts"
 import type { NameOperation } from "../permission/evaluate.ts"
 import { permissionExplainer } from "../permission/explainer.ts"
+import { staleBy } from "../plan/earlier.ts"
 import { make as makePlan } from "../plan/plan.ts"
 import { delegatesOf, regeneratedTokenId } from "../registry/delegates.ts"
+import { changesRoles } from "../registry/planned.ts"
 import { namesOf } from "../role/table.ts"
 import { readContract } from "../rpc/readContract.ts"
 import type { Reader } from "../rpc/reader.ts"
@@ -83,7 +85,7 @@ const v1Move = Effect.fnUntraced(function*(
   to: Address,
   role: "owner" | "registrant"
 ): Effect.fn.Return<Move, EnsforgeError.EnsforgeError> {
-  const { reader, loaded: { state }, parts } = target
+  const { reader, loaded: { planned, state }, parts } = target
   const contracts = yield* requireV1(target, operation, "the name is on ENSv2")
 
   const owner = state.owner
@@ -106,8 +108,9 @@ const v1Move = Effect.fnUntraced(function*(
     return { calls: [setOwner(contracts.registry, parts.node, to)], operations: ["transfer"], warnings: [] }
   }
 
-  // Only the registrant may point the registry owner (manager) at `to`, so the reclaim goes before the token moves.
-  const reclaim = role === "owner" && !sameAddress(state.manager, to)
+  // Only the registrant may point the registry owner (manager) at `to`, so the reclaim goes before the token moves. An
+  // earlier write of the same send may move the manager away from `to`.
+  const reclaim = role === "owner" && !sameAddress(planned.owner ?? state.manager, to)
     ? [registrarReclaim(contracts.baseRegistrar, parts.labelhash, to)]
     : []
   const move = sameAddress(registrant, to)
@@ -136,6 +139,21 @@ const v2Move = Effect.fnUntraced(function*(
     return yield* new NameError.NameError({ reason: new NameError.NameNotRegistered({}), ...reader.context })
   }
   if (isAddressEqual(owner, options.to)) return yield* alreadyHeld(reader, options.to)
+
+  // The reads below show neither the new token id an earlier role change gives the name, nor its new delegate.
+  if (
+    Arr.some(reader.earlier, (plan) =>
+      Arr.some(plan.calls, (call) => changesRoles(call, registry, tokenId))
+      && (options.delegates === "revoke"
+        || Arr.some(plan.warnings, ({ code }) => code === "TOKEN_ID_REGENERATED")))
+  ) {
+    return yield* staleBy(
+      reader,
+      `an earlier write of the same send grants or revokes roles on ${parts.name}; send that one first and transfer the name after `
+        + "it lands",
+      registry
+    )
+  }
 
   const contract = { address: registry, abi: Abis.v2.permissionedRegistry, contractKind: "registry" } as const
   const { delegates, emancipated, onlyAssignee } = yield* Effect.all({

@@ -510,7 +510,8 @@ export declare namespace revoke {
  * **Gotchas**
  *
  * - Revoking an admin role is irreversible on a name's token.
- * - An operator acts with the owner's roles: revoking roles from it does not take those away.
+ * - An operator acts with the owner's roles: revoking roles from it does not take those away. At the root of a
+ *   migrated locked name's registry it holds nothing else, so the write fails with `InputError` (`InvalidRoles`).
  *
  * **Example** (Revoking a role safely)
  *

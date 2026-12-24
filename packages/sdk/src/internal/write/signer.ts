@@ -36,7 +36,7 @@ export const resolveSigner = Effect.fnUntraced(function*(
   const reader = state.clientOf(chainId)
   const wallet = configured ??
     (isLocalAccount(account) && reader !== undefined
-      ? createClient({ account, chain: reader.chain, transport: custom(reader) })
+      ? createClient({ account, chain: reader.chain, transport: custom(reader, { retryCount: 0 }) })
       : undefined)
   if (wallet === undefined) {
     return yield* new WalletError.WalletError({ reason: new WalletError.WalletNotConfigured({}), ...context })

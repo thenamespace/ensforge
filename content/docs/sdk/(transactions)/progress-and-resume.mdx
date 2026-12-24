@@ -26,7 +26,11 @@ recently changed first, filtered by `account` and `status`. `Write.resume` takes
 
 <Example file="06_writes/03_progress/01_resume-pending.ts" />
 
-- Resuming confirms the steps already submitted and sends the others. It never sends a submitted step twice.
+- Resuming confirms the steps already submitted and sends the others. It waits for a step that is still pending.
+- When ensforge cannot read whether a submitted step landed, the resume fails instead of sending the step again.
+- Nothing locks a plan. Resuming it while another send of it still runs, such as in another tab, can send a step
+  twice.
+- When the storage holds newer progress of the plan than the one you pass, the newer one is used.
 - A transaction the wallet sped up while ensforge waited for it is saved under its replacement's hash.
 - A Safe transaction the owners had not executed yet is saved with its `safeTxHash`. Resuming waits for it instead of
   proposing it again.
@@ -44,6 +48,9 @@ An error from a send carries the plan's id in `planId` once the plan was saved. 
 `Write.reconcile` records a transaction sent for a step outside ensforge, so resuming confirms it instead of sending
 the step again. Use it for a transaction a wallet sped up while no send was waiting for it: its saved hash is unknown,
 and the step would be sent again.
+
+For a step of several calls, the hash joins the ones already saved. The hash of a batch transaction stands for every
+call of the step it carries.
 
 `Write.reconcile` rejects with [`InputError`](/docs/reference/sdk/InputError) (`InvalidArgument`) for a hash that is
 not 32 bytes, a step the plan does not have, or a transaction that is neither from the plan's account nor to one of

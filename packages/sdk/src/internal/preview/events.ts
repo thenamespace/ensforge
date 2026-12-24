@@ -17,7 +17,10 @@ export interface Footprint {
   readonly addresses: ReadonlyArray<Address>
   /** The records each event changed, by the node it names, or under `null` for ENSv2 events keyed by record id. */
   readonly records: ReadonlyMap<Hex | null, Selection>
-  /** Nodes whose resolver cleared every record, and `null` for an ENSv2 resolver's `Cleared`. */
+  /**
+   * Nodes whose records were all cleared, by a resolver's `VersionChanged` or by linking the name to record set 0 on
+   * ENSv2, and `null` for an ENSv2 resolver's `Cleared`.
+   */
   readonly cleared: ReadonlyArray<Hex | null>
   /** Role changes, each an account's roles on one resource of one contract, first before and last after. */
   readonly roles: ReadonlyArray<RoleChange>
@@ -155,7 +158,10 @@ export const footprint = (events: ReadonlyArray<Event.Event>): Footprint => {
   for (const event of events) {
     const selection = added(event)
     if (selection !== undefined) records.set(event.node, union(records.get(event.node) ?? empty, selection))
-    if (event.event === "VersionChanged" || event.event === "Cleared") cleared.push(event.node)
+    if (
+      event.event === "VersionChanged" || event.event === "Cleared"
+      || (event.event === "Linked" && event.args["recordId"] === BigInt(0))
+    ) cleared.push(event.node)
 
     const addr = event.args["addr"]
     if (event.type === "primary_name" && Predicate.isString(addr) && isAddress(addr)) addresses.push(addr)

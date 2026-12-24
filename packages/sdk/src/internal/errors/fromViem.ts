@@ -133,7 +133,10 @@ const fromTransport = (error: unknown, context: EnsforgeError.Context): Ensforge
   const http = named(error, "HttpRequestError")
   const status = field(http, "status", Predicate.isNumber)
 
-  if (status === 429 || named(error, "LimitExceededRpcError") !== undefined || hasCode(error, -32005)) {
+  if (
+    status === 429 || hasCode(error, 429) || named(error, "LimitExceededRpcError") !== undefined ||
+    hasCode(error, -32005)
+  ) {
     return chain(new ChainError.RateLimited({ url: urlOf(http), cause: error }))
   }
   if (named(error, "TimeoutError") !== undefined) {

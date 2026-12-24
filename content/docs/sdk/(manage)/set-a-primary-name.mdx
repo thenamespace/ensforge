@@ -30,7 +30,8 @@ A primary name counts only when the name resolves back to the address. Before pl
 with [`ResolverError`](/docs/reference/sdk/ResolverError) (`PrimaryNameMismatch`) otherwise.
 
 - `ensureForward: true` writes the missing address through the name's resolver first, in the same plan, on Ethereum.
-- `verify: false` skips the check.
+- `verify: false` skips the check. With `ensureForward: true` the missing address is still written.
+- A lookup that fails, such as an unreachable gateway, fails the write with its own error, not `PrimaryNameMismatch`.
 - A default name with only an Ethereum address works on Ethereum alone: the plan warns
   `DEFAULT_PRIMARY_NAME_ETHEREUM_ONLY`.
 

@@ -3,6 +3,8 @@ import type * as Deployments from "@ensforge/contracts/Deployments"
 import * as Roles from "@ensforge/contracts/Roles"
 import * as Arr from "effect/Array"
 import * as Effect from "effect/Effect"
+import * as Result from "effect/Result"
+import * as Semaphore from "effect/Semaphore"
 import { type Address, hexToBigInt, isAddressEqual, zeroAddress } from "viem"
 
 import * as AuthorizationError from "../../AuthorizationError.ts"
@@ -16,6 +18,7 @@ import { type Parts, partsOf } from "../name/parts.ts"
 import { namesOf } from "../role/table.ts"
 import { readContract, readContractOrUndefined } from "../rpc/readContract.ts"
 import type { Reader } from "../rpc/reader.ts"
+import { ownRoles } from "./ownRoles.ts"
 
 /** @internal */
 export const registryStatus = { reserved: 1, registered: 2 } as const
@@ -48,6 +51,9 @@ export interface Source {
   readonly rootGrants: ReadonlyArray<Grant>
   readonly subnames: ReadonlyArray<Subname>
 }
+
+const addressesOf = (rows: ReadonlyArray<IndexerModel.PermissionRow>): ReadonlyArray<Address> =>
+  Arr.dedupeWith(Arr.map(rows, (row) => row.address), (a, b) => isAddressEqual(a, b))
 
 // Every page of an indexer list.
 const collect = <A>(
@@ -96,16 +102,20 @@ export const rolesOf = (
 /**
  * Who holds roles on `resource`, as `grants`, from the indexer's candidates read on chain. The holders must add up to
  * the registry's assignee counts, else the indexer missed one: `IndexerBehind`. An approved operator reads with its
- * owner's roles merged in: only its own are its grant.
+ * owner's roles merged in: only its own are its grant (`ownRoles`).
  */
 const holdersOf = Effect.fnUntraced(function*(
   reader: Reader,
   registry: Address,
   resource: bigint,
-  candidates: ReadonlyArray<Address>,
+  listed: ReadonlyArray<Address>,
   owner: Address | null
 ): Effect.fn.Return<ReadonlyArray<Grant>, EnsforgeError.EnsforgeError> {
   const contract = { address: registry, abi: Abis.v2.permissionedRegistry, contractKind: "registry" } as const
+
+  const candidates = owner === null || Arr.some(listed, (account) => isAddressEqual(account, owner))
+    ? listed
+    : [...listed, owner]
 
   const { counts, roles, operators } = yield* Effect.all({
     counts: Effect.map(
@@ -128,22 +138,21 @@ const holdersOf = Effect.fnUntraced(function*(
     ? BigInt(0)
     : roles[candidates.findIndex((account) => isAddressEqual(account, owner))] ?? BigInt(0)
 
-  const grants = Arr.filter(
-    Arr.map(candidates, (account, index) => {
-      const held = roles[index] ?? BigInt(0)
-
-      return { account, roleBitmap: operators[index] === true ? held & ~ownerRoles : held }
-    }),
-    (grant) => grant.roleBitmap !== BigInt(0)
-  )
-  // Each role keeps a 4-bit holder count in its own nybble, so the holders' bitmaps add up to the counts.
-  const verified = Arr.reduce(grants, BigInt(0), (total, grant) => total + grant.roleBitmap)
-  if (verified === counts) return grants
+  const own = ownRoles({ read: roles, operators, ownerRoles, counts })
+  if (Result.isSuccess(own)) {
+    return Arr.filter(
+      Arr.map(candidates, (account, index) => ({ account, roleBitmap: own.success[index] ?? BigInt(0) })),
+      (grant) => grant.roleBitmap !== BigInt(0)
+    )
+  }
 
   return yield* new IndexerError.IndexerError({
     reason: new IndexerError.IndexerBehind({
       indexer: reader.ens.config.indexer?.id,
-      detail: `it does not list every account holding roles in ${registry}`
+      detail: own.failure === "unlisted"
+        ? `it does not list every account holding roles in ${registry}`
+        : `some of ${owner}'s operators also hold its roles in ${registry} themselves, which the chain does not tell `
+          + "apart: revoke their approvals first"
     }),
     ...reader.context,
     contract: registry
@@ -177,13 +186,11 @@ export const readSource = Effect.fnUntraced(function*(
       callIndexer(reader.ens, "getPermissions", { registry: ref, limit: 200, cursor }, reader.context)
     )
   }, { concurrency: "unbounded" })
-  const candidates = Arr.dedupeWith(
-    Arr.map(permissions, (row) => row.address),
-    (a: Address, b: Address) => isAddressEqual(a, b)
-  )
+  // A registry's rows may name only its root's holders (bigname): a subname's own come with its name, a few at a time.
+  const listing = yield* Semaphore.make(10)
   const contract = { address: old, abi: Abis.v2.permissionedRegistry, contractKind: "registry" } as const
 
-  const rootGrants = yield* holdersOf(reader, old, BigInt(0), candidates, null)
+  const rootGrants = yield* holdersOf(reader, old, BigInt(0), addressesOf(permissions), null)
   const subnames = Arr.filter(
     yield* Effect.forEach(labels, (row) =>
       Effect.gen(function*() {
@@ -217,7 +224,13 @@ export const readSource = Effect.fnUntraced(function*(
           resolver: readContract(reader, { ...contract, functionName: "getResolver", args: [label] }),
           subregistry: readContract(reader, { ...contract, functionName: "getSubregistry", args: [label] }),
           grants: registered
-            ? holdersOf(reader, old, labelId, candidates, state.latestOwner)
+            ? Effect.flatMap(
+              listing.withPermit(collect<IndexerModel.PermissionRow>((cursor) =>
+                callIndexer(reader.ens, "getPermissions", { name: row.name, limit: 200, cursor }, reader.context)
+              )),
+              (rows) =>
+                holdersOf(reader, old, labelId, addressesOf([...permissions, ...rows]), state.latestOwner)
+            )
             : Effect.succeed<ReadonlyArray<Grant>>([])
         }, { concurrency: "unbounded" })
 

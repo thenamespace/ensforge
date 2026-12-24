@@ -1,3 +1,4 @@
+import * as Arr from "effect/Array"
 import * as Predicate from "effect/Predicate"
 import * as Result from "effect/Result"
 
@@ -40,7 +41,8 @@ export const localStorage = (key: string): Plan.Storage => {
 
     return globalThis.localStorage
   }
-  // Each entry is one progress's own JSON, so an entry another version wrote fails alone when read.
+  // Each entry is one progress's own JSON, so an entry another version wrote fails alone when read, and is left
+  // out of the list.
   const read = (): Record<string, string> => {
     const parsed: unknown = JSON.parse(store().getItem(key) ?? "{}")
 
@@ -65,6 +67,6 @@ export const localStorage = (key: string): Plan.Storage => {
       const { [id]: _removed, ...rest } = read()
       write(rest)
     },
-    list: async () => Object.values(read()).map((text) => Result.getOrThrow(progressFromJson(text)))
+    list: async () => Arr.filterMap(Object.values(read()), progressFromJson)
   }
 }

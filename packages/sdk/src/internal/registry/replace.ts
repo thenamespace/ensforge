@@ -16,6 +16,7 @@ import type * as Write from "../../Write.ts"
 import { requireAddress } from "../address.ts"
 import { load } from "../name/load.ts"
 import { parts as toParts } from "../name/parts.ts"
+import { staleBy } from "../plan/earlier.ts"
 import { make as makePlan } from "../plan/plan.ts"
 import { subregistryUnchanged } from "../plan/precondition.ts"
 import { randomSalt } from "../resolver/deploy.ts"
@@ -84,6 +85,14 @@ export const replace = (
           }),
           ...reader.context
         })
+      }
+      // The copy holds the subnames the chain has now: one an earlier write of the same send adds would be left behind.
+      if (Arr.some(reader.earlier, (plan) => Arr.some(plan.calls, (call) => isAddressEqual(call.to, old)))) {
+        return yield* staleBy(
+          reader,
+          `an earlier write of the same send changes ${old}, which the replacement copies; send it first`,
+          old
+        )
       }
       const info = yield* inspect(reader, old, undefined)
       if (info.kind !== "user") {

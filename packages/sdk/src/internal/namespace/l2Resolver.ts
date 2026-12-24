@@ -4,6 +4,7 @@ import type { Address } from "viem"
 
 import type * as EnsforgeError from "../../EnsforgeError.ts"
 import { nonZero } from "../address.ts"
+import { plannedOf } from "../name/load.ts"
 import type { Parts } from "../name/parts.ts"
 import { readContract } from "../rpc/readContract.ts"
 import type { Reader } from "../rpc/reader.ts"
@@ -11,7 +12,8 @@ import type { L2Location } from "./l2State.ts"
 
 /**
  * The resolver of a name on its L2 (`reader` is on that chain): the one its registry records (Basenames, Linea
- * Names), the registry itself (Celonames, Durin), or the chain's shared NamePublicResolver (Namespace).
+ * Names) or an earlier write of the same send sets, the registry itself (Celonames, Durin), or the chain's shared
+ * NamePublicResolver (Namespace).
  *
  * @internal
  */
@@ -28,13 +30,17 @@ export const l2ResolverOf = (
       const registry = namespaces[location.id]?.contracts.registry
       if (registry === undefined) return Effect.succeed(null)
 
-      return readContract(reader, {
-        address: registry,
-        abi: Abis.v1.ensRegistry,
-        functionName: "resolver",
-        args: [parts.node],
-        contractKind: "registry"
-      }).pipe(Effect.map(nonZero))
+      return Effect.flatMap(
+        plannedOf(reader, parts),
+        (planned) =>
+          planned.resolver !== undefined ? Effect.succeed(nonZero(planned.resolver)) : readContract(reader, {
+            address: registry,
+            abi: Abis.v1.ensRegistry,
+            functionName: "resolver",
+            args: [parts.node],
+            contractKind: "registry"
+          }).pipe(Effect.map(nonZero))
+      )
     }
     case "celonames":
     case "durin":

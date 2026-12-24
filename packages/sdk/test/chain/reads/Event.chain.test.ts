@@ -85,6 +85,53 @@ DevnetTest.layer(Mainnet, { isolate: true })("Event reads on the Mainnet devnet"
       assert.deepStrictEqual(decoded, events.map((event) => ({ ...event, name: null })))
     }))
 
+  it.effect("reads a wrapped name's transfers and the approvals on its resolver, and no other name's", () =>
+    Effect.gen(function*() {
+      const { l1, layer } = yield* mainnetClient
+      const wrapped = yield* l1.fixtures.byId("v1.wrapped.sub.unwrapped-parent")
+      const other = yield* l1.fixtures.byId("v1.wrapped.sub")
+      const recorded = yield* l1.fixtures.byId("records.v1")
+      const fromBlock = (yield* l1.use((client) => client.getBlockNumber())) + 1n
+      const transfer = (name: string) =>
+        l1.send({
+          account: Accounts.bob,
+          to: l1.ensV1.nameWrapper.address,
+          data: encodeFunctionData({
+            abi: Abis.v1.nameWrapper,
+            functionName: "safeTransferFrom",
+            args: [Accounts.bob.address, Accounts.carol.address, BigInt(namehash(name)), 1n, "0x"]
+          })
+        })
+
+      yield* transfer(other.name)
+      const { receipt } = yield* transfer(wrapped.name)
+      yield* l1.send({
+        account: Accounts.alice,
+        to: factAddress(recorded.facts, "resolver"),
+        data: encodeFunctionData({
+          abi: Abis.v1.publicResolver,
+          functionName: "approve",
+          args: [namehash(recorded.name), Accounts.bob.address, true]
+        })
+      })
+      const [transfers, approvals] = yield* Effect.all([
+        Event.get({ name: wrapped.name, fromBlock }),
+        Event.get({ name: recorded.name, fromBlock })
+      ]).pipe(Effect.provide(layer))
+      // Past 5,000 blocks only the transfers of the current holder are scanned.
+      yield* l1.use((client) => client.mine({ blocks: 5_001 }))
+      const long = yield* Event.get({ name: wrapped.name, fromBlock }).pipe(Effect.provide(layer))
+
+      assert.deepStrictEqual(summary(transfers), [
+        ["transfer", "token_transferred", "TransferSingle", "v1", wrapped.name]
+      ])
+      assert.strictEqual(transfers[0]?.transactionHash, receipt.transactionHash)
+      assert.deepStrictEqual(long, transfers)
+      assert.deepStrictEqual(summary(approvals), [
+        ["permission", "permission_changed", "Approved", "v1", recorded.name]
+      ])
+    }))
+
   it.effect("keeps the record events of a resolver the ENSv1 name had in the range, after it is cleared", () =>
     Effect.gen(function*() {
       const { l1, layer } = yield* mainnetClient

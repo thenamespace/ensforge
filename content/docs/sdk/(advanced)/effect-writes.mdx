@@ -26,7 +26,9 @@ The functions that act on writes need the `Ensforge` service:
 ## Merge writes into one plan
 
 Pass a tuple. ensforge merges the writes into one plan, in order, and `send` succeeds with a tuple of their values.
-A wallet with atomic EIP-5792 bundles gets consecutive steps as one bundle.
+Each write is planned as if the ones before it had landed. One that has to read what an earlier one changes fails with
+`PlanError` (`PlanStale`): see [Merge writes](/docs/sdk/merge-writes#writes-that-cannot-go-together). A wallet with
+atomic EIP-5792 bundles gets consecutive steps as one bundle.
 
 <Example file="14_effect-api/30_composing-writes.ts" />
 

@@ -1,5 +1,5 @@
 import * as Effect from "effect/Effect"
-import type { Address } from "viem"
+import type { Account, Address } from "viem"
 
 import * as ConfigError from "../../ConfigError.ts"
 import type * as Ensforge from "../../Ensforge.ts"
@@ -7,6 +7,8 @@ import type * as EnsforgeError from "../../EnsforgeError.ts"
 import type * as Plan from "../../Plan.ts"
 import * as PlanError from "../../PlanError.ts"
 import type * as Write from "../../Write.ts"
+import { addressOf } from "../ensforge/wallet.ts"
+import { latestClient } from "../plan/latestClient.ts"
 import { merge } from "../plan/plan.ts"
 import { isPlan } from "../plan/schema.ts"
 import { make as makeReader } from "../rpc/reader.ts"
@@ -37,12 +39,13 @@ export interface Prepared {
 const noExplanation: Explanation = { explainers: [], contractKind: undefined }
 
 /**
- * Plans the input for `account`, through `via` when given. A tuple runs every planner in order with the same
- * context, then merges the plans (`Plan.merge`), and its value is the tuple of each write's value. A plan is taken as
+ * Plans the input for `account`, through `via` when given. A tuple runs every planner in order, each with the plans
+ * before it, then merges the plans (`Plan.merge`), and its value is the tuple of each write's value. A plan is taken as
  * it is.
  *
  * **Details**
  *
+ * - Planners read at the latest block, whatever the client's `blockTag`: that is the state the plan lands on.
  * - A route's `sender` is asked at most once, when a planner reads `context.sender`.
  * - A route's `prepare` rewrites the merged plan, which keeps its id.
  * - A route may send a plan on another chain than the client's only when every write allows it
@@ -51,13 +54,15 @@ const noExplanation: Explanation = { explainers: [], contractKind: undefined }
  * @internal
  */
 export const planInput = Effect.fnUntraced(function*(
-  ens: Ensforge.Ensforge,
+  client: Ensforge.Ensforge,
   input: Input,
-  account: Address | undefined,
+  signer: Account | Address | undefined,
   via: Write.Write.Via<unknown> | undefined
 ): Effect.fn.Return<Prepared, EnsforgeError.EnsforgeError> {
   if (isPlan(input)) return { plan: input, value: undefined, explanation: noExplanation }
 
+  const ens = latestClient(client)
+  const account = addressOf(signer)
   const tuple = Array.isArray(input)
   const writes: ReadonlyArray<Write.Write.Any> = tuple ? input : [input]
   const definitions = writes.map(definitionOf)
@@ -66,11 +71,14 @@ export const planInput = Effect.fnUntraced(function*(
   const { sender } = route ?? {}
   const reader = yield* Effect.fromResult(makeReader(ens, {}, { operation, account }))
   const routedSender = sender === undefined ? Effect.succeed(account) : yield* Effect.cached(
-    Effect.flatMap(routeContext(ens, ens.chain.id, account), (context) => sender(context, ens))
+    Effect.flatMap(routeContext(ens, ens.chain.id, signer), (context) => sender(context, ens))
   )
 
-  const context = { ens, account, sender: routedSender, routed: route?.send !== undefined, reader }
-  const plans = yield* Effect.forEach(definitions, (definition) => definition.plan(context))
+  const context = { ens, account, sender: routedSender, routed: route?.send !== undefined }
+  const plans: Array<Plan.Plan> = []
+  for (const definition of definitions) {
+    plans.push(yield* definition.plan({ ...context, reader: { ...reader, earlier: [...plans] } }))
+  }
   const [first, ...rest] = plans
   if (first === undefined) {
     return yield* new PlanError.PlanError({
@@ -96,7 +104,7 @@ export const planInput = Effect.fnUntraced(function*(
 
   const plan = route?.prepare === undefined ? merged : {
     ...(yield* Effect.flatMap(
-      routeContext(ens, merged.chainId, account),
+      routeContext(ens, merged.chainId, signer),
       (viaContext) => route.prepare?.(merged, viaContext, ens) ?? Effect.succeed(merged)
     )),
     id: merged.id

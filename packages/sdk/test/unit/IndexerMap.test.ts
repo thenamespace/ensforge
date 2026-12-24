@@ -189,6 +189,26 @@ describe("Indexer answers", () => {
       assert.strictEqual(query("/v1/permissions")?.get("include"), "lineage")
     }))
 
+  it.effect("says when a looked-up address has more names than the page it lists", () =>
+    Effect.gen(function*() {
+      const server = yield* makeFakeIndexer()
+      const address = nick.toLowerCase()
+      const answer = (hasMore: boolean) => ({
+        input: { address },
+        kind: "address",
+        status: "ok",
+        records: [],
+        page: { cursor: null, next_cursor: hasMore ? "next" : null, page_size: 50, total_count: 51, has_more: hasMore }
+      })
+      server.on("/v1/lookup", { body: { data: [answer(true), answer(false)] } })
+
+      const { results } = yield* Indexer.lookup({ inputs: [address, address] }).pipe(
+        Effect.provide(layerWith(IndexerBigname.make({ url: server.url })))
+      )
+
+      assert.deepStrictEqual(results.map((result) => result.hasMore), [true, false])
+    }))
+
   it.effect("maps a lookup, a primary name, a namespace and the status", () =>
     Effect.gen(function*() {
       const server = yield* makeFakeIndexer()

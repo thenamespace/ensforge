@@ -112,9 +112,13 @@ DevnetTest.layer(Mainnet, { isolate: true })("Write.send from a Safe on the Main
     "waits for the same Safe transaction on resume instead of proposing it again",
     () =>
       Effect.gen(function*() {
+        let down = false
         const { l1, layer, execute, proposals } = yield* safeOn({
           owners: [Accounts.alice, Accounts.bob],
-          threshold: 2
+          threshold: 2,
+          beforeRpc: (method) => {
+            if (down && method === "eth_getCode") throw new Error("fetch failed")
+          }
         })
         const awaiting = yield* Deferred.make<PromiseWrite.Write.Event>()
         const fiber = yield* Effect.forkChild(
@@ -126,12 +130,17 @@ DevnetTest.layer(Mainnet, { isolate: true })("Write.send from a Safe on the Main
         )
         const event = yield* Deferred.await(awaiting)
         yield* Fiber.interrupt(fiber)
+        // An RPC that cannot say whether the signer is a Safe stops the resume before the wallet is asked.
+        down = true
+        const failed = yield* Effect.flip(Write.resume({ id: event.planId }).pipe(Effect.provide(layer)))
+        down = false
         const executed = yield* execute(event.safeTxHash!, [Accounts.alice, Accounts.bob])
 
         const saved = yield* Write.getProgress({ id: event.planId }).pipe(Effect.provide(layer))
         const result = yield* Write.resume({ id: event.planId }).pipe(Effect.provide(layer))
 
         assert.deepStrictEqual(saved.safeTransactions?.[event.step.id]?.safeTxHash, event.safeTxHash)
+        assert.strictEqual(failed.reason._tag, "RpcRequestFailed")
         assert.strictEqual(proposals.length, 1)
         assert.strictEqual(result.hash, executed.hash)
       }),

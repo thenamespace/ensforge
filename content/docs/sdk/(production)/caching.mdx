@@ -28,13 +28,18 @@ Multicall batching is not a cache: reads that start together share one request, 
 ## Cache reads in your application
 
 Key the cache with `Ensforge.cacheKey(ens)` and the name. The key is `<chainId>:<account>:<indexer>`, so it changes
-when the ENS chain, the signer's account or the indexer changes. Two clients with equal keys answer reads alike, so the
-cache survives a new client object for the same chain and account, and never mixes two accounts' answers.
+when the ENS chain, the signer's account or the indexer changes. A deployment other than the chain's built-in one and a
+`blockTag` other than `latest` are added to it. The cache survives a new client object for the same chain and account,
+and never mixes two accounts' answers.
 
 <Example file="13_production/30_caching.ts" />
 
 Normalize the name before you use it as a key, with `Name.normalize` or `Name.normalizeUnsafe`, so `Nick.ETH` and
 `nick.eth` share an entry.
+
+- `transports`, `ccipRead` and `gateways` are not in the key. Keep the caches of mainnet and of a local fork with the
+  same chain ID apart, unless their deployments differ.
+- The indexer's part holds its whole `url`. Pass API keys in `headers`, not in the URL.
 
 With a wallet getter or wagmi, `cacheKey` reads the account on each call. It follows a wallet that switches accounts.
 

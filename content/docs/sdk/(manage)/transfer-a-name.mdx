@@ -27,6 +27,9 @@ the sender cannot write it, the plan warns `ETH_ADDRESS_NOT_SET` and the transfe
 A recipient that is the zero address or the current holder, or a name without an ETH address, fails with
 [`InputError`](/docs/reference/sdk/InputError).
 
+On a PermissionedResolver with default records, `setEthAddress` can hide them, with the warning `RECORDS_NOT_COPIED`. See
+[Set records](/docs/sdk/set-records#a-resolvers-default-records).
+
 ## Safe and unsafe transfers on ENSv2
 
 An ENSv2 registry allows a safe transfer only when it is emancipated and the holder is the only holder of the name's

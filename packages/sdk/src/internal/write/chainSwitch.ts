@@ -12,7 +12,7 @@ import { fromViem } from "../errors/fromViem.ts"
 /**
  * `wallet` on `chainId`: as it is when it is there already, otherwise after asking it to switch
  * (`wallet_switchEthereumChain`). A wallet that refuses, cannot switch, or may not be asked (`switchChain: false`)
- * fails with `ChainMismatch`.
+ * fails with `ChainMismatch`. The client returned always names `chainId` as its chain, which viem sends on.
  *
  * @internal
  */
@@ -28,7 +28,15 @@ export const onChain = Effect.fnUntraced(function*(
   const actualChainId = isLocalAccount(wallet.account) && wallet.chain !== undefined
     ? wallet.chain.id
     : yield* Effect.tryPromise({ try: () => getChainId(wallet), catch: (error) => fromViem(error, context) })
-  if (actualChainId === chainId) return wallet
+  // The wallet's client keeps the chain it was made with, if any; sign through it on the chain the wallet is on. It
+  // retries as it is configured to: retrying around it would prompt the wallet again.
+  const onTarget = () =>
+    createClient({
+      account: wallet.account,
+      chain: state.chainOf(chainId),
+      transport: custom({ request: wallet.request }, { retryCount: 0 })
+    })
+  if (actualChainId === chainId) return wallet.chain?.id === chainId ? wallet : onTarget()
 
   const mismatch = (cause?: unknown) =>
     new WalletError.WalletError({
@@ -39,10 +47,5 @@ export const onChain = Effect.fnUntraced(function*(
 
   yield* Effect.tryPromise({ try: () => switchChain(wallet, { id: chainId }), catch: mismatch })
 
-  // The wallet's client keeps the chain it was made on; sign through it on the new chain.
-  return createClient({
-    account: wallet.account,
-    chain: state.chainOf(chainId),
-    transport: custom({ request: wallet.request })
-  })
+  return onTarget()
 })

@@ -161,10 +161,10 @@ export const make = <Options, A, E>(options: {
  *
  * **Details**
  *
- * - `<client>` is `Ensforge.cacheKey(client)`: the chain, the signer's account and the indexer, so clients that
- *   answer alike share answers and two accounts never do.
+ * - `<client>` is `Ensforge.cacheKey(client)`: the chain and its deployment, the signer's account, the indexer and the
+ *   block tag, so clients that answer alike share answers and two accounts never do.
  * - `<options>` is canonical: fields sorted; `undefined` fields, callbacks and `signal` dropped; the top-level `name`,
- *   `names` and `parent` normalized; top-level addresses lowercased; bigints as `123n`. Nested fields are kept as
+ *   `names` and `parent` normalized; top-level addresses but `key` lowercased; bigints as `123n`. Nested fields are kept as
  *   given.
  *
  * **Example** (The key of a text record read)

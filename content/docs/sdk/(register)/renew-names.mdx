@@ -25,7 +25,7 @@ or `until`, a block timestamp every name should reach.
 <Example file="04_registration/03_renewing/20_renew-names.ts" />
 
 With `until`, a name that already expires at or after that date is left out of the plan, with the warning
-`NAME_ALREADY_RENEWED`. Sending the same renewal again never pays twice. When every name is left out, the write fails
+`NAME_ALREADY_RENEWED`. Sending the same renewal again, or twice in one `Write.send`, never pays twice. When every name is left out, the write fails
 with [`NameError`](/docs/reference/sdk/NameError) (`NameAlreadyRenewed`).
 
 ## What a renewal checks

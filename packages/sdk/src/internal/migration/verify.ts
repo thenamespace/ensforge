@@ -2,6 +2,7 @@ import * as Arr from "effect/Array"
 import * as Effect from "effect/Effect"
 import * as Option from "effect/Option"
 import * as Rec from "effect/Record"
+import * as Result from "effect/Result"
 import * as Str from "effect/String"
 import type { Address } from "viem"
 
@@ -9,6 +10,7 @@ import type * as EnsforgeError from "../../EnsforgeError.ts"
 import * as MigrationError from "../../MigrationError.ts"
 import type * as Name from "../../Name.ts"
 import { sameAddress } from "../address.ts"
+import { encode } from "../contentHash/contentHash.ts"
 import { load } from "../name/load.ts"
 import { partsOf } from "../name/parts.ts"
 import { get as getRecords } from "../records/get.ts"
@@ -24,6 +26,7 @@ import type { Expectation } from "./model.ts"
 export interface Observed {
   readonly kind: Name.Kind
   readonly owner: Address | null
+  readonly registry: Address | null
   readonly resolver: Address | null
   readonly subregistry: Address | null
   readonly subnames: ReadonlyArray<
@@ -33,8 +36,12 @@ export interface Observed {
   readonly records: RecordsOutput | undefined
 }
 
-const lower = (value: string | null | undefined): string | null =>
-  value === null || value === undefined ? null : Str.toLowerCase(value)
+// Resolvers store no difference between empty text and none, and reads answer `null` for both.
+const lower = (value: string | null): string | null => value === null || value === "" ? null : Str.toLowerCase(value)
+
+// One content hash has several URIs, such as a CIDv0 and its CIDv1: the bytes the resolver stores compare them.
+const contentHashBytes = (uri: string | null): string | null =>
+  uri === null ? null : Result.getOrElse(encode(uri), () => uri)
 
 /**
  * The differences between a migrated name's state and its expectation, field by field. An expected `null` resolver or
@@ -81,11 +88,13 @@ export const differencesOf = (
       ),
       ...Arr.flatMap(
         Rec.toEntries(copied.data ?? {}),
-        ([key, value]) => record(`data:${key}`, value, read?.data?.[key] ?? null)
+        ([key, value]) => record(`data:${key}`, value === "0x" ? null : value, read?.data?.[key] ?? null)
       ),
       ...(copied.contentHash === undefined
         ? []
-        : record("contentHash", copied.contentHash, read?.contentHash?.uri ?? null)),
+        : contentHashBytes(copied.contentHash) === contentHashBytes(read?.contentHash?.uri ?? null)
+        ? []
+        : [{ name, field: "contentHash", expected: copied.contentHash, actual: read?.contentHash?.uri ?? null }]),
       ...(copied.nameRecord === undefined ? [] : record("nameRecord", copied.nameRecord, read?.nameRecord ?? null))
     ])
   ]
@@ -119,6 +128,7 @@ const observe = Effect.fnUntraced(function*(
   return {
     kind,
     owner: state.owner,
+    registry: state.registry,
     resolver: state.resolver,
     subregistry: state.subregistry,
     subnames,
@@ -128,22 +138,19 @@ const observe = Effect.fnUntraced(function*(
 
 /**
  * Checks each migrated name's ENSv2 state against its expectation once the migration confirmed, and fails with
- * `MigrationError` (`VerificationFailed`) listing every difference (D11.4).
+ * `MigrationError` (`VerificationFailed`) listing every difference (D11.4). Returns what it read, in the order given.
  *
  * @internal
  */
 export const verify = Effect.fnUntraced(function*(
   reader: Reader,
   expectations: ReadonlyArray<Expectation>
-): Effect.fn.Return<void, EnsforgeError.EnsforgeError> {
-  const differences = Arr.flatten(
-    yield* Effect.forEach(
-      expectations,
-      (expected) => Effect.map(observe(reader, expected), (observed) => differencesOf(expected, observed)),
-      { concurrency: "unbounded" }
-    )
-  )
-  if (differences.length === 0) return
+): Effect.fn.Return<ReadonlyArray<Observed>, EnsforgeError.EnsforgeError> {
+  const observations = yield* Effect.forEach(expectations, (expected) => observe(reader, expected), {
+    concurrency: "unbounded"
+  })
+  const differences = Arr.flatten(Arr.zipWith(expectations, observations, differencesOf))
+  if (differences.length === 0) return observations
 
   return yield* new MigrationError.MigrationError({
     reason: new MigrationError.VerificationFailed({ differences }),

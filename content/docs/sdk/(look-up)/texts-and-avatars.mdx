@@ -11,6 +11,10 @@ header as image URLs.
 `Records.get` reads a selection of records in one Universal Resolver call. The selection decides the shape of the
 result, so the type checker knows which fields exist. A record that is not set is `null`.
 
+When a gateway answers some of the records and fails on others, the ones it failed on are `null` too. With
+`strict: true` the read fails with the gateway's error instead. Reads of one record, such as `Records.getText`, always
+fail with it.
+
 <Example file="02_reading/01_records/01_profile.ts" />
 
 `Records.textKeys` lists the standard text record keys (ENSIP-5, ENSIP-18): `avatar`, `description`, `url`,

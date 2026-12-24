@@ -285,6 +285,32 @@ DevnetTest.layer(Mainnet)("Records reads on the Mainnet devnet", (it) => {
     { meta: { cases: ["K43"] } }
   )
 
+  it.effect("reads no image from an NFT reference whose token ID no contract can take", () =>
+    Effect.gen(function*() {
+      const { l1, layer } = yield* mainnetClient
+      const fixture = yield* l1.fixtures.byId("records.avatar.erc721-owned")
+
+      const avatar = yield* Effect.gen(function*() {
+        yield* l1.send({
+          account: Accounts.alice,
+          to: factAddress(fixture.facts, "resolver"),
+          data: encodeFunctionData({
+            abi: Abis.v1.publicResolver,
+            functionName: "setText",
+            args: [
+              namehash(fixture.name),
+              "avatar",
+              `eip155:${l1.chainId}/erc721:${l1.mocks.avatarToken.address}/${2n ** 256n}`
+            ]
+          })
+        })
+
+        return yield* Records.getAvatar({ name: fixture.name })
+      }).pipe(Snapshot.isolated(Mainnet), Effect.provide(layer))
+
+      assert.isNull(avatar)
+    }))
+
   it.effect(
     "fails with a retryable GatewayRequestFailed, with strict, when NFT metadata does not load",
     () =>

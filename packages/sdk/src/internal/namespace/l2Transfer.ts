@@ -12,6 +12,7 @@ import type * as Plan from "../../Plan.ts"
 import * as ResolverError from "../../ResolverError.ts"
 import { nonZero, sameAddress } from "../address.ts"
 import { requireL2Token, type Token } from "../approval/token.ts"
+import { plannedOf } from "../name/load.ts"
 import type { Parts } from "../name/parts.ts"
 import * as V1Calls from "../name/v1Calls.ts"
 import { recordCalls, resolverCall } from "../records/write/calls.ts"
@@ -134,7 +135,8 @@ export const transferPlan = Effect.fnUntraced(function*(
     )
 
     // Only the token's holder may point the registry record at `to`, so the reclaim goes before the token moves.
-    const reclaim = role === "owner" && !sameAddress(manager, to)
+    const planned = yield* plannedOf(l2, parts, [basenames.baseRegistrar])
+    const reclaim = role === "owner" && !sameAddress(planned.owner ?? manager, to)
       ? [V1Calls.registrarReclaim(basenames.baseRegistrar, parts.labelhash, to)]
       : []
     const move = holder === null || sameAddress(holder, to)

@@ -10,7 +10,7 @@ import * as Deferred from "effect/Deferred"
 import * as Effect from "effect/Effect"
 import * as Exit from "effect/Exit"
 import * as Fiber from "effect/Fiber"
-import { encodeFunctionData, hexToBigInt, labelhash, namehash } from "viem"
+import { encodeFunctionData, hexToBigInt, labelhash, namehash, zeroAddress } from "viem"
 
 import { funds } from "../registration/registration.test-utils.ts"
 import { signerOn } from "../writes/writes.test-utils.ts"
@@ -127,6 +127,10 @@ DevnetTest.layer(Mainnet, { isolate: true })("Migration.migrate on the Mainnet d
           .pipe(Effect.provide(layer))
 
         assert.deepStrictEqual(ids(result.plan), ["migrate", "migrate-children-1"])
+        assert.deepStrictEqual(
+          result.value.names.map(({ registry }) => registry),
+          states.map(({ registry }) => registry)
+        )
         for (const state of states) {
           assert.deepInclude(state, { kind: "v2-migrated", owner: Accounts.alice.address }, state.name)
         }
@@ -229,8 +233,10 @@ DevnetTest.layer(Mainnet, { isolate: true })("Migration.migrate on the Mainnet d
           .pipe(Effect.provide(layer))
         yield* Write.send(throughTransfer(plan)).pipe(Effect.provide(layer))
 
+        // The subname in fullwidth letters, which only normalizing turns into `sub`.
+        const typed = { ...parent, subnames: ["\uFF33\uFF35\uFF22"] }
         const result = yield* Write.send(
-          Migration.migrate({ names: [parent, child], resolver: "keep", resume: true })
+          Migration.migrate({ names: [typed, child], resolver: "keep", resume: true })
         )
           .pipe(Effect.provide(layer))
         const migrated = yield* Name.get({ name: child }).pipe(Effect.provide(layer))
@@ -267,6 +273,54 @@ DevnetTest.layer(Mainnet, { isolate: true })("Migration.migrate on the Mainnet d
         assert.deepInclude(migrated, { kind: "v2-migrated", owner: Accounts.alice.address })
       }),
     { meta: { cases: ["T08"] } }
+  )
+
+  it.effect(
+    "keeps the manager of a name in grace, on the name and on its new resolver",
+    () =>
+      Effect.gen(function*() {
+        const { l1, layer } = yield* signerOn(Accounts.alice)
+        yield* l1.fund({ address: Accounts.alice.address, tokens: { [l1.ensV2.paymentTokens.usdc]: funds } })
+        const { name } = yield* l1.fixtures.byId("migration.run.grace")
+        yield* l1.send({
+          account: Accounts.alice,
+          to: l1.ensV1.registry.address,
+          data: encodeFunctionData({
+            abi: Abis.v1.ensRegistry,
+            functionName: "setOwner",
+            args: [namehash(name), Accounts.bob.address]
+          })
+        })
+
+        yield* Write.send(
+          Migration.migrate({
+            names: { name, records: { texts: { url: "https://ens.domains" } } },
+            resolver: "new",
+            preserveManager: true,
+            renew: { duration: Registration.years(1) }
+          })
+        ).pipe(Effect.provide(layer))
+        const migrated = yield* Name.get({ name }).pipe(Effect.provide(layer))
+        const managerRoles = yield* l1.use((client) =>
+          Promise.all([
+            client.readContract({
+              address: l1.ensV2.ethRegistry.address,
+              abi: Abis.v2.permissionedRegistry,
+              functionName: "hasRoles",
+              args: [migrated.tokenId ?? 0n, Roles.registry.setResolver, Accounts.bob.address]
+            }),
+            client.readContract({
+              address: migrated.resolver ?? zeroAddress,
+              abi: Abis.v2.permissionedResolver,
+              functionName: "hasRootRoles",
+              args: [Roles.resolver.setText, Accounts.bob.address]
+            })
+          ])
+        )
+
+        assert.deepInclude(migrated, { kind: "v2-migrated", owner: Accounts.alice.address })
+        assert.deepStrictEqual(managerRoles, [true, true])
+      })
   )
 
   it.effect(
