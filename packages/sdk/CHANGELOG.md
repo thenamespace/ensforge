@@ -1,5 +1,113 @@
 # @ensforge/sdk
 
+## 1.3.1
+
+### Patch Changes
+
+- [#68](https://github.com/thenamespace/ensforge/pull/68) [`5d8b5ed`](https://github.com/thenamespace/ensforge/commit/5d8b5ed5241ff82a76eb46fe66be37e878fa8342) Thanks [@envoy1084](https://github.com/envoy1084)! - Fix reads that repeated, or answered for another account:
+  
+  - `useAddress` and `useRecords` no longer read a failing name again without end.
+  - With a client from `Wagmi.fromConfig`, hooks render again when the wallet switches accounts, and an answer read for one account is never cached for another.
+  - `usePrepare` plans again when a write changes a name it is about or that name's parent, after a failure too, so the records of a new subname can be sent once the subname exists.
+  - A `refetchInterval` or `idleTTL` over 24 days no longer fires at once.
+  - Text records whose keys are addresses in different case no longer share a cached answer.
+
+- [#68](https://github.com/thenamespace/ensforge/pull/68) [`fc15d8e`](https://github.com/thenamespace/ensforge/commit/fc15d8e532e29c8eb64596cbc42348b7ef6f307e) Thanks [@envoy1084](https://github.com/envoy1084)! - Stop polling for a transaction's receipt when a send is aborted through `signal`, or interrupted in the Effect API. This needs viem 2.57.18 or later: earlier versions of its `waitForTransactionReceipt` take no signal.
+
+- [#68](https://github.com/thenamespace/ensforge/pull/68) [`e934e20`](https://github.com/thenamespace/ensforge/commit/e934e20ef954e975f2ca71c950435989e9b03ac4) Thanks [@envoy1084](https://github.com/envoy1084)! - Fix how clients work with wallets, caches and retries.
+  
+  - `Wagmi.fromConfig` asks a wallet on a chain the wagmi config does not list to switch, instead of failing every write.
+  - `Ensforge.cacheKey` includes a custom deployment and a block tag other than `latest`, so clients that answer differently no longer share cached reads. Keys of clients with the built-in deployment at `latest` are unchanged.
+  - `Ensforge.fromViem` and `Wagmi.fromConfig` leave retries to the viem client they wrap, instead of retrying its retries. `Ensforge.fromViem` keeps `ccipRead: false`.
+  - Contract errors and indexer error codes named like a built-in object property, such as `constructor`, no longer throw a `TypeError`.
+  - Errors redact API keys that contain dots, and printing an indexer redacts the keys in its URL.
+
+- [#68](https://github.com/thenamespace/ensforge/pull/68) [`e934e20`](https://github.com/thenamespace/ensforge/commit/e934e20ef954e975f2ca71c950435989e9b03ac4) Thanks [@envoy1084](https://github.com/envoy1084)! - Report transfers of wrapped names. `Event.get`, `Event.watch` and `Name.watch` missed every NameWrapper transfer, so a watch kept showing the old owner. They also report the approvals an owner gives on the ENSv1 public resolver, as `permission_changed`. Over more than 5,000 blocks, only the transfers to or from the name's current holder are read.
+
+- [#68](https://github.com/thenamespace/ensforge/pull/68) [`7336070`](https://github.com/thenamespace/ensforge/commit/73360705a8a76de394377def5d949000a8aaf560) Thanks [@envoy1084](https://github.com/envoy1084)! - `Records.getAddress` and `Records.get` no longer answer with the default EVM address when a gateway fails to look up the chain's own address. `getAddress` fails with the gateway's error. `get` returns `null` for that chain, or fails with `strict`. A strict `get` now fails whenever the lookup of a selected record failed, instead of returning `null` for it. Primary name checks fail with the gateway's error too, instead of saying that the name does not resolve back.
+
+- [#68](https://github.com/thenamespace/ensforge/pull/68) [`322d465`](https://github.com/thenamespace/ensforge/commit/322d465782ddab1b8b25a05cadf933b6a0fe7b06) Thanks [@envoy1084](https://github.com/envoy1084)! - A write sent through `Hca.route()` with its own `account` is signed by that account. Executions, UserOperations and token permits were signed by the client's account instead, and failed for a client without a wallet. The `walletClient` a `Write.via` route receives now signs as the call's account too.
+
+- [#68](https://github.com/thenamespace/ensforge/pull/68) [`322d465`](https://github.com/thenamespace/ensforge/commit/322d465782ddab1b8b25a05cadf933b6a0fe7b06) Thanks [@envoy1084](https://github.com/envoy1084)! - Fix writes that a bundler, Pimlico or Rhinestone sends for an HCA:
+  
+  - Paying with DAI works on mainnet. DAI has no EIP-2612 `permit`, so the owner transfers the shortfall to the HCA first.
+  - `Write.simulate` reports calls that revert when the HCA is not deployed yet. They always passed before. The first step's calls now start with the HCA's deployment.
+  - `HcaSession.authorize` fails with `InvalidArgument` when `validUntil` is not a whole number, instead of throwing a `RangeError`.
+  - A Rhinestone quote with an unreadable amount no longer throws a `SyntaxError`.
+
+- [#68](https://github.com/thenamespace/ensforge/pull/68) [`322d465`](https://github.com/thenamespace/ensforge/commit/322d465782ddab1b8b25a05cadf933b6a0fe7b06) Thanks [@envoy1084](https://github.com/envoy1084)! - `Hca.execute` and `Hca.route()` spend the HCA's own ETH before the owner's. When the owner's wallet sent the calls, their whole value came from the owner, so ETH held by an HCA could not be withdrawn. The owner now sends only what the HCA lacks, as with a relaying executor.
+
+- [#68](https://github.com/thenamespace/ensforge/pull/68) [`7336070`](https://github.com/thenamespace/ensforge/commit/73360705a8a76de394377def5d949000a8aaf560) Thanks [@envoy1084](https://github.com/envoy1084)! - Odd records and input no longer crash or stall a read:
+  
+  - `Records.getAvatar` and `Records.getHeader` treat an NFT token ID over 256 bits as no image.
+  - A content hash with an oversized IPNS key is refused instead of blocking the thread.
+  - `Resolver.getLink` answers `null` when the name's resolver has no code.
+  - Unknown coin names such as `"constructor"`, coin types over 256 bits, interface IDs that are not 4 bytes and ABIs that are not JSON fail with `InputError`.
+  - A text record of a DNS name reads as `null` when its resolver answers with an unknown error.
+
+- [#68](https://github.com/thenamespace/ensforge/pull/68) [`e934e20`](https://github.com/thenamespace/ensforge/commit/e934e20ef954e975f2ca71c950435989e9b03ac4) Thanks [@envoy1084](https://github.com/envoy1084)! - `Indexer.lookup` says when an address has more names than it lists: each result has `hasMore`. List the rest with `Indexer.getNamesForAddress`.
+
+- [#68](https://github.com/thenamespace/ensforge/pull/68) [`65e7a75`](https://github.com/thenamespace/ensforge/commit/65e7a75bf14604dc751b49d0916127343464c0ad) Thanks [@envoy1084](https://github.com/envoy1084)! - Read a Linea subname as registered after its wrapper expiry passes while its parent still controls it. The NameWrapper keeps its holder, but ensforge read it as expired and available, and refused every write to it.
+
+- [#68](https://github.com/thenamespace/ensforge/pull/68) [`e934e20`](https://github.com/thenamespace/ensforge/commit/e934e20ef954e975f2ca71c950435989e9b03ac4) Thanks [@envoy1084](https://github.com/envoy1084)! - Tell log range limits from rate limits. `Event.get`, `Event.watch` and `Name.watch` failed on RPC providers with a block range limit for about 3% of names, because the digits of the name's hash were read as an HTTP status. They now split the range. A rate limit sent as a JSON-RPC error now fails at once with `RateLimited`, which is retryable, instead of `LogRangeTooLarge` after many more requests.
+
+- [#68](https://github.com/thenamespace/ensforge/pull/68) [`e75440b`](https://github.com/thenamespace/ensforge/commit/e75440b92f0afa7eff8717992223c7b472a98f52) Thanks [@envoy1084](https://github.com/envoy1084)! - Fix writes sent together under an ENSv2 name without a subregistry. `Write.send` with several `Subname.create` writes deployed one registry per subname: the last replaced the others, so earlier subnames were lost on wallets with atomic bundles, and the send failed with `PlanStale` on other wallets. They now share the registry the first one deploys, or the one an earlier `Registry.attach` or `Registry.deploy` attaches. `Plan.merge` fails with `PlanStale` for plans prepared apart that would each set the same subregistry, and `Registry.replace` fails with it after a write that changes the registry it copies.
+
+- [#68](https://github.com/thenamespace/ensforge/pull/68) [`65e7a75`](https://github.com/thenamespace/ensforge/commit/65e7a75bf14604dc751b49d0916127343464c0ad) Thanks [@envoy1084](https://github.com/envoy1084)! - Fix several cases of `Migration.migrate`. A migration no longer fails with `VerificationFailed` after it landed when the given `records` had an empty text, empty data or a CIDv0 content hash. `resume: true` normalizes the listed subnames, so it no longer skips one typed another way. `preserveManager` keeps the manager of a name in its grace period. The result names the registry of a locked child that migrates with its parent, not the zero address. An empty `names`, a malformed or zero `owner`, a malformed `resolver` and a `resolver` without code are refused before anything is sent.
+
+- [#68](https://github.com/thenamespace/ensforge/pull/68) [`6fe75bd`](https://github.com/thenamespace/ensforge/commit/6fe75bdd57d5ac332c8a00f952219619d86102de) Thanks [@envoy1084](https://github.com/envoy1084)! - Off-chain writes (ERC-7884) are signed only when the message the resolver asks for names that resolver and carries the
+  write's own data. Anything else fails with `ResolverOffchain` before the wallet is asked.
+
+- [#68](https://github.com/thenamespace/ensforge/pull/68) [`13c5d34`](https://github.com/thenamespace/ensforge/commit/13c5d34b3cdd251129f17c93cc1dc77b525a43c0) Thanks [@envoy1084](https://github.com/envoy1084)! - `Permission.get` and `Permission.explain` now answer for the right coin when `addresses` mixes symbols and coin types. A wrapped `.eth` name that was renewed without the NameWrapper is reported as not changeable until `Wrapper.sync`, instead of failing at send. `Permission.setRecordAccess` refuses an empty selection of records.
+
+- [#68](https://github.com/thenamespace/ensforge/pull/68) [`6fe75bd`](https://github.com/thenamespace/ensforge/commit/6fe75bdd57d5ac332c8a00f952219619d86102de) Thanks [@envoy1084](https://github.com/envoy1084)! - Plans and previews read the latest block, whatever the client's `blockTag`. `Plan.preview` shows the records an ENSv2
+  resolver clears. `Write.simulate` leaves out the steps it cannot check on an RPC without `eth_simulateV1`, instead of
+  reporting them as failing. `Plan.localStorage` lists its other plans when one entry cannot be read. A tuple's planners
+  and routes get the account the send is made with.
+
+- [#68](https://github.com/thenamespace/ensforge/pull/68) [`65e7a75`](https://github.com/thenamespace/ensforge/commit/65e7a75bf14604dc751b49d0916127343464c0ad) Thanks [@envoy1084](https://github.com/envoy1084)! - `PrimaryName.set` with `ensureForward: true` writes the missing address with `verify: false` too. `Name.transfer` with `records: "handover"` no longer removes the record roles of an operator that transfers a name to itself. `Name.setManager` refuses the zero address for a subname, which left the subname without an owner. `Registration.renew` and `getRenewalPrice` fail with `InputError` for an `until` that is not a bigint, and a client no longer keeps expired name locations in memory.
+
+- [#68](https://github.com/thenamespace/ensforge/pull/68) [`7336070`](https://github.com/thenamespace/ensforge/commit/73360705a8a76de394377def5d949000a8aaf560) Thanks [@envoy1084](https://github.com/envoy1084)! - Record writes and copies no longer lose or misplace data:
+  
+  - `Records.set` refuses to switch to a resolver that takes its writes on another chain. It used to plan the switch on that chain too.
+  - `Records.set`, `PrimaryName.set` with `ensureForward` and `Name.transfer` with a new ETH address warn with `RECORDS_NOT_COPIED` when a name's first records on a PermissionedResolver hide the resolver's default ones.
+  - `Resolver.set` with `records: "copy"` no longer writes the default EVM address on every chain that only falls back to it. A zero address that keeps a chain off the default is copied.
+  - A copy lists content hashes and addresses it cannot write back in `notCopied`, instead of failing with `InvalidContentHash` or `InvalidAddress`.
+  - `Dns.claim` keeps the resolver of a name the sender already owns, unless `resolver` is given.
+  - `Records.set` and `Records.validate` refuse hex that is not whole bytes, and one coin given twice with different values.
+
+- [#68](https://github.com/thenamespace/ensforge/pull/68) [`df886a2`](https://github.com/thenamespace/ensforge/commit/df886a2dcc794993ab38979440f1e7b22b49d1c8) Thanks [@envoy1084](https://github.com/envoy1084)! - Fix registrations and renewals sent together in one `Write.send`. Each returned the names and total price of all of them, and now returns its own. Renewing a name to the same `until` twice renews and charges once, with the `NAME_ALREADY_RENEWED` warning or `NameAlreadyRenewed` for the second. Two registrations, or two migrations with `resolver: "owned"`, deploy the account's shared resolver once instead of failing. Payments count what the writes before them spend, so an existing allowance that covers only one of them no longer makes the send fail, and a balance too small for all of them fails with `InsufficientTokenBalance`.
+
+- [#68](https://github.com/thenamespace/ensforge/pull/68) [`13c5d34`](https://github.com/thenamespace/ensforge/commit/13c5d34b3cdd251129f17c93cc1dc77b525a43c0) Thanks [@envoy1084](https://github.com/envoy1084)! - `Registry.replace` with `registry` refuses to finish into a registry that still gives a role you have revoked since the first send. Before, the role came back. `Registry.replace` with the bigname indexer now copies subnames whose roles belong to other accounts, which it refused. It, and `Name.transfer` with `delegates: "revoke"`, no longer fail when an operator of the owner also holds a role itself.
+
+- [#68](https://github.com/thenamespace/ensforge/pull/68) [`6fe75bd`](https://github.com/thenamespace/ensforge/commit/6fe75bdd57d5ac332c8a00f952219619d86102de) Thanks [@envoy1084](https://github.com/envoy1084)! - Resuming a write no longer sends again what is already on its way. A step whose transaction, bundle, Safe proposal or
+  relayed request is still pending is waited for, and a failed read of its state fails the resume instead of sending the
+  step a second time. A transaction the wallet replaced is saved under its new hash. A wallet's answer that arrives after
+  a send was aborted is saved in the plan storage, and a resume uses the newest progress the storage holds. A send fails
+  when the RPC cannot tell whether the signer is a Safe. A bundle's status is polled again after a failed read, until
+  `timeout`.
+
+- [#68](https://github.com/thenamespace/ensforge/pull/68) [`13c5d34`](https://github.com/thenamespace/ensforge/commit/13c5d34b3cdd251129f17c93cc1dc77b525a43c0) Thanks [@envoy1084](https://github.com/envoy1084)! - `Role.revoke` now takes root roles from the owner of a migrated locked name's registry. Before, the transaction succeeded and changed nothing. Revoking them from an operator, which holds them only through its approval, is refused. `Role.grant` to an operator of the owner now warns that the name's token id changes.
+
+- [#68](https://github.com/thenamespace/ensforge/pull/68) [`322d465`](https://github.com/thenamespace/ensforge/commit/322d465782ddab1b8b25a05cadf933b6a0fe7b06) Thanks [@envoy1084](https://github.com/envoy1084)! - A write sent with `via` now honors `timeout`: a step still pending after it fails with `ReceiptTimeout`. Without `timeout`, an execution the owner's wallet sends waits as long as a write without `via` does. If the owner speeds the transaction up in the wallet, `Hca.route()` follows the replacement instead of waiting for the old hash forever, and a cancelled one fails with `TransactionReplaced`.
+
+- [#68](https://github.com/thenamespace/ensforge/pull/68) [`13c5d34`](https://github.com/thenamespace/ensforge/commit/13c5d34b3cdd251129f17c93cc1dc77b525a43c0) Thanks [@envoy1084](https://github.com/envoy1084)! - `Subname.create` with `upsert` no longer removes a subname when `owner` is the zero address: it is refused, as `Subname.update` does. An upsert that gives an ENSv1 subname away writes its records first instead of failing, and one that emancipates a subname whose expiry has passed uses its parent's expiry. `Subname.update` now lets the account approved for a wrapped parent's token extend its subnames. Earlier or out-of-range expiries, fuses the NameWrapper would refuse, and records an HCA cannot write while creating a wrapped subname are refused before signing.
+
+- [#68](https://github.com/thenamespace/ensforge/pull/68) [`6fe75bd`](https://github.com/thenamespace/ensforge/commit/6fe75bdd57d5ac332c8a00f952219619d86102de) Thanks [@envoy1084](https://github.com/envoy1084)! - A write from a wallet client that was created for another chain, or for none, is sent on the plan's chain once the
+  wallet is on it.
+
+- [#68](https://github.com/thenamespace/ensforge/pull/68) [`df886a2`](https://github.com/thenamespace/ensforge/commit/df886a2dcc794993ab38979440f1e7b22b49d1c8) Thanks [@envoy1084](https://github.com/envoy1084)! - Fix writes of one `Write.send` or `Write.prepare` array that touch the same name. Each was planned as if the writes before it did not exist, so some landed in the wrong place without an error. Now:
+  
+  - Records, access, roles, delegates, subnames with `resolver: "parent"`, primary names and migrations after a `Resolver.set` use the new resolver. They used to go to the old one. Two `Records.set` that both switch a name to the same resolver keep both writes' records.
+  - A write that has to read what an earlier one changes fails with `PlanStale` and says what to send first: copying or migrating records, `records: "handover"` of a resolver another name starts to use, a write on a subname whose parent gets another registry, a `Subname.update` that would undo an owner change, a transfer after a role grant, and a write to a resolver or registry not deployed yet.
+  - Creating the same ENSv1, Basenames or Linea subname twice fails with `NameNotAvailable`, instead of giving it to the second owner.
+  - `Name.transfer` after a `Name.setManager` makes the new owner the manager, and `Registry.setUri` keeps the renderer an earlier one sets.
+  - A wrapped ENSv1 subname created after its parent's renewal, without `expiry`, lasts as long as the renewed parent.
+  
+  `Plan.merge` still merges plans prepared apart as they are. Pass writes that depend on each other in one array.
+- Updated dependencies []:
+  - @ensforge/contracts@1.3.1
+
 ## 1.3.0
 
 ### Minor Changes
