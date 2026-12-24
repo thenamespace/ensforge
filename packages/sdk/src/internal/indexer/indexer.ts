@@ -5,6 +5,7 @@ import * as Predicate from "effect/Predicate"
 
 import type * as EnsforgeError from "../../EnsforgeError.ts"
 import type * as Indexer from "../../Indexer.ts"
+import { redactUrls } from "../errors/redact.ts"
 
 // The public interface declares the same key (`Indexer.ts`).
 const TypeId = "~@ensforge/sdk/Indexer" as const
@@ -61,7 +62,7 @@ const Proto = {
   ...Inspectable.BaseProto,
   [TypeId]: TypeId,
   toJSON(this: Indexer.Indexer) {
-    return { _id: "Indexer", id: this.id, key: this.key }
+    return { _id: "Indexer", id: this.id, key: redactUrls(this.key) }
   }
 }
 

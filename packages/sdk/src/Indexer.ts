@@ -50,7 +50,8 @@ export interface Indexer extends Pipeable.Pipeable, Inspectable.Inspectable {
   readonly id: string
   /**
    * The adapter and where it reads from, such as `bigname:default`, or `bigname:<url>` with a custom `url`. Two
-   * indexers with the same key answer alike, so caches can share their answers.
+   * indexers with the same key answer alike, so caches can share their answers. It holds the whole `url`, with an API
+   * key in it if it has one: pass keys in `headers`. Printing the indexer redacts it.
    */
   readonly key: string
 }
@@ -342,6 +343,7 @@ export declare namespace Query {
    * @since 1.3.0
    */
   export interface HistoryFilters extends List {
+    /** Only events of these types; an empty list is no filter. */
     readonly types?: ReadonlyArray<Event.Type> | undefined
     readonly excludeTypes?: ReadonlyArray<Event.Type> | undefined
     /** The indexer's raw event kinds (`IndexedEvent.kind`), such as `RecordChanged`; they narrow `types`. */
@@ -460,9 +462,10 @@ export declare namespace Query {
     /** Every namespace the indexer serves when unset. */
     readonly namespace?: IndexerModel.Namespace | undefined
     /**
-     * `detail` adds records and resolution.
+     * `feed` answers identity and expiry only, faster; `detail` adds the owner, the registration, the resolver and
+     * the records.
      *
-     * @default "feed"
+     * @default "detail"
      */
     readonly profile?: "feed" | "detail" | undefined
   }
@@ -1149,7 +1152,10 @@ export const search = (
  *
  * **Details**
  *
- * Each input has its own `status`. Fails with `InputError` (`InvalidArgument`) for no inputs or more than 1,000.
+ * - Each input has its own `status`.
+ * - An address lists the first page of its names. `hasMore` says when it has others, which
+ *   `Indexer.getNamesForAddress` lists; `Indexer.getPrimaryName` finds its primary name wherever it is.
+ * - Fails with `InputError` (`InvalidArgument`) for no inputs or more than 1,000.
  *
  * **Example** (A feed of names and addresses)
  *

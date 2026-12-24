@@ -5,13 +5,14 @@ import * as Option from "effect/Option"
 import * as Predicate from "effect/Predicate"
 import * as Rec from "effect/Record"
 import * as Result from "effect/Result"
-import { custom } from "viem"
+import { type Chain, custom } from "viem"
 import { getConnectorClient, getPublicClient, switchChain } from "wagmi/actions"
 
 import * as ConfigError from "../../ConfigError.ts"
 import type * as Ensforge from "../../Ensforge.ts"
 import { fromViem } from "../errors/fromViem.ts"
 import { run } from "../run.ts"
+import { withAccountChanges } from "./accountChanges.ts"
 import { make } from "./ensforge.ts"
 
 // Named from `wagmi/actions`, not imported from `wagmi`: that entry is wagmi's React layer, whose declarations load
@@ -41,7 +42,11 @@ const walletOn = Effect.fnUntraced(function*(config: Config, target: number, aut
       ),
     catch: (error) => fromViem(error, context)
   })
-  if (connected === undefined || !autoSwitch || connected.chain.id === target) return connected
+  if (connected === undefined || !autoSwitch) return connected
+
+  // wagmi types the chain as one of its config, but has none for a wallet on any other chain.
+  const current: Chain | undefined = connected.chain
+  if (current?.id === target) return connected
   if (!Arr.some(config.chains, ({ id }) => id === target)) {
     return yield* new ConfigError.ConfigError({
       reason: new ConfigError.ChainNotConfigured({
@@ -93,14 +98,20 @@ export const fromConfig = (
     )
   }
 
-  // Every chain of the wagmi config is read through wagmi's own client for it.
+  // Every chain of the wagmi config is read through wagmi's own client for it, which retries as it is configured to.
   const transports = Rec.fromEntries(Arr.flatMap(configured, (id) => {
     const client = getPublicClient(config, { chainId: id })
 
-    return client === undefined ? [] : [[`${id}`, custom({ request: client.request })] as const]
+    return client === undefined ? [] : [[`${id}`, custom({ request: client.request }, { retryCount: 0 })] as const]
   }))
 
-  return make({
+  // The connected account, read on each call, so `Ensforge.cacheKey` follows wagmi's account switches.
+  const currentAccount = () => {
+    const { connections, current } = config.state
+
+    return current === null ? undefined : connections.get(current)?.accounts[0]
+  }
+  const client = make({
     pollingInterval: publicClient.pollingInterval,
     ...makeOptions,
     chain: chain.value,
@@ -108,12 +119,10 @@ export const fromConfig = (
     // `run` is the sdk's run boundary: the client takes a wallet getter as a Promise function.
     wallet: (target) => run(walletOn(config, target, autoSwitch)),
     switchChain: autoSwitch
-  }, {
-    // The connected account, read on each call, so `Ensforge.cacheKey` follows wagmi's account switches.
-    currentAccount: () => {
-      const { connections, current } = config.state
+  }, { currentAccount })
 
-      return current === null ? undefined : connections.get(current)?.accounts[0]
-    }
-  })
+  return Result.map(
+    client,
+    (ens) => withAccountChanges(ens, (listener) => config.subscribe(currentAccount, () => listener()))
+  )
 }

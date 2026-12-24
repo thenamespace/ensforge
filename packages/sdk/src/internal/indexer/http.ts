@@ -2,6 +2,7 @@ import * as Arr from "effect/Array"
 import * as Clock from "effect/Clock"
 import * as Effect from "effect/Effect"
 import * as Option from "effect/Option"
+import * as Rec from "effect/Record"
 import * as Result from "effect/Result"
 import * as Schema from "effect/Schema"
 
@@ -187,7 +188,9 @@ const attempt = (config: HttpConfig, request: HttpRequest, url: string, body: st
           }
         }
 
-        const byCode = error?.code === undefined ? undefined : reasonsByCode[error.code]
+        const byCode = error?.code === undefined
+          ? undefined
+          : Option.getOrUndefined(Rec.get(reasonsByCode, error.code))
         const reason = byCode?.(failed) ?? (response.status === 429
           ? new IndexerError.IndexerRateLimited(failed)
           : response.status === 408 || response.status >= 500

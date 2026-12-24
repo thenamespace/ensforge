@@ -3,8 +3,9 @@ import * as Result from "effect/Result"
 // RPC, gateway and indexer URLs often carry an API key in the path (`/v2/<key>`) or the query (`?apikey=`), and
 // errors are logged and sent to error trackers. Errors show URLs only through these functions.
 
-// A path segment this long made of URL-safe characters is treated as a credential.
-const credentialSegment = /^[\w-]{16,}$/u
+// A path segment with a run this long of URL-safe characters is treated as a credential. A dot ends a run: the parts
+// of a token such as a JWT are long, a file name's are not.
+const credentialSegment = /(?:^|\.)[\w-]{16,}(?:\.|$)/u
 
 /**
  * Returns the URL without its user info, query, fragment or credential-like path segments.

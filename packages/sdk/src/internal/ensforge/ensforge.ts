@@ -6,7 +6,16 @@ import * as Predicate from "effect/Predicate"
 import type * as RequestResolver from "effect/RequestResolver"
 import * as Result from "effect/Result"
 import * as Str from "effect/String"
-import { type Account, type Address, type Chain, createClient, custom } from "viem"
+import {
+  type Account,
+  type Address,
+  type BlockTag,
+  type Chain,
+  createClient,
+  custom,
+  keccak256,
+  stringToHex
+} from "viem"
 
 import * as ConfigError from "../../ConfigError.ts"
 import type * as Ensforge from "../../Ensforge.ts"
@@ -42,6 +51,8 @@ export interface State {
   readonly currentAccount: () => Address | undefined
   /** The multicall batcher of a chain, built with its read client; `undefined` with batching off. */
   readonly batcherOf: (chainId: number) => RequestResolver.RequestResolver<ContractRead> | undefined
+  /** What sets the client's answers apart in `cacheKey` besides its account: `""` for the defaults. */
+  readonly variant: string
   /** Values reads remember for a while, such as where names live, keyed by what they answer. */
   readonly memo: Map<string, { readonly expiresAt: number; readonly value: unknown }>
 }
@@ -80,6 +91,16 @@ export const stateOf = (ens: Ensforge.Ensforge): State => {
 
 const configError = (reason: ConfigError.Reason, chainId: number) =>
   Result.fail(new ConfigError.ConfigError({ reason, operation: "Ensforge.make", chainId }))
+
+// A deployment other than the chain's built-in one, by its name and a hash of its addresses, and a block tag other than
+// `latest`. RPC URLs are left out: they carry API keys, and the nodes of one chain answer alike.
+const variantOf = (deployment: Deployments.Profile, blockTag: BlockTag): string => {
+  const profile = deployment === Deployments.get({ chainId: deployment.chainId })
+    ? ""
+    : `:${deployment.name}@${Str.slice(0, 10)(keccak256(stringToHex(JSON.stringify(deployment))))}`
+
+  return blockTag === "latest" ? profile : `${profile}:${blockTag}`
+}
 
 /**
  * Makes a client. An adapter's `currentAccount` is the signer's account whenever none is configured, read on each use
@@ -165,6 +186,7 @@ export const make = (
     currentAccount: () =>
       addressOf(options.account) ?? adapterAccount?.() ?? addressOf(lastWallet?.account ?? walletAccount),
     batcherOf,
+    variant: variantOf(deployment, resolved.blockTag),
     memo: new Map()
   })
 
@@ -215,11 +237,12 @@ export const fromViem = (
     )
   }
 
-  // The client reads its own chain, and signs when it has an account.
+  // The client reads its own chain, retrying as it is configured to, and signs when it has an account.
   return make({
     ...options,
     chain,
-    transports: { ...options?.transports, [chain.id]: custom({ request: client.request }) },
+    transports: { ...options?.transports, [chain.id]: custom({ request: client.request }, { retryCount: 0 }) },
+    ccipRead: options?.ccipRead ?? (client.ccipRead === false ? false : undefined),
     pollingInterval: options?.pollingInterval ?? client.pollingInterval,
     ...(client.account === undefined ? {} : { wallet: client })
   })
@@ -240,13 +263,14 @@ export const clientOf = (
 }
 
 /**
- * A key that changes when the client's chain, signer or indexer does: `<chainId>:<account>:<indexer>`, the account
- * lowercase and empty without one.
+ * A key that changes when the client's chain, signer, indexer, deployment or block tag does:
+ * `<chainId>:<account>:<indexer>`, the account lowercase and empty without one, then the client's `variant`.
  *
  * @internal
  */
 export const cacheKey = (ens: Ensforge.Ensforge): string => {
-  const account = stateOf(ens).currentAccount()
+  const { currentAccount, variant } = stateOf(ens)
+  const account = Str.toLowerCase(currentAccount() ?? "")
 
-  return `${ens.chain.id}:${account === undefined ? "" : Str.toLowerCase(account)}:${ens.config.indexer?.key ?? ""}`
+  return `${ens.chain.id}:${account}:${ens.config.indexer?.key ?? ""}${variant}`
 }

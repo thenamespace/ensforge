@@ -62,6 +62,20 @@ describe("Ensforge", () => {
     )
   })
 
+  it("keys apart clients of one chain that read another deployment or block tag, never by RPC URL", () => {
+    const { chainId, namespaces, v1 } = Deployments.mainnet
+    const fork = { name: "fork", chainId, v1 }
+    const rpc = { [mainnet.id]: http("https://rpc.example/v2/secret") }
+    const keyOf = (options: Partial<Ensforge.Ensforge.Options>) =>
+      Ensforge.cacheKey(Ensforge.make({ chain: mainnet, ...options }))
+
+    assert.match(keyOf({ deployment: fork }), /^1:::fork@0x[0-9a-f]{8}$/)
+    assert.strictEqual(keyOf({ deployment: { ...fork } }), keyOf({ deployment: fork }))
+    assert.notStrictEqual(keyOf({ deployment: { ...fork, namespaces } }), keyOf({ deployment: fork }))
+    assert.strictEqual(keyOf({ blockTag: "finalized" }), "1:::finalized")
+    assert.strictEqual(keyOf({ transports: rpc }), "1::")
+  })
+
   // Regression: a wallet that switched accounts kept the client's first account in its key, so reads cached for one
   // account answered for the next.
   it.effect("keys a wallet getter's client by the account of the wallet it returned last", () =>
@@ -136,6 +150,13 @@ describe("Ensforge", () => {
 
       assert.strictEqual(reason, "ChainNotConfigured")
     }))
+
+  it("keeps CCIP-Read off for a viem client that has it off, unless asked otherwise", () => {
+    const client = createPublicClient({ chain: mainnet, transport: http("http://127.0.0.1:1"), ccipRead: false })
+
+    assert.isFalse(Ensforge.fromViem(client).config.ccipRead)
+    assert.deepStrictEqual(Ensforge.fromViem(client, { ccipRead: {} }).config.ccipRead, { gatewayUrls: [] })
+  })
 
   it("reads through a configured transport before the public RPC", () => {
     const transport = custom({ request: () => Promise.resolve("0x1") })

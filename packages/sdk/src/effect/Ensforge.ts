@@ -40,8 +40,8 @@ export type ViemClientLike = Root.ViemClientLike
 export const isEnsforge: (u: unknown) => u is Root.Ensforge = Root.isEnsforge
 
 /**
- * A key that changes when the client's chain, signer account or indexer does; see `Ensforge.cacheKey` in the Promise
- * API.
+ * A key that changes when the client's chain, deployment, signer account, indexer or block tag does; see
+ * `Ensforge.cacheKey` in the Promise API.
  *
  * @stability stable
  * @category getters

@@ -75,6 +75,7 @@ export const LookupResult = Schema.Struct({
   status: Schema.String,
   record: optional(LookupRecord),
   records: optional(Schema.Array(LookupRecord)),
+  page: optional(Page),
   failure_reason: optional(Schema.String),
   unsupported_reason: optional(Schema.String)
 }).annotate({ identifier: "LookupResult" })
