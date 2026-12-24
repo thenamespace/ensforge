@@ -1,6 +1,6 @@
 {
   "name": "@ensforge/testing",
-  "version": "1.3.0",
+  "version": "1.3.1",
   "description": "Test apps against ENS on a local devnet: ENSv1 and ENSv2 contracts, seeded name states, dev accounts and name arbitraries.",
   "keywords": [
     "devnet",
