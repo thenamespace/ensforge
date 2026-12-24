@@ -36,6 +36,13 @@ export const remember = <A, E>(reader: Reader, key: string, compute: Effect.Effe
     if (entry !== undefined && entry.expiresAt > now) return entry.value as A
 
     const value = yield* compute
+    // Entries are stored in the order they expire, so a client that reads many names keeps only the last minute's.
+    memo.delete(key)
+    for (const [stored, { expiresAt }] of memo) {
+      if (expiresAt > now) break
+
+      memo.delete(stored)
+    }
     memo.set(key, { expiresAt: now + lifetime, value })
 
     return value

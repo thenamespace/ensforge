@@ -7,7 +7,7 @@ import { Mainnet } from "@ensforge/testing/EnsDevnet"
 import { ChainClock } from "devnet/effect"
 import { DevnetTest } from "devnet/vitest/effect"
 import * as Effect from "effect/Effect"
-import { type Address, pad } from "viem"
+import { type Address, pad, zeroAddress } from "viem"
 import { getTransactionCount } from "viem/actions"
 
 import { signerOn } from "../writes/writes.test-utils.ts"
@@ -182,6 +182,31 @@ DevnetTest.layer(Mainnet, { isolate: true })(
           assert.strictEqual(yield* nonce(), before)
         }),
       { meta: { cases: ["O19", "W11", "M01", "M08"] } }
+    )
+
+    it.effect(
+      "refuses no names, an owner or resolver that is no address, the zero owner, and a resolver without code",
+      () =>
+        Effect.gen(function*() {
+          const { l1, layer } = yield* signerOn(Accounts.alice)
+          const { name } = yield* l1.fixtures.byId("v1.unwrapped.manager")
+
+          const refused = yield* Effect.forEach([
+            { names: [] },
+            { names: name, owner: "bob.eth" as Address },
+            { names: name, owner: zeroAddress },
+            { names: name, resolver: "default" as Address },
+            { names: name, resolver: Accounts.carol.address }
+          ], (options) => Effect.map(refusal(options), ({ tag }) => tag)).pipe(Effect.provide(layer))
+
+          assert.deepStrictEqual(refused, [
+            "InvalidName",
+            "InvalidAddress",
+            "InvalidAddress",
+            "InvalidAddress",
+            "ResolverNotDeployed"
+          ])
+        })
     )
 
     it.effect(

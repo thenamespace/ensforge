@@ -211,14 +211,15 @@ export const readL2State = Effect.fnUntraced(function*(
         })
       }
 
-      // A wrapped subname keeps the NameWrapper's expiry, capped at its parent's.
+      // A wrapped subname keeps the NameWrapper's expiry, capped at its parent's. The NameWrapper drops the holder of an
+      // expired subname only once its parent gave up control: otherwise the holder keeps the token and the name.
       const expiry = wrapperExpiry === BigInt(0) || wrapperExpiry >= maxUint64 ? null : wrapperExpiry
 
       return fields({
-        status: owner === null && expiry === null
-          ? "available"
-          : expiry === null
+        status: owner !== null
           ? "registered"
+          : expiry === null
+          ? "available"
           : statusAt(now, expiry, BigInt(0)),
         owner,
         registry,

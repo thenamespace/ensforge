@@ -307,7 +307,7 @@ export declare namespace set {
  *   for the chain.
  * - Before planning, it checks that the name resolves back to the address (`verify`), and fails with `ResolverError`
  *   (`PrimaryNameMismatch`) otherwise. `ensureForward` writes the missing address instead, through the name's
- *   resolver, on Ethereum.
+ *   resolver, on Ethereum, with or without `verify`.
  * - A default name with only an Ethereum address works on Ethereum alone: the plan warns with
  *   `DEFAULT_PRIMARY_NAME_ETHEREUM_ONLY`.
  * - Through a route (`via`) that sends as another account, the signer's Ethereum name is still sent by the signer, with

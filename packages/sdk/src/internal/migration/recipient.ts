@@ -1,11 +1,15 @@
 import * as Abis from "@ensforge/contracts/Abis"
 import * as Effect from "effect/Effect"
 import * as Str from "effect/String"
-import { type Address, encodeFunctionData, toFunctionSelector } from "viem"
+import { type Address, encodeFunctionData, isAddressEqual, toFunctionSelector, zeroAddress } from "viem"
 import { call } from "viem/actions"
 
 import type * as EnsforgeError from "../../EnsforgeError.ts"
+import * as InputError from "../../InputError.ts"
+import type * as Migration from "../../Migration.ts"
 import * as MigrationError from "../../MigrationError.ts"
+import * as ResolverError from "../../ResolverError.ts"
+import { requireAddress } from "../address.ts"
 import { fromViem } from "../errors/fromViem.ts"
 import { hasCode } from "../reverse/calls.ts"
 import { blockOf, type Reader } from "../rpc/reader.ts"
@@ -50,6 +54,37 @@ export const canReceive = Effect.fnUntraced(function*(
       () => Effect.succeed(false)
     )
   )
+})
+
+/**
+ * Refuses an `owner` or `resolver` that is no address, the zero owner, and a resolver without code: the transfer that
+ * would set them cannot be undone.
+ *
+ * @internal
+ */
+export const requireTargets = Effect.fnUntraced(function*(
+  reader: Reader,
+  options: Pick<Migration.migrate.Options, "owner" | "resolver">
+): Effect.fn.Return<void, EnsforgeError.EnsforgeError> {
+  const { owner, resolver } = options
+  if (
+    owner !== undefined
+    && isAddressEqual(yield* Effect.fromResult(requireAddress(owner, "owner", reader.context)), zeroAddress)
+  ) {
+    return yield* new InputError.InputError({
+      reason: new InputError.InvalidAddress({ input: owner, detail: "a name cannot migrate to nobody" }),
+      ...reader.context
+    })
+  }
+  if (resolver === undefined || resolver === "new" || resolver === "owned" || resolver === "keep") return
+
+  const address = yield* Effect.fromResult(requireAddress(resolver, "resolver", reader.context))
+  if (yield* hasCode(reader, address)) return
+
+  return yield* new ResolverError.ResolverError({
+    reason: new ResolverError.ResolverNotDeployed({ resolver: address }),
+    ...reader.context
+  })
 })
 
 /**

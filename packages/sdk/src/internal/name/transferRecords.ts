@@ -40,7 +40,8 @@ const refused = (reader: Reader, detail: string, hint?: string) =>
  * - `"keep"`: nothing moves; `RECORD_CONTROL_RETAINED` when the sender holds roles there.
  * - `"handover"`: grants the recipient the sender's root roles before the transfer and revokes the sender's after it,
  *   only for a resolver that provably serves the name alone (`resolverSharing`). Refused with `InputError`
- *   (`InvalidArgument`) when there is nothing to hand over or the resolver serves other names.
+ *   (`InvalidArgument`) when there is nothing to hand over or the resolver serves other names. An operator that
+ *   transfers a name to itself holds the roles already, so nothing moves.
  *
  * @internal
  */
@@ -79,6 +80,8 @@ export const recordControl = Effect.fnUntraced(function*(
       }]
     }
   }
+  // Granting the roles and revoking them from the same account would leave it none.
+  if (isAddressEqual(sender, to)) return { before: [], after: [], warnings: [] }
 
   const sharing = yield* resolverSharing(reader, {
     resolver,

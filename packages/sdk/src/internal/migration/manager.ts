@@ -1,13 +1,28 @@
 import * as Abis from "@ensforge/contracts/Abis"
 import * as Roles from "@ensforge/contracts/Roles"
 import * as Effect from "effect/Effect"
-import { encodeFunctionData, hexToBigInt, isAddressEqual } from "viem"
+import { type Address, encodeFunctionData, hexToBigInt, isAddressEqual } from "viem"
 
 import type * as EnsforgeError from "../../EnsforgeError.ts"
 import type * as Migration from "../../Migration.ts"
+import { nonZero } from "../address.ts"
 import type { Context, Contribution, Inspection } from "./model.ts"
 
 const none: Contribution = { parts: [], deploys: [], warnings: [], leftBehind: [], expectation: {} }
+
+/**
+ * The ENSv1 manager of a name being migrated: its registry owner, when that is not its holder. In grace the registrar
+ * reports no holder, and the plan migrates the name to the signer that renews it, so the signer stands for the holder.
+ *
+ * @internal
+ */
+export const managerOf = ({ inGrace, loaded, status }: Inspection, signer: Address): Address | null => {
+  if (!inGrace || status.route !== "unwrapped") return status.manager
+
+  const registryOwner = nonZero(loaded.data.v1?.registryOwner)
+
+  return registryOwner === null || isAddressEqual(registryOwner, signer) ? null : registryOwner
+}
 
 /**
  * M29: with `preserveManager`, the ENSv1 manager of an unwrapped name gets `setResolver` on the migrated name, granted
@@ -37,7 +52,7 @@ export const planManager = (
     })
   }
 
-  const manager = status.manager
+  const manager = managerOf(inspection, context.signer)
   const owner = context.options.owner ?? inspection.holder ?? context.signer
   if (manager === null) return Effect.succeed(none)
   if (!isAddressEqual(owner, context.signer)) {

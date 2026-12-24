@@ -141,6 +141,30 @@ DevnetTest.layer(Mainnet, { isolate: true })("PrimaryName.set on the Mainnet dev
       assert.strictEqual(read, name)
     }))
 
+  it.effect("writes the missing address with `ensureForward` when `verify` is off", () =>
+    Effect.gen(function*() {
+      const l1 = yield* Devnet.chain(Mainnet, "l1")
+      const { name, facts } = yield* l1.fixtures.byId("records.v1")
+      // Alice's name, pointed at bob.
+      yield* l1.send({
+        account: Accounts.alice,
+        to: factAddress(facts, "resolver"),
+        data: encodeFunctionData({
+          abi: Abis.v1.publicResolver,
+          functionName: "setAddr",
+          args: [namehash(name), Accounts.bob.address]
+        })
+      })
+
+      const read = yield* Effect.gen(function*() {
+        yield* Write.send(PrimaryName.set({ name, ensureForward: true, verify: false }))
+
+        return yield* PrimaryName.get({ address: Accounts.alice.address })
+      }).pipe(Effect.provide(yield* signingAs(Accounts.alice)))
+
+      assert.strictEqual(read, name)
+    }))
+
   it.effect("writes the missing address of an ENSv2 name through its PermissionedResolver's name-keyed setter", () =>
     Effect.gen(function*() {
       const l1 = yield* Devnet.chain(Mainnet, "l1")

@@ -1,10 +1,12 @@
 import * as Abis from "@ensforge/contracts/Abis"
 import * as Arr from "effect/Array"
 import * as Effect from "effect/Effect"
+import * as Result from "effect/Result"
 import { type Address, hexToBigInt } from "viem"
 
 import type * as Ensforge from "../../Ensforge.ts"
 import type * as EnsforgeError from "../../EnsforgeError.ts"
+import * as InputError from "../../InputError.ts"
 import * as NameError from "../../NameError.ts"
 import type * as Registration from "../../Registration.ts"
 import type { Parts } from "../name/parts.ts"
@@ -40,6 +42,31 @@ export interface RenewalQuote {
 export type RenewalLength =
   | { readonly duration: bigint; readonly until?: undefined }
   | { readonly until: bigint; readonly duration?: undefined }
+
+/**
+ * How long a renewal lasts, from its options, checked before any read.
+ *
+ * @internal
+ */
+export const renewalLength = (
+  options: { readonly duration?: unknown; readonly until?: unknown },
+  context: EnsforgeError.Context
+): Result.Result<RenewalLength, InputError.InputError> => {
+  const { duration, until } = options
+  if (until === undefined) {
+    return Result.map(requireDuration(duration, "duration", context), (seconds) => ({ duration: seconds }))
+  }
+
+  return typeof until === "bigint" ? Result.succeed({ until }) : Result.fail(
+    new InputError.InputError({
+      reason: new InputError.InvalidDuration({
+        input: until,
+        detail: "`until` is a bigint Unix time in seconds, such as `1_900_000_000n`"
+      }),
+      ...context
+    })
+  )
+}
 
 /**
  * Quotes renewals in two batched rounds. Both renewers are asked whether each name is renewable and its expiry is
@@ -130,9 +157,7 @@ export const getRenewalPrice = Effect.fn("Registration.getRenewalPrice")(functio
 ): Effect.fn.Return<Registration.RenewalPrice, EnsforgeError.EnsforgeError> {
   const context = { operation: "Registration.getRenewalPrice" }
   const { names } = yield* Effect.fromResult(ethNames(options.names, context))
-  const length: RenewalLength = options.until === undefined
-    ? { duration: yield* Effect.fromResult(requireDuration(options.duration, "duration", context)) }
-    : { until: options.until }
+  const length = yield* Effect.fromResult(renewalLength(options, context))
   const reader = yield* Effect.fromResult(Reader.make(ens, options, context))
   const contracts = yield* requireRegistrationContracts(reader)
   const token = yield* Effect.fromResult(paymentTokenAddress(contracts, options.paymentToken, reader.context))

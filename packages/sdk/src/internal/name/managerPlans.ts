@@ -1,7 +1,7 @@
 import type * as Deployments from "@ensforge/contracts/Deployments"
 import * as Effect from "effect/Effect"
 import * as Option from "effect/Option"
-import { maxUint64 } from "viem"
+import { isAddressEqual, maxUint64, zeroAddress } from "viem"
 
 import * as ConfigError from "../../ConfigError.ts"
 import type * as EnsforgeError from "../../EnsforgeError.ts"
@@ -119,6 +119,15 @@ export const setManager = (options: Name.setManager.Options): Write.Write<void, 
       const target = yield* loadTarget(context, options.name, operation)
       const { reader, loaded, parts } = target
       const manager = yield* Effect.fromResult(requireAddress(options.manager, "manager", reader.context))
+      // The registry record is all there is of a subname: without its owner, only the parent could bring it back.
+      if (!parts.isEth2ld && isAddressEqual(manager, zeroAddress)) {
+        return yield* new InputError.InputError({
+          reason: new InputError.InvalidAddress({ input: manager, detail: "a subname's manager is its owner" }),
+          ...reader.context,
+          ensName: parts.name
+        })
+      }
+
       yield* requireHeld(reader, loaded)
       const contracts = yield* requireV1(target, operation, "ENSv2 names have no manager")
       if (loaded.state.wrapped) {

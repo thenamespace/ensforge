@@ -7,6 +7,7 @@ import type * as Migration from "../../Migration.ts"
 import type * as Plan from "../../Plan.ts"
 import * as WalletError from "../../WalletError.ts"
 import type * as Write from "../../Write.ts"
+import { invalidName } from "../name/normalize.ts"
 import { parts } from "../name/parts.ts"
 import { make as makePlan } from "../plan/plan.ts"
 import { plan as renewalPlan } from "../registration/renewPlan.ts"
@@ -16,7 +17,7 @@ import { explainer } from "./explain.ts"
 import { planManager } from "./manager.ts"
 import type { Context, Contribution, Expectation } from "./model.ts"
 import { planMoves } from "./moves.ts"
-import { newOwner, requireReceiver } from "./recipient.ts"
+import { newOwner, requireReceiver, requireTargets } from "./recipient.ts"
 import { planResolver } from "./resolverStep.ts"
 import { planResumed } from "./resume.ts"
 import { assembleSteps } from "./steps.ts"
@@ -52,6 +53,9 @@ export const migrate = (
       const sender = (yield* planContext.sender) ?? signer
       const { names: given } = options
       const inputs: ReadonlyArray<Migration.NameInput> = typeof given === "string" || "name" in given ? [given] : given
+      if (inputs.length === 0) return yield* invalidName(given, { detail: "no names were given" }, reader.context)
+      yield* requireTargets(reader, options)
+
       const inputOf = new Map<string, Migration.NameInput>()
       for (const input of inputs) {
         const named = yield* Effect.fromResult(parts(typeof input === "string" ? input : input.name, reader.context))
@@ -145,5 +149,13 @@ export const migrate = (
     }),
     value: (plan) => planned.get(plan)?.output ?? { names: [], leftBehind: [] },
     // After the last step, each name's ENSv2 state is read back against what the plan expected (D11.4).
-    confirmed: ({ plan, reader, value }) => Effect.as(verify(reader, planned.get(plan)?.expectations ?? []), value)
+    // It also tells the registry of a locked child, which its parent's migration creates in the same plan.
+    confirmed: ({ plan, reader, value }) =>
+      Effect.map(verify(reader, planned.get(plan)?.expectations ?? []), (observations) => ({
+        ...value,
+        names: Arr.map(value.names, (each, index) => ({
+          ...each,
+          registry: observations[index]?.registry ?? each.registry
+        }))
+      }))
   })

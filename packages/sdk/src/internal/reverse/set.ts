@@ -17,7 +17,7 @@ import { invalidName, normalize } from "../name/normalize.ts"
 import { partsOf } from "../name/parts.ts"
 import { make as makePlan } from "../plan/plan.ts"
 import { recordCalls, resolverCall } from "../records/write/calls.ts"
-import { readWriteTarget } from "../records/write/profiles.ts"
+import { defaultRecordWarnings, readWriteTarget } from "../records/write/profiles.ts"
 import type { Reader } from "../rpc/reader.ts"
 import { make as makeWrite, type PlanContext } from "../write/write.ts"
 import { defaultCoinType, ethCoinType, primaryNameCoinType } from "./coin.ts"
@@ -47,14 +47,17 @@ const forwardMatch = Effect.fnUntraced(function*(
 
 /**
  * The call that writes the name's missing forward address: `target` for `coinType` on the name's own resolver, keyed
- * as that resolver's setters take it.
+ * as that resolver's setters take it, with the warnings of writing there.
  */
 const forwardCall = Effect.fnUntraced(function*(
   reader: Reader,
   name: string,
   target: Address,
   coinType: bigint
-): Effect.fn.Return<Plan.Call, EnsforgeError.EnsforgeError> {
+): Effect.fn.Return<
+  { readonly calls: ReadonlyArray<Plan.Call>; readonly warnings: ReadonlyArray<Plan.Warning> },
+  EnsforgeError.EnsforgeError
+> {
   const parts = partsOf(name)
   const { state } = yield* load(reader, parts)
   if (state.resolver === null) {
@@ -66,10 +69,15 @@ const forwardCall = Effect.fnUntraced(function*(
   }
 
   // A PermissionedResolver keys its setters by DNS-encoded name, a PublicResolver by node.
-  const { keying } = yield* readWriteTarget(reader, state.resolver, parts.node)
-  const calls = yield* recordCalls(parts, { addresses: { [String(coinType)]: target } }, { keying }, reader.context)
+  const writeTarget = yield* readWriteTarget(reader, state.resolver, parts.node)
+  const calls = yield* recordCalls(parts, { addresses: { [String(coinType)]: target } }, {
+    keying: writeTarget.keying
+  }, reader.context)
 
-  return resolverCall(state.resolver, calls)
+  return {
+    calls: [resolverCall(state.resolver, calls)],
+    warnings: yield* defaultRecordWarnings(reader, state.resolver, parts, writeTarget)
+  }
 })
 
 const namePlan = Effect.fnUntraced(function*(
@@ -142,7 +150,7 @@ const namePlan = Effect.fnUntraced(function*(
     )
   }
 
-  const matched = name === "" || !verify ? [] : yield* forwardMatch(reader, name, target, coinType)
+  const matched = name === "" || !(verify || ensureForward) ? [] : yield* forwardMatch(reader, name, target, coinType)
   if (matched === undefined && !ensureForward) {
     return yield* new ResolverError.ResolverError({
       reason: new ResolverError.PrimaryNameMismatch({
@@ -153,7 +161,9 @@ const namePlan = Effect.fnUntraced(function*(
       ensName: name
     })
   }
-  const forward = matched === undefined ? [yield* forwardCall(reader, name, target, coinType)] : []
+  const forward = matched === undefined
+    ? yield* forwardCall(reader, name, target, coinType)
+    : { calls: [], warnings: matched }
 
   const reverse = yield* reverseCalls(reader, {
     target,
@@ -169,7 +179,9 @@ const namePlan = Effect.fnUntraced(function*(
     chainId: reader.ens.chain.id,
     account: signer,
     steps: [
-      ...(forward.length === 0 ? [] : [{ id: "forward", description: `Set the address of ${name}`, calls: forward }]),
+      ...(forward.calls.length === 0
+        ? []
+        : [{ id: "forward", description: `Set the address of ${name}`, calls: forward.calls }]),
       ...(reverse.calls.length === 0 ? [] : [{ id: "write", description, calls: reverse.calls }]),
       ...(reverse.signerCalls.length === 0 ? [] : [{
         id: reverse.calls.length === 0 ? "write" : "signer",
@@ -178,8 +190,8 @@ const namePlan = Effect.fnUntraced(function*(
         from: "signer" as const
       }])
     ],
-    warnings: [...(matched ?? []), ...reverse.warnings],
-    touches: { names: forward.length === 0 ? [] : [name], addresses: [target] }
+    warnings: [...forward.warnings, ...reverse.warnings],
+    touches: { names: forward.calls.length === 0 ? [] : [name], addresses: [target] }
   })
 })
 
