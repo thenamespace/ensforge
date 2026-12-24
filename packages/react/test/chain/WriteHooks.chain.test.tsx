@@ -3,6 +3,7 @@ import {
   EnsforgeProvider,
   PrimaryNameReads,
   RecordsReads,
+  useCreateSubname,
   usePrepare,
   useRead,
   useSetPrimaryName,
@@ -63,6 +64,28 @@ DevnetTest.layer(Mainnet)("write hooks on the Mainnet devnet", (it) => {
         assert.notStrictEqual(before.url.data, "https://hooks.example")
         assert.strictEqual(after.write.status, "success")
         assert.deepStrictEqual(after.write.steps.map((event) => event.status).at(-1), "confirmed")
+      }))
+
+    it.effect("plans records again once the subname they wait for is created", () =>
+      Effect.gen(function*() {
+        const { l1, wrap } = yield* signingAs(Accounts.alice)
+        const { name: parent } = yield* l1.fixtures.byId("records.v1")
+        const name = `later.${parent}`
+        const hook = yield* renderHook(
+          () => ({
+            create: useCreateSubname(),
+            plan: usePrepare(Records.set({ name, texts: { url: "https://later.example" } }))
+          }),
+          undefined,
+          wrap
+        )
+        const before = yield* hook.until(({ plan }) => plan.status === "error")
+
+        yield* actUntil(Effect.sync(() => hook.current().create.send({ name })))
+        const after = yield* hook.until(({ plan }) => plan.status === "success")
+
+        assert.strictEqual(before.plan.error?._tag, "NameError")
+        assert.deepStrictEqual(after.plan.data?.touches?.names, [name])
       }))
 
     it.effect("sets the signer's primary name, and the signer's primary name read shows it", () =>

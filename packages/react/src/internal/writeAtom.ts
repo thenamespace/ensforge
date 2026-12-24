@@ -8,6 +8,7 @@ import * as Exit from "effect/Exit"
 import * as AsyncResult from "effect/reactivity/AsyncResult"
 import * as Atom from "effect/reactivity/Atom"
 import * as AtomRegistry from "effect/reactivity/AtomRegistry"
+import * as Result from "effect/Result"
 
 import type { SendOptions } from "../WriteHooks.ts"
 import { refreshAfterWrite } from "./refresh.ts"
@@ -30,8 +31,15 @@ export interface WriteAtom<Input, A, E> {
   /** The latest send's outcome. Setting an input sends it; `Atom.Reset` clears the outcome and the steps. */
   readonly result: Atom.Writable<AsyncResult.AsyncResult<A, E>, Input | Atom.Reset>
   readonly steps: Atom.Atom<ReadonlyArray<Write.Write.Event>>
-  /** Sends and ends with this send's own outcome, even when later sends start while it runs. */
-  readonly send: (input: Input, options?: SendOptions | undefined) => Effect.Effect<A, E, AtomRegistry.AtomRegistry>
+  /**
+   * Sends and ends with this send's own outcome, even when later sends start while it runs. `client` sends instead of
+   * the atoms' own.
+   */
+  readonly send: (
+    input: Input,
+    options?: SendOptions | undefined,
+    client?: Ensforge.Ensforge | undefined
+  ) => Effect.Effect<A, E, AtomRegistry.AtomRegistry>
 }
 
 /**
@@ -62,21 +70,29 @@ const registryAtom = Atom.readable((get) => get.registry)
  *   cannot be taken back. `result` and `steps` follow the latest send started.
  * - Once a send succeeds, or fails after one of its steps was confirmed, the reads its plan changed refresh in the
  *   background (`refreshAfterWrite`); the send never waits for it.
+ * - A send outlives its registry, which a provider disposes once unmounted: it goes on, and shows nothing.
  *
  * @internal
  */
-export const make = <Input, A, E>(client: Ensforge.Ensforge, sender: Sender<Input, A, E>): WriteAtom<Input, A, E> => {
+export const make = <Input, A, E>(own: Ensforge.Ensforge, sender: Sender<Input, A, E>): WriteAtom<Input, A, E> => {
   const latest = Atom.make<Latest<A, E>>({ send: undefined, result: AsyncResult.initial() })
   const steps = Atom.make<ReadonlyArray<Write.Write.Event>>([])
 
-  const send = Effect.fnUntraced(function*(input: Input, options?: SendOptions | undefined) {
+  const send = Effect.fnUntraced(function*(
+    input: Input,
+    options?: SendOptions | undefined,
+    client: Ensforge.Ensforge = own
+  ) {
     const registry = yield* AtomRegistry.AtomRegistry
     const self = {}
-    const isLatest = () => registry.get(latest).send === self
+    // A disposed registry throws on every use, and none of it may fail the send.
+    const isLatest = () => Result.getOrElse(Result.try(() => registry.get(latest).send === self), () => false)
     let confirmed: string | undefined
 
-    registry.set(latest, { send: self, result: AsyncResult.initial(true) })
-    registry.set(steps, [])
+    Result.try(() => {
+      registry.set(latest, { send: self, result: AsyncResult.initial(true) })
+      registry.set(steps, [])
+    })
     const onStep = (event: Write.Write.Event) => {
       options?.onStep?.(event)
       if (event.status === "confirmed") confirmed = event.planId

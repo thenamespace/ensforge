@@ -83,6 +83,19 @@ describe("Prefetch", () => {
       assert.deepStrictEqual(value, { price: 5n, data: new Uint8Array([1, 2]) })
     }))
 
+  // A name's owner picks its text keys, and an indexer returns all of them.
+  it.effect("sends text records named like the codec's own tags as they are", () =>
+    Effect.gen(function*() {
+      const texts = { "~bigint": "hello", "~bytes": "0xab", "~object": "5", url: "https://ens.domains" }
+      const { read } = counted("test.tags", Effect.succeed({ texts, block: 5n }))
+      const seen = yield* Deferred.make<{ readonly texts: typeof texts; readonly block: bigint }>()
+
+      yield* render(page(yield* prefetched(read), <Show read={read} seen={seen} />))
+      const value = yield* actUntil(Deferred.await(seen))
+
+      assert.deepStrictEqual(value, { texts, block: 5n })
+    }))
+
   it.effect("does not send failures or defects, so the browser reads them again", () =>
     Effect.gen(function*() {
       const failed = counted("test.failure", Effect.fail("unavailable"))

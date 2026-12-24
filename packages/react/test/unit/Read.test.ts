@@ -31,6 +31,8 @@ describe("Read.keyOf", () => {
     [{ duration: 1n }, { duration: 1 }],
     [{ name: "a.eth" }, { name: "b.eth" }],
     [{ names: ["a.eth", "b.eth"] }, { names: ["b.eth", "a.eth"] }],
+    // A text record's key keeps its case, even one that is an address.
+    [{ key: "0x00000000000000000000000000000000000A11CE" }, { key: "0x00000000000000000000000000000000000a11ce" }],
     // Regression: nested fields named `name` were normalized, so plans for other records shared one.
     [{ name: "a.eth", texts: { name: "Alice" } }, { name: "a.eth", texts: { name: "alice" } }]
   ])("tells options apart (%#)", (left, right) => {

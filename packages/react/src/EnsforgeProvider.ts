@@ -12,7 +12,7 @@ import type * as Ensforge from "@ensforge/sdk/Ensforge"
 import * as React from "react"
 
 import type * as Freshness from "./Freshness.ts"
-import { EnsforgeContext, useEnsforgeContext } from "./internal/context.ts"
+import { EnsforgeContext, useClient } from "./internal/context.ts"
 
 /**
  * Props of `EnsforgeProvider`.
@@ -45,7 +45,8 @@ const noDefaults: Freshness.Freshness = {}
  *
  * - Hooks below read and write with `client`. A hook's `client` config overrides it.
  * - Each provider has its own cache unless `registry` is `false`. A new `client` keeps the cache: reads are keyed by
- *   `Ensforge.cacheKey`, so a client for the same chain, account and indexer reuses them.
+ *   `Ensforge.cacheKey`, so a client for the same chain, deployment, account, indexer and block tag
+ *   reuses them.
  *
  * **Example** (Providing a client)
  *
@@ -93,4 +94,4 @@ export const EnsforgeProvider = (props: EnsforgeProviderProps): React.ReactNode 
  * @category hooks
  * @since 1.3.0
  */
-export const useEnsforge = (): Ensforge.Ensforge => useEnsforgeContext().client
+export const useEnsforge = (): Ensforge.Ensforge => useClient(undefined)

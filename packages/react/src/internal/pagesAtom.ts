@@ -7,6 +7,7 @@ import * as AsyncResult from "effect/reactivity/AsyncResult"
 import * as Atom from "effect/reactivity/Atom"
 
 import * as Read from "../Read.ts"
+import { whileAccount } from "./account.ts"
 import { runtimeFor } from "./runtime.ts"
 import { serverGate } from "./server.ts"
 import { reactivity, reactivityKeys, subjectsOf } from "./subjects.ts"
@@ -34,7 +35,11 @@ const InputProto = {
 const family = Atom.family((input: PagesInput) => {
   const runtime = runtimeFor(input.client)
   // `paginate` reads only a page's `cursor` and `hasMore`; it is typed over the indexer's own pages.
-  const pages = runtime.pull(Indexer.paginate(input.read.run, input.options))
+  // The account is the list's, not the one connected when a later page loads.
+  const keepAccount = whileAccount(input.client)
+  const pages = runtime.pull(
+    Indexer.paginate((options: object) => keepAccount(input.read.run(options)), input.options)
+  )
 
   // Pages refresh, and start over from the first, when a write touches the list's subjects or those of a loaded item
   // (an account's names when an operator moves one away).

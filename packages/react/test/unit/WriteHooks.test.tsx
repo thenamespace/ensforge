@@ -1,11 +1,12 @@
 import { assert, describe, it } from "@effect/vitest"
 import { EnsforgeProvider, Read, useRead } from "@ensforge/react"
 import { useWriteAtom } from "@ensforge/react/internal/useWriteAtom"
-import type { Sender } from "@ensforge/react/internal/writeAtom"
+import { make, type Sender } from "@ensforge/react/internal/writeAtom"
 import { Ensforge, Plan, type Write } from "@ensforge/sdk"
 import * as Deferred from "effect/Deferred"
 import * as Effect from "effect/Effect"
 import * as Fiber from "effect/Fiber"
+import * as AtomRegistry from "effect/reactivity/AtomRegistry"
 import type * as React from "react"
 import { base, mainnet } from "viem/chains"
 
@@ -199,6 +200,59 @@ describe("useWrite", () => {
       const failed = yield* hook.until((result) => result.status === "error")
 
       assert.isUndefined(failed.data)
+    }))
+
+  it.effect("keeps showing a send in flight when the client changes", () =>
+    Effect.gen(function*() {
+      const { sender, succeed } = scripted()
+      const hook = yield* renderHook(
+        (client: Ensforge.Ensforge) => useWriteAtom(client, sender),
+        Ensforge.make({ chain: mainnet }),
+        (children) => children
+      )
+      yield* actUntil(Effect.sync(() => hook.current().send({ name: "alice.eth", events: ["submitted"] })))
+      yield* hook.until((result) => result.isPending)
+
+      yield* hook.rerender(Ensforge.make({ chain: mainnet }))
+      const swapped = hook.current()
+      yield* succeed("alice.eth")
+      const done = yield* hook.until((result) => !result.isPending)
+
+      assert.isTrue(swapped.isPending)
+      assert.strictEqual(swapped.steps.length, 1)
+      assert.strictEqual(done.data?.value, "alice.eth")
+    }))
+
+  // `EnsforgeProvider` disposes its registry once it unmounted, while a send may still run.
+  it.effect("finishes a send whose registry was disposed", () =>
+    Effect.gen(function*() {
+      const mined = yield* Deferred.make<void>()
+      const own: Array<string> = []
+      const sender: Sender<string, string, never> = {
+        run: Effect.fnUntraced(function*(name, options) {
+          options.onStep?.({ planId: "plan-1", step, status: "submitted" })
+          yield* Deferred.await(mined)
+          options.onStep?.({ planId: "plan-1", step, status: "confirmed" })
+
+          return name
+        }),
+        sent: () => resultOf(planOf({ touches: { names: ["alice.eth"], addresses: [] } }))
+      }
+      const registry = AtomRegistry.make()
+      const write = make(Ensforge.make({ chain: mainnet }), sender)
+      registry.mount(write.result)
+      const sent = yield* Effect.forkChild(
+        write.send("alice.eth", { onStep: (event) => own.push(event.status) }).pipe(
+          Effect.provideService(AtomRegistry.AtomRegistry, registry)
+        ),
+        { startImmediately: true }
+      )
+
+      registry.dispose()
+      yield* Deferred.succeed(mined, undefined)
+
+      assert.strictEqual(yield* Fiber.join(sent), "alice.eth")
+      assert.deepStrictEqual(own, ["submitted", "confirmed"])
     }))
 
   it.effect("gives each component its own state", () =>

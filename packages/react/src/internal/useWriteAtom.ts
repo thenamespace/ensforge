@@ -14,8 +14,8 @@ import { runPromise } from "./run.ts"
 import * as WriteAtom from "./writeAtom.ts"
 
 /**
- * The state of one component's write atoms over `sender`, which must be a module-level constant: a new `sender`
- * makes new atoms.
+ * The state of one component's write atoms over `sender`, which must be a module-level constant: later ones are
+ * ignored. The atoms outlive a change of client, so a send in flight stays shown; each send uses the client given now.
  *
  * @internal
  */
@@ -25,14 +25,14 @@ export const useWriteAtom = <Input, A, E>(
 ): WriteHooks.WriteResult<Input, A, E> => {
   const chosen = useClient(client)
   const registry = React.useContext(RegistryContext)
-  const atoms = React.useMemo(() => WriteAtom.make(chosen, sender), [chosen, sender])
+  const [atoms] = React.useState(() => WriteAtom.make(chosen, sender))
   const result = useAtomValue(atoms.result)
   const steps = useAtomValue(atoms.steps)
 
   const sendAsync = React.useCallback(
     (input: Input, options?: WriteHooks.SendOptions | undefined) =>
-      runPromise(Effect.provideService(atoms.send(input, options), AtomRegistry.AtomRegistry, registry)),
-    [atoms, registry]
+      runPromise(Effect.provideService(atoms.send(input, options, chosen), AtomRegistry.AtomRegistry, registry)),
+    [atoms, chosen, registry]
   )
   // The outcome lands in `error`; `sendAsync` is for callers that await it.
   const send = React.useCallback(

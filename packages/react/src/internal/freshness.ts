@@ -20,6 +20,15 @@ export interface Settings {
   readonly retryFailures: boolean
 }
 
+// Timers overflow above 2^31 - 1 ms and fire at once: durations near it, which no page outlives, count as infinite.
+const longestTimer = 2_147_000_000
+
+const timerMillis = (duration: Duration.Input): number => {
+  const millis = Duration.toMillis(duration)
+
+  return millis > longestTimer ? Infinity : millis
+}
+
 /**
  * The settings of a freshness, with its defaults: kept for a minute once unused, no polling, no refetch on focus.
  *
@@ -30,8 +39,8 @@ export const settingsOf = (
   options?: { readonly retryFailures?: boolean | undefined } | undefined
 ): Settings => ({
   staleTime: freshness.staleTime === undefined ? undefined : Duration.toMillis(freshness.staleTime),
-  idleTTL: freshness.idleTTL === "forever" ? Infinity : Duration.toMillis(freshness.idleTTL ?? "1 minute"),
-  refetchInterval: freshness.refetchInterval === undefined ? undefined : Duration.toMillis(freshness.refetchInterval),
+  idleTTL: freshness.idleTTL === "forever" ? Infinity : timerMillis(freshness.idleTTL ?? "1 minute"),
+  refetchInterval: freshness.refetchInterval === undefined ? undefined : timerMillis(freshness.refetchInterval),
   refreshOnWindowFocus: freshness.refreshOnWindowFocus ?? false,
   retryFailures: options?.retryFailures ?? true
 })
