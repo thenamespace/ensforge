@@ -180,7 +180,7 @@ const sendPrepared = Effect.fnUntraced(function*(
 
       return known === undefined
         ? Effect.tryPromise({
-          try: () => waitForTransactionReceipt(target.client, { hash }),
+          try: (signal) => waitForTransactionReceipt(target.client, { hash, signal }),
           catch: (cause) => fromViem(cause, { ...context, functionName: "eth_getTransactionReceipt" })
         })
         : Effect.succeed(known)

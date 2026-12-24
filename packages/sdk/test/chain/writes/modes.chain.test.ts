@@ -293,4 +293,48 @@ DevnetTest.layer(Mainnet, { isolate: true })("Write modes on the Mainnet devnet"
 
       assert.deepInclude(error.reason, { _tag: "TransactionReplaced", replacedBy: "cancelled" })
     }))
+
+  it.effect("stops polling for the receipt when the send is interrupted", () =>
+    Effect.gen(function*() {
+      const l1 = yield* Devnet.chain(Mainnet, "l1")
+      let requests = 0
+      const layer = Ensforge.layer({
+        chain: l1.chain,
+        transports: { [l1.chainId]: http(l1.rpcUrl, { onFetchRequest: () => void requests++ }) },
+        deployment: DevnetClient.deployment(l1),
+        account: Accounts.alice,
+        storage: Plan.memoryStorage(),
+        publicRpc: false,
+        pollingInterval: 20
+      })
+      // Another client that waits as the send does, and gives up: it outlasts several of the send's polls.
+      const outlast = (hash: Hex) =>
+        Effect.flip(
+          l1.use((client) => client.waitForTransactionReceipt({ hash, pollingInterval: 20, timeout: 200 }))
+        )
+      const submitted = yield* Deferred.make<Hex>()
+
+      const polls = yield* Effect.gen(function*() {
+        yield* l1.use((client) => client.setAutomine(false))
+        const fiber = yield* Effect.forkChild(
+          Write.send(Write.fromCalls({ calls: [{ to: Accounts.bob.address, data: "0x", value: 1n }] }), {
+            onStep: ({ status, hashes }) => {
+              if (status === "submitted") Deferred.doneUnsafe(submitted, Exit.succeed(hashes![0]!))
+            }
+          }).pipe(Effect.provide(layer))
+        )
+        const hash = yield* Deferred.await(submitted)
+        const start = requests
+        yield* outlast(hash)
+        const waiting = requests - start
+        yield* Fiber.interrupt(fiber)
+        const interrupted = requests
+        yield* outlast(hash)
+
+        return { waiting, interrupted: requests - interrupted }
+      }).pipe(Effect.ensuring(Effect.ignore(l1.use((client) => client.setAutomine(true)))))
+
+      assert.isAbove(polls.waiting, 0)
+      assert.strictEqual(polls.interrupted, 0)
+    }))
 })

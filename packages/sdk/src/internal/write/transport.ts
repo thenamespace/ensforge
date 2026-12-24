@@ -39,7 +39,8 @@ export interface Transport {
   readonly safe?: { readonly account: Safe; readonly timeout: number } | undefined
 }
 
-const tryRpc = <A>(transport: Transport, f: () => Promise<A>, extra?: EnsforgeError.Context) =>
+// `f` gets a signal that aborts when the send is interrupted: viem's own pollers stop only on it.
+const tryRpc = <A>(transport: Transport, f: (signal: AbortSignal) => Promise<A>, extra?: EnsforgeError.Context) =>
   Effect.tryPromise({ try: f, catch: (error) => fromViem(error, { ...transport.context, ...extra }) })
 
 /**
@@ -82,9 +83,10 @@ export const receiptsOf = Effect.fnUntraced(function*(
   const receipts: Array<TransactionReceipt> = []
   for (const hash of hashes) {
     let replacedBy: ReplacementReason | undefined
-    const receipt = yield* tryRpc(transport, () =>
+    const receipt = yield* tryRpc(transport, (signal) =>
       waitForTransactionReceipt(transport.client, {
         hash,
+        signal,
         confirmations: Math.max(1, confirmations),
         onReplaced: (replacement) => {
           replacedBy = replacement.reason
