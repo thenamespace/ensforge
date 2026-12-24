@@ -28,7 +28,8 @@ A route is never applied implicitly. A write goes through the HCA only when `via
 
 `Hca.execute({ calls })` makes plain calls from the HCA, in order and atomically. Without `via`, the owner sends them
 as one `executeByOwner` transaction, deploying the HCA first when needed. With `via: Hca.route(…)`, the route's executor
-runs them. The HCA never delegatecalls.
+runs them. The HCA never delegatecalls. The HCA's own ETH pays the calls' value, and the owner's wallet adds what is
+missing.
 
 ## Options
 
@@ -38,9 +39,14 @@ runs them. The HCA never delegatecalls.
 | `session`   | Signs executions with a session key instead of the owner. See [HCA sessions](/docs/sdk/sessions).        |
 | `funding`   | `"auto"`, the default, moves what the HCA lacks from the owner first. `"none"` fails when it lacks it.   |
 
+The HCA's own ETH and tokens are spent first. The owner adds only what it lacks. A route signs as the call's `account`
+when it is set, else as the client's.
+
 With `funding: "auto"`, a write that spends tokens from the HCA asks the owner for an ERC-2612 permit while it
 prepares, so the tokens move with the first execution. `{ deadline }` is `"auto"` with the seconds the permit stays
-valid, 3600 by default.
+valid, 3600 by default. A token without an
+ERC-2612 permit, such as DAI on mainnet, is transferred to the HCA by the owner first when a bundler, Pimlico or
+Rhinestone sends the executions.
 
 ## Warnings
 

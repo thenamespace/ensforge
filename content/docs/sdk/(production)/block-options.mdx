@@ -30,6 +30,8 @@ make, such as `getBlockNumber`.
 | `finalized` | A check before something irreversible, such as sending funds to a name. Older still.             |
 | a number    | Several reads that must agree, or reading the state a past transaction left.                     |
 
+Writes ignore the client's `blockTag`: plans, simulations and previews read the latest block.
+
 ## L2 names
 
 A block applies to the client's ENS chain. A name that lives on an L2 is read there at the L2's latest block, whatever

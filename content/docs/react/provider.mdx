@@ -13,8 +13,8 @@ they share. Put it once near the root of the app.
 Make the client at module level with `Ensforge.make`, and pass the same value on every render. See
 [Create a client](/docs/sdk/create-a-client) for its options.
 
-- Reads are cached by `Ensforge.cacheKey(client)`: the chain, the signer's account and the indexer. A new client for
-  the same chain, account and indexer keeps the cached reads. A client with another account never shares them.
+- Reads are cached by `Ensforge.cacheKey(client)`: the chain and its deployment, the signer's account, the indexer and
+  the block tag. A new client with the same key keeps the cached reads. A client with another account never shares them.
 - A hook's `client` setting overrides the provider's for that hook: `useName({ name }, { client: sepoliaClient })`.
 - A hook outside a provider, with no `client` setting, throws an `Error`.
 

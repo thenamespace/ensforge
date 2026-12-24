@@ -133,7 +133,8 @@ export const Route = createFileRoute("/$name")({
 
 ## Clients on the server
 
-- Make the server's client with the same chain and indexer as the browser's, so their cache keys match.
+- Make the server's client with the same chain, deployment, indexer and `blockTag` as the browser's, so their cache keys
+  match.
 - The account is part of the key. A browser client with a connected account reads under other keys than a server
   client without one, so it reads again instead of using the prefetched values.
 - Give the server's client its own RPC transports. Public RPCs are rate limited.

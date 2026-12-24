@@ -25,17 +25,20 @@ deployed and attached in the same plan. By default an ENSv2 subname:
 deploys it so the parent's holder keeps no power to take its subnames back. On a deployment without ENSv2, a subname gets ENSv1's public resolver.
 
 A subname that exists fails with [`NameError`](/docs/reference/sdk/NameError) (`NameNotAvailable`). `upsert: true`
-updates it instead, changing only what it is given.
+updates it instead, changing only what it is given. It refuses the zero address as `owner`: use `Subname.remove`. An
+existing ENSv2 subname refuses `owner`, `roles` and `emancipate` with `NameError` (`UnsupportedProtocol`).
 
 ## Issue subnames to users
 
 `owner` creates a subname for another account. `resolver: "parent"` uses the parent's resolver instead of a new one.
-Send several writes together and they are merged into one plan. See [Merge writes](/docs/sdk/merge-writes).
+Send several writes together and they go as one plan. Under an ENSv2 parent without a subregistry, they share the one
+the plan deploys. See [Merge writes](/docs/sdk/merge-writes).
 
 <Example file="05_managing/03_subnames/30_issue-subnames.ts" />
 
 With records on an existing resolver, the signer creates the subname, writes its records, then hands it to `owner`.
-Fuses burn last, since `cannotTransfer` would block the hand-over.
+Fuses burn last, since `cannotTransfer` would block the hand-over. An HCA takes no NameWrapper tokens, so through
+`Hca.route` this fails with [`InputError`](/docs/reference/sdk/InputError) (`InvalidArgument`) under a wrapped parent.
 
 ## Change a subname
 
@@ -48,7 +51,7 @@ owner. Whatever is left out keeps its value.
   first requirement the signer misses.
 - An ENSv2 subname changes owner only through [`Name.transfer`](/docs/sdk/transfer-a-name). `owner` fails with
   `NameError` (`UnsupportedProtocol`).
-- `expiry` is a later expiry. On ENSv2 it needs the `renew` role at the registry's root, and a subname that never
+- `expiry` is a later expiry: an earlier one is refused before signing. On ENSv2 it needs the `renew` role at the registry's root, and a subname that never
   expires cannot get one.
 
 ## Remove a subname

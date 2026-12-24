@@ -8,7 +8,7 @@ React code, so server components, loaders and route handlers import it.
   browser reads it again.
 - `Prefetch.dehydrate(prefetch)` returns JSON for `<HydrationBoundary state={…}>`, below an `EnsforgeProvider`.
 - A hook renders the prefetched value when it uses the same read and options, with a client of the same chain,
-  account and indexer.
+  deployment, account, indexer and `blockTag` (`Ensforge.cacheKey`).
 - Reads that were not prefetched render as loading on the server and read in the browser. `useSuspenseRead` throws
   on the server for them, so React renders the Suspense fallback there.
 - `dehydrate(prefetch, { streaming: true })` also sends reads still loading, as promises. Send that state with a

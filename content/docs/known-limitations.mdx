@@ -27,15 +27,22 @@ contracts or the networks, not from ensforge. Each entry says what happens and w
 
 ## Writes and plans
 
-- **RPCs without `eth_simulateV1` simulate each call alone.** A call that depends on an earlier call in the same plan
-  can then fail simulation. `Plan.preview` fails with `ChainError` (`SimulationUnsupported`) on such an RPC. Use an RPC
+- **RPCs without `eth_simulateV1` simulate each call alone.** `Write.simulate` then leaves out the steps from the first
+  failing call that may need an earlier one. `Plan.preview` fails with `ChainError` (`SimulationUnsupported`) on such an RPC. Use an RPC
   that supports `eth_simulateV1`.
 - **Steps after a wait are simulated only where the node supports it.** `Write.simulate` simulates them in later
   blocks, timed after the wait. On other nodes it simulates only the steps before the first wait, such as a
   registration's commit without its reveal.
 - **Plans are kept in memory by default.** A reload loses them. Pass `storage: Plan.localStorage()`, or your own
   `Plan.Storage`, to resume after a reload.
-- **A bundle holds at most 10 calls by default.** Raise it with `maxBundleCalls`.
+- **A bundle holds at most 10 calls by default.** Raise it with `maxBundleCalls`. A step with more calls is never
+  split.
+- **Some writes cannot go in one array.** A write that has to read what an earlier one changes fails with `PlanError`
+  (`PlanStale`). Send the earlier one first. See
+  [Merge writes](/docs/sdk/merge-writes#writes-that-cannot-go-together).
+- **Two renewals of one name by the same `duration` in one array both report the first one's expiry.** Both are paid and
+  both extend the name. Pass one renewal with the whole duration.
+- **Nothing locks a plan.** Sending or resuming one plan in two tabs at once can send a step twice.
 - **Off-chain steps need a private-key signer.** Sending an ERC-7884 step from a Safe or another contract account fails
   with `WalletError` (`OffchainSignerUnsupported`).
 - **A transaction sped up while nothing waited for it is sent again on resume.** Call `Write.reconcile` before you
@@ -116,6 +123,11 @@ contracts or the networks, not from ensforge. Each entry says what happens and w
 - **Event history over RPC is bounded.** `Event.get` splits ranges the RPC rejects, then fails with `ChainError`
   (`LogRangeTooLarge`) after `maxRequests`. A name's whole history needs an indexer.
 - **Registrations through ENSv1 controllers retired before 2023 show without their cost.**
+- **Transfers over more than 5,000 blocks are partial.** For wrapped names, `.eth` second-level names and top-level names,
+  `Event.get` then reads only the transfers to or from the name's holder at `toBlock`.
+- **`Event.watch` does not follow reorgs.** It reads each block once. `Name.watch` reads the state again after a reorg.
+- **`Name.watch` follows only the registry that holds the name.** It does not notice when an ancestor expires or detaches
+  that registry.
 - **`Name.watch` watches only the ENS chain.** Records an off-chain gateway or an L2 serves, and records inherited from
   an ancestor's resolver, change without an event. `useWatchName` in `@ensforge/react` has the same limit.
 
@@ -133,6 +145,8 @@ contracts or the networks, not from ensforge. Each entry says what happens and w
 
 - **Only Rhinestone sends session executions.** The `owner()` and `bundler()` executors have no sessions.
 - **Writes through an HCA are authorized as the HCA.** The HCA, not the signer, needs the permission.
+- **A Safe cannot own an HCA with `HcaExecutor.owner()`.** The route waits for a transaction, not for a Safe's owners to
+  sign one.
 - **A routed migration leaves an existing NameWrapper approval in place.** An approval the HCA held before the
   migration is not revoked.
 - **Rhinestone and Pimlico are not tested end to end** against their real endpoints. ensforge tests the parts it owns

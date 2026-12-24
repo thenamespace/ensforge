@@ -16,7 +16,7 @@ the session holds its predicted address and nonce `0`, and its first execution d
 | Option        | What it sets                                                                                      |
 | ------------- | ------------------------------------------------------------------------------------------------- |
 | `sessionKey`  | The session key's address. The key itself stays with the app.                                     |
-| `validUntil`  | Unix seconds after which the session is invalid.                                                  |
+| `validUntil`  | Unix seconds after which the session is invalid, as a whole number.                               |
 | `resolver`    | The one resolver the session may deploy and write records to. The HCA's shared resolver by default. |
 | `refund`      | The gas refund an executor may take: its token and caps.                                          |
 | `executor`    | An executor whose `quoteRefund` sizes the gas overhead cap.                                       |

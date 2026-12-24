@@ -15,6 +15,7 @@ On ENSv2, a name's subnames live in a registry of their own, its subregistry. Th
   an implementation that accepts the current one: otherwise `InputError` (`UpgradeNotApproved`).
 - `Registry.replace` copies a name's subnames to a new UserRegistry on the latest implementation, then switches the
   name to it. Use it for a registry that cannot be upgraded or trusted. It needs an indexer to list the subnames.
+  `registry` finishes an interrupted one, unless that registry still gives a role revoked since.
 
 ## Describing a name's registry
 

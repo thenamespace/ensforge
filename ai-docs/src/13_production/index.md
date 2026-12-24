@@ -15,11 +15,13 @@
   does not serve the read.
 - Caching: the sdk keeps no record cache. A client remembers where a name lives for a minute and forgets it after a
   write that touched the name. Cache answers in the application under `Ensforge.cacheKey(ens)`, and drop the names
-  in `result.plan.touches` after `Write.send`. `IndexerBigname.make({ cache: true })` revalidates indexer reads with
+  in `result.plan.touches` after `Write.send`. The key has the chain and its deployment, the signer's account, the
+  indexer and the block tag, but not `transports`, `ccipRead` or `gateways`. It holds the indexer's whole `url`, so pass
+  API keys in `headers`. `IndexerBigname.make({ cache: true })` revalidates indexer reads with
   ETags.
 - Cancelling: Promise functions that make requests take `signal`. An aborted call rejects with `signal.reason` and stops its
   requests. In the Effect API, interrupt the fiber instead.
 - Blocks: reads take `blockNumber` or `blockTag` (`"latest"`, `"safe"`, `"finalized"`, …). The client's `blockTag`
   sets the default. A block applies to the ENS chain: a name on an L2 is read at the L2's latest block, except with
-  `blockNumber`, which keeps the read on the ENS chain.
+  `blockNumber`, which keeps the read on the ENS chain. Writes are always planned at the latest block.
 - Testing: run the app's tests on the ENS devnet of `@ensforge/testing`, with `DevnetClient.make(l1)` as the client.

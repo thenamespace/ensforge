@@ -7,7 +7,8 @@ Anyone may renew a `.eth` name: the signer pays, and the owner does not change. 
 ETHRegistrar, a name still on ENSv1 through ETHRenewerV1. `Registration.renew` picks the contract per name.
 
 - `duration` adds seconds to each name's expiry. `until` renews each name up to one block timestamp, and leaves out a
-  name already there with the warning `NAME_ALREADY_RENEWED`, so a retry never pays twice. When every name is there,
+  name already there with the warning `NAME_ALREADY_RENEWED`, so a retry, or the same renewal twice in one
+  `Write.send`, never pays twice. When every name is there,
   it fails with `NameError` (`NameAlreadyRenewed`).
 - A name in its grace period renews from its old expiry. A renewal that would leave it expired, or expiring within a
   day, fails with `RegistrationError` (`DurationTooShort`).

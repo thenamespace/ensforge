@@ -54,7 +54,8 @@ With a wallet that sends atomic EIP-5792 bundles, consecutive steps go as one bu
 | `"batch"`      | Always bundles. Fails with `WalletError` (`WalletBatchUnsupported`) without atomic support.    |
 | `"sequential"` | Never bundles.                                                                             |
 
-- `maxBundleCalls` caps the calls in one bundle, 10 by default.
+- `maxBundleCalls` caps the calls in one bundle, 10 by default. The calls of one step are never split, so a step with
+  more goes as a larger bundle of its own.
 - A step that waits for chain time starts a new bundle.
 - A step marked `atomic` must land as one batch. A wallet without atomic bundles fails before it is asked.
 - `paymaster` pays for the bundles through an ERC-7677 paymaster service. The wallet must report `paymasterService`.
@@ -72,12 +73,15 @@ owners sign, not a transaction.
 - An execution that failed rejects with [`ChainError`](/docs/reference/sdk/ChainError) (`SafeExecutionFailed`).
 - A send that times out fails with `ChainError` (`ReceiptTimeout`). `Write.resume` waits for the same Safe
   transaction again. See [Progress and resume](/docs/sdk/progress-and-resume).
+- When the RPC cannot tell whether the signer is a Safe, the send fails before the wallet is asked.
 
 ## Off-chain writes
 
 Some resolvers take record writes off-chain (ERC-7884): their gateway applies an EIP-712 message the signer signs. Such
 a plan has a step with `offchain` set and no calls.
 
+- ensforge signs only a message that names that resolver and carries the write's own data. Anything else fails with
+  [`ResolverError`](/docs/reference/sdk/ResolverError) (`ResolverOffchain`) before the wallet is asked.
 - The gateway recovers the signature with `ecrecover`, so the signer needs a private key.
 - From a Safe or another contract account, the plan fails with `WalletError` (`OffchainSignerUnsupported`) before
   anything is signed or sent.

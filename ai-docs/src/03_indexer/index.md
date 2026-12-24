@@ -14,13 +14,15 @@ made with: `Ensforge.make({ chain, indexer })`.
 - `Indexer.make` (Effect functions) and `Indexer.fromPromise` (Promise functions) wrap your own API. Implement only
   the methods you serve.
 
-Other chains need `url`. Pass `headers` for an API key, and `cache: true` to revalidate repeated bigname reads with
-ETags. [Choosing an indexer](./ai-docs/src/13_production/20_indexers.ts) makes a client with a fallback of both.
+Other chains need `url`. Pass `headers` for an API key, never the URL, which `Ensforge.cacheKey` holds. `cache: true`
+revalidates repeated bigname reads with ETags. [Choosing an indexer](./ai-docs/src/13_production/20_indexers.ts) makes
+a client with a fallback of both.
 
 Without an indexer, `Indexer` reads fail with `ConfigError` (`IndexerNotConfigured`).
 
 Lists answer a page: `items`, `cursor`, `hasMore` and `totalCount`. Pass the `cursor` back for the next page, or let
-`Indexer.paginate` follow it.
+`Indexer.paginate` follow it. `Indexer.lookup` answers the first page of each address's names: `hasMore` on a result
+says when `Indexer.getNamesForAddress` has others.
 
 `Indexer.getName`, `Indexer.getRecords`, `Indexer.getPrimaryName`, `Indexer.getRegistry` and `Indexer.getResolver`
 answer `null` when the indexer does not know the resource. With `strict: true` they fail with `IndexerError`

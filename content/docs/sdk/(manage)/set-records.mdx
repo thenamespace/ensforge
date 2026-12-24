@@ -42,7 +42,8 @@ The write checks the name, the resolver and the signer before the wallet prompt:
   `ResolverProfileUnsupported`): the resolver cannot take the records. A resolver that keeps its records off-chain
   fails with `ResolverOffchain`.
 - [`InputError`](/docs/reference/sdk/InputError) (`InvalidName`, `InvalidAddress`, `InvalidCoinType`,
-  `InvalidContentHash`, `InvalidRecordValue`): a value is malformed.
+  `InvalidContentHash`, `InvalidRecordValue`): a value is malformed, such as hex that is not whole bytes, or one coin
+  given twice with different values.
 
 An ERC-7884 resolver that takes writes through its gateway gets an off-chain step: the signer signs the write
 (EIP-712) and ensforge posts it to the gateway.
@@ -57,6 +58,12 @@ chain. Use it while the user types.
 It resolves to the changes as given, or rejects with the `InputError` the write would fail with. It does not check
 what the name and its resolver allow: that needs the chain.
 
+## A resolver's default records
+
+A PermissionedResolver can hold default records. A name without records of its own there reads them. The first write
+gives the name its own record set, so the default ones no longer show. The plan warns with `RECORDS_NOT_COPIED`. Write
+the ones to keep in the same call.
+
 ## Replace every record
 
 `clear: true` deletes every record before the new ones are written, in the same transaction.
@@ -68,6 +75,9 @@ cannot clear keeps some records, with the warning `RECORDS_MAY_REMAIN`.
 
 `resolver` writes the records to another resolver and points the name at it in the same step. To move a name and its
 records, see [Change the resolver](/docs/sdk/change-the-resolver).
+
+A resolver that takes its writes on another chain (ERC-7884) cannot take them in the write that switches to it: that
+fails with `InputError` (`InvalidArgument`). Send `Resolver.set` first, then the records.
 
 ## Type an app's own records
 

@@ -23,7 +23,11 @@ To tell a cancellation from a failure, check `signal.aborted` in the `catch` blo
 ## Abort a write
 
 `Write.send` takes `signal` too. Aborting stops the send where it is, but a transaction the wallet already submitted
-stays submitted. The send's progress is saved after every submission. `Write.listProgress(ens, { status: "pending" })`
+stays submitted. The call rejects at once, but a wallet prompt that is open stays open. When the user still approves
+it, its transaction is saved to the plan's progress. A step a `via` route was sending is not saved: check what landed
+before you resume.
+
+The send's progress is saved after every submission. `Write.listProgress(ens, { status: "pending" })`
 finds it, and `Write.resume` continues it: it confirms the steps that were submitted and sends the rest. Plan the
 write with `Write.prepare` first if you want its id (`plan.id`) before sending.
 

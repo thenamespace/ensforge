@@ -3,6 +3,7 @@
 An executor delivers the HCA's executions for `Hca.route({ executors })`.
 
 - `HcaExecutor.owner()`, the default, has the owner's wallet send `executeByOwner` transactions. The owner pays gas.
+  The owner cannot be a Safe there.
 - `HcaExecutor.bundler({ url, paymaster })` sends owner-signed ERC-4337 UserOperations on EntryPoint v0.7 through any
   bundler. Without a paymaster, the HCA pays gas from its EntryPoint deposit or its balance.
 - `HcaExecutor.pimlico({ apiKey, sponsor })` is the bundler on Pimlico. Without `sponsor`, it needs no sponsorship

@@ -17,6 +17,8 @@ reads and changes the roles of ENSv2 registries and PermissionedResolvers.
 - `Role.grant` and `Role.revoke` change roles. The signer needs each role's admin role: otherwise
   `AuthorizationError` (`CannotGrantRoles`). A change that gives the name's token a new id warns
   `TOKEN_ID_REGENERATED`; a revoke that leaves an admin role without holders warns `ROLE_ADMIN_LOCKOUT`.
+- An operator acts with the owner's roles. `Role.revoke` does not take those away: revoke the approval with
+  `Approval.setOperator`.
 - `Permission.setRecordAccess` gives an account access to some records on any resolver: setter roles on a
   PermissionedResolver, or a delegate on a PublicResolver. Access wider than the records named needs
   `allowScopeWidening: true`.

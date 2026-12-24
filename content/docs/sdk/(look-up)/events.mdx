@@ -32,6 +32,9 @@ RPC providers limit log ranges. `Event.get` splits a range the provider rejects 
 (`LogRangeTooLarge`) once it would send more than `maxRequests` `eth_getLogs` requests (500 by default). A resolver
 set before `fromBlock` and left after it is not seen: start the range before the resolver was set.
 
+NameWrapper and ENSv2 tokens do not index a transfer by name. Over more than 5,000 blocks, `Event.get` reads only the
+transfers to or from the name's holder at `toBlock`, for wrapped names, `.eth` second-level names and top-level names.
+
 A name's whole history, or an address's, needs an indexer: see [The indexer](/docs/sdk/indexer).
 
 ## Keep a screen up to date
@@ -57,6 +60,9 @@ name.
 ```ts
 const unwatch = Event.watch(ens, { name: "nick.eth", types: ["record"], onEvents: (events) => console.log(events) })
 ```
+
+Each block is read once. When the chain reorganizes, the events of the replacing block are not reported. Use
+`Name.watch` to follow the name's state through a reorg.
 
 A failed poll goes to `onError`, and the same blocks are read at the next poll. An error `onEvents` throws stops the
 watch.

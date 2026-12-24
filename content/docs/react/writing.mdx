@@ -43,6 +43,7 @@ Each named write hook sends the options of the sdk write it mirrors. `send` take
 
 - Each component has its own state.
 - `send`, `sendAsync` and `reset` keep their identity across renders.
+- A send keeps the client it started with. It goes on when the provider gets another client or unmounts.
 - `reset` never interrupts a send, since a sent transaction cannot be taken back. The send's `sendAsync` promise
   still settles.
 
@@ -54,6 +55,7 @@ writes together. `usePrepare` plans a write without sending it: its steps, calls
 <Example file="10_react/02_writing/10_review-and-send.ts" />
 
 - `usePrepare` is a read. It is cached by the writes' keys, so a write made again on each render is planned once.
+- It plans again when a write changes a name the plan is about or that name's parent, or when the account changes.
 - Planning fails before any prompt when the plan cannot run, such as when the signer lacks a permission.
 - `usePreview` takes the plan and reads what it would change: each name's fields, records and roles before and
   after.

@@ -9,12 +9,15 @@ This page shows how to estimate what a write costs before it is sent, and how en
 
 `Write.estimateGas` takes a write, an array of writes, or a plan. It returns:
 
-- `gas`: gas for every step, with ensforge's headroom added.
+- `gas`: gas for the steps, with ensforge's headroom added.
 - `value`: the wei the calls send, such as a registration's price.
 - `plan`: the plan it estimated.
 
 Pass a plan to estimate exactly what the wallet will be asked to send. The example in
 [Send a write](/docs/sdk/send-a-write#check-a-write-before-sending-it) estimates a plan before sending it.
+
+For a plan that waits for chain time, such as a registration, `gas` covers the steps before the first wait only. `value`
+covers every step.
 
 A step that would revert fails the estimate with the same error a send would report.
 

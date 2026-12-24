@@ -54,6 +54,9 @@ be asked to send.
 - `estimate.gas` includes the headroom ensforge sends each call with. See [Gas](/docs/sdk/gas).
 - A planner refuses what cannot work before anything is signed. An account that may not change the name, for
   example, fails with [`AuthorizationError`](/docs/reference/sdk/AuthorizationError).
+- Plans and simulations read the latest block, whatever the client's `blockTag`.
+- On an RPC without `eth_simulateV1`, `Write.simulate` leaves out the steps it cannot check. `simulation.steps` can
+  then be shorter than `plan.steps`.
 
 ## Send it
 
@@ -79,9 +82,9 @@ Options of `Write.send`:
   `awaiting-signatures` for a Safe, `submitted`, `confirmed`, and `failed` with the error.
 - `confirmations` is how many confirmations to wait for on the last transaction, 1 by default. With `0` the send
   resolves once every transaction is submitted, except for a write whose value is read from its receipts.
-- `timeout` limits the wait for each receipt or bundle, in milliseconds.
+- `timeout` limits the wait for each receipt or bundle, in milliseconds. It applies to a write sent with `via` too.
 - `simulate: false` skips the simulation before the prompt. The client's `simulate` option sets the default.
-- `signal` aborts the call.
+- `signal` aborts the call. See [Cancelling](/docs/sdk/cancelling#abort-a-write).
 
 ## Steps and order
 

@@ -67,7 +67,9 @@ The [`Migration` reference](/docs/reference/sdk/Migration) lists every blocker.
 - With `"keep"`, records on an ENSv1 public resolver become read-only (`RECORDS_READ_ONLY`).
 
 A name that cannot migrate fails with `MigrationError` (`NotEligible`) before anything is signed, naming its blockers.
-A name on ENSv2 already fails with `MigrationError` (`AlreadyMigrated`), unless `resume`.
+A name on ENSv2 already fails with `MigrationError` (`AlreadyMigrated`), unless `resume`. An empty `names`, or an `owner`
+or `resolver` that is not an address, fails with [`InputError`](/docs/reference/sdk/InputError). A resolver without code
+fails with [`ResolverError`](/docs/reference/sdk/ResolverError) (`ResolverNotDeployed`).
 
 ## Send it and finish it
 

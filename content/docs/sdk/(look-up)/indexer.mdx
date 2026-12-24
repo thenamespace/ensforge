@@ -26,7 +26,7 @@ Pass the indexer when you make the client. Without one, `Indexer` reads fail wit
 | `IndexerFallback.make()` | Several indexers in order. The next one is asked when one is unavailable, rate limiting, behind, or does not serve the read. Not found is an answer. |
 | `Indexer.fromPromise()`  | Your own API, from Promise functions. Implement only the methods you serve; the others fail with `IndexerUnsupported`, so a fallback moves on. `Indexer.make` takes Effect functions. |
 
-Other chains need `url`. Pass `headers` for an API key. `IndexerBigname.make({ cache: true })` revalidates repeated
+Other chains need `url`. Pass `headers` for an API key, never the URL. `IndexerBigname.make({ cache: true })` revalidates repeated
 reads with ETags.
 
 ## List names
@@ -40,6 +40,9 @@ Lists answer one page: `items`, `cursor`, `hasMore` and `totalCount`. Pass `curs
 
 Other lists: `Indexer.getNamesByExpiry` (names by when they expire), `Indexer.getEvents` (events across names),
 `Indexer.lookup` (up to 1,000 names and addresses in one request), and the ENSv2 registry and resolver lists.
+
+`Indexer.lookup` answers the first page of each address's names. `hasMore` on a result says when there are others:
+list them with `Indexer.getNamesForAddress`.
 
 ## Read a name and its history
 
