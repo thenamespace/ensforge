@@ -6,7 +6,7 @@ description: Use ensforge to read, register and manage ENS names in TypeScript. 
 # Using ensforge
 
 Find the workspace that uses ENS. Check its package manager and the installed version of `@ensforge/sdk`.
-If you are adding ensforge, add `@ensforge/sdk` and `viem`; add `@ensforge/react` for React apps and
+If you are adding ensforge, add `@ensforge/sdk`, `viem` and `effect`; add `@ensforge/react` for React apps and
 `@ensforge/testing` (unstable) for tests on a local ENS devnet.
 
 Read `node_modules/@ensforge/sdk/AGENTS.md` in full. Follow its links for the task at hand.

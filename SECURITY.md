@@ -17,9 +17,8 @@ user's funds or data, disrupt public infrastructure, or test against accounts wi
 
 | Version | Supported                     |
 | ------- | ----------------------------- |
-| `1.3.x` | Yes, once released            |
-| `1.2.x` | Yes, until 1.3.0 is released  |
-| `< 1.2` | No: upgrade to the latest 1.x |
+| `1.3.x` | Yes                           |
+| `< 1.3` | No: upgrade to the latest 1.x |
 
 The `@ensforge/*` packages version together. Upgrade all directly installed ones together. Prereleases do not receive
 backports.
