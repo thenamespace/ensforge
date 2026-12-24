@@ -100,7 +100,13 @@ export const getLink = Effect.fn("Resolver.getLink")(function*(
     abi: Abis.shared.erc165,
     functionName: "supportsInterface",
     args: [InterfaceIds.resolver.permissionedResolver]
-  })
+  }).pipe(
+    // An account set as the resolver supports nothing.
+    Effect.catchIf(
+      (error) => error._tag === "ConfigError" && error.reason._tag === "ContractNotDeployed",
+      () => Effect.undefined
+    )
+  )
   if (permissioned !== true) {
     if (!strict) return null
 

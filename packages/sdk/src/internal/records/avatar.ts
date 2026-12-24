@@ -4,7 +4,7 @@ import * as Base64 from "effect/encoding/Base64"
 import * as Predicate from "effect/Predicate"
 import * as Result from "effect/Result"
 import * as Str from "effect/String"
-import { type Address, getAddress, isAddress, isAddressEqual, toHex } from "viem"
+import { type Address, getAddress, isAddress, isAddressEqual, maxUint256, toHex } from "viem"
 
 import type * as Ensforge from "../../Ensforge.ts"
 import type * as EnsforgeError from "../../EnsforgeError.ts"
@@ -138,6 +138,8 @@ export const resolveAvatar = Effect.fnUntraced(function*(
   const nft = chain.success
   const address = getAddress(contract)
   const tokenId = BigInt(id)
+  if (tokenId > maxUint256) return null
+
   const erc721 = Str.toLowerCase(standard) === "erc721"
   const { owned, uri } = yield* Effect.all({
     owned: erc721

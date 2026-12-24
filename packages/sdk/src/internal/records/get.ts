@@ -24,7 +24,9 @@ export const read = Effect.fnUntraced(function*(
   ens: Ensforge.Ensforge,
   options: Records.ReadParameters,
   selection: Records.Selection,
-  operation: string
+  operation: string,
+  // Whether a record whose lookup failed fails the read; otherwise it is `null` beside the ones that were answered.
+  failOnFailedLookup = options.strict === true
 ): Effect.fn.Return<Output & { readonly resolver: Address | null }, EnsforgeError.EnsforgeError> {
   const context = { operation, ensName: options.name }
   const parts = yield* Effect.fromResult(toParts(options.name, context))
@@ -36,7 +38,7 @@ export const read = Effect.fnUntraced(function*(
   ]
 
   const { resolver, results } = yield* resolveCalls(reader, parts, calls, options.strict === true)
-  const output = yield* planned.assemble(planned.calls.length === 0 ? [] : results)
+  const output = yield* planned.assemble(planned.calls.length === 0 ? [] : results, failOnFailedLookup)
   if (resolver === null || !isEnsV1Bridge(reader, resolver)) return { resolver, ...output }
 
   // The ENSv1 bridge answers for ENSv1 names after the launch: report the ENSv1 resolver it read, as `Resolver.get`
@@ -55,7 +57,7 @@ const readOne = <A>(
   record: string,
   pick: (output: Output) => A | null | undefined
 ): Effect.Effect<A | null, EnsforgeError.EnsforgeError> =>
-  Effect.flatMap(read(ens, options, selection, operation), (output) => {
+  Effect.flatMap(read(ens, options, selection, operation, true), (output) => {
     const value = pick(output) ?? null
     if (value !== null || options.strict !== true) return Effect.succeed(value)
 

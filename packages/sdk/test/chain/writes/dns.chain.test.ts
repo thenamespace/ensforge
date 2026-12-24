@@ -1,5 +1,5 @@
 import { assert } from "@effect/vitest"
-import { Dns, Records, Write } from "@ensforge/sdk/effect"
+import { Dns, Records, Resolver, Write } from "@ensforge/sdk/effect"
 import { Accounts } from "@ensforge/testing"
 import { Mainnet } from "@ensforge/testing/EnsDevnet"
 import { DevnetTest } from "devnet/vitest/effect"
@@ -25,6 +25,23 @@ DevnetTest.layer(Mainnet, { isolate: true })("Dns.claim on the Mainnet devnet", 
 
       assert.deepStrictEqual([status.owner, status.action], [Accounts.alice.address, "none"])
       assert.deepStrictEqual(records.addresses, { eth: Accounts.alice.address })
+    }))
+
+  it.effect("keeps the resolver its owner chose when an imported name is claimed again", () =>
+    Effect.gen(function*() {
+      const { l1, layer } = yield* signerOn(Accounts.alice)
+      const { name } = yield* l1.fixtures.byId("dns.owner.lowercase")
+
+      const { chosen, claimed } = yield* Effect.gen(function*() {
+        yield* Write.send(Dns.claim({ name }))
+        const { value } = yield* Write.send(Resolver.deploy())
+        yield* Write.send(Resolver.set({ name, resolver: value.resolver }))
+        yield* Write.send(Dns.claim({ name }))
+
+        return { chosen: value.resolver, claimed: yield* Resolver.get({ name, strict: true }) }
+      }).pipe(Effect.provide(layer))
+
+      assert.strictEqual(claimed.address, chosen)
     }))
 
   it.effect(

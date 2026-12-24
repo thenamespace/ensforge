@@ -1,3 +1,5 @@
+import * as Abis from "@ensforge/contracts/Abis"
+import * as InterfaceIds from "@ensforge/contracts/InterfaceIds"
 import * as Arr from "effect/Array"
 import * as Effect from "effect/Effect"
 import type { Address } from "viem"
@@ -5,6 +7,7 @@ import type { Address } from "viem"
 import type * as EnsforgeError from "../../EnsforgeError.ts"
 import type * as Records from "../../Records.ts"
 import type { Parts } from "../name/parts.ts"
+import { readContractOrUndefined } from "../rpc/readContract.ts"
 import type { Reader } from "../rpc/reader.ts"
 import { readRecordCopy, type RecordSelection } from "./copy.ts"
 import { recordInventory } from "./inventory.ts"
@@ -19,7 +22,7 @@ export interface ProfileCopy {
   readonly records: Records.Changes
   /**
    * Keys that stay behind, in the indexer's spelling: records the resolver serves only off-chain or holds in bytes no
-   * codec decodes, public keys, and keys of kinds ensforge does not know.
+   * codec decodes or writes back, public keys, and keys of kinds ensforge does not know.
    */
   readonly notCopied: ReadonlyArray<string>
   /** An indexer listed the name's record keys. Without one, only `commonSelection` is read. */
@@ -83,27 +86,43 @@ export const commonSelection: RecordSelection = {
  * Reads the profile `resolver` holds for a name, to write it on another resolver: the keys the indexer lists (or
  * `commonSelection` without one), each value read from the resolver itself, never through a CCIP-Read gateway.
  *
+ * EVM coins that only answer with the default EVM address are left out, as `to` answers them the same way. A `to` without
+ * that fallback gets each address written out.
+ *
  * @internal
  */
 export const profileCopy = Effect.fnUntraced(function*(
   reader: Reader,
   resolver: Address,
-  parts: Parts
+  parts: Parts,
+  to?: Address
 ): Effect.fn.Return<ProfileCopy, EnsforgeError.EnsforgeError> {
   const inventory = yield* recordInventory(reader, parts.name)
+  // Resolvers got `hasAddr` with the fallback; a PermissionedResolver has both and declares only itself.
+  const fallbacks = to === undefined ? [true] : yield* Effect.forEach(
+    [InterfaceIds.resolverProfiles.hasAddress, InterfaceIds.resolver.permissionedResolver],
+    (interfaceId) =>
+      readContractOrUndefined(reader, {
+        address: to,
+        abi: Abis.shared.erc165,
+        functionName: "supportsInterface",
+        args: [interfaceId]
+      }).pipe(Effect.map((supported) => supported === true), Effect.orElseSucceed(() => false)),
+    { concurrency: "unbounded" }
+  )
   const copy = yield* readRecordCopy(
     reader,
     resolver,
     parts,
-    inventory === null ? commonSelection : { ...inventory.selection, probe: true }
+    { ...(inventory?.selection ?? commonSelection), probe: true, inheritDefault: fallbacks.includes(true) }
   )
 
   return {
     records: copy.changes,
-    // Without an inventory a common key the resolver has no profile for is simply not set; a public key still counts.
+    // Without an inventory a common key the resolver has no profile for is simply not set.
     notCopied: Arr.dedupe(
       inventory === null
-        ? Arr.filter(copy.unreadable, (key) => key === "pubkey")
+        ? copy.held
         : [...inventory.skipped, ...copy.unreadable]
     ),
     listed: inventory !== null,

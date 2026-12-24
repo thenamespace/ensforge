@@ -61,7 +61,9 @@ export const set = (options: Resolver.set.Options): Write.Write<void, EnsforgeEr
 
         return yield* planner.plan(recordsOptions, context, {
           operation,
-          copy: records === "copy" ? (reader, from) => recordsToCopy(reader, from, parts, allowIncomplete) : undefined
+          copy: records === "copy"
+            ? (reader, from, to) => recordsToCopy(reader, { from, to }, parts, allowIncomplete)
+            : undefined
         })
       }
 

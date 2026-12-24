@@ -8,7 +8,7 @@ import {
   encodeFunctionResult,
   getAddress,
   type Hex,
-  hexToString,
+  hexToBytes,
   size
 } from "viem"
 
@@ -46,7 +46,11 @@ export const encodeDnsAnswer = (call: Hex, answer: Hex): Hex => {
   if (encoded) return answer
 
   if (functionName === "text") {
-    return encodeFunctionResult({ abi: Abis.shared.textResolver, functionName: "text", result: hexToString(answer) })
+    // Bytes that are not UTF-8 are no text, but the data of an error ENS's contracts do not declare.
+    return Result.match(Result.try(() => new TextDecoder("utf-8", { fatal: true }).decode(hexToBytes(answer))), {
+      onFailure: () => answer,
+      onSuccess: (result) => encodeFunctionResult({ abi: Abis.shared.textResolver, functionName: "text", result })
+    })
   }
   if (args?.length === 1) {
     return size(answer) === 20

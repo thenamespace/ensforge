@@ -2,15 +2,16 @@ import * as Abis from "@ensforge/contracts/Abis"
 import * as Effect from "effect/Effect"
 import * as Predicate from "effect/Predicate"
 import * as Result from "effect/Result"
-import { type Address, decodeFunctionResult, encodeFunctionData, type Hex, zeroHash } from "viem"
+import { type Address, decodeFunctionResult, encodeFunctionData, type Hex, isHex, size, zeroHash } from "viem"
 
 import type * as ContentHashModel from "../../ContentHash.ts"
 import type * as EnsforgeError from "../../EnsforgeError.ts"
-import type * as InputError from "../../InputError.ts"
+import * as InputError from "../../InputError.ts"
 import type * as Records from "../../Records.ts"
 import { nonZero } from "../address.ts"
 import * as CoinType from "../coinType/coinType.ts"
 import { decodeAbiRecord } from "./abi.ts"
+import type { Answer } from "./resolve.ts"
 
 /**
  * The records read for a selection. Each field exists only when it was selected; `Records.get` narrows the type.
@@ -35,8 +36,14 @@ export interface Output {
  */
 export interface Plan {
   readonly calls: ReadonlyArray<Hex>
-  /** Assembles the answers, one per call; `undefined` for a call the resolver did not answer. */
-  readonly assemble: (results: ReadonlyArray<Hex | undefined>) => Effect.Effect<Output>
+  /**
+   * Assembles the answers, one per call. A record whose lookup failed is `null`; with `strict` it fails with the
+   * lookup's error instead.
+   */
+  readonly assemble: (
+    results: ReadonlyArray<Answer>,
+    strict?: boolean
+  ) => Effect.Effect<Output, EnsforgeError.EnsforgeError>
 }
 
 interface Collected {
@@ -48,13 +55,20 @@ interface Collected {
   abi: Records.AbiRecord | null
   pubkey: { readonly x: Hex; readonly y: Hex } | null
   nameRecord: string | null
+  /** The errors of the lookups that left a record unknown. */
+  readonly failures: Array<EnsforgeError.EnsforgeError>
 }
 
 type Use = (
-  result: Hex | undefined,
+  answer: Answer,
   collected: Collected,
-  results: ReadonlyArray<Hex | undefined>
+  results: ReadonlyArray<Answer>
 ) => Effect.Effect<void> | void
+
+const isFailure = (answer: Answer): answer is EnsforgeError.EnsforgeError =>
+  answer !== undefined && !Predicate.isString(answer)
+
+const answered = (answer: Answer): Hex | undefined => isFailure(answer) ? undefined : answer
 
 // ENSIP-19's default EVM coin type: the address of EVM chains without one of their own.
 const defaultEvmCoinType = BigInt(0x8000_0000)
@@ -114,7 +128,12 @@ export const plan = Effect.fnUntraced(function*(
 
   const calls: Array<Hex> = []
   const uses: Array<readonly [number, Use]> = []
-  const add = (call: Hex, use: Use) => uses.push([calls.push(call) - 1, use])
+  const add = (call: Hex, use: (result: Hex | undefined, collected: Collected) => Effect.Effect<void> | void) =>
+    uses.push([calls.push(call) - 1, (answer, collected) => {
+      if (isFailure(answer)) collected.failures.push(answer)
+
+      return use(answered(answer), collected)
+    }])
 
   // EVM chains other than Ethereum fall back to the default EVM address (ENSIP-19), and ETH also asks the legacy
   // `addr(bytes32)` for resolvers older than ENSIP-9. Both ride at the end of the same request.
@@ -132,24 +151,38 @@ export const plan = Effect.fnUntraced(function*(
 
   for (const [index, coin] of coins.entries()) {
     const coinType = coinTypes[index] ?? ethCoinType
-    const usesDefault = CoinType.isEvm(coinType) && coinType !== ethCoinType
-    add(
-      encodeFunctionData({ abi: Abis.shared.addressResolver, functionName: "addr", args: [node, coinType] }),
-      (r, c, results) => {
-        const bytes = addressBytes(r)
-        // The shared answers follow one call per use.
-        const extra = results.slice(uses.length)
-        // Only a coin without a record of its own uses the default: a zero address set on purpose blocks it.
-        c.addresses[String(coin)] = (bytes === undefined || bytes === "0x") && usesDefault
-          ? toAddress(coinType, addressBytes(extra[0]), coders)
-          : bytes === undefined && coinType === ethCoinType
-          ? toAddress(coinType, legacyEth(extra[needsDefault ? 1 : 0]), coders)
-          : toAddress(coinType, bytes, coders)
-      }
+    const isEth = coinType === ethCoinType
+    const call = calls.push(
+      encodeFunctionData({ abi: Abis.shared.addressResolver, functionName: "addr", args: [node, coinType] })
     )
+    uses.push([call - 1, (answer, c, results) => {
+      const own = addressBytes(answered(answer))
+      // Only a coin without a record of its own uses the default: a zero address set on purpose blocks it, and a lookup
+      // that failed may hide one. Both `addr` forms read the same ETH record, so either one's answer counts.
+      const fallsBack = isEth
+        ? own === undefined
+        : CoinType.isEvm(coinType) && !isFailure(answer) && (own === undefined || own === "0x")
+      // The shared answers follow one call per use.
+      const shared = fallsBack ? results[uses.length + (isEth && needsDefault ? 1 : 0)] : undefined
+      const bytes = !fallsBack ? own : isEth ? legacyEth(answered(shared)) : addressBytes(answered(shared))
+
+      if (bytes === undefined) c.failures.push(...[answer, shared].filter(isFailure))
+      c.addresses[String(coin)] = toAddress(coinType, bytes, coders)
+    }])
   }
 
   for (const id of selection.interfaces ?? []) {
+    if (!isHex(id) || size(id) !== 4) {
+      return yield* new InputError.InputError({
+        reason: new InputError.InvalidRecordValue({
+          input: id,
+          record: "interfaces",
+          detail: "an interface ID is 4 bytes of hex"
+        }),
+        ...context
+      })
+    }
+
     add(
       encodeFunctionData({
         abi: Abis.shared.interfaceResolver,
@@ -246,7 +279,7 @@ export const plan = Effect.fnUntraced(function*(
 
   return {
     calls,
-    assemble: (results) => {
+    assemble: (results, strict = false) => {
       const collected: Collected = {
         texts: {},
         addresses: {},
@@ -255,21 +288,26 @@ export const plan = Effect.fnUntraced(function*(
         contentHash: null,
         abi: null,
         pubkey: null,
-        nameRecord: null
+        nameRecord: null,
+        failures: []
       }
 
       return Effect.forEach(uses, ([index, use]) => use(results[index], collected, results) ?? Effect.void, {
         discard: true
-      }).pipe(Effect.map(() => ({
-        ...(selection.texts === undefined ? {} : { texts: collected.texts }),
-        ...(selection.addresses === undefined ? {} : { addresses: collected.addresses }),
-        ...(selection.interfaces === undefined ? {} : { interfaces: collected.interfaces }),
-        ...(selection.data === undefined ? {} : { data: collected.data }),
-        ...(selection.contentHash === true ? { contentHash: collected.contentHash } : {}),
-        ...(selection.abi === undefined ? {} : { abi: collected.abi }),
-        ...(selection.pubkey === true ? { pubkey: collected.pubkey } : {}),
-        ...(selection.nameRecord === true ? { nameRecord: collected.nameRecord } : {})
-      })))
+      }).pipe(Effect.flatMap(() => {
+        const [failure] = collected.failures
+
+        return strict && failure !== undefined ? Effect.fail(failure) : Effect.succeed({
+          ...(selection.texts === undefined ? {} : { texts: collected.texts }),
+          ...(selection.addresses === undefined ? {} : { addresses: collected.addresses }),
+          ...(selection.interfaces === undefined ? {} : { interfaces: collected.interfaces }),
+          ...(selection.data === undefined ? {} : { data: collected.data }),
+          ...(selection.contentHash === true ? { contentHash: collected.contentHash } : {}),
+          ...(selection.abi === undefined ? {} : { abi: collected.abi }),
+          ...(selection.pubkey === true ? { pubkey: collected.pubkey } : {}),
+          ...(selection.nameRecord === true ? { nameRecord: collected.nameRecord } : {})
+        })
+      }))
     }
   }
 })

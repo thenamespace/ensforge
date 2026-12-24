@@ -9,10 +9,11 @@ import type * as EnsforgeError from "../../EnsforgeError.ts"
 import * as InputError from "../../InputError.ts"
 import type * as Plan from "../../Plan.ts"
 import type * as Write from "../../Write.ts"
-import { requireAddress } from "../address.ts"
+import { nonZero, requireAddress } from "../address.ts"
 import { make as makePlan } from "../plan/plan.ts"
 import { recordCalls, resolverCall } from "../records/write/calls.ts"
 import { readWriteTarget } from "../records/write/profiles.ts"
+import { readContract } from "../rpc/readContract.ts"
 import { make as makeWrite, type PlanContext } from "../write/write.ts"
 import { inspect } from "./get.ts"
 
@@ -33,10 +34,20 @@ const plan = Effect.fnUntraced(function*(
   const v1 = reader.ens.deployment.v1!.contracts
   const sender = (yield* context.sender) ?? context.account
   const owns = sender !== undefined && isAddressEqual(sender, dnsOwner)
+  // A claim sent again, such as a retry, keeps the resolver its owner gave the name since.
+  const current = options.resolver === undefined && owns && status.owner !== null
+      && isAddressEqual(status.owner, dnsOwner)
+    ? yield* readContract(reader, {
+      address: v1.registry,
+      abi: Abis.v1.ensRegistry,
+      functionName: "resolver",
+      args: [parts.node]
+    })
+    : null
   const resolver = options.resolver === null
     ? undefined
     : options.resolver === undefined
-    ? owns ? v1.publicResolver : undefined
+    ? owns ? nonZero(current) ?? v1.publicResolver : undefined
     : yield* Effect.fromResult(requireAddress(options.resolver, "resolver", reader.context))
   const address = options.address === undefined
     ? undefined

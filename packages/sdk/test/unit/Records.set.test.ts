@@ -18,7 +18,10 @@ const valueRefusals = [
   ["a URI as a JSON ABI record", { abi: { value: "https://abi.example" } }, "InvalidRecordValue"],
   ["an ABI content type ENSIP-4 does not define", { abi: { contentType: 3n, value: "0x" } }, "InvalidRecordValue"],
   ["an interface ID that is not 4 bytes", { interfaces: { "0x01ff": null } }, "InvalidRecordValue"],
-  ["data that is not hex", { data: { key: "plain" as `0x${string}` } }, "InvalidRecordValue"]
+  ["data that is not hex", { data: { key: "plain" as `0x${string}` } }, "InvalidRecordValue"],
+  ["data that is not whole bytes", { data: { key: "0x123" } }, "InvalidRecordValue"],
+  ["one coin with two values", { addresses: { eth: `0x${"11".repeat(20)}`, "60": null } }, "InvalidRecordValue"],
+  ["a coin named after a property of every object", { addresses: { constructor: null } }, "InvalidCoinType"]
 ] as const
 
 describe("Records.set", () => {

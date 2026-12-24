@@ -45,23 +45,32 @@ export interface RecordSelection {
    * reported `pubkey`.
    */
   readonly probe: boolean
+  /**
+   * Leave out EVM coins without an address of their own, which only answer with the default EVM address (ENSIP-19), so
+   * they keep following the default. For a copy to a resolver that falls back to it too.
+   */
+  readonly inheritDefault?: boolean | undefined
 }
 
 /**
  * The records a resolver holds for a name, as `Records.set` writes them, and the keys that could not be read: a
  * profile the resolver reverts on (an off-chain resolver, which is never asked through its gateway), or bytes no
- * codec decodes, or a public key (`probe`). Keys use the indexer's spelling (`text:url`, `addr:60`, `contenthash`, `abi:2`).
+ * codec decodes or writes back, or a public key (`probe`). Keys use the indexer's spelling (`text:url`, `addr:60`, `contenthash`, `abi:2`).
  *
  * @internal
  */
 export interface RecordCopy {
   readonly changes: Records.Changes
   readonly unreadable: ReadonlyArray<string>
+  /** The keys of `unreadable` that do hold a record, in a form no copy can write. */
+  readonly held: ReadonlyArray<string>
 }
 
 // ENSIP-4 content types, each read on its own: `ABI` answers only the first type a mask matches.
 const abiContentTypes: ReadonlyArray<bigint> = [BigInt(1), BigInt(2), BigInt(4), BigInt(8)]
 const ethCoinType = BigInt(60)
+// ENSIP-19's default EVM coin type.
+const defaultEvmCoinType = BigInt(0x8000_0000)
 
 type Read<A extends Abi, F extends ContractFunctionName<A, "pure" | "view">> = ContractFunctionReturnType<
   A,
@@ -139,6 +148,7 @@ export const readRecordCopy = Effect.fnUntraced(function*(
   }
 
   const unreadable: Array<string> = []
+  const held: Array<string> = []
   // The value a key holds, `null` when it is not set, `undefined` when it cannot be read.
   const settle = <A, B>(key: string, answer: Option.Option<A>, value: (a: A) => B | null): B | null =>
     Option.match(answer, {
@@ -183,13 +193,36 @@ export const readRecordCopy = Effect.fnUntraced(function*(
       Effect.promise(() => import("../coinType/coders.ts")),
       (Coders) => Coders.loadCoders(nonEvm)
     )
+  const defaultBytes = coinBytes.find(([coinType]) => coinType === defaultEvmCoinType)?.[1] ?? null
+  const inherits = ([coinType, bytes]: readonly [bigint, Hex | null]) =>
+    selection.inheritDefault === true && bytes !== null && bytes === defaultBytes && CoinType.isEvm(coinType)
+      && coinType !== defaultEvmCoinType
+      // A resolver without `hasAddr` cannot tell: the address stays the coin's own.
+      ? Effect.map(
+        read(Abis.shared.hasAddressResolver, "hasAddr", [node, coinType]),
+        (own) => Option.isSome(own) && !own.value
+      )
+      : Effect.succeed(false)
+  const owned = yield* Effect.filter(coinBytes, (coin) => Effect.map(inherits(coin), (inherited) => !inherited), {
+    concurrency: "unbounded"
+  })
   const addresses: Array<readonly [string, string | null]> = []
-  for (const [coinType, bytes] of coinBytes) {
+  for (const [coinType, bytes] of owned) {
     if (bytes === null) continue
 
-    const decoded = CoinType.decodeAddress(coinType, bytes, coders.get(coinType))
-    if (Result.isFailure(decoded)) unreadable.push(`addr:${coinType}`)
-    else addresses.push([String(coinType), decoded.success])
+    const coder = coders.get(coinType)
+    const decoded = CoinType.decodeAddress(coinType, bytes, coder)
+    // Some codecs decode bytes they refuse to encode, or encode them as others.
+    const rewritten = Result.flatMap(
+      decoded,
+      (address) => address === null ? Result.succeed(bytes) : CoinType.encodeAddress(coinType, address, coder)
+    )
+    if (Result.isFailure(decoded) || Result.isFailure(rewritten) || rewritten.success !== bytes.toLowerCase()) {
+      held.push(`addr:${coinType}`)
+    } else {
+      // A zero address set on purpose keeps a coin off the default address, so it is copied where there is one.
+      addresses.push([String(coinType), decoded.success ?? (defaultBytes === null ? null : zeroAddress)])
+    }
   }
 
   let contentHash: string | null = null
@@ -204,8 +237,19 @@ export const readRecordCopy = Effect.fnUntraced(function*(
     } else {
       const ContentHash = yield* Effect.promise(() => import("../contentHash/contentHash.ts"))
       const decoded = ContentHash.decode(encoded.value)
-      if (Result.isFailure(decoded)) unreadable.push("contenthash")
-      else contentHash = decoded.success?.uri ?? null
+      const uri = Result.isSuccess(decoded) ? decoded.success?.uri ?? null : null
+      const rewritten = uri === null ? undefined : Result.getOrUndefined(ContentHash.encode(uri))
+      // Some records decode to a URI ensforge refuses to write, such as an IPNS name that inlines a domain, and a Swarm
+      // feed would be written as a manifest. IPFS and IPNS records of the first CID version are written as the second.
+      if (
+        Result.isFailure(decoded)
+        || (uri !== null && (rewritten === undefined
+          || (decoded.success?.protocol === "bzz" && rewritten !== encoded.value.toLowerCase())))
+      ) {
+        held.push("contenthash")
+      } else {
+        contentHash = uri
+      }
     }
   }
 
@@ -216,7 +260,7 @@ export const readRecordCopy = Effect.fnUntraced(function*(
     )
     : []
   const [abi, ...otherAbis] = Arr.filter(abis, ([, bytes]) => bytes !== "0x")
-  for (const [contentType] of otherAbis) unreadable.push(`abi:${contentType}`)
+  for (const [contentType] of otherAbis) held.push(`abi:${contentType}`)
 
   const interfaces = yield* forEach(selection.interfaces, (id) =>
     Effect.map(
@@ -241,7 +285,7 @@ export const readRecordCopy = Effect.fnUntraced(function*(
   if (selection.probe) {
     const pubkey = yield* read(Abis.shared.pubkeyResolver, "pubkey", [node])
     if (Option.isSome(pubkey) && (pubkey.value[0] !== zeroHash || pubkey.value[1] !== zeroHash)) {
-      unreadable.push("pubkey")
+      held.push("pubkey")
     }
   }
 
@@ -260,5 +304,5 @@ export const readRecordCopy = Effect.fnUntraced(function*(
     ...(nameRecord === null ? {} : { nameRecord })
   }
 
-  return { changes, unreadable }
+  return { changes, unreadable: [...unreadable, ...held], held }
 })

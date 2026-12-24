@@ -1,6 +1,7 @@
 import * as Abis from "@ensforge/contracts/Abis"
 import * as Effect from "effect/Effect"
 import * as Fiber from "effect/Fiber"
+import * as Predicate from "effect/Predicate"
 import { type Address, decodeFunctionResult, encodeFunctionData, type Hex, multicall3Abi } from "viem"
 
 import type * as EnsforgeError from "../../EnsforgeError.ts"
@@ -18,6 +19,14 @@ import { resolve } from "../rpc/universalResolver.ts"
 import { encodeDnsAnswer } from "./dnsAnswer.ts"
 
 /**
+ * One record call's outcome: its ABI-encoded answer, `undefined` when the resolver lacks the profile, or the error the
+ * lookup failed with, such as a gateway's, which says nothing about the record.
+ *
+ * @internal
+ */
+export type Answer = Hex | undefined | EnsforgeError.EnsforgeError
+
+/**
  * What a name's resolver answered to several record calls.
  *
  * @internal
@@ -25,8 +34,8 @@ import { encodeDnsAnswer } from "./dnsAnswer.ts"
 export interface Resolved {
   /** The resolver that answered, or `null` when the name has none. */
   readonly resolver: Address | null
-  /** The ABI-encoded answer of each call; `undefined` when that call failed or the resolver lacks the profile. */
-  readonly results: ReadonlyArray<Hex | undefined>
+  /** The outcome of each call. */
+  readonly results: ReadonlyArray<Answer>
 }
 
 // A missing resolver or profile means "no records", and so does a gateway that does not know the name (HTTP 404), as
@@ -77,28 +86,35 @@ const resolveOnEthereum = Effect.fnUntraced(function*(
     })
     : raw
   // An answer is ABI-encoded data: non-empty and 32-byte aligned. A failed call returns revert data, which starts
-  // with a 4-byte selector, as ensjs checks too.
-  const answered = results.map((result) => result !== "0x" && (result.length - 2) % 64 === 0 ? result : undefined)
+  // with a 4-byte selector, as ensjs checks too. A plain revert is a missing profile; any other error, such as a
+  // gateway's, is a lookup that failed.
+  const context = { ...reader.context, contract: resolved.resolver, functionName: "resolve" }
+  const answers = results.map((result): Answer => {
+    if (result === "0x") return undefined
+    if ((result.length - 2) % 64 === 0) return result
 
-  // When no call is answered, the read ends as a single call would: with the most telling failure, such as a gateway
-  // failure, over a missing profile.
-  if (!single && answered.every((result) => result === undefined)) {
-    const context = { ...reader.context, contract: resolved.resolver, functionName: "resolve" }
-    const telling = results
-      .filter((result) => result !== "0x")
-      .map((result) => fromRevert({ data: result }, { contract: resolved.resolver, contractKind: "resolver" }, context))
-      .find((error) =>
-        !(error._tag === "ChainError" && error.reason._tag === "ContractReverted")
-        && !(error._tag === "ResolverError" && error.reason._tag === "ResolverProfileUnsupported")
-      )
-    const error = telling ?? new ResolverError.ResolverError({
-      reason: new ResolverError.ResolverProfileUnsupported({}),
-      ...context
-    })
-    if (strict || !isNoRecords(error)) return yield* error
+    const error = fromRevert({ data: result }, { contract: resolved.resolver, contractKind: "resolver" }, context)
+
+    return (error._tag === "ChainError" && error.reason._tag === "ContractReverted")
+        || (error._tag === "ResolverError" && error.reason._tag === "ResolverProfileUnsupported")
+        || (!strict && isNoRecords(error))
+      ? undefined
+      : error
+  })
+
+  // When no call is answered, the read ends as a single call would: with the lookup's failure, over a missing profile.
+  if (!single && !answers.some(Predicate.isString)) {
+    const failure = answers.find(Predicate.isNotUndefined)
+    if (failure !== undefined && !Predicate.isString(failure)) return yield* failure
+    if (strict) {
+      return yield* new ResolverError.ResolverError({
+        reason: new ResolverError.ResolverProfileUnsupported({}),
+        ...context
+      })
+    }
   }
 
-  return { resolver: resolved.resolver, results: answered }
+  return { resolver: resolved.resolver, results: answers }
 })
 
 // Each call to `resolver`, answered, or `undefined` when it reverts: a profile the resolver lacks.
