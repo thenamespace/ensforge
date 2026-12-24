@@ -506,8 +506,8 @@ export declare namespace getToken {
  *
  * **Gotchas**
  *
- * - On a wrapped name the approved address may only extend the expiry of a child that burned `canExtendExpiry`; it
- *   cannot transfer the name or change its records.
+ * - On a wrapped name the approved address may only extend the expiry of the name's subnames, with `Subname.update`;
+ *   it cannot transfer the name or change its records.
  *
  * **Example** (Reading a token approval)
  *
@@ -2210,7 +2210,8 @@ export declare namespace claim {
         /**
          * The resolver the name gets, or `null` for none. Only the DNS owner may set one.
          *
-         * @default the deployment's ENSv1 PublicResolver when the sender is the DNS owner, otherwise none
+         * @default when the sender is the DNS owner, the resolver the name it already owns has, else the deployment's ENSv1
+         * PublicResolver; otherwise none
          */
         readonly resolver?: string | null | undefined;
         /** The ETH address the name resolves to, written on its resolver after the claim. Only the DNS owner may set one. */
@@ -2234,7 +2235,7 @@ export declare namespace claim {
  * - The DNS registrar gives the name to the address in the TXT record, whoever sends the claim, so anyone may import
  *   a name, or import it again to follow a changed record.
  * - Sent by the DNS owner, the name also gets a resolver (the ENSv1 PublicResolver unless `resolver` says otherwise)
- *   and, with `address`, its ETH address.
+ *   and, with `address`, its ETH address. Claiming a name it already owns again keeps the name's resolver.
  * - Before planning it checks the name as `Dns.getStatus` does, and fails with `DnsError`: `DnsRecordMissing` without
  *   the TXT record, `DnssecProofFailed` or `ProofStale` for a proof the registrar refuses, `TldNotPublic` or
  *   `TldNotManaged` for a name it cannot import. A `resolver` or `address` from another sender than the DNS owner fails
@@ -3067,7 +3068,8 @@ export declare namespace make {
  *
  * **Details**
  *
- * The client's chain selects the deployment. Other chains are reached as `Ensforge.make` reaches them.
+ * The client's chain selects the deployment. Other chains are reached as `Ensforge.make` reaches them. A client with
+ * `ccipRead: false` keeps off-chain resolution off, unless `ccipRead` is set here.
  *
  * **Gotchas**
  *
@@ -3168,8 +3170,8 @@ export declare namespace viemClient {
     type ErrorType = ConfigError.ConfigError;
 }
 /**
- * A key that changes when what a read's answer depends on changes: the ENS chain, the signer's account and the
- * indexer. Two clients with equal keys answer reads alike.
+ * A key that changes when what a read's answer depends on changes: the ENS chain and its deployment, the signer's
+ * account, the indexer and the block tag.
  *
  * **When to use**
  *
@@ -3179,9 +3181,16 @@ export declare namespace viemClient {
  * **Details**
  *
  * - The key is `<chainId>:<account>:<indexer>`: the account lowercase, and the indexer's `key`. Each is empty when the
- *   client has none.
+ *   client has none. A deployment other than the chain's built-in one adds `:<name>@<hash of its addresses>`, and a
+ *   `blockTag` other than `latest` adds `:<blockTag>`.
  * - It reads the account on each call. With a wallet getter, the account is the one of the wallet the getter returned
  *   last, so it follows a wallet that switches accounts from the next write on.
+ *
+ * **Gotchas**
+ *
+ * - `transports`, `ccipRead` and `gateways` are not part of the key: clients of one chain id that reach different chains,
+ *   such as mainnet and a local fork of it, share a key unless their deployments differ. Keep their caches apart.
+ * - An indexer's `key` holds its whole `url`. Pass API keys in `headers`, not in the URL.
  *
  * **Example** (A key per account)
  *
@@ -3442,6 +3451,9 @@ export interface Event {
  *   both protocols, and from ENSv2's renewer of ENSv1 names, whose event carries the payment. Controllers ENSv1
  *   retired (mainnet's before 2023) are not read: the `.eth` registrar's events still show those registrations, without
  *   their cost.
+ * - NameWrapper and ENSv2 tokens are not indexed by name in their transfer events. Over more than 5,000 blocks, only the
+ *   transfers to or from the name's holder at `toBlock` are read for wrapped names, `.eth` second-level names and
+ *   top-level names.
  * - A name's whole history, or an address's, needs an indexer: public RPCs limit log ranges.
  *
  * **Example** (Reading a name's recent events)
@@ -3514,6 +3526,8 @@ export declare namespace get {
  * - It polls the latest block every `pollingInterval` and reads the blocks after the last poll as `Event.get` does,
  *   so a resolver or registry change while watching is followed from the next block. Polls never overlap.
  * - The watch starts at the latest block when it is called: earlier events are not reported.
+ * - Each block is read once. Events in a block that replaces one already read, when the chain reorganizes, are not
+ *   reported, and the events of the replaced block are not taken back. Watch the name's state with `Name.watch`.
  * - A failed poll goes to `onError`, and the same blocks are read again at the next poll. An invalid name, or an
  *   error `onEvents` throws, stops the watch and goes to `onError`.
  *
@@ -4144,6 +4158,8 @@ export declare namespace execute {
  *
  * Without `via`, the owner sends the calls as one `executeByOwner` transaction, deploying the HCA first when needed.
  * With `via: Hca.route(…)`, the route's executor runs them. The HCA makes plain calls only: it never delegatecalls.
+ *
+ * The HCA's own ETH pays the calls' value. When the owner's wallet sends the calls, it adds what the HCA lacks.
  *
  * **Example** (Sending ETH from the HCA)
  *
@@ -4777,9 +4793,13 @@ export declare const isHcaExecutor: (u: unknown) => u is HcaExecutor<unknown>;
  *
  * **Details**
  *
- * - The owner pays gas, and sends the calls' value with them.
+ * - The owner pays gas. The HCA's ETH pays the calls' value, and the owner sends what it lacks with them.
  * - An undeployed HCA is deployed by a factory call in the route's setup step.
  * - No sessions and no sponsorship.
+ *
+ * **Gotchas**
+ *
+ * - A Safe cannot own the HCA here: the route waits for a transaction, not for a Safe's owners to sign one.
  *
  * **Example** (Explicitly)
  *
@@ -5666,8 +5686,8 @@ export declare namespace authorize {
  * - The wallet signs one EIP-712 approval, under the session domain of the client's deployment.
  * - The HCA may be undeployed: the session holds its predicted address and nonce `0`, and the first execution
  *   deploys it.
- * - Fails with `InputError` (`InvalidArgument`) when `validUntil` or a refund cap does not fit the validator's 48 or
- *   96 bits, and when the deployment has no default refund token and none is given.
+ * - Fails with `InputError` (`InvalidArgument`) when `validUntil` is not a whole number, when it or a refund cap does
+ *   not fit the validator's 48 or 96 bits, and when the deployment has no default refund token and none is given.
  * - With `executor`, a failed `quoteRefund` fails the approval.
  *
  * **Example** (Approving a session key for an hour)
@@ -5893,7 +5913,8 @@ export interface Indexer extends Pipeable.Pipeable, Inspectable.Inspectable {
     readonly id: string;
     /**
      * The adapter and where it reads from, such as `bigname:default`, or `bigname:<url>` with a custom `url`. Two
-     * indexers with the same key answer alike, so caches can share their answers.
+     * indexers with the same key answer alike, so caches can share their answers. It holds the whole `url`, with an API
+     * key in it if it has one: pass keys in `headers`. Printing the indexer redacts it.
      */
     readonly key: string;
 }
@@ -6170,6 +6191,7 @@ export declare namespace Query {
      * @since 1.3.0
      */
     interface HistoryFilters extends List {
+        /** Only events of these types; an empty list is no filter. */
         readonly types?: ReadonlyArray<Event.Type> | undefined;
         readonly excludeTypes?: ReadonlyArray<Event.Type> | undefined;
         /** The indexer's raw event kinds (`IndexedEvent.kind`), such as `RecordChanged`; they narrow `types`. */
@@ -6278,9 +6300,10 @@ export declare namespace Query {
         /** Every namespace the indexer serves when unset. */
         readonly namespace?: IndexerModel.Namespace | undefined;
         /**
-         * `detail` adds records and resolution.
+         * `feed` answers identity and expiry only, faster; `detail` adds the owner, the registration, the resolver and
+         * the records.
          *
-         * @default "feed"
+         * @default "detail"
          */
         readonly profile?: "feed" | "detail" | undefined;
     }
@@ -6899,7 +6922,10 @@ export declare const search: (ens: Ensforge.Ensforge, options: Query.Search & Si
  *
  * **Details**
  *
- * Each input has its own `status`. Fails with `InputError` (`InvalidArgument`) for no inputs or more than 1,000.
+ * - Each input has its own `status`.
+ * - An address lists the first page of its names. `hasMore` says when it has others, which
+ *   `Indexer.getNamesForAddress` lists; `Indexer.getPrimaryName` finds its primary name wherever it is.
+ * - Fails with `InputError` (`InvalidArgument`) for no inputs or more than 1,000.
  *
  * **Example** (A feed of names and addresses)
  *
@@ -8312,14 +8338,19 @@ export interface LookupResult {
     readonly input: string;
     readonly kind: "name" | "address";
     readonly status: AnswerStatus;
-    /** The name of a name input, or an address's primary name. */
+    /** The name of a name input, or an address's primary name when `names` has it. */
     readonly name: (IndexedNameDetail & {
         readonly isPrimary: boolean | null;
     }) | null;
-    /** The names of an address input. */
+    /** The names of an address input: the first page the indexer lists, 50 names by default on bigname. */
     readonly names: ReadonlyArray<IndexedNameDetail & {
         readonly isPrimary: boolean | null;
     }>;
+    /**
+     * Whether the address has more names than `names`. List them all with `Indexer.getNamesForAddress`. Unset when the
+     * indexer does not say.
+     */
+    readonly hasMore?: boolean | undefined;
     readonly reason: string | null;
 }
 /**
@@ -9423,6 +9454,8 @@ export declare namespace migrate {
  *   parent and its locked children can go in one plan. `migrateParents` adds missing parents.
  * - Before signing it refuses a name that cannot migrate with `MigrationError` (`NotEligible`), naming its blockers,
  *   and a name on ENSv2 already with `AlreadyMigrated`, unless `resume`.
+ * - An empty `names`, or an `owner` or `resolver` that is not an address, fails with `InputError`, and a resolver
+ *   without code with `ResolverError` (`ResolverNotDeployed`).
  * - A name in grace needs `renew`: its renewal goes first in the plan.
  * - Records are copied to the new resolver, and fail closed: a key that cannot be read fails with `RecordsUnknown`
  *   unless `allowIncompleteRecords`.
@@ -10689,6 +10722,8 @@ export declare namespace Change {
  *
  * - Only the ENS chain is watched. Records an off-chain gateway or an L2 serves, and records inherited from an
  *   ancestor's resolver, change without an event here, so they are read again only with other changes.
+ * - It follows only the registry that holds the name. When an ancestor expires, or detaches the registry the name is
+ *   in, the watch does not notice until the name's own events or a new `Name.get`.
  *
  * **Example** (Showing a name's owner and URL as they change)
  *
@@ -10906,6 +10941,7 @@ export declare namespace setManager {
  * - ENSv2 names have no manager, and the NameWrapper manages wrapped names: both fail with `NameError`
  *   (`UnsupportedProtocol`).
  * - An account that may do neither fails with `AuthorizationError` before anything is signed.
+ * - The zero address fails with `InputError` (`InvalidAddress`) for a subname: its manager is its owner.
  *
  * **Example** (Planning a manager change)
  *
@@ -12239,8 +12275,8 @@ export interface Warning {
  * - `RECORDS_AFTER_MIGRATION`: a migration copies records to PublicResolverV2 after the irreversible transfer.
  * - `RECORDS_FROM_CUSTOM_RESOLVER`: a migration copies records read from a resolver that is not one of ENS's public
  *   resolvers; check the new profile.
- * - `RECORDS_NOT_COPIED`: a migration or resolver change leaves some records on the name's old resolver; the message
- *   lists them.
+ * - `RECORDS_NOT_COPIED`: a migration or resolver change leaves some records on the name's old resolver, which the
+ *   message lists, or the name's first own record hides the default ones of its PermissionedResolver.
  * - `RECORDS_MAY_BE_INCOMPLETE`: a migration or resolver change could not list every record of the name, so the copy
  *   may miss some.
  * - `RECORDS_READ_ONLY`: a migrated name keeps its ENSv1 public resolver, whose records nobody can change any more.
@@ -12340,7 +12376,10 @@ export interface Simulation {
  */
 export interface Estimate {
     readonly plan: Plan;
-    /** Gas for every step, with ensforge's headroom added. */
+    /**
+     * Gas for the steps before the first wait, with ensforge's headroom added. Later steps, such as a registration's
+     * reveal, cannot be estimated until the wait is over.
+     */
     readonly gas: bigint;
     /** Wei the calls send. */
     readonly value: bigint;
@@ -12500,6 +12539,12 @@ export declare const isPlan: (u: unknown) => u is Plan;
  *
  * - Fails with `PlanError` (`PlanChainMismatch`) when the plans are for different chains.
  * - Fails with `PlanError` (`PlanAccountMismatch`) when they are for different accounts.
+ * - Fails with `PlanError` (`PlanStale`) when two plans set the same name's subregistry, as two `Subname.create` plans
+ *   do under an ENSv2 parent without one: the second would undo the first. `Write.prepare` with both writes in one
+ *   array plans them together.
+ * - Plans are merged as they are: each was made for the chain's state when it was prepared, and does not see what the
+ *   plans before it change. A `Records.set` plan merged after a `Resolver.set` plan for the same name still writes to
+ *   the old resolver. Pass such writes to `Write.send` or `Write.prepare` in one array instead.
  *
  * **Example** (Merging two plans)
  *
@@ -12538,6 +12583,8 @@ export declare const merge: (plans: readonly [Plan, ...ReadonlyArray<Plan>]) => 
  *
  * - Throws `PlanError` (`PlanChainMismatch`) when the plans are for different chains.
  * - Throws `PlanError` (`PlanAccountMismatch`) when they are for different accounts.
+ * - Throws `PlanError` (`PlanStale`) when two plans set the same name's subregistry.
+ * - Plans are merged as they are, so a later one does not see what an earlier one changes; see `merge`.
  *
  * **Example** (Merging two plans)
  *
@@ -12718,6 +12765,8 @@ export declare const localStorage: (key?: string) => Storage;
  *
  * - The names compared are the plan's `touches` and those its events spell. A plan from `Write.fromCalls` without
  *   `touches` shows only what its events name.
+ * - Linking an ENSv2 name to another record set (`Resolver.link`) changes which records it has without an event for
+ *   each, so they are not in `changes`.
  * - A route that sends through a relayer, not as the signer, may need more than the signer's own calls: such a plan
  *   can fail to simulate.
  *
@@ -13288,7 +13337,7 @@ export declare namespace set {
  *   for the chain.
  * - Before planning, it checks that the name resolves back to the address (`verify`), and fails with `ResolverError`
  *   (`PrimaryNameMismatch`) otherwise. `ensureForward` writes the missing address instead, through the name's
- *   resolver, on Ethereum.
+ *   resolver, on Ethereum, with or without `verify`.
  * - A default name with only an Ethereum address works on Ethereum alone: the plan warns with
  *   `DEFAULT_PRIMARY_NAME_ETHEREUM_ONLY`.
  * - Through a route (`via`) that sends as another account, the signer's Ethereum name is still sent by the signer, with
@@ -13649,7 +13698,8 @@ export type ReadParameters = Ensforge.Ensforge.ReadOptions & {
     /**
      * Fail instead of answering `null`: with `ResolverError` when the name has no resolver, its resolver supports none
      * of the records, or, in the one-record reads (`getText`, `getAddress`, …), the record is not set; with
-     * `GatewayError` (`GatewayRequestFailed`, status 404) when the name's gateway does not know it; and with
+     * `GatewayError` when the lookup of any selected record failed, a gateway that does not know the name
+     * (`GatewayRequestFailed`, status 404) included; and with
      * `ConfigError` (`ChainNotConfigured`) when the name lives on an L2 the client does not reach.
      */
     readonly strict?: boolean | undefined;
@@ -13673,6 +13723,8 @@ export interface SignalOption {
  * - A name in an L2 namespace is read from its resolver on its L2 when the client reaches that chain.
  * - Records that are not set are `null`. Without `strict`, a name without a resolver, or whose gateway answers HTTP
  *   404, reads as all `null`. Other gateway failures fail the read.
+ * - When a gateway answers some of the records and fails on others, the ones it failed on are `null`; with `strict`
+ *   the read fails with its error. The one-record reads always fail with it.
  * - Several records of an off-chain name go to its gateway in one request.
  * - Fails with `InputError` (`InvalidName`, `InvalidCoinType`) for invalid input.
  *
@@ -13731,7 +13783,8 @@ export declare namespace getAddress {
  * **Details**
  *
  * - EVM coins return a checksummed `Address`, other coins their own format.
- * - EVM chains without an address of their own fall back to the default EVM address (ENSIP-19).
+ * - EVM chains without an address of their own fall back to the default EVM address (ENSIP-19). A lookup that fails
+ *   says nothing about the chain's own address, so it fails the read instead of falling back.
  * - It returns `null` when the record is not set, and fails with `ResolverError` (`RecordNotFound`) instead with
  *   `strict`.
  *
@@ -13989,6 +14042,11 @@ export interface Changes {
  * - Switching to a resolver that already holds records for the name starts it on a fresh record set, as
  *   `clear: true` would; `clear: false` keeps them. A resolver that cannot clear keeps them, with the warning
  *   `RECORDS_MAY_REMAIN`.
+ * - A name without records of its own on a PermissionedResolver reads the resolver's default record. The first write
+ *   gives the name its own, so the default's other records no longer show. The plan warns with `RECORDS_NOT_COPIED`;
+ *   write the ones to keep in the same call.
+ * - An ERC-7884 resolver that takes writes on another chain cannot take them in the write that switches to it: that
+ *   fails with `InputError` (`InvalidArgument`). Switch with `Resolver.set` first, then write the records.
  * - A resolver that keeps its records off-chain through EIP-3668 or ERC-5559 takes no writes: sending fails with
  *   `ResolverError` `ResolverOffchain`.
  *
@@ -15835,14 +15893,16 @@ export declare namespace replace {
  *   root role on the new registry while it copies, and gives back those the old registry did not give it.
  * - The registry's subnames and role holders come from the client's indexer, so it needs one: otherwise `ConfigError`
  *   (`IndexerNotConfigured`). Every value is read on chain, and the role holders must account for every role the
- *   registry counts: otherwise `IndexerError` (`IndexerBehind`).
+ *   registry counts: otherwise `IndexerError` (`IndexerBehind`), as when only some of a subname owner's several
+ *   operators hold a role of the owner's themselves.
  * - An interrupted send continues with `Write.resume` while its progress is saved. Without it, pass the registry the
  *   first send deployed as `registry` (its address is in `plan.deploys`): the plan deploys nothing, skips what that
  *   registry already holds, copies the rest and switches. A subname copied before gets the resolver, subregistry,
  *   expiry and roles the old registry has now.
  * - `registry` must be a user registry with no parent or `name`'s, that gives every account but the sender the old
- *   registry's root roles, and that holds no subname with another owner or status than the old one: otherwise
- *   `InputError` (`InvalidArgument`). With copying left to do, the sender needs every root role on it: otherwise
+ *   registry's root roles, that holds no subname with another owner or status than the old one, and that gives no
+ *   role the old one no longer does, such as one revoked since the first send: otherwise `InputError`
+ *   (`InvalidArgument`), and a replacement without `registry` starts over. With copying left to do, the sender needs every root role on it: otherwise
  *   `AuthorizationError` (`MissingRoles`).
  *
  * **Gotchas**
@@ -16185,7 +16245,7 @@ export interface RecordCopy {
     readonly records: Records.Changes;
     /**
      * Keys the copy leaves behind, in the indexer's spelling (`text:url`, `addr:60`, `contenthash`, `pubkey`): records
-     * the resolver serves only off-chain, values no codec decodes, public keys and keys of unknown kinds.
+     * the resolver serves only off-chain, values no codec decodes or writes back, public keys and keys of unknown kinds.
      */
     readonly notCopied: ReadonlyArray<string>;
     /**
@@ -16222,6 +16282,8 @@ export declare namespace getRecordCopy {
  *   CCIP-Read gateway. Without an indexer it reads the common keys only, and `complete` is `false`.
  * - A key that cannot be carried over is in `notCopied`, such as a public key. A resolver that may answer from a
  *   gateway makes the copy incomplete: its off-chain records cannot be read.
+ * - EVM chains that only answer with the default EVM address (ENSIP-19) are left out: the copy carries the default. A
+ *   resolver without that fallback gets their addresses written out by `Resolver.set`.
  * - A name without a resolver of its own has nothing to copy: `resolver` is `null`.
  *
  * **Example** (Previewing a copy)
@@ -17300,7 +17362,8 @@ export declare namespace revoke {
  * **Gotchas**
  *
  * - Revoking an admin role is irreversible on a name's token.
- * - An operator acts with the owner's roles: revoking roles from it does not take those away.
+ * - An operator acts with the owner's roles: revoking roles from it does not take those away. At the root of a
+ *   migrated locked name's registry it holds nothing else, so the write fails with `InputError` (`InvalidRoles`).
  *
  * **Example** (Revoking a role safely)
  *
@@ -17406,9 +17469,11 @@ export declare namespace create {
  * - ENSv1: the parent's registry or NameWrapper writes the subname. On a deployment without ENSv2 it gets ENSv1's
  *   public resolver by default. The NameWrapper takes labels of at most 255 bytes: `InputError` (`InvalidName`).
  * - Records on an existing resolver for another owner: the subname is created for the signer, gets its records, and
- *   is then handed to `owner`; fuses burn last, since `cannotTransfer` would block the hand-over.
- * - An upsert changes only what it is given. An ENSv1 subname keeps its owner unless `owner` is given; an existing
- *   ENSv2 subname refuses `owner`, `roles` and `emancipate` with `NameError` (`UnsupportedProtocol`).
+ *   is then handed to `owner`; fuses burn last, since `cannotTransfer` would block the hand-over. An HCA takes no
+ *   NameWrapper tokens, so through `Hca.route` this fails with `InputError` (`InvalidArgument`) under a wrapped parent.
+ * - An upsert changes only what it is given. An ENSv1 subname keeps its owner unless `owner` is given, and gets its
+ *   records before a new owner. Emancipating one without `expiry` extends it to its parent's. An existing ENSv2
+ *   subname refuses `owner`, `roles` and `emancipate` with `NameError` (`UnsupportedProtocol`).
  * - Under a migrated locked parent, a subname the NameWrapper still records as emancipated fails with `NameError`
  *   (`NameRequiresMigration`) until its NameWrapper expiry passes.
  *
@@ -18797,12 +18862,16 @@ export declare const isVia: (u: unknown) => u is Write.Via<unknown>;
  * - Steps are sent in order. With a wallet that sends atomic EIP-5792 bundles, consecutive steps go as one bundle
  *   of up to `maxBundleCalls` calls (`mode: "auto"`); otherwise one transaction per call, each after the previous
  *   one's receipt. A step that waits for chain time starts a new bundle.
+ * - Writes in one array are planned together, as `Write.prepare` does.
  * - A plan on another chain than the wallet's asks the wallet to switch first.
  * - Progress is saved to `ens.config.storage` after every submission, so `Write.resume` continues a send that was
  *   interrupted.
  * - A failing simulation stops the send before the wallet prompt, with the revert explained: a plan prepared before
  *   its name changed fails with `PlanError` `PlanStale`.
  * - `onStep` is called synchronously with each step's progress.
+ * - Aborting rejects at once, but cannot close a wallet prompt. When the user still approves it, its transaction or
+ *   bundle is saved to the plan's progress, so `Write.resume` confirms it instead of sending it again.
+ *   A step a `via` route was sending is not saved: check what landed before resuming it.
  * - From a Safe (a contract account with `getThreshold` and `VERSION`), the wallet answers with a `safeTxHash` the
  *   owners sign, not a transaction. The step is reported as `awaiting-signatures`, and the send follows the Safe's
  *   `ExecutionSuccess` and `ExecutionFailure` logs (Safe v1.3 and later) to the transaction that executed it, for up
@@ -18871,7 +18940,8 @@ export declare namespace send {
          */
         readonly mode?: Write.Mode | undefined;
         /**
-         * The most calls one EIP-5792 bundle holds.
+         * The most calls one EIP-5792 bundle of several steps holds. The calls of one step are never split, so a step with
+         * more goes as a larger bundle of its own: use `mode: "sequential"` for a wallet that refuses it.
          *
          * @default 10
          */
@@ -18895,6 +18965,13 @@ export declare namespace send {
 }
 /**
  * Plans a write, or writes merged in order, against current state, without sending it.
+ *
+ * **Details**
+ *
+ * - Each write of an array is planned as if the ones before it had landed: `Records.set` after a `Resolver.set` for the
+ *   same name writes to the new resolver, and a subname goes in the registry an earlier write attaches.
+ * - A write that has to read what an earlier one changes, such as records to copy or a resolver not deployed yet, fails
+ *   with `PlanError` (`PlanStale`). Send the earlier one first.
  *
  * @stability stable
  * @category sending
@@ -18930,7 +19007,8 @@ export declare namespace prepare {
  * **Details**
  *
  * Steps after a wait are simulated in later blocks, timed after the wait, when the node supports it; otherwise only
- * the steps before the first wait. A failing step's error is explained as a send's would be.
+ * the steps before the first wait. A node without `eth_simulateV1` runs each call alone, so the steps from the first call
+ * that fails and may need an earlier one are left out. A failing step's error is explained as a send's would be.
  *
  * @stability stable
  * @category sending
@@ -18955,11 +19033,14 @@ export declare function estimateGas(ens: Ensforge.Ensforge, write: Write.Any | P
  *   confirms the step instead of sending it again.
  * - A Safe transaction the owners had not executed yet is saved with its `safeTxHash`, so resuming waits for its
  *   execution instead of proposing it again.
+ * - Given a `Plan.Progress`, the storage's progress of the same plan is used when it is newer.
  *
  * **Gotchas**
  *
  * - A transaction sped up while no send was waiting for it is unknown under its saved hash, and its step is sent
  *   again: record the replacement with `Write.reconcile` first.
+ * - Nothing locks a plan: resuming it while another send or resume of it still runs, such as in another tab, can send a
+ *   step twice.
  * - A plan a route sent resumes only with the same route: without `via` it fails with `PlanError`
  *   `PlanRouteRequired`.
  *
@@ -19048,6 +19129,12 @@ export declare namespace listProgress {
 /**
  * Records a transaction sent outside ensforge for a step, such as when a wallet lost the response, so `Write.resume`
  * confirms it instead of sending the step again.
+ *
+ * **Details**
+ *
+ * For a step of several calls, the hash joins those already saved: it replaces the first one the chain no longer knows,
+ * such as a transaction that was sped up, and otherwise stands for the next call. A batch transaction stands for every
+ * call of the step it carries.
  *
  * **Gotchas**
  *
@@ -19709,8 +19796,8 @@ export type ViemClientLike = Root.ViemClientLike;
  */
 export declare const isEnsforge: (u: unknown) => u is Root.Ensforge;
 /**
- * A key that changes when the client's chain, signer account or indexer does; see `Ensforge.cacheKey` in the Promise
- * API.
+ * A key that changes when the client's chain, deployment, signer account, indexer or block tag does; see
+ * `Ensforge.cacheKey` in the Promise API.
  *
  * @stability stable
  * @category getters
@@ -19896,6 +19983,8 @@ export declare namespace watch {
  *   `Event.get` does, so a resolver or registry change while watching is followed from the next block. Polls never
  *   overlap.
  * - The watch starts at the latest block when the stream starts: earlier events are not emitted.
+ * - Each block is read once. Events in a block that replaces one already read, when the chain reorganizes, are not
+ *   emitted, and the events of the replaced block are not taken back. Watch the name's state with `Name.watch`.
  * - The first failed poll fails the stream. Retry it with `Stream.retry`, or group events with
  *   `Stream.groupedWithin`.
  *
