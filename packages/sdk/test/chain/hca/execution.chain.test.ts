@@ -9,7 +9,16 @@ import { DevnetTest } from "devnet/vitest/effect"
 import * as Effect from "effect/Effect"
 import * as Fiber from "effect/Fiber"
 import * as Queue from "effect/Queue"
-import { type Address, encodeFunctionData, type Hex, hexToBigInt, hexToNumber, http, namehash } from "viem"
+import {
+  type Address,
+  encodeFunctionData,
+  type Hex,
+  hexToBigInt,
+  hexToNumber,
+  http,
+  isAddressEqual,
+  namehash
+} from "viem"
 
 import { signerOn } from "../writes/writes.test-utils.ts"
 
@@ -54,7 +63,7 @@ DevnetTest.layer(Mainnet, { isolate: true })("HCA executions on the Mainnet devn
         pollingInterval: 100
       })
       const to = "0x00000000000000000000000000000000000a11ce"
-      yield* Write.send(Hca.deploy()).pipe(Effect.provide(layer))
+      const { value: hca } = yield* Write.send(Hca.deploy()).pipe(Effect.provide(layer))
 
       const { replacement, sent } = yield* Effect.gen(function*() {
         yield* l1.use((client) => client.setAutomine(false))
@@ -63,7 +72,10 @@ DevnetTest.layer(Mainnet, { isolate: true })("HCA executions on the Mainnet devn
             Effect.provide(layer)
           )
         )
-        const pending = yield* Queue.take(seen)
+        // A slow node also shows the deployment while it is pending: only the execution goes to the HCA.
+        const pending = yield* Queue.take(seen).pipe(
+          Effect.repeat({ until: ({ to }) => isAddressEqual(to, hca.address) })
+        )
         const replacement = yield* l1.use((client) =>
           client.sendTransaction({
             account: signer,
