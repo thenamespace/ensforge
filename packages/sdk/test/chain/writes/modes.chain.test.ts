@@ -11,7 +11,17 @@ import * as Deferred from "effect/Deferred"
 import * as Effect from "effect/Effect"
 import * as Exit from "effect/Exit"
 import * as Fiber from "effect/Fiber"
-import { encodeFunctionData, type Hex, hexToBigInt, hexToNumber, http, namehash } from "viem"
+import {
+  createWalletClient,
+  custom,
+  encodeFunctionData,
+  type Hex,
+  hexToBigInt,
+  hexToNumber,
+  http,
+  namehash
+} from "viem"
+import { optimism } from "viem/chains"
 
 // An ensforge client on the devnet's L1 that signs as alice through an injected wallet with the given options; the
 // calls the tests send: alice's reverse name, and a registry write the registry refuses, since alice does not own
@@ -233,6 +243,34 @@ DevnetTest.layer(Mainnet, { isolate: true })("Write modes on the Mainnet devnet"
         assert.deepStrictEqual(sent(wallet.requests), [])
       }),
     { meta: { cases: ["A10"] } }
+  )
+
+  it.effect.each(
+    [
+      ["made for another chain, in one bundle", { chain: optimism, atomic: true }],
+      ["made for another chain, one transaction at a time", { chain: optimism, atomic: false }],
+      ["made without a chain, in one bundle", { chain: undefined, atomic: true }]
+    ] as const
+  )(
+    "sends on the plan's chain through a wallet on it whose client was %s",
+    ([, { atomic, chain }]) =>
+      Effect.gen(function*() {
+        const { l1, wallet, writes } = yield* withWallet({ atomic })
+        const layer = Ensforge.layer({
+          chain: l1.chain,
+          transports: { [l1.chainId]: http(l1.rpcUrl) },
+          deployment: DevnetClient.deployment(l1),
+          wallet: createWalletClient({
+            account: Accounts.alice.address,
+            chain,
+            transport: custom({ request: wallet.client.request })
+          })
+        })
+
+        const result = yield* Write.send(writes).pipe(Effect.provide(layer))
+
+        assert.strictEqual(result.receipts.at(-1)?.status, "success")
+      })
   )
 
   // viem follows a replaced transaction to its replacement's receipt, which a cancellation gives a success status.

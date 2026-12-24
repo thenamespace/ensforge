@@ -1,10 +1,12 @@
 import { assert } from "@effect/vitest"
+import { Abis } from "@ensforge/contracts"
 import { Records, Write } from "@ensforge/sdk/effect"
 import { Accounts } from "@ensforge/testing"
 import { Mainnet } from "@ensforge/testing/EnsDevnet"
 import { ChainClock } from "devnet/effect"
 import { DevnetTest } from "devnet/vitest/effect"
 import * as Effect from "effect/Effect"
+import { type Address, concat, encodeFunctionData, namehash } from "viem"
 
 import { signerOn } from "./writes.test-utils.ts"
 
@@ -74,5 +76,38 @@ DevnetTest.layer(Mainnet, { isolate: true })("ERC-7884 record writes on the Main
 
       assert.deepInclude(error.reason, { _tag: "OffchainWriteFailed", status: 500 })
       assert.isTrue(error.isRetryable)
+    }))
+
+  it.effect("refuses to sign for another resolver than the one the name uses", () =>
+    Effect.gen(function*() {
+      const { l1, layer } = yield* signerOn(Accounts.alice)
+      const { name } = yield* l1.fixtures.byId("records.v1")
+      const forwarder: Address = "0x0000000000000000000000000000000000007884"
+      // Forwards every call to the gateway's resolver and answers what it answers, reverts included: the write it
+      // names is for that resolver, not for this one.
+      const target = l1.mocks.resolvers.offchainDatabase.address
+      yield* l1.use((client) =>
+        client.setCode({
+          address: forwarder,
+          bytecode: concat([
+            "0x3660006000376000600036600073",
+            target,
+            "0x5afa3d600060003e6031573d6000fd5b3d6000f3"
+          ])
+        })
+      )
+      yield* l1.send({
+        account: Accounts.alice,
+        to: l1.ensV1.registry.address,
+        data: encodeFunctionData({
+          abi: Abis.v1.ensRegistry,
+          functionName: "setResolver",
+          args: [namehash(name), forwarder]
+        })
+      })
+
+      const error = yield* Effect.flip(Write.prepare(Records.set({ name, ...records }))).pipe(Effect.provide(layer))
+
+      assert.deepInclude(error.reason, { _tag: "ResolverOffchain", storage: "gateway" })
     }))
 })

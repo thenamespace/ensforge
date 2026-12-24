@@ -2,7 +2,6 @@ import * as Arr from "effect/Array"
 import * as Clock from "effect/Clock"
 import * as Effect from "effect/Effect"
 import { type Hex, isHash, type TransactionReceipt } from "viem"
-import { getTransaction } from "viem/actions"
 
 import * as ChainError from "../../ChainError.ts"
 import type * as Ensforge from "../../Ensforge.ts"
@@ -15,14 +14,15 @@ import { checkPreconditions } from "../plan/precondition.ts"
 import type { Reader } from "../rpc/reader.ts"
 import { group } from "./bundle.ts"
 import { sendOffchainWrite } from "./erc7884.ts"
+import { isRecorded, isSentPerCall, landedHashes } from "./landed.ts"
 import { follow, type Route } from "./route.ts"
 import { type Proposal, safeOf } from "./safe.ts"
 import { checkSendable } from "./sendChecks.ts"
 import type { Signer } from "./signer.ts"
 import { simulatableSteps, simulatePlan, simulateStep, type Target } from "./simulate.ts"
 import {
-  executionOf,
   followBundle,
+  prompt,
   proposalBlock,
   receiptsOf,
   sendBundle,
@@ -51,6 +51,8 @@ export interface SendOptions {
     | {
       readonly via: Write.Write.Via<unknown>
       readonly context: Write.Write.Via.Context
+      /** The client the route reads with, at the latest block. */
+      readonly ens: Ensforge.Ensforge
       readonly send: NonNullable<Route<EnsforgeError.EnsforgeError>["send"]>
     }
     | undefined
@@ -86,8 +88,8 @@ export interface Sent {
  * - Off-chain steps (ERC-7884) are signed and POSTed to the resolver's gateway; they have no transactions.
  * - From a Safe, the wallet answers a send with a `safeTxHash`. The step is reported `awaiting-signatures` and saved
  *   with it, and its transaction is the one that executed it, found in the Safe's logs.
- * - Resuming (`resumed`), a step submitted before is confirmed instead of sent again, unless its transactions
- *   vanished, its bundle failed, or its route reports it failed before landing. A transaction that landed as a
+ * - Resuming (`resumed`), a step submitted before is confirmed instead of sent again (`landed.ts`), unless its
+ *   transactions vanished, its bundle failed, or its route reports it failed before landing. One that landed as a
  *   speed-up is saved under its replacement's hash, since the node forgets the original. A Safe transaction is
  *   waited for again, never proposed twice.
  * - Saving progress is best effort: storage that is unavailable must not stop a write.
@@ -108,7 +110,7 @@ export const sendPlan = Effect.fnUntraced(
     const context = { operation: plan.operation, chainId: plan.chainId, account: signer.address, planId: plan.id }
     const { route } = options
     // A route sends as itself; only the wallet's own account can be a Safe that answers with a `safeTxHash`.
-    const safe = route === undefined ? yield* safeOf(reader, signer.address) : undefined
+    const safe = route === undefined ? yield* safeOf(reader, signer.address, context) : undefined
     const transport: Transport = {
       client: target.client,
       signer,
@@ -117,8 +119,12 @@ export const sendPlan = Effect.fnUntraced(
       timeout: options.timeout,
       safe: safe === undefined ? undefined : { account: safe, timeout: options.safeTimeout }
     }
+    // An interrupted send still records what the wallet answers, but reports nothing more.
+    let interrupted = false
     const emit = (event: Omit<Write.Write.Event, "planId">) =>
-      Effect.sync(() => options.onStep?.({ planId: plan.id, ...event }))
+      Effect.sync(() => {
+        if (!interrupted) options.onStep?.({ planId: plan.id, ...event })
+      })
 
     const capabilities = yield* checkSendable(transport, reader, signer, plan, options, resumed)
     const bundled = capabilities.atomic || options.paymaster !== undefined
@@ -169,46 +175,19 @@ export const sendPlan = Effect.fnUntraced(
       )
 
     // A resumed plan is simulated step by step: its earlier steps already changed the state.
+    let simulatedUpFront = 0
     if (options.simulate && resumed === undefined) {
       const simulation = yield* simulatePlan(target, plan)
       const failed = simulation.steps.find((step) => !step.ok)
       if (failed?.error !== undefined) return yield* Effect.fail(failed.error)
+      simulatedUpFront = Math.min(simulation.steps.length, simulatableSteps(plan).length)
     }
-    const simulatedUpFront = resumed === undefined && options.simulate ? simulatableSteps(plan).length : 0
     yield* save({ status: "pending" })
 
-    // What a step submitted before became: its transactions, or `undefined` when it has to be sent again.
-    const resumedHashes = Effect.fnUntraced(function*(step: Plan.Step) {
-      const proposal = progress.safeTransactions?.[step.id]
-      const bundle = progress.bundles[step.id]
-      if (proposal !== undefined && bundle === undefined && transport.safe !== undefined) {
-        yield* proposed([step], proposal)
-
-        return [...(progress.submitted[step.id] ?? []), yield* executionOf(transport, proposal)]
-      }
-
-      const submitted = progress.submitted[step.id]
-      if (submitted !== undefined && (submitted.length > 0 || step.offchain !== undefined)) {
-        const known = yield* Effect.forEach(
-          submitted,
-          (hash) =>
-            Effect.tryPromise(() => getTransaction(target.client, { hash })).pipe(
-              Effect.as(true),
-              Effect.orElseSucceed(() => false)
-            )
-        )
-
-        return known.every(Boolean) ? submitted : undefined
-      }
-
-      const reference = progress.references[step.id]
-      if (reference !== undefined && route !== undefined) return yield* follow(route.via, route.context, ens, reference)
-
-      return bundle === undefined ? undefined : yield* followBundle(transport, bundle, proposal)
-    })
-    const recorded = (step: Plan.Step) =>
-      progress.submitted[step.id] !== undefined || progress.bundles[step.id] !== undefined
-      || progress.references[step.id] !== undefined || progress.safeTransactions?.[step.id] !== undefined
+    const followRoute = route === undefined
+      ? undefined
+      : (reference: string) => follow(route.via, route.context, route.ens, reference, options.timeout)
+    const recorded = (step: Plan.Step) => isRecorded(progress, step.id)
 
     const hashes: Array<Hex> = []
     const receipts: Array<TransactionReceipt> = []
@@ -216,7 +195,7 @@ export const sendPlan = Effect.fnUntraced(
     let previous: { readonly steps: ReadonlyArray<Plan.Step>; readonly hashes: ReadonlyArray<Hex> } | undefined
     let current: ReadonlyArray<Plan.Step> = []
     const confirmPrevious = Effect.fnUntraced(function*(confirmations: number) {
-      if (previous === undefined || previous.hashes.length === 0) return undefined
+      if (previous === undefined) return undefined
 
       const { steps, hashes: last } = previous
       const confirmed = yield* receiptsOf(transport, last, confirmations)
@@ -258,14 +237,17 @@ export const sendPlan = Effect.fnUntraced(
         if (first === undefined) continue
 
         if (recorded(first)) {
-          const before = yield* resumedHashes(first)
+          const before = yield* landedHashes(transport, progress, first, {
+            onProposed: (proposal) => proposed([first], proposal),
+            follow: followRoute
+          })
           if (before !== undefined) {
             yield* confirmPrevious(1)
             yield* saveSubmitted(members, before)
             // Calls sent one at a time save each hash as it goes: a step that stopped part way sends the rest.
-            const sentOneByOne = progress.bundles[first.id] === undefined
-              && progress.references[first.id] === undefined && first.offchain === undefined
-            const rest = sentOneByOne ? Arr.flatMap(members, (step) => step.calls).slice(before.length) : []
+            const rest = isSentPerCall(progress, first)
+              ? Arr.flatMap(members, (step) => step.calls).slice(before.length)
+              : []
             if (rest.length === 0) {
               landed(members, before)
               continue
@@ -313,10 +295,10 @@ export const sendPlan = Effect.fnUntraced(
         }
 
         if (route !== undefined && first.from !== "signer") {
-          const reference = yield* route.send(first, route.context, ens)
+          const reference = yield* route.send(first, route.context, route.ens)
           yield* save({ references: { ...progress.references, [first.id]: reference } })
           yield* emit({ step: first, status: "submitted", reference })
-          const routed = yield* follow(route.via, route.context, ens, reference)
+          const routed = yield* follow(route.via, route.context, route.ens, reference, options.timeout)
           if (routed === undefined) {
             return yield* new PlanError.PlanError({
               reason: new PlanError.RouteFailed({ via: route.via.id, detail: "the step failed before it landed" }),
@@ -332,16 +314,23 @@ export const sendPlan = Effect.fnUntraced(
 
         if (asBundle(calls.length)) {
           const fromBlock = yield* proposalBlock(transport)
-          const id = yield* sendBundle(transport, calls, {
-            atomic: capabilities.atomic && calls.length > 1,
-            paymaster: options.paymaster
-          })
-          bundleId = id
-          yield* save({ bundles: { ...progress.bundles, ...Object.fromEntries(members.map((step) => [step.id, id])) } })
           // A Safe's wallet answers `wallet_sendCalls` with the `safeTxHash` of one Safe transaction for the bundle.
-          const proposal = fromBlock !== undefined && isHash(id) ? { safeTxHash: id, fromBlock } : undefined
-          if (proposal !== undefined) yield* proposed(members, proposal)
-          const bundle = yield* followBundle(transport, id, proposal)
+          const proposalOf = (id: string) =>
+            fromBlock !== undefined && isHash(id) ? { safeTxHash: id, fromBlock } : undefined
+          const id = yield* prompt(
+            sendBundle(transport, calls, {
+              atomic: capabilities.atomic && calls.length > 1,
+              paymaster: options.paymaster
+            }),
+            Effect.fnUntraced(function*(id) {
+              const ids = Object.fromEntries(members.map((step) => [step.id, id]))
+              yield* save({ bundles: { ...progress.bundles, ...ids } })
+              const proposal = proposalOf(id)
+              if (proposal !== undefined) yield* proposed(members, proposal)
+            })
+          )
+          bundleId = id
+          const bundle = yield* followBundle(transport, id, proposalOf(id))
           if (bundle === undefined) {
             return yield* new ChainError.ChainError({
               reason: new ChainError.ContractReverted({ detail: `bundle ${id} failed before any transaction landed` }),
@@ -372,6 +361,7 @@ export const sendPlan = Effect.fnUntraced(
     })
 
     yield* run.pipe(
+      Effect.onInterrupt(() => Effect.sync(() => (interrupted = true))),
       Effect.tapError((error) =>
         Effect.andThen(
           Effect.forEach(current, (step) => emit({ step, status: "failed", error }), { discard: true }),

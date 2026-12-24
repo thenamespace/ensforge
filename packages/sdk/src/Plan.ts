@@ -231,8 +231,8 @@ export interface Warning {
  * - `RECORDS_AFTER_MIGRATION`: a migration copies records to PublicResolverV2 after the irreversible transfer.
  * - `RECORDS_FROM_CUSTOM_RESOLVER`: a migration copies records read from a resolver that is not one of ENS's public
  *   resolvers; check the new profile.
- * - `RECORDS_NOT_COPIED`: a migration or resolver change leaves some records on the name's old resolver; the message
- *   lists them.
+ * - `RECORDS_NOT_COPIED`: a migration or resolver change leaves some records on the name's old resolver, which the
+ *   message lists, or the name's first own record hides the default ones of its PermissionedResolver.
  * - `RECORDS_MAY_BE_INCOMPLETE`: a migration or resolver change could not list every record of the name, so the copy
  *   may miss some.
  * - `RECORDS_READ_ONLY`: a migrated name keeps its ENSv1 public resolver, whose records nobody can change any more.
@@ -367,7 +367,10 @@ export interface Simulation {
  */
 export interface Estimate {
   readonly plan: Plan
-  /** Gas for every step, with ensforge's headroom added. */
+  /**
+   * Gas for the steps before the first wait, with ensforge's headroom added. Later steps, such as a registration's
+   * reveal, cannot be estimated until the wait is over.
+   */
   readonly gas: bigint
   /** Wei the calls send. */
   readonly value: bigint
@@ -768,6 +771,8 @@ export const localStorage = (key: string = "ensforge:plans"): Storage => storage
  *
  * - The names compared are the plan's `touches` and those its events spell. A plan from `Write.fromCalls` without
  *   `touches` shows only what its events name.
+ * - Linking an ENSv2 name to another record set (`Resolver.link`) changes which records it has without an event for
+ *   each, so they are not in `changes`.
  * - A route that sends through a relayer, not as the signer, may need more than the signer's own calls: such a plan
  *   can fail to simulate.
  *

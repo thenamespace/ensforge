@@ -3,7 +3,7 @@ import * as Effect from "effect/Effect"
 import * as Inspectable from "effect/Inspectable"
 import * as Pipeable from "effect/Pipeable"
 import * as Predicate from "effect/Predicate"
-import type { Address, Hex } from "viem"
+import { type Account, type Address, createClient, custom, type Hex, isAddressEqual } from "viem"
 
 import * as ChainError from "../../ChainError.ts"
 import type * as Ensforge from "../../Ensforge.ts"
@@ -12,6 +12,7 @@ import type * as Plan from "../../Plan.ts"
 import * as PlanError from "../../PlanError.ts"
 import type * as Write from "../../Write.ts"
 import { clientOf, stateOf } from "../ensforge/ensforge.ts"
+import { addressOf, isLocalAccount, type WalletClient } from "../ensforge/wallet.ts"
 import { isEnsforgeError } from "../errors/ensforgeError.ts"
 
 // The public interface declares the same key (`Write.ts`).
@@ -38,7 +39,9 @@ export interface Route<E> {
     | ((
       reference: string,
       context: Write.Write.Via.Context,
-      ens: Ensforge.Ensforge
+      ens: Ensforge.Ensforge,
+      /** The send's `timeout`, for a route that waits for a receipt itself. */
+      timeout?: number | undefined
     ) => Effect.Effect<Write.Write.Via.Status, E>)
     | undefined
 }
@@ -114,26 +117,49 @@ export const fromPromise = (options: {
   })
 }
 
+// `wallet`, or the read client for a local account without one, signing as `account` when it signs as another.
+const walletAs = (
+  wallet: WalletClient | undefined,
+  reader: Ensforge.ViemClient,
+  account: Account | Address | undefined
+): WalletClient | undefined => {
+  const client = wallet ?? (isLocalAccount(account) ? reader : undefined)
+  if (client === undefined || account === undefined) return wallet
+  if (wallet?.account !== undefined && isAddressEqual(wallet.account.address, addressOf(account))) return wallet
+
+  // `client` retries as it is configured to: retrying around it would prompt the wallet again.
+  return createClient({ account, chain: client.chain, transport: custom(client, { retryCount: 0 }) })
+}
+
 /**
- * What a route sees of a write on `chainId`: the chain's read client, the signer, and its wallet when there is one.
+ * What a route sees of a write on `chainId`: the chain's read client, the signer, and the wallet that signs as it when
+ * there is one.
  *
  * @internal
  */
 export const context = Effect.fnUntraced(function*(
   ens: Ensforge.Ensforge,
   chainId: number,
-  account: Address | undefined
+  account: Account | Address | undefined
 ): Effect.fn.Return<Write.Write.Via.Context, EnsforgeError.EnsforgeError> {
   const publicClient = yield* Effect.fromResult(clientOf(ens, chainId))
-  const walletClient = yield* stateOf(ens).walletOn(chainId)
+  const { signer, walletOn } = stateOf(ens)
+  const wallet = yield* walletOn(chainId)
+  // The client's signer may be a local account, which its address alone would lose.
+  const address = addressOf(account)
+  const signing = signer !== undefined && address !== undefined && isAddressEqual(addressOf(signer), address)
+      && !isLocalAccount(account)
+    ? signer
+    : account
 
-  return { chainId, account, publicClient, walletClient }
+  return { chainId, account: address, publicClient, walletClient: walletAs(wallet, publicClient, signing) }
 })
 
 /**
  * Follows a step a route sent, by the reference it returned, until it lands: its transactions, or `undefined` when it
  * failed before landing and can be sent again. A failure with transactions fails as `TransactionReverted`. A route
- * without `status` is trusted to have landed the step when `send` returned, with no hashes to show.
+ * without `status` is trusted to have landed the step when `send` returned, with no hashes to show. One still pending
+ * after `timeout` milliseconds, when given, fails as `ReceiptTimeout`.
  *
  * @internal
  */
@@ -141,24 +167,37 @@ export const follow = Effect.fnUntraced(function*(
   via: Write.Write.Via<unknown>,
   context: Write.Write.Via.Context,
   ens: Ensforge.Ensforge,
-  reference: string
+  reference: string,
+  timeout?: number | undefined
 ): Effect.fn.Return<ReadonlyArray<Hex> | undefined, EnsforgeError.EnsforgeError> {
   const { status } = routeOf(via)
   if (status === undefined) return []
 
-  for (;;) {
-    const outcome = yield* status(reference, context, ens)
-    if (outcome.status === "success") return outcome.hashes
-    if (outcome.status === "failed") {
-      const hash = outcome.hashes?.at(-1)
-      if (hash === undefined) return undefined
+  const settled = Effect.gen(function*() {
+    for (;;) {
+      const outcome = yield* status(reference, context, ens, timeout)
+      if (outcome.status !== "pending") return outcome
 
-      return yield* new ChainError.ChainError({
-        reason: new ChainError.TransactionReverted({ hash, detail: `the ${via.id} route says: ${outcome.reason}` }),
-        chainId: context.chainId
-      })
+      yield* Effect.sleep(Duration.millis(context.publicClient.pollingInterval))
     }
+  })
+  const outcome = timeout === undefined ? yield* settled : yield* Effect.timeoutOrElse(settled, {
+    duration: Duration.millis(timeout),
+    orElse: () =>
+      Effect.fail(
+        new ChainError.ChainError({
+          reason: new ChainError.ReceiptTimeout({ detail: `the ${via.id} route still reports ${reference} pending` }),
+          chainId: context.chainId
+        })
+      )
+  })
+  if (outcome.status === "success") return outcome.hashes
 
-    yield* Effect.sleep(Duration.millis(context.publicClient.pollingInterval))
-  }
+  const hash = outcome.hashes?.at(-1)
+  if (hash === undefined) return undefined
+
+  return yield* new ChainError.ChainError({
+    reason: new ChainError.TransactionReverted({ hash, detail: `the ${via.id} route says: ${outcome.reason}` }),
+    chainId: context.chainId
+  })
 })

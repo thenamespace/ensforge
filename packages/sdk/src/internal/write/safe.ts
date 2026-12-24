@@ -3,6 +3,8 @@ import * as Effect from "effect/Effect"
 import type { Address, Hex } from "viem"
 import { getCode } from "viem/actions"
 
+import type * as EnsforgeError from "../../EnsforgeError.ts"
+import { fromViem } from "../errors/fromViem.ts"
 import { readContractOrUndefined } from "../rpc/readContract.ts"
 import type { Reader } from "../rpc/reader.ts"
 
@@ -36,22 +38,33 @@ export interface Proposal {
  *
  * **Details**
  *
- * The check is a probe, so a failed read means "not a Safe": a wallet that is not a Safe must never fail its writes
- * over it.
+ * A contract without the two reads, or with other answers, is not a Safe. An RPC that fails says nothing: taking a Safe
+ * for another account would save its `safeTxHash` as a transaction's hash, or propose a Safe transaction twice.
  *
  * @internal
  */
-export const safeOf = (reader: Reader, address: Address): Effect.Effect<Safe | undefined> =>
-  Effect.gen(function*() {
-    const code = yield* Effect.tryPromise(() => getCode(reader.client, { address }))
-    if (code === undefined || code === "0x") return undefined
+export const safeOf = Effect.fnUntraced(function*(
+  reader: Reader,
+  address: Address,
+  context: EnsforgeError.Context
+): Effect.fn.Return<Safe | undefined, EnsforgeError.EnsforgeError> {
+  const code = yield* Effect.tryPromise({
+    try: () => getCode(reader.client, { address }),
+    catch: (error) => fromViem(error, { ...context, functionName: "eth_getCode" })
+  })
+  if (code === undefined || code === "0x") return undefined
 
-    const [version, threshold] = yield* Effect.all([
-      readContractOrUndefined(reader, { address, abi: safeAbi, functionName: "VERSION" }),
-      readContractOrUndefined(reader, { address, abi: safeAbi, functionName: "getThreshold" })
-    ], { concurrency: "unbounded" })
+  // An account of another kind may answer `VERSION` or `getThreshold` with nothing, or with something else.
+  const [version, threshold] = yield* Effect.all([
+    readContractOrUndefined(reader, { address, abi: safeAbi, functionName: "VERSION" }),
+    readContractOrUndefined(reader, { address, abi: safeAbi, functionName: "getThreshold" })
+  ], { concurrency: "unbounded" }).pipe(
+    Effect.catch((error) =>
+      error._tag === "ChainError" && error.isRetryable ? Effect.fail(error) : Effect.succeed([undefined, undefined])
+    )
+  )
 
-    return version === undefined || threshold === undefined
-      ? undefined
-      : { address, version, threshold: Number(threshold) }
-  }).pipe(Effect.orElseSucceed(() => undefined))
+  return version === undefined || threshold === undefined
+    ? undefined
+    : { address, version, threshold: Number(threshold) }
+})

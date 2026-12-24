@@ -58,7 +58,8 @@ export const checkSendable = Effect.fnUntraced(function*(
   if (options.mode === "batch" && !capabilities.atomic) {
     return yield* new WalletError.WalletError({ reason: new WalletError.WalletBatchUnsupported({}), ...context })
   }
-  const atomic = Arr.findFirst(plan.steps, (step) => step.atomic === true && step.calls.length > 1)
+  const pending = plan.steps.filter((step) => resumed?.submitted[step.id] === undefined)
+  const atomic = Arr.findFirst(pending, (step) => step.atomic === true && step.calls.length > 1)
   if (route === undefined && !capabilities.atomic && Option.isSome(atomic)) {
     return yield* new WalletError.WalletError({
       reason: new WalletError.WalletBatchUnsupported({
@@ -68,7 +69,6 @@ export const checkSendable = Effect.fnUntraced(function*(
     })
   }
   // Off-chain steps are signed by the signer, routed or not: a contract account fails before any step is sent.
-  const pending = plan.steps.filter((step) => resumed?.submitted[step.id] === undefined)
   yield* checkOffchainSigner(reader, signer, pending, context)
 
   return capabilities

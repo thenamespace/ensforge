@@ -1,3 +1,4 @@
+import * as Arr from "effect/Array"
 import * as Clock from "effect/Clock"
 import * as Effect from "effect/Effect"
 import { type Address, type Hex, isAddressEqual, isHash } from "viem"
@@ -11,6 +12,7 @@ import * as PlanError from "../../PlanError.ts"
 import { clientOf } from "../ensforge/ensforge.ts"
 import { findCause, isNamed } from "../errors/foreign.ts"
 import { fromViem } from "../errors/fromViem.ts"
+import { isKnownTransaction } from "./landed.ts"
 
 const storageFailed = (operation: string, id: string | undefined, cause: unknown) =>
   new PlanError.PlanError({
@@ -40,6 +42,18 @@ export const getProgress = (
   )
 
 /**
+ * `progress`, or what the storage saved for its plan since: resuming from an old value would send again the steps
+ * sent after it was read. A storage that has none, or fails, leaves the value.
+ *
+ * @internal
+ */
+export const newestProgress = (ens: Ensforge.Ensforge, progress: Plan.Progress): Effect.Effect<Plan.Progress> =>
+  Effect.tryPromise(() => ens.config.storage.get(progress.plan.id)).pipe(
+    Effect.orElseSucceed(() => undefined),
+    Effect.map((saved) => saved !== undefined && saved.updatedAt > progress.updatedAt ? saved : progress)
+  )
+
+/**
  * Every saved progress, newest first, of `account`'s plans and in `status` when given.
  *
  * @internal
@@ -63,6 +77,22 @@ export const listProgress = (
     )
   )
 
+// How many of a step's calls a transaction ran: one when it is a call of the step itself, else those a batch carries,
+// whose target and calldata are inside its own (`multiSend`, `executeBatch`, `handleOps`).
+const callsCarried = (
+  step: Plan.Step,
+  { input, to }: { readonly input: Hex; readonly to: Address | null }
+): number => {
+  const direct = step.calls.some((call) =>
+    to !== null && isAddressEqual(call.to, to) && call.data.toLowerCase() === input.toLowerCase()
+  )
+  if (direct) return 1
+
+  const carries = (data: string) => input.toLowerCase().includes(data.toLowerCase().slice(2))
+
+  return Math.max(1, step.calls.filter((call) => carries(call.to) && carries(call.data)).length)
+}
+
 /**
  * Records `hash` as step `step`'s transaction in plan `id`'s progress, for a transaction sent outside ensforge (a
  * wallet that lost the response), so `resume` confirms it instead of sending the step again.
@@ -72,6 +102,9 @@ export const listProgress = (
  * The hash must be 32 bytes, the step must be the plan's, and the transaction must exist on the plan's chain and
  * either come from the plan's account or call one of the step's contracts (a smart account or a bundle sends from
  * elsewhere). Otherwise it fails with `InvalidArgument`.
+ *
+ * The hash joins the ones saved for the step's other calls: it takes the place of the first the chain no longer knows,
+ * else it is the next call's, else the last's. A batch stands for every call it carries.
  *
  * @internal
  */
@@ -108,9 +141,21 @@ export const reconcile = Effect.fnUntraced(function*(
     )
   }
 
+  const saved = progress.submitted[step.id] ?? []
+  const known = yield* Effect.forEach(saved, (hash) => isKnownTransaction(client, hash, context))
+  const vanished = known.indexOf(false)
+  const carried = callsCarried(step, transaction)
+  const at = vanished === -1 ? Math.min(saved.length, Math.max(0, step.calls.length - carried)) : vanished
+  const hashes = saved.includes(options.hash)
+    ? saved
+    : [...saved.slice(0, at), ...Arr.makeBy(carried, () => options.hash), ...saved.slice(at + carried)]
+  // The transaction is the step's outcome now, not the Safe transaction it was waiting for.
+  const { [step.id]: _executed, ...safeTransactions } = progress.safeTransactions ?? {}
+
   const updated: Plan.Progress = {
     ...progress,
-    submitted: { ...progress.submitted, [step.id]: [options.hash] },
+    submitted: { ...progress.submitted, [step.id]: hashes },
+    ...(progress.safeTransactions === undefined ? {} : { safeTransactions }),
     updatedAt: yield* Clock.currentTimeMillis
   }
   yield* Effect.tryPromise({

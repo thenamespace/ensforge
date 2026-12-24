@@ -6,7 +6,7 @@ import { Mainnet } from "@ensforge/testing/EnsDevnet"
 import { factAddress } from "@ensforge/testing/Fixtures"
 import { DevnetTest } from "devnet/vitest/effect"
 import * as Effect from "effect/Effect"
-import { encodeFunctionData } from "viem"
+import { encodeFunctionData, namehash } from "viem"
 
 import { registrant } from "../registration/registration.test-utils.ts"
 import { signerOn } from "./writes.test-utils.ts"
@@ -41,6 +41,57 @@ DevnetTest.layer(Mainnet, { isolate: true })("Plan.preview on the Mainnet devnet
         assert.deepStrictEqual(unchanged, before)
       })
   )
+
+  it.effect("shows that every record of an ENSv2 name goes, when the plan clears them", () =>
+    Effect.gen(function*() {
+      const { l1, layer } = yield* signerOn(Accounts.bob)
+      const { name } = yield* l1.fixtures.byId("records.v2")
+
+      const cleared = { field: "recordsCleared" as const, name }
+      const { all, one } = yield* Effect.all({
+        all: Write.prepare(Records.set({ name, clear: true, texts: { url: "https://preview.example" } })),
+        one: Write.prepare(Records.set({ name, texts: { url: "https://preview.example" } }))
+      }).pipe(
+        Effect.flatMap(({ all, one }) =>
+          Effect.all({ all: Plan.preview({ plan: all }), one: Plan.preview({ plan: one }) })
+        ),
+        Effect.provide(layer)
+      )
+
+      assert.deepInclude(all.changes, cleared)
+      assert.notDeepInclude(one.changes, cleared)
+    }))
+
+  it.effect("plans and previews against the latest block for a client that reads older ones", () =>
+    Effect.gen(function*() {
+      // Anvil finalizes every block at once. "earliest" is its one tag behind the latest block, and reads there fail.
+      const { l1, layer } = yield* signerOn(Accounts.alice, { blockTag: "earliest" })
+      const { name } = yield* l1.fixtures.byId("records.v1")
+      const other = yield* l1.fixtures.byId("resolver.2020")
+      const resolver = yield* Name.get({ name: other.name, blockTag: "latest" }).pipe(
+        Effect.map((state) => state.resolver),
+        Effect.provide(layer)
+      )
+      yield* l1.send({
+        account: Accounts.alice,
+        to: l1.ensV1.registry.address,
+        data: encodeFunctionData({
+          abi: Abis.v1.ensRegistry,
+          functionName: "setResolver",
+          args: [namehash(name), resolver!]
+        })
+      })
+
+      const { changes, plan } = yield* Write.prepare(Records.set({ name, texts: { url: "https://new.example" } })).pipe(
+        Effect.flatMap((plan) => Plan.preview({ plan })),
+        Effect.provide(layer)
+      )
+
+      assert.deepStrictEqual(plan.calls.map((call) => call.to), [resolver])
+      assert.deepStrictEqual(changes, [
+        { field: "text", name, key: "url", before: null, after: "https://new.example" }
+      ])
+    }))
 
   it.effect(
     "shows an ENSv2 transfer's new owner and the roles that move with the token",
