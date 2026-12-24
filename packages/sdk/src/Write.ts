@@ -424,6 +424,7 @@ export const isVia: (u: unknown) => u is Write.Via<unknown> = route.isVia
  * - Steps are sent in order. With a wallet that sends atomic EIP-5792 bundles, consecutive steps go as one bundle
  *   of up to `maxBundleCalls` calls (`mode: "auto"`); otherwise one transaction per call, each after the previous
  *   one's receipt. A step that waits for chain time starts a new bundle.
+ * - Writes in one array are planned together, as `Write.prepare` does.
  * - A plan on another chain than the wallet's asks the wallet to switch first.
  * - Progress is saved to `ens.config.storage` after every submission, so `Write.resume` continues a send that was
  *   interrupted.
@@ -536,6 +537,13 @@ export declare namespace send {
 
 /**
  * Plans a write, or writes merged in order, against current state, without sending it.
+ *
+ * **Details**
+ *
+ * - Each write of an array is planned as if the ones before it had landed: `Records.set` after a `Resolver.set` for the
+ *   same name writes to the new resolver, and a subname goes in the registry an earlier write attaches.
+ * - A write that has to read what an earlier one changes, such as records to copy or a resolver not deployed yet, fails
+ *   with `PlanError` (`PlanStale`). Send the earlier one first.
  *
  * @stability stable
  * @category sending

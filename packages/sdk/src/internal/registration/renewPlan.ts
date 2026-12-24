@@ -199,5 +199,5 @@ export const plan = Effect.fnUntraced(function*(
  * @internal
  */
 export const confirmed = (
-  { reader, receipts }: Confirmed<Registration.renew.Output>
-): Effect.Effect<Registration.renew.Output, EnsforgeError.EnsforgeError> => renewedNames(reader, receipts)
+  { plan: own, reader, receipts }: Confirmed<Registration.renew.Output>
+): Effect.Effect<Registration.renew.Output, EnsforgeError.EnsforgeError> => renewedNames(reader, own, receipts)

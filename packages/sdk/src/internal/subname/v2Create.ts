@@ -11,11 +11,10 @@ import type * as EnsforgeError from "../../EnsforgeError.ts"
 import * as InputError from "../../InputError.ts"
 import type * as Plan from "../../Plan.ts"
 import type * as Records from "../../Records.ts"
-import { nonZero } from "../address.ts"
 import { authorize } from "../permission/check.ts"
 import { subregistryUnchanged } from "../plan/precondition.ts"
 import { attachCalls, deployUserRegistry, parentLabel } from "../registry/deploy.ts"
-import { plannedRootGrants, plannedSubregistry } from "../registry/planned.ts"
+import { plannedRootGrants } from "../registry/planned.ts"
 import { randomSalt } from "../resolver/deploy.ts"
 import { readContract } from "../rpc/readContract.ts"
 import type { Reader } from "../rpc/reader.ts"
@@ -50,8 +49,6 @@ export const v2CreateSteps = Effect.fnUntraced(function*(reader: Reader, { child
   readonly roleBitmap: bigint
   readonly expiry: bigint
   readonly emancipate: boolean
-  /** The plans sent before this one in the same send: one may give the parent its subregistry. */
-  readonly earlier: ReadonlyArray<Plan.Plan>
 }): Effect.fn.Return<V2Create, EnsforgeError.EnsforgeError> {
   const v2 = reader.ens.deployment.v2
   if (v2 === undefined) {
@@ -64,11 +61,10 @@ export const v2CreateSteps = Effect.fnUntraced(function*(reader: Reader, { child
   const { sender, resolver } = input
   // A registered ENSv2 name has a registry and a token.
   const parentRegistry = parent.state.registry as Address
-  const planned = plannedSubregistry(input.earlier, parentRegistry, parent.state.tokenId as bigint)
-  const current = Option.match(planned, { onNone: () => parent.state.subregistry, onSome: nonZero })
+  const current = parent.state.subregistry
   const plannedGrants = current === null
     ? Option.none()
-    : plannedRootGrants(input.earlier, v2, { registry: current, deployer: sender })
+    : plannedRootGrants(reader, v2, { registry: current, deployer: sender })
   const deploys: Array<Plan.Deployment> = []
   const deployCalls: Array<Plan.Call> = resolver.deploy === undefined ? [] : [resolver.deploy]
   let registry: Address

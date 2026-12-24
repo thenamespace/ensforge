@@ -8,7 +8,7 @@ import * as Deferred from "effect/Deferred"
 import * as Effect from "effect/Effect"
 import * as Exit from "effect/Exit"
 import * as Fiber from "effect/Fiber"
-import { type Address, erc20Abi } from "viem"
+import { type Address, encodeFunctionData, erc20Abi } from "viem"
 
 import { expiryOf, registrant } from "./registration.test-utils.ts"
 
@@ -163,6 +163,44 @@ DevnetTest.layer(Mainnet, { isolate: true })("Registration.renew on the Mainnet 
       assert.deepStrictEqual(result.plan.warnings.map((warning) => warning.code), ["NAME_ALREADY_RENEWED"])
       assert.deepStrictEqual(result.value.names, [{ name: grace.name, expiry }])
       assert.strictEqual(after.expiry, expiry)
+    }))
+
+  it.effect("renews names in writes sent together, each paid once and answering with its own names", () =>
+    Effect.gen(function*() {
+      const { l1, layer, signer } = yield* registrant()
+      const { name } = yield* l1.fixtures.byId("v2.registered")
+      const { name: other } = yield* l1.fixtures.byId("v2.grace")
+
+      yield* Effect.gen(function*() {
+        const until = (yield* expiryOf(name)) + duration
+        const { total } = yield* Registration.getRenewalPrice({ names: name, duration })
+        const otherTotal = (yield* Registration.getRenewalPrice({ names: other, until })).total
+        // An allowance left over from before covers either renewal, not both.
+        yield* Write.send(Write.fromCalls({
+          calls: [{
+            to: l1.ensV2.paymentTokens.usdc,
+            data: encodeFunctionData({
+              abi: erc20Abi,
+              functionName: "approve",
+              args: [l1.ensV2.ethRegistrar.address, total + otherTotal - 1n]
+            })
+          }]
+        }))
+        const before = yield* usdcBalance(signer.address)
+
+        const { plan, value } = yield* Write.send([
+          Registration.renew({ names: name, duration }),
+          Registration.renew({ names: [name, other], until })
+        ])
+        const paid = before - (yield* usdcBalance(signer.address))
+
+        assert.deepStrictEqual(plan.warnings.map((warning) => warning.code), ["NAME_ALREADY_RENEWED"])
+        assert.deepStrictEqual(value, [
+          { names: [{ name, expiry: until }], paid: total },
+          { names: [{ name: other, expiry: until }], paid: otherTotal }
+        ])
+        assert.strictEqual(paid, total + otherTotal)
+      }).pipe(Effect.provide(layer))
     }))
 
   it.effect(

@@ -19,7 +19,9 @@ import { authorize } from "../permission/check.ts"
 import type { Operation } from "../permission/evaluate.ts"
 import { permissionExplainer } from "../permission/explainer.ts"
 import type { RecordOperation } from "../permission/records.ts"
+import { staleBy } from "../plan/earlier.ts"
 import { make as makePlan } from "../plan/plan.ts"
+import { writesRecords } from "../resolver/plannedRecords.ts"
 import { on, type Reader } from "../rpc/reader.ts"
 import { operationHandler } from "../write/erc7884.ts"
 import type { ExplainInput } from "../write/explain.ts"
@@ -165,6 +167,14 @@ export const plan = Effect.fnUntraced(function*(
   const warnings: Array<Plan.Warning> = []
   // A copy is read off the resolver the name leaves, before anything is written.
   if (extension.copy !== undefined && switching && current !== null) {
+    if (writesRecords(target, current, parts)) {
+      return yield* staleBy(
+        target,
+        `an earlier write of the same send changes the records of ${parts.name} on ${current}, which this one copies; `
+          + "send that one first, or write them with this one: `Records.set({ name, resolver, ... })`",
+        current
+      )
+    }
     const copied = yield* extension.copy(target, current, resolver)
     options = { ...options, ...copied.records }
     changes = changesOf(options)

@@ -7,6 +7,7 @@ import type { Address } from "viem"
 
 import type * as EnsforgeError from "../../EnsforgeError.ts"
 import type * as Plan from "../../Plan.ts"
+import { deployedEarlier } from "../plan/earlier.ts"
 import { hasCode } from "../reverse/calls.ts"
 import { readContractOrUndefined } from "../rpc/readContract.ts"
 import type { Reader } from "../rpc/reader.ts"
@@ -33,6 +34,8 @@ export interface AccountResolver {
  * A resolver that exists but does not give every writer `Role.all` was deployed by ensforge 1.0 or 1.1. Its roles
  * cannot be widened, so it stays in use with `RESOLVER_ROLES_PARTIAL`.
  *
+ * One an earlier write of the same send deploys is not deployed again: its writers are the same.
+ *
  * @internal
  */
 export const accountResolver = Effect.fnUntraced(function*(
@@ -47,6 +50,9 @@ export const accountResolver = Effect.fnUntraced(function*(
     salt: VerifiableProxy.ownedResolverSalt(options.account),
     records: []
   })
+  if (deployedEarlier(reader, deployment.address)) {
+    return { address: deployment.address, deploy: undefined, warnings: [] }
+  }
   if (!(yield* hasCode(reader, deployment.address))) {
     return { address: deployment.address, deploy: deployment.call, warnings: [] }
   }

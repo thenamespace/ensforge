@@ -315,6 +315,57 @@ DevnetTest.layer(L2, { isolate: true })("writes on Basenames and Linea names, on
     { meta: { cases: ["N23"] } }
   )
 
+  it.effect("writes records on the resolver an earlier write of the same send gives a Basename", () =>
+    Effect.gen(function*() {
+      const { l2, layer } = yield* signing(Accounts.alice)
+      const { name } = yield* l2.base.l2Fixtures.byId("namespaces.basenames.active")
+      const legacy = factAddress((yield* l2.base.l2Fixtures.byId("namespaces.basenames.legacy")).facts, "resolver")
+
+      const removed = yield* Effect.flip(
+        Write.send([Resolver.set({ name, resolver: null }), Records.set({ name, texts: { com_ens: "lost" } })])
+      ).pipe(Effect.provide(layer))
+      yield* Write.send([Resolver.set({ name, resolver: legacy }), Records.set({ name, texts: { com_ens: "moved" } })])
+        .pipe(Effect.provide(layer))
+      const text = yield* Records.getText({ name, key: "com_ens" }).pipe(Effect.provide(layer))
+
+      assert.strictEqual(removed.reason._tag, "ResolverNotFound")
+      assert.strictEqual(text, "moved")
+    }))
+
+  it.effect("keeps every change to a Basenames and a Linea subname sent together, or refuses to undo one", () =>
+    Effect.gen(function*() {
+      const { l2, layer } = yield* signing(Accounts.alice)
+      const names = yield* Effect.all([
+        l2.base.l2Fixtures.byId("namespaces.basenames.subname"),
+        l2.linea.l2Fixtures.byId("namespaces.linea.subname")
+      ])
+
+      const outcomes = yield* Effect.forEach(names, ({ name }) =>
+        Effect.gen(function*() {
+          const twin = `twin.${name.slice(name.indexOf(".") + 1)}`
+          const undone = yield* Effect.flip(Write.send([
+            Subname.update({ name, owner: Accounts.carol.address }),
+            Subname.update({ name, resolver: null })
+          ]))
+          const twice = yield* Effect.flip(Write.send([
+            Subname.create({ name: twin, owner: Accounts.bob.address, resolver: null }),
+            Subname.create({ name: twin, owner: Accounts.carol.address, resolver: null })
+          ]))
+          yield* Write.send([
+            Subname.update({ name, resolver: null }),
+            Subname.update({ name, owner: Accounts.carol.address })
+          ])
+          const { owner, resolver } = yield* Name.get({ name })
+
+          return [undone.reason._tag, twice.reason._tag, owner, resolver]
+        })).pipe(Effect.provide(layer))
+
+      assert.deepStrictEqual(outcomes, [
+        ["PlanStale", "NameNotAvailable", Accounts.carol.address, null],
+        ["PlanStale", "NameNotAvailable", Accounts.carol.address, null]
+      ])
+    }))
+
   it.effect(
     "removes a Basenames subname as its parent and a Linea subname as its holder",
     () =>

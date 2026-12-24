@@ -13,6 +13,7 @@ import { requireAddress } from "../address.ts"
 import { readContract } from "../rpc/readContract.ts"
 import type { Reader } from "../rpc/reader.ts"
 import type { RegistrationContracts } from "./contracts.ts"
+import { afterEarlierPayments } from "./planned.ts"
 
 /**
  * The address of a payment token, USDC by default. It reads nothing, so its checks can join a batch.
@@ -151,7 +152,15 @@ export const paymentCalls = Effect.fnUntraced(function*(
     })
   }, { concurrency: "unbounded" })
 
-  const available = held + funds
+  // The payments of the writes sent before this one come first.
+  const left = afterEarlierPayments(reader, {
+    payer: options.payer,
+    token: options.token,
+    spender: options.spender,
+    balance: held + funds,
+    allowance
+  })
+  const available = left.balance
   if (available < required) {
     return yield* new WalletError.WalletError({
       reason: new WalletError.InsufficientTokenBalance({ token: options.token, required, available }),
@@ -159,7 +168,7 @@ export const paymentCalls = Effect.fnUntraced(function*(
       account: options.payer
     })
   }
-  if (allowance >= options.amount) return []
+  if (left.allowance >= options.amount) return []
 
   return [approveCall(options.token, options.spender, options.amount + (options.headroom ?? BigInt(0)))]
 })

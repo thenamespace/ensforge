@@ -41,7 +41,7 @@ const child = (options: {
   }
   const kind = classify(data, deployment)
 
-  return { data, kind, state: toRegistryState(data, kind, deployment) }
+  return { data, kind, state: toRegistryState(data, kind, deployment), planned: {} }
 }
 
 const wrapperRegistry = (

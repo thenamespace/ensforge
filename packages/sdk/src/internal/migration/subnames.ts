@@ -4,6 +4,7 @@ import * as Roles from "@ensforge/contracts/Roles"
 import * as VerifiableProxy from "@ensforge/contracts/VerifiableProxy"
 import * as Arr from "effect/Array"
 import * as Effect from "effect/Effect"
+import * as Option from "effect/Option"
 import * as Result from "effect/Result"
 import * as Str from "effect/String"
 import { type Address, encodeFunctionData, isAddressEqual, maxUint64, namehash, zeroAddress } from "viem"
@@ -18,6 +19,7 @@ import { nonZero } from "../address.ts"
 import { load, type Loaded } from "../name/load.ts"
 import { encodedLabel, invalidName, normalize } from "../name/normalize.ts"
 import { partsOf } from "../name/parts.ts"
+import { staleBy } from "../plan/earlier.ts"
 import { deployUserRegistry, rootRoles } from "../registry/deploy.ts"
 import { hasCode } from "../reverse/calls.ts"
 import { readContractOrUndefined } from "../rpc/readContract.ts"
@@ -228,6 +230,15 @@ export const planRecreation = Effect.fnUntraced(function*(
       concurrency: "unbounded"
     })
   )
+
+  const moved = Arr.findFirst(names, (each) => loaded.get(each)?.planned.owner !== undefined)
+  if (Option.isSome(moved)) {
+    return yield* staleBy(
+      { ...reader, context: { ...reader.context, ensName: moved.value } },
+      `an earlier write of the same send creates ${moved.value} or changes its owner, whom the migration of ${name} `
+        + "recreates it for; send that one first"
+    )
+  }
 
   // Parents before children: a level registers in the registry its parent gets.
   const leftBehind: Array<Migration.LeftBehind> = []

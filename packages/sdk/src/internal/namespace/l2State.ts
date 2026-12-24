@@ -5,6 +5,7 @@ import { type Address, hexToBigInt, labelhash, maxUint64 } from "viem"
 import type * as EnsforgeError from "../../EnsforgeError.ts"
 import type * as Name from "../../Name.ts"
 import { nonZero } from "../address.ts"
+import { plannedOf } from "../name/load.ts"
 import type { Parts } from "../name/parts.ts"
 import { blockTimestamp, readContract, readContractOrUndefined } from "../rpc/readContract.ts"
 import type { Reader } from "../rpc/reader.ts"
@@ -62,6 +63,7 @@ const fields = (
 const unknown = (location: L2Location): L2State =>
   fields({ status: "available", owner: null, registry: location.registry, resolver: null, expiry: null, tokenId: null })
 
+// The registry record, as the earlier writes of the same send leave it.
 const recordIn = (reader: Reader, registry: Address, parts: Parts) =>
   Effect.all([
     readContract(reader, {
@@ -77,8 +79,16 @@ const recordIn = (reader: Reader, registry: Address, parts: Parts) =>
       functionName: "ttl",
       args: [parts.node],
       contractKind: "registry"
-    })
-  ], { concurrency: "unbounded" })
+    }),
+    plannedOf(reader, parts)
+  ], { concurrency: "unbounded" }).pipe(
+    Effect.map(([resolver, ttl, planned]) =>
+      [
+        planned.resolver === undefined ? resolver : nonZero(planned.resolver),
+        planned.ttl ?? ttl
+      ] as const
+    )
+  )
 
 /**
  * Reads a name's owner, expiry and status on its L2 (`reader` is on that chain) in one batched round, at the L2's

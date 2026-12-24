@@ -4,6 +4,7 @@ import type { BlockTag } from "viem"
 import type * as ConfigError from "../../ConfigError.ts"
 import type * as Ensforge from "../../Ensforge.ts"
 import type * as EnsforgeError from "../../EnsforgeError.ts"
+import type * as Plan from "../../Plan.ts"
 import { clientOf } from "../ensforge/ensforge.ts"
 
 /**
@@ -22,6 +23,11 @@ export interface Reader {
   readonly pinned: boolean
   /** The gateways CCIP-Read lookups go to, when the call or the client sets them. */
   readonly gatewayUrls: ReadonlyArray<string> | undefined
+  /**
+   * For a write sent with others, the plans of the writes before it, in order. They land first, so what they change is
+   * what this write runs against, though the chain does not show it yet. Empty for a read.
+   */
+  readonly earlier: ReadonlyArray<Plan.Plan>
   readonly context: EnsforgeError.Context
 }
 
@@ -47,6 +53,7 @@ export const make = (
     blockTag: options.blockTag ?? ens.config.blockTag,
     pinned: options.blockNumber !== undefined || options.blockTag !== undefined,
     gatewayUrls: options.gatewayUrls ?? configured,
+    earlier: [],
     context: { ...context, chainId }
   }))
 }

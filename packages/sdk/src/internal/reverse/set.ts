@@ -24,6 +24,7 @@ import { defaultCoinType, ethCoinType, primaryNameCoinType } from "./coin.ts"
 import { resolvesBack } from "./forward.ts"
 import { claimPlan, l2Plan } from "./l2.ts"
 import { reverseCalls } from "./plan.ts"
+import { plannedForward } from "./plannedForward.ts"
 
 /**
  * Whether the name resolves back to `target` for a primary name of `coinType` on Ethereum: no warning when it does, a
@@ -33,10 +34,13 @@ const forwardMatch = Effect.fnUntraced(function*(
   reader: Reader,
   name: string,
   target: Address,
-  coinType: bigint
+  coinType: bigint,
+  ensureForward: boolean
 ): Effect.fn.Return<ReadonlyArray<Plan.Warning> | undefined, EnsforgeError.EnsforgeError> {
-  if (yield* resolvesBack(reader, name, target, coinType)) return []
-  if (coinType === ethCoinType || !(yield* resolvesBack(reader, name, target, ethCoinType))) return undefined
+  const planned = reader.earlier.length === 0 ? undefined : yield* plannedForward(reader, name, ensureForward)
+  const matches = planned ?? ((address: Address, coin: bigint) => resolvesBack(reader, name, address, coin))
+  if (yield* matches(target, coinType)) return []
+  if (coinType === ethCoinType || !(yield* matches(target, ethCoinType))) return undefined
 
   return [{
     code: "DEFAULT_PRIMARY_NAME_ETHEREUM_ONLY",
@@ -150,7 +154,9 @@ const namePlan = Effect.fnUntraced(function*(
     )
   }
 
-  const matched = name === "" || !(verify || ensureForward) ? [] : yield* forwardMatch(reader, name, target, coinType)
+  const matched = name === "" || !(verify || ensureForward)
+    ? []
+    : yield* forwardMatch(reader, name, target, coinType, ensureForward)
   if (matched === undefined && !ensureForward) {
     return yield* new ResolverError.ResolverError({
       reason: new ResolverError.PrimaryNameMismatch({

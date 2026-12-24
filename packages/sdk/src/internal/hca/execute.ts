@@ -52,7 +52,7 @@ const plan = Effect.fnUntraced(function*(
   // Writes before this one in the same send spend the balance first.
   const balance = valueOf(calls) === BigInt(0) ? BigInt(0) : balanceAfter(
     hca.address,
-    Arr.flatMap(context.earlier, (plan) => plan.calls),
+    Arr.flatMap(context.reader.earlier, (plan) => plan.calls),
     yield* readBalance(ens, chainId, hca.address)
   )
 

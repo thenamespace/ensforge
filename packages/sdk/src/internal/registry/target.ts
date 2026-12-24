@@ -8,6 +8,7 @@ import type * as Registry from "../../Registry.ts"
 import { requireAddress } from "../address.ts"
 import { load } from "../name/load.ts"
 import { parts as toParts } from "../name/parts.ts"
+import { requireLanded } from "../plan/earlier.ts"
 import type { Reader } from "../rpc/reader.ts"
 
 /**
@@ -34,6 +35,7 @@ export const findRegistry = Effect.fnUntraced(function*(
 
   const parts = yield* Effect.fromResult(toParts(name as string, reader.context))
   const { state } = yield* load({ ...reader, context: { ...reader.context, ensName: parts.name } }, parts)
+  if (state.subregistry !== null) yield* requireLanded(reader, state.subregistry)
 
   return state.subregistry
 })

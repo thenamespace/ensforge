@@ -6,6 +6,7 @@ import type { Address } from "viem"
 import type * as EnsforgeError from "../../EnsforgeError.ts"
 import * as ResolverError from "../../ResolverError.ts"
 import type { Loaded } from "../name/load.ts"
+import { requireLanded } from "../plan/earlier.ts"
 import { readContractOrUndefined } from "../rpc/readContract.ts"
 import type { Reader } from "../rpc/reader.ts"
 
@@ -28,6 +29,7 @@ export const requirePermissionedResolver = Effect.fnUntraced(function*(
     })
   }
 
+  yield* requireLanded(reader, resolver)
   const permissioned = yield* readContractOrUndefined(reader, {
     address: resolver,
     abi: Abis.shared.erc165,

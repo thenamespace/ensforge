@@ -6,6 +6,7 @@ import { type Address, encodeFunctionData, hexToBigInt, isAddressEqual } from "v
 import type * as EnsforgeError from "../../EnsforgeError.ts"
 import type * as Migration from "../../Migration.ts"
 import { nonZero } from "../address.ts"
+import { staleBy } from "../plan/earlier.ts"
 import type { Context, Contribution, Inspection } from "./model.ts"
 
 const none: Contribution = { parts: [], deploys: [], warnings: [], leftBehind: [], expectation: {} }
@@ -50,6 +51,16 @@ export const planManager = (
           + "with `Role.grant` if it still needs them."
       }]
     })
+  }
+
+  if (inspection.loaded.planned.owner !== undefined) {
+    return Effect.fail(
+      staleBy(
+        { ...context.reader, context: { ...context.reader.context, ensName: status.name } },
+        `an earlier write of the same send changes the manager of ${status.name}, which the migration keeps; send that `
+          + "one first"
+      )
+    )
   }
 
   const manager = managerOf(inspection, context.signer)

@@ -82,8 +82,9 @@ export const merge = (
   if (Option.isSome(conflict)) {
     return fail(
       new PlanError.PlanStale({
-        detail: `an earlier plan changes what a later one was prepared against (${conflict.value.description}); `
-          + "prepare the writes together, as one array"
+        detail:
+          `two of the plans change the same state, so the later would undo the earlier (it reads ${conflict.value.to}); `
+          + "prepare the writes together as one array, or send them one after the other"
       })
     )
   }

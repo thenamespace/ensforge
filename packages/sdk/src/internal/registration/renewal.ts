@@ -16,6 +16,7 @@ import { type RegistrationContracts, requireRegistrationContracts } from "./cont
 import { requireDuration } from "./duration.ts"
 import { ethNames } from "./names.ts"
 import { paymentTokenAddress, tokenInfo } from "./payment.ts"
+import { renewedEarlier } from "./planned.ts"
 
 /**
  * The price of renewing one name, and the contract that renews it and takes the payment.
@@ -28,7 +29,7 @@ export interface RenewalQuote {
   readonly route: Registration.RenewalRoute
   readonly spender: Address
   readonly amount: bigint
-  /** The name's expiry before the renewal, on its route's registrar. */
+  /** The name's expiry before the renewal, on its route's registrar, after the earlier renewals of the same send. */
   readonly expiry: bigint
   /** Seconds the renewal adds; `0n` for a name that already reaches `until`. */
   readonly duration: bigint
@@ -122,7 +123,7 @@ export const quoteRenewals = (
         })
       }
 
-      const expiry = chosen.expiry ?? BigInt(0)
+      const expiry = (chosen.expiry ?? BigInt(0)) + renewedEarlier(reader, chosen.spender, parts.label)
       const { until } = options.length
       const duration = until === undefined
         ? options.length.duration ?? BigInt(0)

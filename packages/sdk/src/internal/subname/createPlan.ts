@@ -10,6 +10,7 @@ import type * as Subname from "../../Subname.ts"
 import * as WalletError from "../../WalletError.ts"
 import type * as Write from "../../Write.ts"
 import { nonZero, requireAddress } from "../address.ts"
+import { load, loadEntry, requireCurrentRegistry } from "../name/load.ts"
 import { awaitsMigration } from "../name/state.ts"
 import { requireRegistered } from "../name/write.ts"
 import { permissionExplainer } from "../permission/explainer.ts"
@@ -19,9 +20,9 @@ import type { Reader } from "../rpc/reader.ts"
 import { requireExpiry } from "../wrapper/expiry.ts"
 import * as Fuses from "../wrapper/fuses.ts"
 import { make as makeWrite } from "../write/write.ts"
-import { load, type Subject, subnameReader, v1Facts } from "./load.ts"
+import { type Subject, subnameReader, v1Facts } from "./load.ts"
 import { chooseResolver, recordsCall } from "./resolverChoice.ts"
-import { readChanges, v2Update } from "./updatePlan.ts"
+import { readChanges, requireRouteKeepsOwner, v2Update } from "./updatePlan.ts"
 import { v1CreateSteps } from "./v1Create.ts"
 import { updateRoute } from "./v1Update.ts"
 import { v2CreateSteps } from "./v2Create.ts"
@@ -110,6 +111,7 @@ const upsertSteps = Effect.fnUntraced(function*(
   if (facts === undefined) return { steps: records, warnings: [] }
 
   const route = yield* Effect.fromResult(updateRoute(facts, changes))
+  yield* requireRouteKeepsOwner(reader, child, changes, route.id)
   const update = { id: "update", description: "Update subname", calls: route.calls }
   // The resolver takes records from the subname's holder: a sender giving it away writes them while it still is.
   const holder = facts.held === "U" ? facts.current.registryOwner : facts.current.wrapperOwner
@@ -144,7 +146,11 @@ export const create = (options: Subname.create.Options): Write.Write<void, Ensfo
       }
 
       const sender = (yield* context.sender) ?? signer
-      const subject = yield* load(reader, parts)
+      // The registry this one creates the child in may be one an earlier write of the same send gives the parent.
+      const subject: Subject = yield* Effect.all({
+        child: loadEntry(reader, parts.child),
+        parent: load(reader, parts.parent)
+      }, { concurrency: "unbounded" })
       const { child, parent } = subject
       const touches = { names: [parts.child.name], addresses: [] }
 
@@ -164,6 +170,7 @@ export const create = (options: Subname.create.Options): Write.Write<void, Ensfo
         })
       }
       if (exists) {
+        yield* requireCurrentRegistry(reader, child)
         const upsert = yield* upsertSteps(reader, subject, options, { sender, signer })
 
         return makePlan({
@@ -178,6 +185,13 @@ export const create = (options: Subname.create.Options): Write.Write<void, Ensfo
       yield* requireMigratable(reader, subject)
       if (!child.state.available) {
         return yield* new NameError.NameError({ reason: new NameError.NameNotAvailable({}), ...reader.context })
+      }
+
+      if (nonZero(child.planned.owner) !== null) {
+        return yield* new NameError.NameError({
+          reason: new NameError.NameNotAvailable({ detail: "an earlier write of the same send creates it" }),
+          ...reader.context
+        })
       }
 
       const owner = options.owner === undefined
@@ -215,8 +229,7 @@ export const create = (options: Subname.create.Options): Write.Write<void, Ensfo
             ? Effect.succeed(Roles.registryBitmaps.registration)
             : Effect.fromResult(roleBitmapOf(options.roles, "registry", reader.context))),
           expiry: options.expiry ?? maxUint64,
-          emancipate: options.emancipate === true,
-          earlier: context.earlier
+          emancipate: options.emancipate === true
         })
 
         return makePlan({ operation, chainId: reader.chainId, account: signer, ...created, touches })

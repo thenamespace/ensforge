@@ -1,7 +1,7 @@
 import * as Effect from "effect/Effect"
 import * as Option from "effect/Option"
 import * as Result from "effect/Result"
-import { type Address, isAddressEqual } from "viem"
+import { type Address, isAddressEqual, maxUint64 } from "viem"
 
 import * as AuthorizationError from "../../AuthorizationError.ts"
 import * as ConfigError from "../../ConfigError.ts"
@@ -101,8 +101,9 @@ export const v1CreateSteps = Effect.fnUntraced(function*(reader: Reader, { child
       ...reader.context
     })
   }
-  // The NameWrapper caps a subname's expiry at its parent's, and a subname created without one has already expired.
-  const expiry = input.expiry ?? parent.data.v1?.wrapper.expiry ?? BigInt(0)
+  // A subname created without an expiry has already expired. The NameWrapper caps it at its parent's as the call runs,
+  // which a renewal sent before it in the same send extends.
+  const expiry = input.expiry ?? maxUint64
   const subnode = {
     parentNode: parent.data.parts.node,
     label: child.data.parts.label,

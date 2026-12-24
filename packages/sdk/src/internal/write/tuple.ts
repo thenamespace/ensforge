@@ -74,10 +74,10 @@ export const planInput = Effect.fnUntraced(function*(
     Effect.flatMap(routeContext(ens, ens.chain.id, signer), (context) => sender(context, ens))
   )
 
-  const context = { ens, account, sender: routedSender, routed: route?.send !== undefined, reader }
+  const context = { ens, account, sender: routedSender, routed: route?.send !== undefined }
   const plans: Array<Plan.Plan> = []
   for (const definition of definitions) {
-    plans.push(yield* definition.plan({ ...context, earlier: [...plans] }))
+    plans.push(yield* definition.plan({ ...context, reader: { ...reader, earlier: [...plans] } }))
   }
   const [first, ...rest] = plans
   if (first === undefined) {

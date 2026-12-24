@@ -11,6 +11,7 @@ import type * as Role from "../../Role.ts"
 import { nonZero, requireAddress } from "../address.ts"
 import { load, type Loaded } from "../name/load.ts"
 import { parts as toParts } from "../name/parts.ts"
+import { requireLanded } from "../plan/earlier.ts"
 import { readContract, readContractOrUndefined } from "../rpc/readContract.ts"
 import type { Reader } from "../rpc/reader.ts"
 
@@ -120,6 +121,8 @@ export const locate = Effect.fnUntraced(function*(
   }
   const contract = found
   const context = { ...named.context, contract }
+
+  yield* requireLanded({ ...named, context }, contract)
 
   // A name's registry is one by construction; check every other contract.
   if (explicit !== undefined || scope.target === "resolver") {

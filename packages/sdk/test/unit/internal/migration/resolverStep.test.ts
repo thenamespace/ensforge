@@ -51,7 +51,7 @@ const inspection = (options: {
       resolver: { current: options.current === undefined ? ensV1Resolver : options.current, plan: options.plan },
       after: { registry: null, subregistry: null, expiry: null, roles: [] }
     },
-    loaded: { state: { owner: signer, resolver: null, ...options.state } } as Loaded,
+    loaded: { planned: {}, state: { owner: signer, resolver: null, ...options.state } } as Loaded,
     parts,
     node: parts.node,
     fuses: options.fuses ?? 0,

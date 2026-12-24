@@ -11,6 +11,7 @@ import type * as Subname from "../../Subname.ts"
 import type * as Write from "../../Write.ts"
 import { nonZero, requireAddress } from "../address.ts"
 import type { Loaded } from "../name/load.ts"
+import { requireSameOwner } from "../name/planned.ts"
 import { requestedResolver, requireRegistered, setResolverCall } from "../name/write.ts"
 import { authorize } from "../permission/check.ts"
 import type { Operation } from "../permission/evaluate.ts"
@@ -20,7 +21,7 @@ import { requireExpiry } from "../wrapper/expiry.ts"
 import type { Explainer } from "../write/explain.ts"
 import { make as makeWrite } from "../write/write.ts"
 import { load, senderOf, subnameReader, v1Facts } from "./load.ts"
-import { type Changes, updateRoute } from "./v1Update.ts"
+import { type Changes, updateRoute, type UpdateRouteId } from "./v1Update.ts"
 import * as V2Calls from "./v2Calls.ts"
 
 const operation = "Subname.update"
@@ -116,6 +117,26 @@ export const v2Update = Effect.fnUntraced(function*(
   ]
 })
 
+/**
+ * Fails with `PlanStale` when `route` rewrites the subname's record with the owner it has now, and an earlier write of
+ * the same send changes that owner.
+ *
+ * @internal
+ */
+export const requireRouteKeepsOwner = (
+  reader: Reader,
+  { data: { parts }, planned }: Loaded,
+  changes: Changes,
+  route: UpdateRouteId
+): Effect.Effect<void, EnsforgeError.EnsforgeError> => {
+  const rewrites = route === "U1" || route === "U2"
+    || (route === "U4" && (changes.resolver !== undefined || changes.fuses !== undefined))
+  // `U2` keeps the NameWrapper as the registry owner, which a transfer of the token leaves in place.
+  if (!rewrites || changes.owner !== undefined || (route === "U2" && planned.tokenMoves === true)) return Effect.void
+
+  return requireSameOwner(reader, parts.name, planned)
+}
+
 // Reverts without a reason, found after planning: the route table decides again on the chain as it is now.
 const routeExplainer =
   (options: Subname.update.Options): Explainer<EnsforgeError.EnsforgeError> =>
@@ -193,6 +214,7 @@ export const update = (options: Subname.update.Options): Write.Write<void, Ensfo
       }
 
       const route = yield* Effect.fromResult(updateRoute(facts, changes))
+      yield* requireRouteKeepsOwner(reader, child, changes, route.id)
 
       return planOf(route.calls, route.warnings)
     }),

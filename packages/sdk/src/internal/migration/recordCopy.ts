@@ -6,8 +6,10 @@ import type * as EnsforgeError from "../../EnsforgeError.ts"
 import * as MigrationError from "../../MigrationError.ts"
 import type * as Plan from "../../Plan.ts"
 import type * as Records from "../../Records.ts"
+import { staleBy } from "../plan/earlier.ts"
 import { profileCopy } from "../records/profileCopy.ts"
 import { resolverCall } from "../records/write/calls.ts"
+import { writesRecords } from "../resolver/plannedRecords.ts"
 import type { Context, Inspection } from "./model.ts"
 
 /**
@@ -49,6 +51,15 @@ export const recordsToCopy = Effect.fnUntraced(function*(
   const resolver = inspection.status.resolver.current
   if (given !== undefined) return { records: isEmpty(given) ? undefined : given, warnings: [] }
   if (resolver === null) return { records: undefined, warnings: [] }
+
+  if (writesRecords(reader, resolver, inspection.parts)) {
+    return yield* staleBy(
+      { ...reader, context: { ...reader.context, ensName: name } },
+      `an earlier write of the same send changes the records of ${name}, which the migration copies; send that one `
+        + "first, or pass the name's `records` to the migration",
+      resolver
+    )
+  }
 
   const allowIncomplete = context.options.allowIncompleteRecords === true
   const recordsUnknown = (keys: ReadonlyArray<string>, detail: string) =>

@@ -5,6 +5,7 @@ import { type Address, type Hex, isAddressEqual } from "viem"
 
 import type * as EnsforgeError from "../../EnsforgeError.ts"
 import type * as Resolver from "../../Resolver.ts"
+import { requireLanded } from "../plan/earlier.ts"
 import { readContractOrUndefined } from "../rpc/readContract.ts"
 import type { Reader } from "../rpc/reader.ts"
 import { knownKind } from "./knownKind.ts"
@@ -77,6 +78,7 @@ const fromResolver = <A>(
 /**
  * Describes the resolver at `resolver` for `node` in one batched round: ERC-165 profile checks, the record version,
  * and whether ENSv2's public resolver set lists it (the set lists ENSv1's older public resolvers too).
+ * A resolver an earlier write of the same send deploys has nothing to describe yet: `PlanStale`.
  *
  * @internal
  */
@@ -85,6 +87,8 @@ export const describe = Effect.fnUntraced(function*(
   resolver: Address,
   node: Hex
 ): Effect.fn.Return<Description, EnsforgeError.EnsforgeError> {
+  yield* requireLanded(reader, resolver)
+
   const deployment = reader.ens.deployment
   // The deployment's resolvers live on its own chain; on another, such as an L2, only ERC-165 tells.
   const onEnsChain = reader.chainId === deployment.chainId

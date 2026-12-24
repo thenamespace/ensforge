@@ -543,6 +543,9 @@ export const isPlan: (u: unknown) => u is Plan = schema.isPlan
  * - Fails with `PlanError` (`PlanStale`) when two plans set the same name's subregistry, as two `Subname.create` plans
  *   do under an ENSv2 parent without one: the second would undo the first. `Write.prepare` with both writes in one
  *   array plans them together.
+ * - Plans are merged as they are: each was made for the chain's state when it was prepared, and does not see what the
+ *   plans before it change. A `Records.set` plan merged after a `Resolver.set` plan for the same name still writes to
+ *   the old resolver. Pass such writes to `Write.send` or `Write.prepare` in one array instead.
  *
  * **Example** (Merging two plans)
  *
@@ -583,6 +586,8 @@ export const merge = (plans: readonly [Plan, ...ReadonlyArray<Plan>]): Result.Re
  *
  * - Throws `PlanError` (`PlanChainMismatch`) when the plans are for different chains.
  * - Throws `PlanError` (`PlanAccountMismatch`) when they are for different accounts.
+ * - Throws `PlanError` (`PlanStale`) when two plans set the same name's subregistry.
+ * - Plans are merged as they are, so a later one does not see what an earlier one changes; see `merge`.
  *
  * **Example** (Merging two plans)
  *
