@@ -47,6 +47,16 @@ export const authorize = Effect.fnUntraced(function*(
   }
 
   const context = { operation, chainId }
+  if (!Number.isSafeInteger(options.validUntil)) {
+    return yield* new InputError.InputError({
+      reason: new InputError.InvalidArgument({
+        argument: "validUntil",
+        input: options.validUntil,
+        detail: "pass whole Unix seconds"
+      }),
+      ...context
+    })
+  }
   const sessionKey = yield* Effect.fromResult(requireAddress(options.sessionKey, "sessionKey", context))
   const signer = yield* resolveSigner(ens, chainId, options.account)
   const owner = signer.address
@@ -81,7 +91,7 @@ export const authorize = Effect.fnUntraced(function*(
       }],
       description: "Quote a session's refund"
     },
-    yield* viaContext(ens, chainId, owner),
+    yield* viaContext(ens, chainId, signer.account),
     ens
   )
 
@@ -110,13 +120,13 @@ export const authorize = Effect.fnUntraced(function*(
 
   // The validator packs these as uint48 and uint96: a larger value would be signed truncated.
   const limits = [
-    ["validUntil", BigInt(terms.validUntil), maxUint48, Number.isSafeInteger(terms.validUntil)],
-    ["refund.maxExchangeRate", terms.maxRefundExchangeRate, maxUint96, true],
-    ["refund.maxGasOverhead", terms.maxRefundGasOverhead, maxUint48, true],
-    ["refund.maxAmount", terms.maxRefundAmount, maxUint96, true]
+    ["validUntil", BigInt(terms.validUntil), maxUint48],
+    ["refund.maxExchangeRate", terms.maxRefundExchangeRate, maxUint96],
+    ["refund.maxGasOverhead", terms.maxRefundGasOverhead, maxUint48],
+    ["refund.maxAmount", terms.maxRefundAmount, maxUint96]
   ] as const
-  for (const [argument, value, max, integer] of limits) {
-    if (!integer || value < BigInt(0) || value > max) {
+  for (const [argument, value, max] of limits) {
+    if (value < BigInt(0) || value > max) {
       return yield* new InputError.InputError({
         reason: new InputError.InvalidArgument({
           argument,

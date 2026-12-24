@@ -1,6 +1,7 @@
 import { assert, describe, it } from "@effect/vitest"
 import { Abis } from "@ensforge/contracts"
-import { executeByOwnerCall, innerCalls } from "@ensforge/sdk/internal/hca/calls"
+import type { Plan } from "@ensforge/sdk"
+import { balanceAfter, executeByOwnerCall, innerCalls } from "@ensforge/sdk/internal/hca/calls"
 import * as Result from "effect/Result"
 import { encodeFunctionData } from "viem"
 
@@ -11,11 +12,18 @@ const calls = [
 ] as const
 
 describe("HCA calls", () => {
-  it("wraps calls in one executeByOwner call whose value is theirs, and reads them back", () => {
-    const call = executeByOwnerCall(hca, calls)
+  it("wraps calls in one executeByOwner call that adds the ETH the HCA lacks, and reads them back", () => {
+    const [call, funded, covered] = [0n, 5n, 9n].map((balance) => executeByOwnerCall(hca, calls, balance)) as [
+      Plan.Call,
+      Plan.Call,
+      Plan.Call
+    ]
 
     assert.strictEqual(call.to, hca)
-    assert.strictEqual(call.value, 7n)
+    assert.deepStrictEqual([call.value, funded.value, covered.value], [7n, 2n, 0n])
+    // What each leaves for the next execution, and ETH sent straight to the HCA.
+    assert.strictEqual(balanceAfter(hca, [covered], 9n), 2n)
+    assert.strictEqual(balanceAfter(hca, [funded, { to: hca, data: "0x", value: 4n }], 5n), 4n)
     assert.deepStrictEqual(Result.getOrThrow(innerCalls(call)), calls)
   })
 

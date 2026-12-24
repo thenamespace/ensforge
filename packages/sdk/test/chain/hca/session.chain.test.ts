@@ -191,11 +191,14 @@ DevnetTest.layer(Mainnet, { isolate: true })("HcaSession on the Mainnet devnet",
     Effect.gen(function*() {
       const { layer } = yield* registrant()
 
-      const error = yield* Effect.flip(
-        HcaSession.authorize({ sessionKey: sessionKey.address, validUntil: 2 ** 48 }).pipe(Effect.provide(layer))
-      )
+      const errors = yield* Effect.forEach(
+        [2 ** 48, 1_800_000_000.5],
+        (validUntil) => Effect.flip(HcaSession.authorize({ sessionKey: sessionKey.address, validUntil }))
+      ).pipe(Effect.provide(layer))
 
-      assert.strictEqual(error._tag, "InputError")
-      assert.deepInclude(error.reason, { _tag: "InvalidArgument", argument: "validUntil" })
+      for (const error of errors) {
+        assert.strictEqual(error._tag, "InputError")
+        assert.deepInclude(error.reason, { _tag: "InvalidArgument", argument: "validUntil" })
+      }
     }))
 })

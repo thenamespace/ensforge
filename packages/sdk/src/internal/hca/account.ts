@@ -3,11 +3,13 @@ import * as HcaSession from "@ensforge/contracts/HcaSession"
 import * as VerifiableProxy from "@ensforge/contracts/VerifiableProxy"
 import * as Effect from "effect/Effect"
 import { type Address, getAddress, isAddressEqual } from "viem"
+import { getBalance } from "viem/actions"
 
 import type * as Ensforge from "../../Ensforge.ts"
 import type * as EnsforgeError from "../../EnsforgeError.ts"
 import type * as Hca from "../../Hca.ts"
 import { nonZero, sameAddress } from "../address.ts"
+import { fromViem } from "../errors/fromViem.ts"
 import { hasCode } from "../reverse/calls.ts"
 import { readContractOrUndefined } from "../rpc/readContract.ts"
 import * as Reader from "../rpc/reader.ts"
@@ -147,4 +149,22 @@ export const readAccount = Effect.fnUntraced(function*(
   const reader = yield* Effect.fromResult(Reader.make(ens, {}, { chainId }))
 
   return yield* readAccountAt(reader, contracts, options)
+})
+
+/**
+ * The ETH the HCA at `address` holds on `chainId`.
+ *
+ * @internal
+ */
+export const readBalance = Effect.fnUntraced(function*(
+  ens: Ensforge.Ensforge,
+  chainId: number,
+  address: Address
+): Effect.fn.Return<bigint, EnsforgeError.EnsforgeError> {
+  const reader = yield* Effect.fromResult(Reader.make(ens, {}, { chainId, account: address }))
+
+  return yield* Effect.tryPromise({
+    try: () => getBalance(reader.client, { address }),
+    catch: (cause) => fromViem(cause, { ...reader.context, functionName: "eth_getBalance" })
+  })
 })

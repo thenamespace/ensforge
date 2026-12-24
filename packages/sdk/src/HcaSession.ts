@@ -265,8 +265,8 @@ export declare namespace authorize {
  * - The wallet signs one EIP-712 approval, under the session domain of the client's deployment.
  * - The HCA may be undeployed: the session holds its predicted address and nonce `0`, and the first execution
  *   deploys it.
- * - Fails with `InputError` (`InvalidArgument`) when `validUntil` or a refund cap does not fit the validator's 48 or
- *   96 bits, and when the deployment has no default refund token and none is given.
+ * - Fails with `InputError` (`InvalidArgument`) when `validUntil` is not a whole number, when it or a refund cap does
+ *   not fit the validator's 48 or 96 bits, and when the deployment has no default refund token and none is given.
  * - With `executor`, a failed `quoteRefund` fails the approval.
  *
  * **Example** (Approving a session key for an hour)

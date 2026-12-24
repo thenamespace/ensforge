@@ -163,12 +163,14 @@ export const routeFee = (
     Record.toEntries(route.intentCost?.tokensSpent?.[chain] ?? {}),
     ([token]) => Str.toLowerCase(token) === Str.toLowerCase(refund.token)
   ))?.[1]
-  const spend = spent === undefined ? BigInt(0) : BigInt(spent.locked ?? "0") + BigInt(spent.unlocked ?? "0")
-  const gasPrice = route.intentOp.signedMetadata?.gasPrices?.[chain]
+  // An amount that is not a whole number counts as missing, so the fee falls back to the signed cap.
+  const uint = (text: string | undefined) => Option.getOrUndefined(Schema.decodeUnknownOption(Uint)(text))
+  const spend = (uint(spent?.locked) ?? BigInt(0)) + (uint(spent?.unlocked) ?? BigInt(0))
+  const gasPrice = uint(route.intentOp.signedMetadata?.gasPrices?.[chain])
   const wei = BigInt(10) ** BigInt(18)
   const pull = gasPrice === undefined
     ? refund.amount
-    : ((options.gasLimit + BigInt(2) * refund.gasOverhead) * BigInt(gasPrice) * refund.exchangeRate + wei - BigInt(1))
+    : ((options.gasLimit + BigInt(2) * refund.gasOverhead) * gasPrice * refund.exchangeRate + wei - BigInt(1))
       / wei
   const capped = refund.amount > BigInt(0) && pull > refund.amount ? refund.amount : pull
 
