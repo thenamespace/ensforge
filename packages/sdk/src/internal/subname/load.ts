@@ -1,7 +1,8 @@
+import * as Abis from "@ensforge/contracts/Abis"
 import * as Effect from "effect/Effect"
 import * as Option from "effect/Option"
 import * as Result from "effect/Result"
-import type { Address, Hex } from "viem"
+import { type Address, type Hex, hexToBigInt } from "viem"
 
 import type * as AuthorizationError from "../../AuthorizationError.ts"
 import type * as EnsforgeError from "../../EnsforgeError.ts"
@@ -14,6 +15,7 @@ import { type Parts, parts as toParts, partsOf } from "../name/parts.ts"
 import { wrappedLabel } from "../name/wrappedLabel.ts"
 import { type Check, evaluate, parentReach, wrapperHolds } from "../permission/evaluate.ts"
 import { readFacts } from "../permission/facts.ts"
+import { readContract } from "../rpc/readContract.ts"
 import type { Reader } from "../rpc/reader.ts"
 import type { PlanContext } from "../write/write.ts"
 
@@ -137,6 +139,8 @@ export interface V1Facts {
   readonly label: string | undefined
   /** Whether the NameWrapper holds the parent. `false` for an ENSv2 parent, which has no ENSv1 parent route. */
   readonly parentWrapped: boolean
+  /** The parent's NameWrapper expiry, the latest its children can have; `0n` when it is not wrapped. */
+  readonly parentExpiry: bigint
   readonly held: Held
   readonly current: {
     readonly registryOwner: Address
@@ -148,6 +152,11 @@ export interface V1Facts {
   }
   /** The signer's authority to rewrite the parent's children (`manageSubnames` on the parent). */
   readonly parent: Check
+  /**
+   * The signer may extend the expiry of a wrapped parent's children: whoever may rewrite them, and the account the
+   * parent approved for its token.
+   */
+  readonly extendsChildren: boolean
   /** Whether a wrapped parent reaches the child; none under an unwrapped parent, where nothing blocks it. */
   readonly reach: Option.Option<AuthorizationError.FuseBurned>
   /** The signer's checks as the child's holder. */
@@ -180,16 +189,28 @@ export const v1Facts = Effect.fnUntraced(function*(
   const held: Held = wrapperHolds(v1, nameWrapper) ? "W" : sameAddress(v1.registryOwner, nameWrapper) ? "W0" : "U"
   const holderOperations = ["clearRecord", "setResolver", "transfer", "renew"] as const
 
-  const { parentFacts, childFacts, label } = yield* Effect.all({
+  const { parentFacts, childFacts, label, approved } = yield* Effect.all({
     parentFacts: parent.state.protocol === "v1"
       ? Effect.map(readFacts(reader, parent, signer, ["manageSubnames"]), Option.some)
       : Effect.succeedNone,
     childFacts: readFacts(reader, child, signer, holderOperations),
-    label: wrappedLabel(reader, child.data.parts)
+    label: wrappedLabel(reader, child.data.parts),
+    approved: !parentWrapped ? Effect.undefined : readContract(reader, {
+      address: nameWrapper,
+      abi: Abis.v1.nameWrapper,
+      functionName: "getApproved",
+      args: [hexToBigInt(parent.data.parts.node)],
+      contractKind: "wrapper"
+    })
   }, { concurrency: "unbounded" })
   const [clearRecord, setResolver, transfer, renew] = holderOperations.map((operation) =>
     evaluate(childFacts, operation)
   ) as [Check, Check, Check, Check]
+  const authority: Check = Option.match(parentFacts, {
+    onNone: () => ({ _tag: "Unsupported", detail: "the parent is on ENSv2" }),
+    onSome: (facts) => evaluate(facts, "manageSubnames")
+  })
+  const parentUsable = Option.exists(parentFacts, (facts) => !facts.wrapperOutOfSync)
 
   return {
     context,
@@ -201,6 +222,7 @@ export const v1Facts = Effect.fnUntraced(function*(
     labelhash: child.data.parts.labelhash,
     label,
     parentWrapped,
+    parentExpiry: parentWrapped ? parent.data.v1?.wrapper.expiry ?? BigInt(0) : BigInt(0),
     held,
     current: {
       registryOwner: v1.registryOwner,
@@ -210,10 +232,9 @@ export const v1Facts = Effect.fnUntraced(function*(
       expiry: v1.wrapper.expiry,
       fuses: v1.wrapper.fuses
     },
-    parent: Option.match(parentFacts, {
-      onNone: () => ({ _tag: "Unsupported", detail: "the parent is on ENSv2" }),
-      onSome: (facts) => evaluate(facts, "manageSubnames")
-    }),
+    parent: authority,
+    extendsChildren: parentWrapped
+      && (authority._tag === "Allowed" || (parentUsable && sameAddress(approved, signer))),
     reach: parentWrapped ? parentReach(v1, parent.data.v1?.wrapper.fuses ?? 0, child.data.now) : Option.none(),
     holder: { clearRecord, setResolver, transfer, renew }
   }

@@ -16,6 +16,7 @@ import { authorize } from "../permission/check.ts"
 import type { Operation } from "../permission/evaluate.ts"
 import { make as makePlan } from "../plan/plan.ts"
 import type { Reader } from "../rpc/reader.ts"
+import { requireExpiry } from "../wrapper/expiry.ts"
 import type { Explainer } from "../write/explain.ts"
 import { make as makeWrite } from "../write/write.ts"
 import { load, senderOf, subnameReader, v1Facts } from "./load.ts"
@@ -51,6 +52,8 @@ export const readChanges = Effect.fnUntraced(function*(
     : options.resolver === null
     ? zeroAddress
     : yield* requestedResolver(reader, child, options.resolver)
+
+  if (options.expiry !== undefined) yield* Effect.fromResult(requireExpiry(options.expiry, reader.context))
 
   return { owner, resolver, expiry: options.expiry }
 })
@@ -187,14 +190,6 @@ export const update = (options: Subname.update.Options): Write.Write<void, Ensfo
         : yield* v1Facts(reader, subject, signer, { ...reader.context, account: signer })
       if (facts === undefined) {
         return yield* new NameError.NameError({ reason: new NameError.NameNotRegistered({}), ...reader.context })
-      }
-      if (changes.expiry !== undefined && facts.held === "W" && changes.expiry < facts.current.expiry) {
-        return yield* new InputError.InputError({
-          reason: new InputError.InvalidExpiry({
-            detail: `the subname expires at ${facts.current.expiry}, and an expiry is never reduced`
-          }),
-          ...reader.context
-        })
       }
 
       const route = yield* Effect.fromResult(updateRoute(facts, changes))

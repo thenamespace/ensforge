@@ -136,6 +136,12 @@ export const setRecordAccess = (
               setter
             })
           })
+        if (grants.length === 0) {
+          return yield* new InputError.InputError({
+            reason: new InputError.InvalidArgument({ argument: "records", detail: "name at least one record" }),
+            ...reader.context
+          })
+        }
 
         if (sender !== undefined) {
           const resolverRoles = { address: resolver, abi, functionName: "roles", contractKind: "resolver" } as const

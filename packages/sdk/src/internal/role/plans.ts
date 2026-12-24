@@ -1,5 +1,4 @@
 import * as Abis from "@ensforge/contracts/Abis"
-import * as InterfaceIds from "@ensforge/contracts/InterfaceIds"
 import * as Roles from "@ensforge/contracts/Roles"
 import * as Arr from "effect/Array"
 import * as Effect from "effect/Effect"
@@ -22,6 +21,7 @@ import { make as makeWrite, type PlanContext } from "../write/write.ts"
 import { fullRoles, lastAdminRoles, roleBitmapOf, ungrantable, unrevokable } from "./bitmap.ts"
 import { namesOf } from "./table.ts"
 import { locate, type Located } from "./target.ts"
+import { isWrapperRegistry, storedRootHolder } from "./wrapperRoot.ts"
 
 type Operation = "Role.grant" | "Role.revoke"
 
@@ -172,13 +172,7 @@ export const grant = (options: Role.grant.Options): Write.Write<void, EnsforgeEr
           ]),
         wrapperRoot: sender === undefined || target !== "registry" || located.anyId !== null || !grantsAdmins
           ? Effect.succeed(false)
-          : readContract(reader, {
-            address: located.contract,
-            abi: Abis.shared.erc165,
-            functionName: "supportsInterface",
-            args: [InterfaceIds.registry.wrapperRegistry],
-            contractKind: "registry"
-          })
+          : isWrapperRegistry(reader, located.contract)
       }, { concurrency: "unbounded" })
       if (sender !== undefined && senderRoles !== undefined) {
         const missing = ungrantable(roles, senderRoles[0] | senderRoles[1], onToken || wrapperRoot)
@@ -199,6 +193,18 @@ export const grant = (options: Role.grant.Options): Write.Write<void, EnsforgeEr
         }
       }
 
+      // An approved operator reads with the owner's roles merged in. Which of them it also holds itself is unknown, so
+      // the grant may change them.
+      const operator = onToken && located.owner !== null && !isAddressEqual(located.owner, grantee)
+        && (yield* readContract(reader, {
+          address: located.contract,
+          abi: Abis.v2.permissionedRegistry,
+          functionName: "isApprovedForAll",
+          args: [located.owner, grantee],
+          contractKind: "registry"
+        }))
+      const changed = operator ? roles : roles & ~held
+
       // Each role counts at most 15 holders; a 16th reverts `EACMaxAssignees` (W27).
       const added = roles & ~held
       const full = fullRoles(added, counts)
@@ -217,7 +223,7 @@ export const grant = (options: Role.grant.Options): Write.Write<void, EnsforgeEr
         ? encodeFunctionData({ abi, functionName: "grantRootRoles", args: [roles, grantee] })
         : encodeFunctionData({ abi, functionName: "grantRoles", args: [located.anyId, roles, grantee] })
 
-      return planOf("Role.grant", context, reader, located, data, regenerationWarning(located, target, added))
+      return planOf("Role.grant", context, reader, located, data, regenerationWarning(located, target, changed))
     }),
     value: () => undefined
   })
@@ -229,13 +235,17 @@ export const revoke = (options: Role.revoke.Options): Write.Write<void, Ensforge
     operation: "Role.revoke",
     contractKind: options.target,
     plan: Effect.fnUntraced(function*(context) {
-      const { account: holder, located, reader, roles, sender } = yield* prepare(context, "Role.revoke", {
+      const { account, located, reader, roles, sender } = yield* prepare(context, "Role.revoke", {
         ...options,
         account: options.holder,
         argument: "holder"
       })
       const { target } = options
       const id = idOf(located)
+      const holder = target === "registry" && located.anyId === null
+          && (yield* isWrapperRegistry(reader, located.contract))
+        ? yield* storedRootHolder(reader, located.contract, account)
+        : account
 
       // The registry checks `canTransferAdmin` on the holder's token before every transfer, and admin roles are never
       // granted on a token again: revoking it from the holder freezes the name until it expires (M19).
@@ -290,7 +300,7 @@ export const revoke = (options: Role.revoke.Options): Write.Write<void, Ensforge
         ...regenerationWarning(located, target, roles & held),
         ...(lockout === BigInt(0) ? [] : [{
           code: "ROLE_ADMIN_LOCKOUT" as const,
-          message: `${holder} is the last holder of ${
+          message: `${account} is the last holder of ${
             Arr.join(namesOf(lockout, target), ", ")
           } here, and no root holder can manage these roles in its place.`
         }])

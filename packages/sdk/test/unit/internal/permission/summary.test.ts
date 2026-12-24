@@ -3,7 +3,7 @@ import * as AuthorizationError from "@ensforge/sdk/AuthorizationError"
 import type { RegistryState } from "@ensforge/sdk/internal/name/state"
 import { explainDenied } from "@ensforge/sdk/internal/permission/check"
 import type { Check } from "@ensforge/sdk/internal/permission/evaluate"
-import { asWritten, toCheck, toOperation } from "@ensforge/sdk/internal/permission/summary"
+import { asWritten, selectionOperations, toCheck, toOperation } from "@ensforge/sdk/internal/permission/summary"
 import * as Effect from "effect/Effect"
 import * as Option from "effect/Option"
 import type { Address } from "viem"
@@ -84,5 +84,16 @@ describe("Permission.check operations", () => {
       assert.deepStrictEqual(coinType, { record: "address", coinType: 60n })
       assert.deepStrictEqual(abi, { record: "abi", contentType: 1n })
       assert.strictEqual(unknown.reason._tag, "InvalidCoinType")
+    }))
+
+  it.effect("answers each address of a selection for its own coin, whatever their order", () =>
+    Effect.gen(function*() {
+      const operations = yield* selectionOperations({ addresses: ["base", 60n, "btc"] }, context)
+
+      assert.deepStrictEqual(operations, [
+        ["addresses", "base", { record: "address", coinType: 2147492101n }],
+        ["addresses", "60", { record: "address", coinType: 60n }],
+        ["addresses", "btc", { record: "address", coinType: 0n }]
+      ])
     }))
 })

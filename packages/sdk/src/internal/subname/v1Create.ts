@@ -1,5 +1,6 @@
 import * as Effect from "effect/Effect"
 import * as Option from "effect/Option"
+import * as Result from "effect/Result"
 import { type Address, isAddressEqual } from "viem"
 
 import * as AuthorizationError from "../../AuthorizationError.ts"
@@ -9,6 +10,8 @@ import * as InputError from "../../InputError.ts"
 import * as NameError from "../../NameError.ts"
 import type * as Plan from "../../Plan.ts"
 import type * as Records from "../../Records.ts"
+import { isSignerHca } from "../hca/account.ts"
+import { requireHca } from "../hca/deployment.ts"
 import * as V1Calls from "../name/v1Calls.ts"
 import { requireWrappableLabels } from "../name/wrappedLabel.ts"
 import { authorize } from "../permission/check.ts"
@@ -29,6 +32,7 @@ import { recordsCall, type ResolverChoice } from "./resolverChoice.ts"
 export const v1CreateSteps = Effect.fnUntraced(function*(reader: Reader, { child, parent }: Subject, input: {
   readonly owner: Address
   readonly sender: Address
+  readonly signer: Address
   readonly resolver: ResolverChoice
   readonly records: Omit<Records.Changes, "pubkey"> | undefined
   readonly fuses: number
@@ -59,17 +63,14 @@ export const v1CreateSteps = Effect.fnUntraced(function*(reader: Reader, { child
   if (!wrapped && input.expiry !== undefined) {
     return yield* unsupported("expiry", "a subname of an unwrapped ENSv1 name has no expiry")
   }
-  if (Fuses.has(input.fuses, "parentCannotControl") && !Fuses.has(parentFuses, "cannotUnwrap")) {
+  yield* Effect.fromResult(Fuses.burnableMask(Fuses.decode(input.fuses), 0, "parent", reader.context))
+  if (
+    (Fuses.has(input.fuses, "parentCannotControl") || Fuses.has(input.fuses, "canExtendExpiry"))
+    && !Fuses.has(parentFuses, "cannotUnwrap")
+  ) {
     return yield* new NameError.NameError({
-      reason: new NameError.NameNotLocked({ detail: "emancipating a subname needs its parent's cannotUnwrap burned" }),
-      ...reader.context
-    })
-  }
-  if ((input.fuses & Fuses.ownerControlled) !== 0 && !Fuses.has(input.fuses, "parentCannotControl")) {
-    return yield* new InputError.InputError({
-      reason: new InputError.InvalidFuses({
-        input: Fuses.decode(input.fuses),
-        detail: "the subname's own fuses burn only with parentCannotControl"
+      reason: new NameError.NameNotLocked({
+        detail: "burning parentCannotControl or canExtendExpiry on a subname needs its parent's cannotUnwrap burned"
       }),
       ...reader.context
     })
@@ -89,6 +90,17 @@ export const v1CreateSteps = Effect.fnUntraced(function*(reader: Reader, { child
 
   const { owner, sender, resolver } = input
   const handOver = resolver.records && input.records !== undefined && !isAddressEqual(owner, sender)
+  const hca = Result.getOrUndefined(requireHca(reader.ens, reader.chainId))
+  if (wrapped && handOver && hca !== undefined && isSignerHca(hca, input.signer, sender)) {
+    return yield* new InputError.InputError({
+      reason: new InputError.InvalidArgument({
+        argument: "records",
+        detail: "an HCA takes no NameWrapper tokens, so it cannot hold the subname to write its records on an existing "
+          + "resolver: create it without `records` and set them after, or leave `resolver` out"
+      }),
+      ...reader.context
+    })
+  }
   // The NameWrapper caps a subname's expiry at its parent's, and a subname created without one has already expired.
   const expiry = input.expiry ?? parent.data.v1?.wrapper.expiry ?? BigInt(0)
   const subnode = {

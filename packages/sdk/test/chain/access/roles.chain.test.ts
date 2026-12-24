@@ -407,6 +407,34 @@ DevnetTest.layer(Mainnet, { isolate: true })("Role on the Mainnet devnet", (it) 
       })
   )
 
+  it.effect("revokes a WrapperRegistry's root roles from the name's owner, and refuses to from an operator", () =>
+    Effect.gen(function*() {
+      const { l1, layer } = yield* signerOn(Accounts.alice)
+      const { facts } = yield* l1.fixtures.byId("migration.locked")
+      const scope = { target: "registry", contract: getAddress(String(facts["wrapperRegistry"])), root: true } as const
+      const roles = ["registrar"] as const
+      yield* l1.send({
+        account: Accounts.alice,
+        to: l1.ensV2.ethRegistry.address,
+        data: encodeFunctionData({
+          abi: Abis.v2.permissionedRegistry,
+          functionName: "setApprovalForAll",
+          args: [Accounts.operator.address, true]
+        })
+      })
+
+      const before = yield* Role.get({ ...scope, account: Accounts.alice.address }).pipe(Effect.provide(layer))
+      const operator = yield* Effect.flip(
+        Write.prepare(Role.revoke({ ...scope, holder: Accounts.operator.address, roles }))
+      ).pipe(Effect.provide(layer))
+      yield* Write.send(Role.revoke({ ...scope, holder: Accounts.alice.address, roles })).pipe(Effect.provide(layer))
+      const after = yield* Role.get({ ...scope, account: Accounts.alice.address }).pipe(Effect.provide(layer))
+
+      assert.include([...before.names], "registrar")
+      assert.strictEqual(operator.reason._tag, "InvalidRoles")
+      assert.strictEqual(after.rootRoles, before.rootRoles & ~Roles.registry.registrar)
+    }))
+
   it.effect("grants and reads a PermissionedResolver's root roles, typed by the resolver's table", () =>
     Effect.gen(function*() {
       const { layer } = yield* signerOn(Accounts.alice)

@@ -16,11 +16,12 @@ import { permissionExplainer } from "../permission/explainer.ts"
 import { make as makePlan } from "../plan/plan.ts"
 import { roleBitmapOf } from "../role/bitmap.ts"
 import type { Reader } from "../rpc/reader.ts"
+import { requireExpiry } from "../wrapper/expiry.ts"
 import * as Fuses from "../wrapper/fuses.ts"
 import { make as makeWrite } from "../write/write.ts"
 import { load, type Subject, subnameReader, v1Facts } from "./load.ts"
 import { chooseResolver, recordsCall } from "./resolverChoice.ts"
-import { v2Update } from "./updatePlan.ts"
+import { readChanges, v2Update } from "./updatePlan.ts"
 import { v1CreateSteps } from "./v1Create.ts"
 import { updateRoute } from "./v1Update.ts"
 import { v2CreateSteps } from "./v2Create.ts"
@@ -57,9 +58,7 @@ const upsertSteps = Effect.fnUntraced(function*(
   EnsforgeError.EnsforgeError
 > {
   const { child } = subject
-  const owner = options.owner === undefined
-    ? undefined
-    : yield* Effect.fromResult(requireAddress(options.owner, "owner", reader.context))
+  const { owner } = yield* readChanges(reader, child, { owner: options.owner })
   const resolver = yield* chooseResolver(reader, subject, options, {
     owner: owner ?? accounts.sender,
     sender: accounts.sender,
@@ -111,11 +110,13 @@ const upsertSteps = Effect.fnUntraced(function*(
   if (facts === undefined) return { steps: records, warnings: [] }
 
   const route = yield* Effect.fromResult(updateRoute(facts, changes))
+  const update = { id: "update", description: "Update subname", calls: route.calls }
+  // The resolver takes records from the subname's holder: a sender giving it away writes them while it still is.
+  const holder = facts.held === "U" ? facts.current.registryOwner : facts.current.wrapperOwner
+  const givesAway = owner !== undefined && !isAddressEqual(owner, accounts.sender)
+    && (isAddressEqual(holder, accounts.sender) || route.id === "U7" || route.id === "U8")
 
-  return {
-    steps: [{ id: "update", description: "Update subname", calls: route.calls }, ...records],
-    warnings: route.warnings
-  }
+  return { steps: givesAway ? [...records, update] : [update, ...records], warnings: route.warnings }
 })
 
 /** @internal */
@@ -133,6 +134,7 @@ export const create = (options: Subname.create.Options): Write.Write<void, Ensfo
           ...reader.context
         })
       }
+      if (options.expiry !== undefined) yield* Effect.fromResult(requireExpiry(options.expiry, reader.context))
       const signer = context.account
       if (signer === undefined) {
         return yield* new WalletError.WalletError({
@@ -233,6 +235,7 @@ export const create = (options: Subname.create.Options): Write.Write<void, Ensfo
       const steps = yield* v1CreateSteps(reader, subject, {
         owner,
         sender,
+        signer,
         resolver,
         records: options.records,
         fuses,

@@ -189,9 +189,11 @@ export const selectionOperations = Effect.fnUntraced(function*(
   ReadonlyArray<readonly [keyof Records.Selection, string | undefined, RecordOperation]>,
   InputError.InputError
 > {
-  const coins = yield* coinTypesOf(
-    Object.fromEntries(Arr.map(selection.addresses ?? [], (coin) => [String(coin), null])),
-    context
+  // One coin at a time: an object keyed by coin puts integer-like keys first, out of the selection's order.
+  const addresses = yield* Effect.forEach(
+    selection.addresses ?? [],
+    (coin) =>
+      Effect.map(toOperation({ record: "address", coin }, context), (operation) => [String(coin), operation] as const)
   )
   const abiTypes = selection.abi === undefined
     ? []
@@ -208,11 +210,7 @@ export const selectionOperations = Effect.fnUntraced(function*(
 
   return [
     ...Arr.map(selection.texts ?? [], (key) => ["texts", key, { record: "text", key }] as const),
-    ...Arr.map(
-      coins,
-      ([coinType], index) =>
-        ["addresses", String(selection.addresses?.[index]), { record: "address", coinType }] as const
-    ),
+    ...Arr.map(addresses, ([coin, operation]) => ["addresses", coin, operation as RecordOperation] as const),
     ...(selection.contentHash === true ? [["contentHash", undefined, { record: "contentHash" }] as const] : []),
     ...Arr.map(abiTypes, (contentType) => ["abi", undefined, { record: "abi", contentType }] as const),
     ...(selection.pubkey === true ? [["pubkey", undefined, { record: "pubkey" }] as const] : []),

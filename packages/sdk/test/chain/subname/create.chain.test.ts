@@ -1,6 +1,6 @@
 import { assert } from "@effect/vitest"
 import { Abis, Fuses } from "@ensforge/contracts"
-import { Name, Permission, Plan, Records, Registry, Resolver, Subname, Write } from "@ensforge/sdk/effect"
+import { Hca, Name, Permission, Plan, Records, Registry, Resolver, Subname, Write } from "@ensforge/sdk/effect"
 import { Accounts } from "@ensforge/testing"
 import { Mainnet } from "@ensforge/testing/EnsDevnet"
 import { DevnetTest } from "devnet/vitest/effect"
@@ -80,10 +80,20 @@ DevnetTest.layer(Mainnet, { isolate: true })("Subname.create on the Mainnet devn
           fuses: ["parentCannotControl"]
         })
         const withoutPcc = yield* refusal({ name: `cu.${locked}`, resolver: null, fuses: ["cannotUnwrap"] })
+        const withoutCu = yield* refusal({
+          name: `ct.${locked}`,
+          resolver: null,
+          fuses: ["parentCannotControl", "cannotTransfer"]
+        })
         const created = yield* Write.send(Subname.create({ name: `plain.${unlocked}`, resolver: null }))
           .pipe(Effect.provide(layer), Effect.as("created"))
 
-        assert.deepStrictEqual([unlockedParent, withoutPcc, created], ["NameNotLocked", "InvalidFuses", "created"])
+        assert.deepStrictEqual([unlockedParent, withoutPcc, withoutCu, created], [
+          "NameNotLocked",
+          "InvalidFuses",
+          "InvalidFuses",
+          "created"
+        ])
       }),
     { meta: { cases: ["W02", "M:A7"] } }
   )
@@ -121,25 +131,6 @@ DevnetTest.layer(Mainnet, { isolate: true })("Subname.create on the Mainnet devn
   )
 
   it.effect(
-    "upserts an existing ENSv1 subname keeping its owner, and refuses a create over it",
-    () =>
-      Effect.gen(function*() {
-        const { l1, layer } = yield* subnameSigner(Accounts.alice)
-        const { name } = yield* l1.fixtures.byId("v1.wrapped.sub")
-
-        const taken = yield* Effect.flip(Write.prepare(Subname.create({ name, resolver: null })))
-          .pipe(Effect.provide(layer))
-        yield* Write.send(Subname.create({ name, resolver: null, upsert: true })).pipe(Effect.provide(layer))
-        const record = yield* v1Record(name)
-
-        assert.strictEqual(taken.reason._tag, "NameNotAvailable")
-        assert.strictEqual(record.wrapper.owner, Accounts.bob.address)
-        assert.strictEqual(record.resolver, zeroAddress)
-      }),
-    { meta: { cases: ["M:A9"] } }
-  )
-
-  it.effect(
     "refuses recreating an emancipated subname its holder unwrapped until its expiry, with the date",
     () =>
       Effect.gen(function*() {
@@ -172,6 +163,29 @@ DevnetTest.layer(Mainnet, { isolate: true })("Subname.create on the Mainnet devn
       }),
     { meta: { cases: ["W05", "W04"] } }
   )
+
+  it.effect("refuses records on an existing resolver when an HCA creates the wrapped subname, which it cannot hold", () =>
+    Effect.gen(function*() {
+      const { l1, layer } = yield* subnameSigner(Accounts.alice)
+      const { name: parent } = yield* l1.fixtures.byId("v1.wrapped")
+      const hca = yield* Hca.predictAddress().pipe(Effect.provide(layer))
+      yield* l1.send({
+        account: Accounts.alice,
+        to: l1.ensV1.nameWrapper.address,
+        data: encodeFunctionData({ abi: Abis.v1.nameWrapper, functionName: "setApprovalForAll", args: [hca, true] })
+      })
+      const name = `routed.${parent}`
+      const resolver = l1.ensV1.publicResolver.address
+
+      const refused = yield* Effect.flip(
+        Write.prepare(Subname.create({ name, resolver, records: url }), { via: Hca.route() })
+      ).pipe(Effect.provide(layer))
+      yield* Write.send(Subname.create({ name, resolver }), { via: Hca.route() }).pipe(Effect.provide(layer))
+      const record = yield* v1Record(name)
+
+      assert.deepInclude(refused.reason, { _tag: "InvalidArgument", argument: "records" })
+      assert.strictEqual(record.wrapper.owner, Accounts.alice.address)
+    }))
 
   it.effect(
     "deploys, attaches and fills a subregistry for an ENSv2 parent without one, at depth 2 and 3",
@@ -313,22 +327,6 @@ DevnetTest.layer(Mainnet, { isolate: true })("Subname.create on the Mainnet devn
 
       assert.strictEqual(error.reason._tag, "PlanStale")
     }))
-
-  it.effect(
-    "refuses an ENSv2 upsert that changes the owner",
-    () =>
-      Effect.gen(function*() {
-        const { l1, layer } = yield* subnameSigner(Accounts.alice)
-        const { name } = yield* l1.fixtures.byId("v2.subnames")
-
-        const refused = yield* Effect.flip(
-          Write.prepare(Subname.create({ name, owner: Accounts.carol.address, upsert: true }))
-        ).pipe(Effect.provide(layer))
-
-        assert.strictEqual(refused.reason._tag, "UnsupportedProtocol")
-      }),
-    { meta: { cases: ["M:A18"] } }
-  )
 
   it.effect(
     "refuses a subname known only by its hash, and a label too long for the NameWrapper",

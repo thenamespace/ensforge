@@ -576,14 +576,16 @@ export declare namespace replace {
  *   root role on the new registry while it copies, and gives back those the old registry did not give it.
  * - The registry's subnames and role holders come from the client's indexer, so it needs one: otherwise `ConfigError`
  *   (`IndexerNotConfigured`). Every value is read on chain, and the role holders must account for every role the
- *   registry counts: otherwise `IndexerError` (`IndexerBehind`).
+ *   registry counts: otherwise `IndexerError` (`IndexerBehind`), as when only some of a subname owner's several
+ *   operators hold a role of the owner's themselves.
  * - An interrupted send continues with `Write.resume` while its progress is saved. Without it, pass the registry the
  *   first send deployed as `registry` (its address is in `plan.deploys`): the plan deploys nothing, skips what that
  *   registry already holds, copies the rest and switches. A subname copied before gets the resolver, subregistry,
  *   expiry and roles the old registry has now.
  * - `registry` must be a user registry with no parent or `name`'s, that gives every account but the sender the old
- *   registry's root roles, and that holds no subname with another owner or status than the old one: otherwise
- *   `InputError` (`InvalidArgument`). With copying left to do, the sender needs every root role on it: otherwise
+ *   registry's root roles, that holds no subname with another owner or status than the old one, and that gives no
+ *   role the old one no longer does, such as one revoked since the first send: otherwise `InputError`
+ *   (`InvalidArgument`), and a replacement without `registry` starts over. With copying left to do, the sender needs every root role on it: otherwise
  *   `AuthorizationError` (`MissingRoles`).
  *
  * **Gotchas**

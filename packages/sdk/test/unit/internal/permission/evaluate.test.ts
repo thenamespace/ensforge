@@ -43,6 +43,7 @@ const state: RegistryState = {
 interface Overrides {
   readonly state?: Partial<RegistryState>
   readonly fuses?: number
+  readonly wrapperOutOfSync?: boolean
   readonly operator?: boolean
   readonly roles?: bigint
   readonly rootRoles?: bigint
@@ -57,6 +58,7 @@ const factsOf = (overrides: Overrides = {}): Facts => ({
   account: me,
   state: { ...state, ...overrides.state },
   fuses: overrides.fuses ?? 0,
+  wrapperOutOfSync: overrides.wrapperOutOfSync ?? false,
   nameWrapper,
   baseRegistrar,
   operator: overrides.operator ?? false,
@@ -215,6 +217,17 @@ describe("evaluate", () => {
       check({ state: unwrapped, registrarOperator: true }, "approve"),
       `allowed via operator on ${baseRegistrar}`
     )
+  })
+
+  it("lets the owner of a name the NameWrapper counts as expired only approve its token", () => {
+    const lapsed = {
+      state: { protocol: "v1", kind: "v1-wrapped", wrapped: true },
+      wrapperOutOfSync: true
+    } as const
+    for (const operation of ["setResolver", "transfer", "manageSubnames", "unwrap", "burnFuses"] as const) {
+      assert.strictEqual(check(lapsed, operation), `NotOwner on ${nameWrapper}`, operation)
+    }
+    assert.strictEqual(check(lapsed, "approve"), `allowed via owner on ${nameWrapper}`)
   })
 
   it("guards a wrapped name's unwrap, own fuses and token approval with their fuses", () => {

@@ -1,6 +1,6 @@
 import { assert } from "@effect/vitest"
 import { Abis } from "@ensforge/contracts"
-import { Subname, Wrapper, Write } from "@ensforge/sdk/effect"
+import { Permission, Subname, Wrapper, Write } from "@ensforge/sdk/effect"
 import { Accounts } from "@ensforge/testing"
 import { Mainnet } from "@ensforge/testing/EnsDevnet"
 import { DevnetTest } from "devnet/vitest/effect"
@@ -295,13 +295,19 @@ DevnetTest.layer(Mainnet, { isolate: true })("Wrapper fuses on the Mainnet devne
         const sub = yield* l1.fixtures.byId("v1.wrapped.sub")
 
         const before = yield* Wrapper.getFuses({ name }).pipe(Effect.provide(layer))
+        const change = Permission.check({ name, account: Accounts.alice.address, operation: "setResolver" })
+        const locked = yield* change.pipe(Effect.provide(layer))
         const refused = yield* Effect.all([
           reasonOf(Wrapper.sync({ names: [plain.name] })),
           reasonOf(Wrapper.sync({ names: [sub.name] }))
         ]).pipe(Effect.provide(layer))
         yield* Write.send(Wrapper.sync({ names: [name] })).pipe(Effect.provide(layer))
         const after = yield* Wrapper.getFuses({ name }).pipe(Effect.provide(layer))
+        const unlocked = yield* change.pipe(Effect.provide(layer))
 
+        assert.isFalse(locked.allowed)
+        assert.include(locked.detail, "Wrapper.sync")
+        assert.isTrue(unlocked.allowed)
         assert.deepInclude(before, { owner: null, expiry: BigInt(String(facts["wrapperExpiry"])) })
         assert.deepStrictEqual(refused, ["NameNotWrapped", "InvalidName"])
         assert.deepInclude(after, {

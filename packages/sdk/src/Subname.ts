@@ -92,9 +92,11 @@ export declare namespace create {
  * - ENSv1: the parent's registry or NameWrapper writes the subname. On a deployment without ENSv2 it gets ENSv1's
  *   public resolver by default. The NameWrapper takes labels of at most 255 bytes: `InputError` (`InvalidName`).
  * - Records on an existing resolver for another owner: the subname is created for the signer, gets its records, and
- *   is then handed to `owner`; fuses burn last, since `cannotTransfer` would block the hand-over.
- * - An upsert changes only what it is given. An ENSv1 subname keeps its owner unless `owner` is given; an existing
- *   ENSv2 subname refuses `owner`, `roles` and `emancipate` with `NameError` (`UnsupportedProtocol`).
+ *   is then handed to `owner`; fuses burn last, since `cannotTransfer` would block the hand-over. An HCA takes no
+ *   NameWrapper tokens, so through `Hca.route` this fails with `InputError` (`InvalidArgument`) under a wrapped parent.
+ * - An upsert changes only what it is given. An ENSv1 subname keeps its owner unless `owner` is given, and gets its
+ *   records before a new owner. Emancipating one without `expiry` extends it to its parent's. An existing ENSv2
+ *   subname refuses `owner`, `roles` and `emancipate` with `NameError` (`UnsupportedProtocol`).
  * - Under a migrated locked parent, a subname the NameWrapper still records as emancipated fails with `NameError`
  *   (`NameRequiresMigration`) until its NameWrapper expiry passes.
  *

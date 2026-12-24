@@ -188,6 +188,18 @@ const evaluateWrapped = (facts: Facts, operation: NameOperation, nameWrapper: Ad
       reason: new AuthorizationError.FuseBurned({ detail: `${burned} is burned` })
     }
   }
+  // `canModifyName` refuses the owner too. `approve` checks only the owner, which `getData` clears at the expiry.
+  if (facts.wrapperOutOfSync && (operation !== "approve" || facts.state.owner === null)) {
+    return {
+      _tag: "Denied",
+      contract: nameWrapper,
+      reason: new AuthorizationError.NotOwner({
+        ...(facts.state.owner === null ? {} : { owner: facts.state.owner }),
+        detail:
+          "the name was renewed without the NameWrapper, which counts it as expired; `Wrapper.sync` gives it back to its owner"
+      })
+    }
+  }
 
   return asOwner(facts, facts.state.owner, nameWrapper)
 }

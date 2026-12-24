@@ -2,6 +2,7 @@ import * as Abis from "@ensforge/contracts/Abis"
 import * as Roles from "@ensforge/contracts/Roles"
 import * as Arr from "effect/Array"
 import * as Effect from "effect/Effect"
+import * as Result from "effect/Result"
 import { type Address, encodeFunctionData, isAddressEqual } from "viem"
 
 import type * as EnsforgeError from "../../EnsforgeError.ts"
@@ -10,6 +11,7 @@ import type * as Plan from "../../Plan.ts"
 import { callIndexer } from "../indexer/call.ts"
 import { readContract } from "../rpc/readContract.ts"
 import type { Reader } from "../rpc/reader.ts"
+import { ownRoles } from "./ownRoles.ts"
 
 // Role bits without their admin bits: EnhancedAccessControl keeps each admin role 128 bits above its role.
 const roleBits = (BigInt(1) << BigInt(128)) - BigInt(1)
@@ -98,19 +100,36 @@ export const delegatesOf = Effect.fnUntraced(function*(reader: Reader, options: 
   } while (cursor !== undefined)
 
   // The indexer only nominates: each holder's roles are read on chain, and they must add up to the counts.
-  const held = yield* Effect.forEach(candidates, (account) => rolesOf(account), { concurrency: "unbounded" })
-  const verified = Arr.reduce(held, BigInt(0), (total, roles) => total + (roles & roleBits))
-  const expected = Arr.reduce(others, BigInt(0), (total, { extra, shift }) => total + (extra << shift))
-  if (verified !== expected) {
+  const { read, operators } = yield* Effect.all({
+    read: Effect.forEach(candidates, (account) => Effect.map(rolesOf(account), (roles) => roles & roleBits), {
+      concurrency: "unbounded"
+    }),
+    operators: Effect.forEach(
+      candidates,
+      (account) =>
+        readContract(reader, { ...registry, functionName: "isApprovedForAll", args: [options.owner, account] }),
+      { concurrency: "unbounded" }
+    )
+  }, { concurrency: "unbounded" })
+  const own = ownRoles({
+    read,
+    operators,
+    ownerRoles: ownerRoles & roleBits,
+    counts: Arr.reduce(others, BigInt(0), (total, { extra, shift }) => total + (extra << shift))
+  })
+  if (Result.isFailure(own)) {
     return yield* new IndexerError.IndexerError({
       reason: new IndexerError.IndexerBehind({
         indexer: reader.ens.config.indexer?.id,
-        detail:
-          `it does not list every account holding roles on ${options.name}; or transfer with \`delegates: "keep"\``
+        detail: own.failure === "unlisted"
+          ? `it does not list every account holding roles on ${options.name}; or transfer with \`delegates: "keep"\``
+          : `some of the owner's operators also hold its roles on ${options.name} themselves, which the chain does not `
+            + "tell apart: revoke their approvals first, or transfer with `delegates: \"keep\"`"
       }),
       ...context
     })
   }
+  const held = own.success
 
   const { senderRoles, senderRoot } = yield* Effect.all({
     senderRoles: rolesOf(options.sender),
@@ -122,7 +141,7 @@ export const delegatesOf = Effect.fnUntraced(function*(reader: Reader, options: 
   let regenerations = 0
   let left = BigInt(0)
   for (const [index, account] of candidates.entries()) {
-    const roles = (held[index] ?? BigInt(0)) & roleBits
+    const roles = held[index] ?? BigInt(0)
     const revoked = roles & revocable
     left |= roles & ~revocable
     if (revoked === BigInt(0)) continue

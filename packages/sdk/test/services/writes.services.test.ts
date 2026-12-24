@@ -5,6 +5,7 @@ import { Accounts } from "@ensforge/testing"
 import { Indexed } from "@ensforge/testing/EnsDevnet"
 import { DevnetTest } from "devnet/vitest/effect"
 import * as Effect from "effect/Effect"
+import { encodeFunctionData } from "viem"
 
 import { indexedSigner } from "./bigname.test-utils.ts"
 import { Bigname } from "./Bigname.ts"
@@ -35,6 +36,16 @@ DevnetTest.layer(Indexed)("writes that ask bigname before signing", (it) => {
           const { l1, layer, bigname } = yield* indexedSigner(Accounts.alice)
           const fixture = yield* l1.fixtures.byId("v2.roles.revocable")
           const label = fixture.name.slice(0, fixture.name.indexOf("."))
+          // Carol, who holds a role on the name, now also reads with every role of alice's.
+          yield* l1.send({
+            account: Accounts.alice,
+            to: l1.ensV2.ethRegistry.address,
+            data: encodeFunctionData({
+              abi: Abis.v2.permissionedRegistry,
+              functionName: "setApprovalForAll",
+              args: [Accounts.carol.address, true]
+            })
+          })
           yield* bigname.waitForIndexed()
 
           yield* Write.send(Name.transfer({ name: fixture.name, to: Accounts.bob.address, delegates: "revoke" })).pipe(
